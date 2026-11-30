@@ -17,7 +17,7 @@ const { label } = useEnums()
 const router = useRouter()
 const api = useApi()
 const confirm = useConfirm()
-const { roleFilterItems, roleList, tagsOf } = useStaffLabels()
+const { roleFilterItems, roleList, tagsOf } = useStaffLabels(team)
 // Availability (P1): anyone, at least one session not started yet, none, or a session (who can come to it).
 const availability = ref('all')
 const SESSION_FREE = ['all', 'any', 'none']
@@ -209,7 +209,7 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
         @click="labelsOpen = true"
       />
     </template>
-    <StaffLabelsModal v-model:open="labelsOpen" @deleted="refresh" />
+    <StaffLabelsModal v-model:open="labelsOpen" :team="team" @deleted="refresh" />
 
     <div class="space-y-5">
       <UTabs v-model="tab" :items="tabItems" :content="false" variant="link" class="w-full overflow-x-auto" />

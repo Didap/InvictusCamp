@@ -2,7 +2,7 @@
 // of the programme (Giallo, Rosso, Blu), each led by a person of the session staff. A family is in one group
 // (session_families.activityGroup), a group has one leader (session_staff.activityGroup, unique per session).
 // Explicit imports only, so the database tests can load this file (tests/db/activity-groups.test.ts).
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import type { SessionGroupFamily, SessionGroupStaff, SessionGroupsDto } from '../../shared/types/activity-groups'
 import { distributeFamilies, membersLabel, tallyGroups, tallyLabel } from '../../shared/utils/activity-groups'
 import {
@@ -14,7 +14,7 @@ import {
 import { ageOn } from '../../shared/utils/dates'
 import { NO_CARDS, fullName, memberName } from '../../shared/utils/format'
 import { isSessionEditable } from '../../shared/utils/session-status'
-import { familyMembers, families, sessionFamilies, sessionStaff, staffRoles, users } from '../db/schema'
+import { familyMembers, families, sessionFamilies, sessionStaff, staffProfiles, staffRoles, users } from '../db/schema'
 import { writeAudit } from './audit'
 import { sessionCsv } from './csv'
 import type { DbOrTx } from './db'
@@ -84,7 +84,7 @@ async function groupFamilies(db: DbOrTx, session: { id: string; startDate: strin
     })
 }
 
-/** The session staff who can lead a group (activeStaff): group leads first. */
+/** The staff of the session who can lead a group, never the v-team (activeStaff): group leads first. */
 async function groupStaff(db: DbOrTx, sessionId: string): Promise<SessionGroupStaff[]> {
   const rows = await db
     .select({
@@ -98,8 +98,10 @@ async function groupStaff(db: DbOrTx, sessionId: string): Promise<SessionGroupSt
     })
     .from(sessionStaff)
     .innerJoin(users, eq(users.id, sessionStaff.userId))
+    .innerJoin(staffProfiles, eq(staffProfiles.userId, sessionStaff.userId))
     .leftJoin(staffRoles, eq(staffRoles.id, sessionStaff.role))
-    .where(activeStaff(sessionId))
+    // Who led a group of a closed session is still there, even if they passed to the v-team since.
+    .where(and(activeStaff(sessionId), or(eq(staffProfiles.team, 'staff'), isNotNull(sessionStaff.activityGroup))))
   const lead = (person: { role: string | null }) => Number(person.role === GROUP_LEAD_ROLE)
   return rows
     .map(({ firstName, lastName, ...row }) => ({ ...row, name: fullName({ firstName, lastName }) }))
@@ -149,8 +151,18 @@ export async function assignGroup(
   })
 }
 
+/** A group is led by the staff: the v-team is refused. Asked once the convocation is locked (setStaffTeam frees it). */
+async function requireStaffTeam(db: DbOrTx, convocationId: string): Promise<void> {
+  const [person] = await db
+    .select({ team: staffProfiles.team })
+    .from(sessionStaff)
+    .innerJoin(staffProfiles, eq(staffProfiles.userId, sessionStaff.userId))
+    .where(eq(sessionStaff.id, convocationId))
+  if (person?.team !== 'staff') throw new DomainError(409, 'Un gruppo lo guida una persona dello staff, non del v-team')
+}
+
 /**
- * Gives a group its leader, a person of the session staff, or leaves it without one (convocationId null).
+ * Gives a group its leader, a person of the staff (not of the v-team), or leaves it without one (convocationId null).
  * A person leads one group: choosing who leads another one moves them, and that group is left without.
  */
 export async function setGroupLeader(
@@ -166,6 +178,7 @@ export async function setGroupLeader(
   if ((current?.id ?? null) === input.convocationId) return
   // Locked, so that the person cannot decline or be withdrawn before they lead the group.
   const leader = input.convocationId ? await requireActiveConvocation(db, session.id, input.convocationId) : undefined
+  if (leader) await requireStaffTeam(db, leader.id)
   // The unique index allows one leader per group: the current one steps down first.
   if (current) await db.update(sessionStaff).set({ activityGroup: null }).where(eq(sessionStaff.id, current.id))
   if (leader) await db.update(sessionStaff).set({ activityGroup: input.group }).where(eq(sessionStaff.id, leader.id))

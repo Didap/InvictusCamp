@@ -47,6 +47,7 @@ import type {
 } from '../../shared/types/staff'
 import {
   OPEN_CONVOCATIONS,
+  STAFF_TEAMS,
   VISIBLE_TEAMS,
   inStaffArea,
   type ConvocationStatus,
@@ -91,7 +92,7 @@ import type { DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { CANCELLED_REQUEST } from './signatures'
-import { checkLabels } from './staff-labels'
+import { checkLabels, checkRoles } from './staff-labels'
 import { trainingInterestsOf } from './training'
 import { createError } from './errors'
 
@@ -455,8 +456,8 @@ export async function approveApplications(
 }
 
 /**
- * Moves a person between staff and v-team; their convocations keep the role they have. The requests still to answer
- * of resources the new team does not see are cancelled (docs/spec.md 3.6), without emails; those it sees are asked
+ * Moves a person between staff and v-team. The roles of the team they leave go, also from their convocations in the
+ * sessions still open, and who passes to the v-team leads no activity group. The requests still to answer of resources the new team does not see are cancelled (docs/spec.md 3.6), without emails; those it sees are asked
  * when the person opens them.
  */
 export async function setStaffTeam(
@@ -467,17 +468,50 @@ export async function setStaffTeam(
   const profile = await profileOf(db, input.userId, { lock: true })
   if (profile.team === input.team) return false
   // The formula a staff member chose does not follow them, either way: the handler makes the sheet's PDF again.
-  await db.update(staffProfiles).set({ team: input.team, contractType: null }).where(eq(staffProfiles.id, profile.id))
+  const roles = await rolesOfTeam(db, input.team, profile.roles)
+  await db
+    .update(staffProfiles)
+    .set({ team: input.team, contractType: null, roles })
+    .where(eq(staffProfiles.id, profile.id))
+  await leaveTeamRoles(db, input)
+  const dropped = profile.roles.filter(id => !roles.includes(id))
   const cancelled = await cancelUnseenResources(db, input)
   await writeAudit(db, {
     actorUserId: input.actor.userId,
     action: 'staff.team',
     entityType: 'user',
     entityId: input.userId,
-    data: { from: profile.team, to: input.team, ...(cancelled ? { cancelled } : {}) },
+    data: {
+      from: profile.team,
+      to: input.team,
+      ...(dropped.length ? { dropped } : {}),
+      ...(cancelled ? { cancelled } : {}),
+    },
     ip: input.actor.ip ?? null,
   })
   return true
+}
+
+/** The roles among `ids` the people of a team can have, in their order. */
+async function rolesOfTeam(db: DbOrTx, team: StaffTeam, ids: readonly string[]): Promise<string[]> {
+  if (!ids.length) return []
+  const rows = await db.select({ id: staffRoles.id }).from(staffRoles).where(eq(staffRoles.team, team))
+  return ids.filter(id => rows.some(row => row.id === id))
+}
+
+/** In the sessions still open, takes away the roles the new team does not have and, from the v-team, the group led. */
+async function leaveTeamRoles(db: DbOrTx, input: { userId: string; team: StaffTeam }): Promise<void> {
+  const open = db
+    .select({ id: campSessions.id })
+    .from(campSessions)
+    .where(inArray(campSessions.status, [...SESSION_EDITABLE_STATUSES]))
+  const theirs = and(eq(sessionStaff.userId, input.userId), inArray(sessionStaff.sessionId, open))
+  const otherRoles = db.select({ id: staffRoles.id }).from(staffRoles).where(ne(staffRoles.team, input.team))
+  await db
+    .update(sessionStaff)
+    .set({ role: null })
+    .where(and(theirs, inArray(sessionStaff.role, otherRoles)))
+  if (input.team === 'volunteer') await db.update(sessionStaff).set({ activityGroup: null }).where(theirs)
 }
 
 /** Cancels what a person still has to accept of the resources their team does not see; how many. */
@@ -515,13 +549,13 @@ async function cancelUnseenResources(db: DbOrTx, input: { userId: string; team: 
   return rows.length
 }
 
-/** The roles the administration gives a person (docs/spec.md 3.4). Convocations keep the role they have. */
+/** The roles the administration gives a person, of their team (docs/spec.md 3.4). Convocations keep the role they have. */
 export async function setStaffRoles(
   db: DbOrTx,
   input: { userId: string; roles: string[]; actor: Actor },
 ): Promise<void> {
   const profile = await profileOf(db, input.userId, { lock: true })
-  await saveLabels(db, profile, 'roles', await checkLabels(db, 'role', input.roles), input.actor)
+  await saveLabels(db, profile, 'roles', await checkRoles(db, profile.team, input.roles), input.actor)
 }
 
 /** The «Valutazione»: tags of the administration, never shown to the person. */
@@ -749,7 +783,7 @@ async function sessionFor(db: DbOrTx, sessionId: string, options: { editable?: b
 }
 
 /**
- * Adds approved staff to a session as convocations to send (`draft`), each with a role. A person whose
+ * Adds approved staff to a session as convocations to send (`draft`), each with a role of their team. A person whose
  * earlier convocation was declined or cancelled is convoked again; one already convoked is kept as is.
  */
 export async function addConvocations(
@@ -758,24 +792,26 @@ export async function addConvocations(
 ): Promise<{ added: number; kept: number }> {
   await sessionFor(db, input.sessionId, { editable: true })
   const people = [...new Map(input.people.map(person => [person.userId, person])).values()]
-  await checkLabels(
-    db,
-    'role',
-    people.flatMap(person => (person.role ? [person.role] : [])),
-  )
   const userIds = people.map(person => person.userId)
+  // The profiles stay locked: a move to the other team waits, and finds the roles given here.
   const eligible = await db
-    .select({ userId: staffProfiles.userId })
+    .select({ userId: staffProfiles.userId, team: staffProfiles.team })
     .from(staffProfiles)
     .innerJoin(users, eq(users.id, staffProfiles.userId))
     .where(
       and(inArray(staffProfiles.userId, userIds), eq(staffProfiles.status, 'approved'), ne(users.status, 'disabled')),
     )
+    .for('share', { of: staffProfiles })
   if (eligible.length !== userIds.length) {
     throw createError({
       statusCode: 409,
       message: 'Si possono convocare solo persone dello staff approvato con un account attivo',
     })
+  }
+  for (const team of STAFF_TEAMS) {
+    const ofTeam = new Set(eligible.filter(person => person.team === team).map(person => person.userId))
+    const given = people.flatMap(person => (person.role && ofTeam.has(person.userId) ? [person.role] : []))
+    await checkRoles(db, team, given)
   }
   const existing = await db
     .select()
@@ -885,13 +921,18 @@ export async function sendConvocations(
   return { emails, sent: sendable.length, skipped: ids.length - sendable.length }
 }
 
-/** The role of a person in the session, while the convocation is open. */
+/** The role of a person in the session, one of their team or none (null), while the convocation is open. */
 export async function setConvocationRole(
   db: DbOrTx,
-  input: { id: string; role: StaffRole; actor: Actor },
+  input: { id: string; role: StaffRole | null; actor: Actor },
 ): Promise<void> {
   const [row] = await db
-    .select({ id: sessionStaff.id, status: sessionStaff.status, sessionStatus: campSessions.status })
+    .select({
+      id: sessionStaff.id,
+      userId: sessionStaff.userId,
+      status: sessionStaff.status,
+      sessionStatus: campSessions.status,
+    })
     .from(sessionStaff)
     .innerJoin(campSessions, eq(campSessions.id, sessionStaff.sessionId))
     .where(eq(sessionStaff.id, input.id))
@@ -901,7 +942,8 @@ export async function setConvocationRole(
   if (row.status === 'declined' || row.status === 'cancelled') {
     throw createError({ statusCode: 409, message: 'La convocazione è chiusa: aggiungi di nuovo la persona' })
   }
-  await checkLabels(db, 'role', [input.role])
+  const { team } = await profileOf(db, row.userId, { lock: true })
+  if (input.role) await checkRoles(db, team, [input.role])
   await db.update(sessionStaff).set({ role: input.role }).where(eq(sessionStaff.id, row.id))
   await writeAudit(db, {
     actorUserId: input.actor.userId,

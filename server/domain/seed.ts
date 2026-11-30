@@ -487,7 +487,7 @@ const STAFF: {
     last: 'Marino',
     status: 'approved',
     team: 'volunteer',
-    roles: ['coordinator'],
+    roles: ['volunteer_technical'],
     city: 'Maruggio',
     sessions: ['june', 'july', 'september'],
   },
@@ -496,7 +496,7 @@ const STAFF: {
     last: 'Greco',
     status: 'approved',
     team: 'volunteer',
-    roles: ['other'],
+    roles: [],
     city: 'Manduria',
     sessions: ['june'],
   },
@@ -505,7 +505,7 @@ const STAFF: {
     last: 'Romano',
     status: 'approved',
     team: 'volunteer',
-    roles: ['other'],
+    roles: [],
     city: 'Taranto',
     sessions: ['july', 'september'],
   },
@@ -514,7 +514,7 @@ const STAFF: {
     last: 'Leone',
     status: 'applied',
     team: 'volunteer',
-    roles: ['other'],
+    roles: [],
     city: 'Sava',
     sessions: [],
   },
@@ -1053,7 +1053,10 @@ export async function seedDemo(
 
   const byName = (first: string) => staff.find(s => s.firstName === first)!
   // The message an admin writes with the convocation names the session, as the camp numbers them.
-  const convoke = async (session: { id: string; title: string }, rows: [string, ConvocationStatus, StaffRole][]) => {
+  const convoke = async (
+    session: { id: string; title: string },
+    rows: [string, ConvocationStatus, StaffRole | null][],
+  ) => {
     const message = `Ti aspettiamo al camp per ${sessionName(session.title)}.`
     await db.insert(t.sessionStaff).values(
       rows.map(([first, status, role]) => ({
@@ -1080,8 +1083,8 @@ export async function seedDemo(
     ['Lorenzo', 'accepted', 'coordinator'],
     ['Federica', 'draft', 'group_lead'],
     ['Simone', 'sent', 'group_lead'],
-    ['Giulia', 'accepted', 'coordinator'],
-    ['Matteo', 'sent', 'other'],
+    ['Giulia', 'accepted', 'volunteer_technical'],
+    ['Matteo', 'sent', null],
   ])
   await convoke(july, [
     ['Andrea', 'draft', 'activity_lead'],
