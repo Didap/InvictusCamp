@@ -42,6 +42,8 @@ const state = reactive({
   label: '',
   short: '',
   help: '',
+  linkLabel: '',
+  linkUrl: '',
   type: 'select' as FormQuestionType,
   required: false,
   options: [] as OptionRow[],
@@ -65,6 +67,8 @@ watch(open, value => {
     label: question?.label ?? '',
     short: question?.short ?? '',
     help: question?.help ?? '',
+    linkLabel: question?.link?.label ?? '',
+    linkUrl: question?.link?.url ?? '',
     type: question?.type ?? 'select',
     required: question?.required ?? false,
     options: question?.options?.map(option => row(option)) ?? [row(), row()],
@@ -96,9 +100,23 @@ const startsAgain = computed(
 const newlyRequired = computed(() => !!props.saved && !props.saved.required && state.required)
 /** The canteen lists these options with words of its own. */
 const withCanteen = computed(() => props.formKey === 'member' && ['allergies', 'diet'].includes(state.id))
-const limitLabels = computed(() =>
-  state.type === 'multiselect' ? ['Scelte, almeno', 'Scelte, al massimo'] : ['Numero minimo', 'Numero massimo'],
-)
+/** The two limits in words: how many options a family can pick, or which numbers it can write. */
+const limitsHelp = computed(() => {
+  const min = state.min ?? null
+  const max = state.max ?? null
+  if (state.type === 'number') {
+    if (min !== null && max !== null) return `Accetta i numeri da ${min} a ${max}.`
+    if (min !== null) return `Accetta i numeri da ${min} in su.`
+    return max === null ? 'Vuoti: accetta qualsiasi numero.' : `Accetta i numeri fino a ${max}.`
+  }
+  // A minimum does not make the question required: an empty answer is still fine.
+  const optional = state.required ? '' : ' Può anche non rispondere: per obbligarla, spunta «Risposta obbligatoria».'
+  if (min !== null && max !== null) {
+    return `${min === max ? `La famiglia ne sceglie esattamente ${min}.` : `La famiglia ne sceglie da ${min} a ${max}.`}${optional}`
+  }
+  if (min !== null) return `La famiglia ne sceglie almeno ${min}.${optional}`
+  return max === null ? 'Vuoti: la famiglia ne sceglie quante vuole.' : `La famiglia ne sceglie al massimo ${max}.`
+})
 const scaleStarts = [
   { value: 0, label: 'Da 0' },
   { value: 1, label: 'Da 1' },
@@ -150,6 +168,17 @@ function optionItems(option: OptionRow, index: number): DropdownMenuItem[][] {
       },
     ],
     [
+      ...(option.description === undefined
+        ? [
+            {
+              label: 'Aggiungi una spiegazione',
+              icon: 'i-lucide-text',
+              onSelect: () => {
+                option.description = ''
+              },
+            },
+          ]
+        : []),
       {
         label: 'Se la scelgono, chiedi altro',
         icon: 'i-lucide-corner-down-right',
@@ -202,6 +231,7 @@ function draft() {
     label: state.label,
     short: state.short,
     help: state.help,
+    link: state.linkLabel.trim() || state.linkUrl.trim() ? { label: state.linkLabel, url: state.linkUrl } : undefined,
     type: state.type,
     required: state.required,
     options: withOptions.value ? state.options.map(({ key: _, ...option }) => option) : undefined,
@@ -222,6 +252,11 @@ function validate(): FormError[] {
     followUp.value = undefined
     return result.error.issues.map(issue => {
       const option = issue.path[0] === 'options' && typeof issue.path[1] === 'number' ? issue.path[1] + 1 : null
+      if (issue.path[0] === 'link') {
+        return issue.path[1] === 'label'
+          ? { name: 'linkLabel', message: 'Scrivi il testo del link' }
+          : { name: 'linkUrl', message: issue.message }
+      }
       return {
         name: String(issue.path[0] ?? 'label'),
         message: option ? `Opzione ${option}: ${issue.message.toLocaleLowerCase('it')}` : issue.message,
@@ -295,11 +330,29 @@ function onSubmit() {
           name="help"
           hint="Facoltativo"
           :help="
-            takesAnswers ? 'Una frase sotto la domanda, per spiegare cosa serve o perché lo chiediamo.' : undefined
+            takesAnswers ? 'Si legge sotto la domanda, prima delle risposte. Vanno bene anche più righe.' : undefined
           "
         >
           <UTextarea v-model="state.help" :rows="2" :maxlength="1000" autoresize class="w-full" />
         </UFormField>
+        <fieldset class="space-y-3">
+          <legend class="mb-1 flex w-full justify-between text-sm font-semibold text-default">
+            Link sotto la domanda <span class="font-normal text-muted">Facoltativo</span>
+          </legend>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <UFormField label="Testo del link" name="linkLabel">
+              <UInput
+                v-model="state.linkLabel"
+                :maxlength="160"
+                placeholder="Per maggiori info, clicca qui"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Indirizzo" name="linkUrl" help="/privacy apre l’informativa del gestionale.">
+              <UInput v-model="state.linkUrl" inputmode="url" placeholder="https:// oppure /privacy" class="w-full" />
+            </UFormField>
+          </div>
+        </fieldset>
         <UFormField label="Tipo di risposta" name="type" :help="typeHelp">
           <USelect v-model="state.type" :items="typeItems" :disabled="typeItems.length < 2" class="w-full" />
         </UFormField>
@@ -349,6 +402,17 @@ function onSubmit() {
                   @click="state.options.splice(index, 1)"
                 />
               </div>
+              <UFormField v-if="option.description !== undefined" class="ps-4">
+                <UTextarea
+                  v-model="option.description"
+                  :rows="2"
+                  :maxlength="500"
+                  autoresize
+                  placeholder="Spiegazione, sotto l’opzione"
+                  :aria-label="`Opzione ${index + 1}: spiegazione`"
+                  class="w-full"
+                />
+              </UFormField>
               <p v-if="option.alone && state.type === 'multiselect'" class="text-sm text-muted">
                 Va scelta da sola: toglie le altre.
               </p>
@@ -412,14 +476,20 @@ function onSubmit() {
             </UFormField>
           </div>
         </div>
-        <div v-if="state.type === 'number' || state.type === 'multiselect'" class="grid gap-4 sm:grid-cols-2">
-          <UFormField :label="limitLabels[0]" name="min" hint="Facoltativo">
-            <UInputNumber v-model="state.min" class="w-40" />
-          </UFormField>
-          <UFormField :label="limitLabels[1]" name="max" hint="Facoltativo">
-            <UInputNumber v-model="state.max" class="w-40" />
-          </UFormField>
-        </div>
+        <fieldset v-if="state.type === 'number' || state.type === 'multiselect'" class="space-y-3">
+          <legend class="mb-1 text-sm font-semibold text-default">
+            {{ state.type === 'number' ? 'Quali numeri accettare' : 'Quante opzioni può scegliere la famiglia' }}
+          </legend>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <UFormField label="Minimo" name="min" hint="Facoltativo">
+              <UInputNumber v-model="state.min" :min="state.type === 'multiselect' ? 1 : undefined" class="w-40" />
+            </UFormField>
+            <UFormField label="Massimo" name="max" hint="Facoltativo">
+              <UInputNumber v-model="state.max" :min="state.type === 'multiselect' ? 1 : undefined" class="w-40" />
+            </UFormField>
+          </div>
+          <p class="max-w-prose text-sm text-muted" aria-live="polite">{{ limitsHelp }}</p>
+        </fieldset>
 
         <UFormField v-if="takesAnswers" name="required">
           <UCheckbox

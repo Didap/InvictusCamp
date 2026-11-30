@@ -11,7 +11,11 @@ const props = defineProps<{ question: FormQuestion; fields: AnswerFields; text?:
 const say = (value: string | undefined) => (value && props.text ? props.text(value) : value)
 const label = computed(() => say(props.question.label) ?? '')
 const items = computed(() => [
-  ...(props.question.options ?? []).map(option => ({ label: option.label, value: option.id })),
+  ...(props.question.options ?? []).map(({ id, label, description }) => ({
+    label,
+    value: id,
+    description: say(description),
+  })),
   ...(props.question.other ? [{ label: OTHER_LABEL, value: OTHER }] : []),
 ])
 
@@ -66,24 +70,33 @@ function clear() {
   else if (type === 'scale') props.fields.numbers[id] = undefined
   else props.fields.texts[id] = ''
 }
+const TEXT_UI = { label: 'whitespace-pre-wrap', description: 'mb-2 max-w-prose whitespace-pre-wrap' }
 // A group is named by its legend: the label above does not reach the options.
-const GROUP_UI = { legend: 'sr-only' }
-const columns = computed(() => (items.value.length > 5 ? 'grid gap-2 sm:grid-cols-2' : ''))
+const GROUP_UI = { legend: 'sr-only', description: 'whitespace-pre-wrap' }
+/** Explained options read one under the other, with room between them. */
+const explained = computed(() => items.value.some(item => 'description' in item && item.description))
+const columns = computed(() =>
+  explained.value ? 'gap-y-3' : items.value.length > 5 ? 'grid gap-2 sm:grid-cols-2' : '',
+)
 </script>
 
 <template>
   <div v-if="question.type === 'info'" class="rounded-lg border border-default bg-elevated p-4">
-    <p class="font-semibold text-highlighted">{{ label }}</p>
-    <p v-if="help" class="mt-1 max-w-prose text-sm whitespace-pre-line">{{ help }}</p>
+    <p class="font-semibold whitespace-pre-wrap text-highlighted">{{ label }}</p>
+    <p v-if="help" class="mt-1 max-w-prose text-sm whitespace-pre-wrap">{{ help }}</p>
+    <FamiliesFormLink v-if="question.link" :link="question.link" class="mt-2" />
   </div>
+  <!-- What helps to answer comes before the answer: under the question, with the line breaks it was written with. -->
   <UFormField
     v-else
     :name="question.id"
     :label="label"
-    :help="help"
+    :description="help"
     :required="question.required"
     :hint="question.required ? undefined : 'Facoltativo'"
+    :ui="TEXT_UI"
   >
+    <FamiliesFormLink v-if="question.link" :link="question.link" class="mb-3" />
     <UInput
       v-if="question.type === 'text'"
       v-model="fields.texts[question.id]"

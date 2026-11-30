@@ -209,6 +209,38 @@ describe('the form', () => {
     expect(formQuestionSchema.safeParse({ ...twice, options: [optionOf('a')], other: true }).success).toBe(true)
   })
 
+  it('takes a link to a page of the gestionale or to the web, and the explanation of an option', () => {
+    const url = (value: string) => {
+      const result = formQuestionSchema.safeParse({
+        id: 'q',
+        label: 'D',
+        type: 'text',
+        link: { label: 'Clicca qui', url: value },
+      })
+      return result.success ? result.data.link!.url : null
+    }
+    expect(url('/privacy')).toBe('/privacy')
+    expect(url('/famiglia/documenti?x=1#y')).toBe('/famiglia/documenti?x=1#y')
+    expect(url('www.invictuscamp.it/privacy')).toBe('https://www.invictuscamp.it/privacy')
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'https://u:p@a.it', '']) {
+      expect(url(bad), bad).toBeNull()
+    }
+    for (const bad of ['', '/con spazi', 'javascript:alert(1)']) {
+      const link = { label: 'Clicca qui', url: bad }
+      const [issue] = formQuestionSchema.safeParse({ id: 'q', label: 'D', type: 'text', link }).error!.issues
+      expect(issue!.message, bad).toMatch(/^Scrivi /)
+    }
+    // Not a page of this site: another one, with its protocol like any other address.
+    expect(url('//evil.it')).toBe('https://evil.it/')
+    expect(url('/\\evil.it')).toBe('https://evil.it/')
+    const option = { id: 'a', label: 'Sì', description: '  Spiegazione ' }
+    const parsed = formQuestionSchema.parse({ id: 'q', label: 'D', type: 'select', options: [option, optionOf('b')] })
+    expect(parsed.options![0]).toEqual({ id: 'a', label: 'Sì', description: 'Spiegazione' })
+    expect(
+      formQuestionSchema.safeParse({ id: 'q', label: 'D', type: 'text', link: { label: '', url: '/x' } }).success,
+    ).toBe(false)
+  })
+
   it('reads a form saved when the options were texts', () => {
     const old = {
       sections: [

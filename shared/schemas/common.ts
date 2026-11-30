@@ -68,6 +68,21 @@ export const zRequiredText = (max: number) =>
     .min(1, { error: 'Campo obbligatorio' })
     .max(max, { error: `Al massimo ${max} caratteri` })
 
+/**
+ * A web address as `new URL()` writes it, so that it can go in a Location header and compare with itself. Written
+ * without the protocol («www.invictuscamp.it») it gets https. Only http and https; no user and password in it.
+ */
+export const zWebAddress = z
+  .string({ error: 'Scrivi l’indirizzo' })
+  .trim()
+  .min(1, { error: 'Scrivi l’indirizzo' })
+  .max(2000, { error: 'Al massimo 2000 caratteri' })
+  .transform(value => (/^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`))
+  .pipe(z.httpUrl({ error: 'Scrivi un indirizzo valido, per esempio https://www.invictuscamp.it', normalize: true }))
+  .refine(value => !/^https?:\/\/[^/?#]*@/i.test(value), {
+    error: 'Togli il nome utente e la password dall’indirizzo',
+  })
+
 /** A day that exists, YYYY-MM-DD: 2027-02-30 is refused here, not by the database. */
 export const zIsoDay = z.string().refine(isIsoDay, { error: 'Data non valida' })
 

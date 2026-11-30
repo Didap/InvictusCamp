@@ -541,8 +541,7 @@ const DEMO_ANSWERS: FormAnswers = {
   sessionPreferences: ['Sessioni nel weekend (2 notti)', 'Sessioni settimanali estive (4 notti)'],
   accommodationNeeds: ['Bagno senza barriere architettoniche'],
   dog: false,
-  photoConsent: true,
-  publicationConsent: false,
+  photoUse: 'private',
 }
 
 /** An example layout of the camp: villette with a kitchen at the camp, rooms at the B&B Melina. */

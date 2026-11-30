@@ -7,7 +7,12 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { familyRelease, releaseTextDto, renewReleases, saveReleaseText } from '../../server/domain/releases'
 import { assignDocument, documentDetail, setDocumentArchived } from '../../server/domain/signatures'
-import { makeFamily, t, useTestDb } from './helpers'
+import { saveForm } from '../../server/domain/questionnaires'
+import { FORMS } from '../../shared/content/forms'
+import { formSaveSchema } from '../../shared/schemas/questionnaires'
+import type { FormAnswers } from '../../shared/types/forms'
+import { formQuestions } from '../../shared/utils/forms'
+import { makeAdmin, makeFamily, t, useTestDb } from './helpers'
 
 const db = useTestDb()
 const uploadsDir = mkdtempSync(join(tmpdir(), 'invictus-release-'))
@@ -18,7 +23,7 @@ describe('release', () => {
     const { user, family } = await makeFamily(db, {
       name: 'Famiglia Rossi',
       formStatus: 'submitted',
-      formAnswers: { photoConsent: true, publicationConsent: false },
+      formAnswers: { photoUse: 'private' },
     })
     const actor = { userId: user.id, ip: null }
     const input = { familyId: family.id, ctx, uploadsDir, actor }
@@ -50,7 +55,7 @@ describe('release', () => {
     // An answer changes: a new release, the old one archived and its signature cancelled.
     await db
       .update(t.families)
-      .set({ formAnswers: { photoConsent: true, publicationConsent: true } })
+      .set({ formAnswers: { photoUse: 'promotional' } })
       .where(eq(t.families.id, family.id))
     expect(await familyRelease(db, input)).toHaveLength(1)
     const [old] = await db.select().from(t.documents).where(eq(t.documents.id, document!.id))
@@ -87,7 +92,7 @@ describe('release', () => {
     expect(await familyRelease(db, input)).toEqual([])
     await db
       .update(t.families)
-      .set({ formAnswers: { photoConsent: false, publicationConsent: false } })
+      .set({ formAnswers: { photoUse: 'none' } })
       .where(eq(t.families.id, family.id))
     expect(await familyRelease(db, input)).toHaveLength(1)
   })
@@ -96,7 +101,7 @@ describe('release', () => {
     const { user, family } = await makeFamily(db, {
       name: 'Famiglia Bianchi',
       formStatus: 'submitted',
-      formAnswers: { photoConsent: true, publicationConsent: false },
+      formAnswers: { photoUse: 'private' },
     })
     await db.insert(t.familyMembers).values({
       familyId: family.id,
@@ -141,5 +146,75 @@ describe('release', () => {
     expect(await releaseTextDto(db)).toMatchObject({ revision: 1, inForce: 1, outdated: 0 })
     // In force with the text of the camp: nothing to redo.
     expect(await familyRelease(db, { familyId: family.id, ctx, uploadsDir, actor })).toEqual([])
+  })
+})
+
+describe('release and the question on photos', () => {
+  async function familyWith(formAnswers: FormAnswers) {
+    const { user, family } = await makeFamily(db, { name: 'Famiglia Verdi', formStatus: 'submitted', formAnswers })
+    await db.insert(t.familyMembers).values({
+      familyId: family.id,
+      firstName: 'Anna',
+      lastName: 'Verdi',
+      relationship: 'parent',
+      birthDate: '1985-04-12',
+      isReferent: true,
+    })
+    const input = { familyId: family.id, ctx, uploadsDir, actor: { userId: user.id, ip: null } }
+    const inForce = async () =>
+      (
+        await db
+          .select({ id: t.documents.id })
+          .from(t.documents)
+          .where(and(eq(t.documents.familyId, family.id), isNull(t.documents.archivedAt)))
+      ).map(row => row.id)
+    const answer = (answers: FormAnswers) =>
+      db.update(t.families).set({ formAnswers: answers }).where(eq(t.families.id, family.id))
+    return { user, family, input, inForce, answer }
+  }
+
+  it('keeps the release of who answered the two questions of before, until it answers the new one', async () => {
+    const { input, inForce, answer } = await familyWith({ photoConsent: true, publicationConsent: false })
+    expect(await familyRelease(db, input)).toHaveLength(1)
+    const [release] = await inForce()
+    // Nothing changed: not redone, and not among those with a text of before.
+    expect(await familyRelease(db, input)).toEqual([])
+    expect(await inForce()).toEqual([release])
+    expect(await releaseTextDto(db)).toMatchObject({ inForce: 1, outdated: 0 })
+    // The new answer makes it again.
+    await answer({ photoConsent: true, publicationConsent: false, photoUse: 'private' })
+    expect(await familyRelease(db, input)).toHaveLength(1)
+    expect(await inForce()).not.toEqual([release])
+    // Without any of them there is no release.
+    await answer({})
+    expect(await familyRelease(db, input)).toEqual([])
+    expect(await inForce()).toEqual([])
+  })
+
+  it('carries the words of the option; new words alone redo nothing until the administration asks', async () => {
+    const admin = await makeAdmin(db)
+    const { input, inForce } = await familyWith({ photoUse: 'private' })
+    await familyRelease(db, input)
+    const [release] = await inForce()
+    const form = structuredClone(FORMS.family.content.sections)
+    const options = formQuestions(form).find(item => item.id === 'photoUse')!.options!
+    const save = async (revision: number) =>
+      saveForm(db, {
+        values: formSaveSchema.parse({ key: 'family', revision, sections: form }),
+        actor: { userId: admin.id, ip: null },
+      })
+    // Words of an option this family did not choose: its release has nothing of them.
+    options.find(option => option.id === 'none')!.label = 'Niente foto'
+    await save(0)
+    expect(await releaseTextDto(db)).toMatchObject({ inForce: 1, outdated: 0 })
+    options.find(option => option.id === 'private')!.description = 'Restano tra le famiglie.'
+    await save(1)
+    expect((await releaseTextDto(db)).words.private).toBe('«Uso privato»: restano tra le famiglie.')
+    expect(await releaseTextDto(db)).toMatchObject({ inForce: 1, outdated: 1 })
+    expect(await familyRelease(db, input)).toEqual([])
+    expect(await inForce()).toEqual([release])
+    const { renewed } = await renewReleases(db, { ...input, revision: 0 })
+    expect(renewed).toBe(1)
+    expect(await releaseTextDto(db)).toMatchObject({ inForce: 1, outdated: 0 })
   })
 })
