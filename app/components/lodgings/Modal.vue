@@ -51,7 +51,7 @@ async function onSubmit(event: FormSubmitEvent<LodgingValues>) {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
     :title="lodging ? 'Modifica l’alloggio' : 'Nuovo alloggio'"
     description="Vale per tutte le sessioni: le famiglie già assegnate restano dove sono."
@@ -102,5 +102,5 @@ async function onSubmit(event: FormSubmitEvent<LodgingValues>) {
         </div>
       </UForm>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

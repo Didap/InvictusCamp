@@ -364,7 +364,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         <IcPdfViewer :src="`/api/files/${doc.file.id}`" :title="doc.title" />
       </IcSection>
 
-      <UModal
+      <IcScreen
         v-model:open="copiesOpen"
         title="Copie firmate"
         description="Ogni copia è il documento originale con in fondo la pagina che certifica la firma."
@@ -401,11 +401,11 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
             </li>
           </ul>
         </template>
-      </UModal>
+      </IcScreen>
       <template v-if="!doc.generated">
         <DocumentsAssignModal v-model:open="assignOpen" :document-id="doc.id" @assigned="reload" />
         <DocumentsDocumentFormModal v-model:open="editOpen" :document="doc" @saved="reload" />
-        <UModal
+        <IcScreen
           v-model:open="replaceOpen"
           title="Sostituisci il file"
           description="Nessuno lo ha ancora firmato: puoi caricare una versione corretta. I codici già inviati smettono di valere."
@@ -419,7 +419,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
               @uploaded="onReplaced"
             />
           </template>
-        </UModal>
+        </IcScreen>
       </template>
     </template>
   </IcPage>

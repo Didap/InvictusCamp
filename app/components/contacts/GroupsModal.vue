@@ -72,11 +72,10 @@ async function add() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
     title="Gruppi"
     description="Per tenere insieme i contatti: un contatto può stare in più gruppi. Un nome si salva quando esci dal campo."
-    :ui="{ content: 'sm:max-w-xl' }"
   >
     <template #body>
       <ul class="divide-y divide-default rounded-lg border border-default">
@@ -109,5 +108,5 @@ async function add() {
         <UButton type="submit" icon="i-lucide-plus" label="Crea" :disabled="!fresh.trim()" :loading="busy" />
       </form>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

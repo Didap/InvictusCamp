@@ -114,6 +114,15 @@ export function countCards(cards: { kind: MemberKind; hasDisability: boolean }[]
   return counts
 }
 
+/** The cards of a group (in order) that a lower number takes away: the last ones not filled in. */
+export function cardsBeyond<T extends { filled: boolean }>(cards: readonly T[], count: number): T[] {
+  const excess = Math.max(0, cards.length - count)
+  return cards
+    .filter(card => !card.filled)
+    .reverse()
+    .slice(0, excess)
+}
+
 /**
  * The fields of the family data form (/famiglia/profilo): phone and residence required, the composition,
  * and the consent to health data, needed when the family declares a young person with a condition.
@@ -127,6 +136,8 @@ export const familyDataFieldsSchema = familyProfileSchema.extend({
    * with the name, so the others' relationship can name them from the start.
    */
   guestNames: z.array(zText(100)).max(MAX_MEMBERS_OF_A_KIND).default([]),
+  /** The first names of those who already have a card, by its id: the form shows them, and can correct them. */
+  guestCardNames: z.record(z.uuid(), zText(100)).default({}),
   healthConsent: z.boolean().default(false),
 })
 

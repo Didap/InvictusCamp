@@ -123,11 +123,10 @@ async function decline() {
       Il tuo profilo non è attivo: <IcContactLine as="span" lead="per rispondere" />
     </p>
 
-    <UModal
+    <IcScreen
       v-model:open="declineOpen"
       title="Rifiuti la convocazione?"
       :description="`«${c.session.title}», ${dates}. Se vuoi, scrivici il motivo.`"
-      :ui="{ wrapper: 'pe-12', close: 'pointer-coarse:size-11 pointer-coarse:justify-center' }"
     >
       <template #body>
         <UFormField label="Motivo" hint="Facoltativo" help="Lo leggono solo gli organizzatori del camp.">
@@ -152,6 +151,6 @@ async function decline() {
           />
         </div>
       </template>
-    </UModal>
+    </IcScreen>
   </article>
 </template>

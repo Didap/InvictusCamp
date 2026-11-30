@@ -237,7 +237,7 @@ async function submit() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
     title="Assegna la risorsa"
     :description="
@@ -245,7 +245,6 @@ async function submit() {
         ? `Scegli la risorsa che ${fixedPeople ?? 'questa persona'} deve firmare o leggere.`
         : 'Scegli chi deve firmarla o leggerla. Ognuno riceve un’email con il link.'
     "
-    :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
       <form class="space-y-5" @submit.prevent="submit">
@@ -326,5 +325,5 @@ async function submit() {
         </div>
       </form>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

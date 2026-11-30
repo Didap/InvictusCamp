@@ -89,18 +89,18 @@ watch(open, value => {
 const dirty = computed(() => open.value && held() !== opened.value)
 const confirm = useConfirm()
 
+async function canLeave(): Promise<boolean> {
+  if (!dirty.value) return true
+  return confirm({
+    title: 'Esci senza salvare?',
+    description: 'Quello che hai scritto in questa scheda andrà perso.',
+    confirmLabel: 'Esci senza salvare',
+    cancelLabel: 'Continua a scrivere',
+    danger: true,
+  })
+}
 async function close() {
-  if (dirty.value) {
-    const ok = await confirm({
-      title: 'Chiudi senza salvare?',
-      description: 'Quello che hai scritto in questa scheda andrà perso.',
-      confirmLabel: 'Chiudi senza salvare',
-      cancelLabel: 'Continua a scrivere',
-      danger: true,
-    })
-    if (!ok) return
-  }
-  open.value = false
+  if (await canLeave()) open.value = false
 }
 
 const { options } = useEnums()
@@ -113,7 +113,7 @@ const choices = computed(() =>
     const { label, help } = formText(key, props.forms[key].texts, 'choice')
     const locked = key === 'youngWithCondition' && !props.consent
     const description = locked
-      ? 'Per sceglierlo serve il tuo consenso ai dati sulla salute: lo trovi in questa pagina, sotto l’elenco dei componenti.'
+      ? 'Per sceglierlo serve il tuo consenso ai dati sulla salute: lo trovi nella pagina Componenti, sotto l’elenco.'
       : help
     return { value: key, label, description, disabled: locked }
   }),
@@ -185,25 +185,12 @@ async function save() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
     :title="title"
     description="I campi con l’asterisco sono obbligatori."
-    :dismissible="!dirty"
-    :close="false"
-    :ui="{ content: 'sm:max-w-2xl' }"
+    :before-back="canLeave"
   >
-    <!-- Not the built-in close: it would close at once, without asking about the changes. -->
-    <template #actions>
-      <UButton
-        icon="i-lucide-x"
-        color="neutral"
-        variant="ghost"
-        aria-label="Chiudi"
-        class="self-start pointer-coarse:size-11 pointer-coarse:justify-center"
-        @click="close"
-      />
-    </template>
     <template #body>
       <UForm
         :schema="memberSchema"
@@ -264,7 +251,7 @@ async function save() {
             variant="subtle"
             icon="i-lucide-lock"
             title="Dati sulla salute"
-            description="Per indicare allergie, intolleranze e, per i ragazzi, patologie e disabilità serve prima il tuo consenso: lo trovi in questa pagina, sotto l’elenco dei componenti."
+            description="Per indicare allergie, intolleranze e, per i ragazzi, patologie e disabilità serve prima il tuo consenso: lo trovi nella pagina Componenti, sotto l’elenco."
           />
         </template>
 
@@ -279,5 +266,5 @@ async function save() {
         </div>
       </UForm>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

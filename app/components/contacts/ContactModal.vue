@@ -49,7 +49,7 @@ async function onSubmit() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
     :title="contact ? 'Modifica il contatto' : 'Aggiungi un contatto'"
     description="Resta nell’anagrafica: non parte nessuna email."
@@ -79,5 +79,5 @@ async function onSubmit() {
         </div>
       </UForm>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

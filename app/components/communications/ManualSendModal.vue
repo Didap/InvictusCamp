@@ -84,11 +84,10 @@ async function send() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
     :title="`Invia a mano «${email.label}»`"
     description="Parte adesso, con il testo salvato, anche se l’email è spenta."
-    :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
       <div class="space-y-5">
@@ -117,5 +116,5 @@ async function send() {
         </div>
       </div>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

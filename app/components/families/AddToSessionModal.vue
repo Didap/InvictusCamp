@@ -124,11 +124,10 @@ async function add() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
     title="Aggiungi a una sessione"
     :description="`Scegli la sessione e il ruolo di ${familyName}.`"
-    :ui="{ content: 'sm:max-w-xl' }"
   >
     <template #body>
       <div class="space-y-6">
@@ -183,5 +182,5 @@ async function add() {
         />
       </div>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

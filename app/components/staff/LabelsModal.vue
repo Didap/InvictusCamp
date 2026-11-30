@@ -113,11 +113,10 @@ const usage = (item: { people: number; convocations?: number }) => holders(item)
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
     title="Ruoli e valutazione"
     description="I ruoli li dai tu, e ogni squadra ha i suoi. La valutazione è la stessa per staff e v-team e la vedi solo tu. Un nome si salva quando esci dal campo."
-    :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
       <UTabs v-model="kind" :items="kindItems" :content="false" variant="link" class="mb-4 w-full" />
@@ -199,5 +198,5 @@ const usage = (item: { people: number; convocations?: number }) => holders(item)
         <UButton type="submit" icon="i-lucide-plus" label="Aggiungi" :disabled="!fresh.name.trim()" :loading="busy" />
       </form>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

@@ -67,7 +67,7 @@ async function send() {
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="title" :description="description">
+  <IcScreen v-model:open="open" :title="title" :description="description">
     <template #body>
       <div class="space-y-5">
         <div>
@@ -108,5 +108,5 @@ async function send() {
         <UButton class="pointer-coarse:min-h-11" icon="i-lucide-send" :label="title" :loading="sending" @click="send" />
       </div>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

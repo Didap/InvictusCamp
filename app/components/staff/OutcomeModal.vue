@@ -50,7 +50,7 @@ async function send() {
 </script>
 
 <template>
-  <UModal v-model:open="open" title="Comunica l’esito" :description="`Partirà 1 email a ${name} (${email}).`">
+  <IcScreen v-model:open="open" title="Comunica l’esito" :description="`Partirà 1 email a ${name} (${email}).`">
     <template #body>
       <UForm :id="formId" :schema="staffOutcomeSchema" :state="state" class="space-y-4" @submit="send">
         <UAlert
@@ -101,5 +101,5 @@ async function send() {
         />
       </div>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

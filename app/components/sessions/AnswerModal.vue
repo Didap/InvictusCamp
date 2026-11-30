@@ -39,12 +39,7 @@ function submit() {
 </script>
 
 <template>
-  <UModal
-    v-model:open="open"
-    :title="title"
-    :description="description"
-    :ui="{ wrapper: 'pe-12', close: 'pointer-coarse:size-11 pointer-coarse:justify-center' }"
-  >
+  <IcScreen v-model:open="open" :title="title" :description="description">
     <template v-if="$slots.description" #description><slot name="description" /></template>
     <template #body>
       <form :id="formId" class="space-y-5" @submit.prevent="submit">
@@ -73,5 +68,5 @@ function submit() {
         />
       </div>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

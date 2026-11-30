@@ -46,12 +46,7 @@ const details = computed(() =>
 </script>
 
 <template>
-  <USlideover
-    v-model:open="open"
-    :title="email?.subject ?? 'Email'"
-    description="Dal registro delle email"
-    :ui="{ content: 'sm:max-w-2xl' }"
-  >
+  <IcScreen v-model:open="open" :title="email?.subject ?? 'Email'" description="Dal registro delle email">
     <template #body>
       <div v-if="loading" class="space-y-3" aria-busy="true">
         <USkeleton class="h-5 w-2/3" />
@@ -94,5 +89,5 @@ const details = computed(() =>
         />
       </div>
     </template>
-  </USlideover>
+  </IcScreen>
 </template>

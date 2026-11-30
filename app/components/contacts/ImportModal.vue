@@ -97,11 +97,10 @@ async function onImport() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
     title="Importa un elenco"
     description="Incolla le righe o scegli un file CSV: prima di salvare vedi cosa entra. Non parte nessuna email."
-    :ui="{ content: 'sm:max-w-3xl' }"
   >
     <template #body>
       <div class="space-y-5">
@@ -226,5 +225,5 @@ async function onImport() {
         </div>
       </div>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

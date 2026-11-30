@@ -64,6 +64,7 @@ const familyData = (values: Partial<FamilyDataInput> = {}): FamilyDataInput => (
   phone: '',
   composition: { adults: 1, youngWithCondition: 0, youngWithoutCondition: 1 },
   guestNames: [],
+  guestCardNames: {},
   healthConsent: false,
   answers: ANSWERS,
   ...values,
@@ -490,6 +491,32 @@ describe('family data', () => {
     })
     expect(await auditRows('family.health_consent')).toHaveLength(1)
     expect(await auditRows('member.health_update')).toHaveLength(1)
+
+    // The form shows the names already on the cards, and corrects them; none can be left empty.
+    const { guests } = await familyProfile(db, saved.family)
+    expect(guests).toEqual([{ id: card.id, firstName: 'Matteo', filled: false }])
+    const two = { adults: 1, youngWithCondition: 2, youngWithoutCondition: 0 }
+    await expect(
+      saveFamilyData(db, {
+        familyId: family.id,
+        data: { ...data, composition: two, guestCardNames: { [card.id]: '' }, guestNames: ['Sara'] },
+        actor,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, data: { missing: ['guestNames'] } })
+    const renamed = await saveFamilyData(db, {
+      familyId: family.id,
+      data: { ...data, composition: two, guestCardNames: { [card.id]: 'Mattia' }, guestNames: ['Sara'] },
+      actor,
+    })
+    expect((await familyProfile(db, renamed.family)).guests.map(guest => guest.firstName)).toEqual(['Mattia', 'Sara'])
+    // The last one leaves, and an id that is not among the cards left changes nobody.
+    const sara = renamed.cards.find(row => row.firstName === 'Sara')!
+    const back = await saveFamilyData(db, {
+      familyId: family.id,
+      data: { ...data, guestCardNames: { [sara.id]: 'Nessuno' } },
+      actor,
+    })
+    expect((await familyProfile(db, back.family)).guests.map(guest => guest.firstName)).toEqual(['Mattia'])
 
     // A card with only the name the form asked is still the form's: the «-» takes it away, then it comes back.
     const fewer = await saveFamilyData(db, {

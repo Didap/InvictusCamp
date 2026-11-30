@@ -203,7 +203,7 @@ async function saveNotes() {
         </UForm>
       </IcSection>
 
-      <UModal
+      <IcScreen
         v-model:open="editOpen"
         title="Modifica i dati della famiglia"
         description="Per conto della famiglia: la modifica viene registrata. Email e nome del referente sono dell’account (Utenti)."
@@ -215,7 +215,7 @@ async function saveNotes() {
             </template>
           </FamiliesFamilyDataForm>
         </template>
-      </UModal>
+      </IcScreen>
 
       <FamiliesAddToSessionModal
         v-model:open="addOpen"

@@ -140,7 +140,7 @@ async function remove(option: TrainingOptionDto) {
       </ul>
     </IcSection>
 
-    <UModal v-model:open="open" :title="editing ? 'Modifica la proposta' : 'Nuova proposta di formazione'">
+    <IcScreen v-model:open="open" :title="editing ? 'Modifica la proposta' : 'Nuova proposta di formazione'">
       <template #body>
         <UForm
           id="training-form"
@@ -164,6 +164,6 @@ async function remove(option: TrainingOptionDto) {
           <UButton type="submit" form="training-form" label="Salva" :loading="saving" />
         </div>
       </template>
-    </UModal>
+    </IcScreen>
   </IcPage>
 </template>

@@ -181,7 +181,7 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
     :title="document ? 'Modifica la risorsa' : 'Aggiungi una risorsa'"
     :description="
@@ -189,7 +189,6 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
         ? `Cambia titolo, categoria, descrizione, sessione${isLink ? ' o indirizzo' : ''}.`
         : 'Un PDF o un link per staff, v-team e famiglie.'
     "
-    :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
       <UForm
@@ -284,5 +283,5 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
         </div>
       </UForm>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

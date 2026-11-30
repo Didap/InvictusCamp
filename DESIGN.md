@@ -112,6 +112,9 @@ inputs, badges); panels are `rounded-lg` (8px). No shadows on panels; floating l
   one column on phones, two at most on desktop. Submit button at the end, primary.
 - **Calendar**: `<IcCalendarMonth :events>` (month grid on desktop, agenda on phones).
 - **Files**: `<IcFileUpload endpoint>`, `<IcFileLink :file>`, `<IcPdfViewer src title>`.
+- **Full-screen forms**: `<IcScreen v-model:open title description>` for a form or a detail opened from a page:
+  the whole window, «Indietro» at the top left (the browser's and the phone's back button do the same), slots
+  `body` and `footer`. `beforeBack` can refuse, to ask about what is not saved.
 - **Confirmation**: `useConfirm()` before actions that send emails, cancel or remove; the description
   says what happens and how many people receive an email.
 - **Feedback**: `notifySuccess` / `notifyError` toasts (top right); inline `UAlert` for states that
@@ -131,6 +134,6 @@ the word stays only as the name of the admin role.
 Do: one solid primary button per view; show the state and the next step; say how many emails an action
 sends; keep forms short and in plain words; test every page at 390px wide.
 
-Don't: raw hex in components; colour as the only signal; cards inside cards; modals for content that
-deserves a page; tables on phones without a row-list alternative; health details in lists, emails or
+Don't: raw hex in components; colour as the only signal; cards inside cards; popups for forms or content
+(`<IcScreen>` or a page: only a yes or no question, `useConfirm()`, is a dialog); tables on phones without a row-list alternative; health details in lists, emails or
 toasts.

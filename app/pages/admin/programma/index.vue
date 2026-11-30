@@ -132,11 +132,7 @@ async function create(event: { data: z.output<typeof formSchema> }) {
       </ul>
     </template>
 
-    <UModal
-      v-model:open="createOpen"
-      title="Nuovo programma"
-      :ui="{ wrapper: 'pe-12', close: 'pointer-coarse:size-11 pointer-coarse:justify-center' }"
-    >
+    <IcScreen v-model:open="createOpen" title="Nuovo programma">
       <template #body>
         <UForm :id="formId" :schema="formSchema" :state="state" class="space-y-6" @submit="create">
           <UFormField label="Anno" name="year" required>
@@ -163,6 +159,6 @@ async function create(event: { data: z.output<typeof formSchema> }) {
           />
         </div>
       </template>
-    </UModal>
+    </IcScreen>
   </IcPage>
 </template>

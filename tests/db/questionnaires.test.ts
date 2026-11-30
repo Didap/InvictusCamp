@@ -46,6 +46,7 @@ const familyData = (answers: FamilyDataInput['answers'] = ANSWERS): FamilyDataIn
   phone: '',
   composition: { adults: 1, youngWithCondition: 0, youngWithoutCondition: 1 },
   guestNames: [],
+  guestCardNames: {},
   healthConsent: false,
   answers,
 })

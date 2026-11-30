@@ -190,7 +190,7 @@ P0:
   columns family, referent, city, members, questionnaire status, last session. No health details here.
 - `/admin/famiglie/:id`: data and contacts, members with the reserved health section, questionnaire
   answers by section, personal documents, `FamilyHistory`, `UserSignatures`, internal notes (editable,
-  never shown to the family), "Aggiungi a una sessione" (modal: a session from A1's list, titolare or
+  never shown to the family), "Aggiungi a una sessione" (full screen: a session from A1's list, titolare or
   reserve, calls A1's endpoint), "Scrivi alla famiglia" (A5 composer with `?userIds=`).
 - Family side: `/famiglia` home (greeting, what to do next as a short checklist: questionnaire, members,
   health consent, documents to sign; `FamilyInvitations`; next session); `/famiglia/profilo` (family data
@@ -248,7 +248,7 @@ P0:
 - `/admin` Panoramica per spec 3.9 (read the `dataviz` skill before drawing any chart or meter; stat
   tiles with `IcStatCard`, progress as labelled bars, every number links to its list).
 - `/admin/comunicazioni`: tabs Messaggi (sent communications) and Registro email (`email_log` with
-  filters: template, status, recipient; content of non-sensitive emails in a slideover).
+  filters: template, status, recipient; content of non-sensitive emails full screen).
 - `/admin/comunicazioni/nuova`: audience (spec 3.7; prefill from the query string), live count of
   recipients, subject, body, preview with `renderEmail`, confirmation "Invierai N email", send.
   `/admin/comunicazioni/:id`: the message and its recipients with status.

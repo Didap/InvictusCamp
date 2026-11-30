@@ -377,11 +377,7 @@ function answersId(): string {
 </script>
 
 <template>
-  <UModal
-    v-model:open="open"
-    :title="question ? 'Modifica la domanda' : 'Nuova domanda'"
-    :ui="{ content: 'sm:max-w-2xl', wrapper: 'pe-12', close: 'pointer-coarse:size-11 pointer-coarse:justify-center' }"
-  >
+  <IcScreen v-model:open="open" :title="question ? 'Modifica la domanda' : 'Nuova domanda'">
     <template #body>
       <UForm
         :id="formId"
@@ -631,5 +627,5 @@ function answersId(): string {
         </div>
       </div>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

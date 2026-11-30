@@ -2,6 +2,7 @@
 import type { FormError } from '@nuxt/ui'
 import { familyContext, formText } from '#shared/content/forms'
 import {
+  cardsBeyond,
   COMPOSITION_GROUPS,
   familyDataFieldsSchema,
   GUEST_MISSING_MESSAGE,
@@ -48,7 +49,8 @@ const state = reactive({
   phone: '',
   ...residenceForm(null),
   composition: {} as Partial<FamilyComposition>,
-  /** The names of the young people with a condition added now, asked next to their number. */
+  /** The names of the young people with a condition, next to their number: those with a card and those added now. */
+  guestCardNames: {} as Record<string, string>,
   guestNames: [] as string[],
   healthConsent: false,
 })
@@ -58,12 +60,23 @@ const guestsAtLeast = computed(() => guestsMin(profile.value?.formStatus ?? 'dra
 const minOf = (key: keyof FamilyComposition) =>
   Math.max(filledCards.value[key], key === 'youngWithCondition' ? guestsAtLeast.value : 0)
 
-/** The young people with a condition this save adds: the form asks their names now, their cards are born with them. */
-const newGuests = computed(() =>
-  Math.max(0, (state.composition.youngWithCondition ?? 0) - (profile.value?.cards.youngWithCondition ?? 0)),
-)
+const guestCount = computed(() => state.composition.youngWithCondition ?? 0)
+/** The young people with a condition who already have a card, without those a lower number takes away. */
+const guestCards = computed(() => {
+  const cards = profile.value?.guests ?? []
+  const removed = cardsBeyond(cards, guestCount.value)
+  return cards.filter(card => !removed.includes(card))
+})
+/** Those this save adds: their cards are born with the name asked here. */
+const newGuests = computed(() => Math.max(0, guestCount.value - guestCards.value.length))
 const guestLabel = (i: number) =>
-  newGuests.value > 1 ? `${words('guestName').label} ${i + 1}` : words('guestName').label
+  guestCards.value.length + newGuests.value > 1 ? `${words('guestName').label} ${i + 1}` : words('guestName').label
+
+function loadGuestNames() {
+  state.guestNames = []
+  state.guestCardNames = Object.fromEntries((profile.value?.guests ?? []).map(card => [card.id, card.firstName]))
+}
+loadGuestNames()
 
 const { fields, typed, visible, load, answers, problems } = useFormAnswers({
   sections: () => sections.value,
@@ -110,14 +123,15 @@ function fieldHelp(field: (typeof COMPOSITION_GROUPS)[number]): string | undefin
 }
 
 /** Declaring a young person with a condition is health data: the consent comes with it, the first time. */
-const needsConsent = computed(
-  () => (state.composition.youngWithCondition ?? 0) > 0 && !profile.value?.healthDataConsentAt,
-)
+const needsConsent = computed(() => guestCount.value > 0 && !profile.value?.healthDataConsentAt)
 
 function validate(): FormError[] {
   const errors: FormError[] = problems()
-  if ((state.composition.youngWithCondition ?? 0) < guestsAtLeast.value) {
+  if (guestCount.value < guestsAtLeast.value) {
     errors.push({ name: 'composition.youngWithCondition', message: GUEST_MISSING_MESSAGE })
+  }
+  for (const { id } of guestCards.value) {
+    if (!state.guestCardNames[id]?.trim()) errors.push({ name: `guestCardNames.${id}`, message: 'Scrivi il nome' })
   }
   for (let i = 0; i < newGuests.value; i++) {
     if (!state.guestNames[i]?.trim()) errors.push({ name: `guestNames.${i}`, message: 'Scrivi il nome' })
@@ -144,7 +158,7 @@ async function save() {
       },
     })
     profile.value = result.profile
-    state.guestNames = []
+    loadGuestNames()
     state.healthConsent = false
     const title = firstTime ? 'Dati confermati' : 'Dati salvati'
     const removed = result.cardsRemoved
@@ -258,13 +272,22 @@ async function save() {
               />
             </UFormField>
             <div
-              v-if="field.key === 'youngWithCondition' && newGuests"
+              v-if="field.key === 'youngWithCondition' && guestCards.length + newGuests"
               class="grid gap-4 border-s-2 border-default ps-4 sm:grid-cols-2"
             >
               <UFormField
+                v-for="(card, i) in guestCards"
+                :key="card.id"
+                :label="guestLabel(i)"
+                :name="`guestCardNames.${card.id}`"
+                required
+              >
+                <UInput v-model="state.guestCardNames[card.id]" autocomplete="off" class="w-full" />
+              </UFormField>
+              <UFormField
                 v-for="(_, i) in newGuests"
                 :key="i"
-                :label="guestLabel(i)"
+                :label="guestLabel(guestCards.length + i)"
                 :name="`guestNames.${i}`"
                 required
               >

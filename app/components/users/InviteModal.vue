@@ -68,7 +68,7 @@ async function onSubmit() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
     title="Invita una persona"
     description="Partirà 1 email con il link per scegliere la password. Il link vale 7 giorni."
@@ -119,5 +119,5 @@ async function onSubmit() {
         </div>
       </UForm>
     </template>
-  </UModal>
+  </IcScreen>
 </template>
