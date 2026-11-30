@@ -22,6 +22,8 @@ watch(
   ([status, team]) => {
     if (status && (status !== session.value?.staffStatus || team !== session.value?.staffTeam)) fetchSession()
   },
+  // Also when coming back to the home: its data is already the new one when the page starts.
+  { immediate: true },
 )
 </script>
 

@@ -347,7 +347,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Chi prepara i pasti',
-            text: 'Riceve, con il nome, allergie e intolleranze alimentari e preferenze alimentari. Delle famiglie riceve anche la selettività alimentare e tutto quello che è scritto nelle altre note da segnalare; dello staff e del v-team non riceve le allergie non alimentari e le altre informazioni.',
+            text: 'Riceve, con il nome, allergie e intolleranze alimentari e preferenze alimentari. Delle famiglie riceve anche la selettività alimentare e tutto quello che è scritto nelle altre note da segnalare, ma non le altre risposte delle schede (per esempio a domande su altre allergie); dello staff e del v-team non riceve le allergie non alimentari e le altre informazioni.',
           },
           {
             label: 'Dove non compaiono',
