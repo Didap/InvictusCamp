@@ -17,6 +17,7 @@ import {
   signaturePage,
   updateDocument,
 } from '../../server/domain/signatures'
+import type { Tx } from '../../server/domain/db'
 import { documentOfFile, documentViewLog, recordView } from '../../server/domain/document-views'
 import { changeStaffStatus, setStaffTeam } from '../../server/domain/staff'
 import {
@@ -67,6 +68,22 @@ async function setup() {
 }
 
 const titles = async (userId: string) => (await myStaffResources(db, userId)).map(r => r.title)
+
+const moment = () => new Promise(resolve => setTimeout(resolve, 80))
+/** `second` starts when `first` has done its work but not committed it yet. */
+async function overlapping(first: (tx: Tx) => Promise<unknown>, second: () => Promise<unknown>) {
+  let commit!: () => void
+  const held = new Promise<void>(resolve => (commit = resolve))
+  const one = db.transaction(async tx => {
+    await first(tx)
+    await held
+  })
+  await moment()
+  const two = second()
+  await moment()
+  commit()
+  await Promise.all([one, two])
+}
 
 describe('who sees a resource', () => {
   it('shows it to one team, to both, or to nobody', async () => {
@@ -264,6 +281,27 @@ describe('to accept', () => {
     await openStaffResource(db, { userId: mover.id, documentId: forVolunteers.id })
     expect(await statusOf(forVolunteers.id, mover.id)).toBe('pending')
   })
+
+  it('leaves nobody asked for what they do not see, also when team and request change at once', async () => {
+    const { pdf, set, actor } = await setup()
+    const asks = {
+      visibility: (documentId: string) => (tx: Tx) =>
+        setStaffResource(tx, { documentId, visibility: 'staff', mode: 'accept', ctx, actor }),
+      assignment: (documentId: string) => (tx: Tx) =>
+        assignDocument(tx, ctx, { documentId, target: { type: 'all_staff' }, actor }),
+    }
+    for (const [name, ask] of Object.entries(asks)) {
+      const mover = await person('staff')
+      const document = await pdf()
+      if (name === 'assignment') await set(document.id, 'staff', 'accept')
+      await db.update(t.signatureRequests).set({ status: 'cancelled' }).where(eq(t.signatureRequests.userId, mover.id))
+      // Asked, not yet committed, while the person is being moved.
+      await overlapping(ask(document.id), () =>
+        db.transaction(tx => setStaffTeam(tx, { userId: mover.id, team: 'volunteer', actor })),
+      )
+      expect(await statusOf(document.id, mover.id), name).toBe('cancelled')
+    }
+  })
 })
 
 describe('assigning to the staff', () => {
@@ -303,6 +341,8 @@ describe('links', () => {
     expect(url('www.invictuscamp.it')).toBe('https://www.invictuscamp.it/')
     expect(url(' https://drive.google.com/a?b=c ')).toBe('https://drive.google.com/a?b=c')
     expect(url('https://a.it/città’')).toBe('https://a.it/citt%C3%A0%E2%80%99')
+    // Longer as an address than as it was written: refused now, or it could not be saved again.
+    expect(url(`https://a.it/${'è'.repeat(600)}`)).toBeNull()
     for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'ftp://a.it', 'https://u:p@a.it', 'localhost', '']) {
       expect(url(bad), bad).toBeNull()
     }
@@ -439,6 +479,35 @@ describe('the log', () => {
     const row = (await listDocuments(db)).find(item => item.id === document.id)!
     expect(row.views).toEqual({ seen: 1, audience: 2 })
     expect(row.progress).toEqual({ assigned: 0, signed: 0 })
+  })
+
+  it('is one opening also for two requests at the same moment', async () => {
+    const { link } = await setup()
+    const id = await link('both')
+    const anna = await person('staff')
+    const opening = { documentId: id, userId: anna.id }
+    // The first is written, not yet committed, when the second comes.
+    await overlapping(
+      tx => recordView(tx, opening),
+      () => recordView(db, opening),
+    )
+    expect(await documentViewLog(db, id)).toMatchObject({ seen: 1, logged: 1 })
+  })
+
+  it('does not say that who is not active any more no longer sees it', async () => {
+    const { set, pdf } = await setup()
+    const inactive = await person('staff', 'inactive')
+    const other = await person('volunteer')
+    const document = await pdf()
+    await set(document.id, 'staff', 'consult')
+    await recordView(db, { documentId: document.id, userId: inactive.id, now: at(1) })
+    await recordView(db, { documentId: document.id, userId: other.id, now: at(0) })
+    const log = await documentViewLog(db, document.id)
+    expect(log).toMatchObject({ seen: 0, audience: 0 })
+    expect(log.viewers.map(v => [v.person.userId, v.expected, v.sees])).toEqual([
+      [inactive.id, false, true],
+      [other.id, false, false],
+    ])
   })
 
   it('counts who it is assigned to, each once, and who signed or confirmed as having seen it', async () => {

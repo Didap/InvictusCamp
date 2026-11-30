@@ -73,8 +73,10 @@ export interface ResourceViewer {
   lastAt: string | null
   times: number
   signedAt: string | null
-  /** Among the people it is for now; false for who moved to the other team, or whose account is disabled. */
+  /** Among the people it is for now: counted in «Vista da N su M». */
   expected: boolean
+  /** Can still open it; false for who moved to the other team, or whose account is disabled. */
+  sees: boolean
 }
 
 /** GET /api/admin/documents/:id/views: the log of a resource. */

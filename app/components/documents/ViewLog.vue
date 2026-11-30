@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
-import type { ResourcePerson, ResourceViewer, ResourceViews } from '#shared/types/documents'
+import type { DocumentDetail, ResourcePerson, ResourceViewer, ResourceViews } from '#shared/types/documents'
 import { enumLabel } from '#shared/utils/constants'
 import { formatDateTime, formatNumber, plural } from '#shared/utils/format'
 import { teamPath } from '#shared/utils/routes'
 
 // The log of a resource (docs/spec.md 3.6): who opened it and when, person by person or one opening after the other,
-// and who of the people it is for has not yet. Desktop: a table; phones: a list. `requiresSignature` says how who
-// answered without an opening on record did it.
-const props = defineProps<{ documentId: string; requiresSignature: boolean }>()
+// and who of the people it is for has not yet. Desktop: a table; phones: a list.
+const props = defineProps<{ document: DocumentDetail }>()
 
 const { data, status, error, refresh } = useApiFetch<ResourceViews>(
-  () => `/api/admin/documents/${props.documentId}/views`,
-  { key: `document-views-${props.documentId}`, lazy: true },
+  () => `/api/admin/documents/${props.document.id}/views`,
+  { key: `document-views-${props.document.id}`, lazy: true },
 )
 
 const tab = ref('people')
@@ -45,7 +44,12 @@ const log = computed(() =>
     return person && matches(person) ? [{ person, at }] : []
   }),
 )
-const searchable = computed(() => (data.value?.viewers.length ?? 0) + (data.value?.missing.length ?? 0) > 8)
+/** A short list needs no search; one already written stays, to be cleared. */
+const searchable = computed(
+  () => Boolean(search.value) || (data.value?.viewers.length ?? 0) + (data.value?.missing.length ?? 0) > 8,
+)
+/** Openings beyond the last ones are not listed, nor searched. */
+const older = computed(() => (data.value ? data.value.logged - data.value.log.length : 0))
 
 const group = (person: ResourcePerson) =>
   person.family
@@ -56,8 +60,26 @@ const group = (person: ResourcePerson) =>
 const pathOf = (person: ResourcePerson) =>
   person.family ? `/admin/famiglie/${person.family.id}` : person.team ? teamPath(person.team, person.userId) : undefined
 const answered = (viewer: ResourceViewer) =>
-  `${props.requiresSignature ? 'Firmata' : 'Confermata'} il ${formatDateTime(viewer.signedAt)}`
-const outside = 'Non è più tra chi la vede'
+  `${props.document.requiresSignature ? 'Firmata' : 'Confermata'} il ${formatDateTime(viewer.signedAt)}`
+/** Their group, and why who opened it is not counted among the people it is for. */
+const standing = (viewer: ResourceViewer) =>
+  [group(viewer.person), !viewer.sees ? 'Non è più tra chi la vede' : !viewer.expected ? 'Non attivo' : '']
+    .filter(Boolean)
+    .join(' · ')
+
+const empty = computed(() =>
+  props.document.generated || props.document.archivedAt
+    ? {
+        title: 'Nessuno l’ha aperta',
+        description: props.document.generated
+          ? 'Quando chi deve firmare apre il documento, qui trovi chi è stato e quando.'
+          : 'La risorsa è archiviata: se la ripristini, qui trovi chi la apre, e quando.',
+      }
+    : {
+        title: 'Per ora non la vede nessuno',
+        description: 'Scegli chi la vede o assegnala: qui trovi poi chi l’ha aperta, e quando.',
+      },
+)
 
 const columns: TableColumn<ResourceViewer>[] = [
   { id: 'person', header: 'Persona' },
@@ -88,8 +110,8 @@ const columns: TableColumn<ResourceViewer>[] = [
     <UEmpty
       v-else-if="!data.audience && !data.viewers.length"
       icon="i-lucide-history"
-      title="Per ora non la vede nessuno"
-      description="Scegli chi la vede o assegnala: qui trovi poi chi l’ha aperta, e quando."
+      :title="empty.title"
+      :description="empty.description"
     />
 
     <template v-else>
@@ -126,10 +148,7 @@ const columns: TableColumn<ResourceViewer>[] = [
                 {{ row.original.person.name }}
               </ULink>
               <p v-else class="font-semibold text-highlighted">{{ row.original.person.name }}</p>
-              <p class="text-sm text-muted">
-                {{ group(row.original.person) }}
-                <template v-if="!row.original.expected"> · {{ outside }}</template>
-              </p>
+              <p class="text-sm text-muted">{{ standing(row.original) }}</p>
             </template>
             <template #firstAt-cell="{ row }">
               <template v-if="row.original.firstAt">{{ formatDateTime(row.original.firstAt) }}</template>
@@ -154,9 +173,7 @@ const columns: TableColumn<ResourceViewer>[] = [
                 {{ viewer.person.name }}
               </ULink>
               <p v-else class="font-semibold break-words text-highlighted">{{ viewer.person.name }}</p>
-              <p class="text-sm text-muted">
-                {{ group(viewer.person) }}<template v-if="!viewer.expected"> · {{ outside }}</template>
-              </p>
+              <p class="text-sm text-muted">{{ standing(viewer) }}</p>
               <p v-if="viewer.lastAt" class="text-sm">
                 {{ plural(viewer.times, 'volta', 'volte') }}, l’ultima il {{ formatDateTime(viewer.lastAt) }}
               </p>
@@ -170,7 +187,13 @@ const columns: TableColumn<ResourceViewer>[] = [
       <!-- Who has not yet -->
       <template v-else-if="tab === 'missing'">
         <p v-if="!missing.length" class="text-muted">
-          {{ search ? 'Nessuno corrisponde alla ricerca.' : 'L’hanno vista tutti.' }}
+          {{
+            search
+              ? 'Nessuno corrisponde alla ricerca.'
+              : data.audience
+                ? 'L’hanno vista tutti.'
+                : 'Ora non è rivolta a nessuno: non manca nessuno.'
+          }}
         </p>
         <ul v-else class="divide-y divide-default rounded-lg border border-default bg-elevated">
           <li
@@ -196,23 +219,22 @@ const columns: TableColumn<ResourceViewer>[] = [
         <p v-if="!log.length" class="text-muted">
           {{ search ? 'Nessuna apertura corrisponde alla ricerca.' : 'Nessuna apertura registrata.' }}
         </p>
-        <template v-else>
-          <ol class="divide-y divide-default rounded-lg border border-default bg-elevated">
-            <li
-              v-for="(entry, index) in log"
-              :key="index"
-              class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3"
-            >
-              <span class="font-semibold break-words text-highlighted">{{ entry.person.name }}</span>
-              <span class="text-sm text-muted">
-                {{ group(entry.person) }} · <span class="tabular-nums">{{ formatDateTime(entry.at) }}</span>
-              </span>
-            </li>
-          </ol>
-          <p v-if="data.logged > data.log.length" class="mt-3 text-sm text-muted">
-            Le ultime {{ data.log.length }} di {{ formatNumber(data.logged) }}.
-          </p>
-        </template>
+        <ol v-else class="divide-y divide-default rounded-lg border border-default bg-elevated">
+          <li
+            v-for="(entry, index) in log"
+            :key="index"
+            class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3"
+          >
+            <span class="font-semibold break-words text-highlighted">{{ entry.person.name }}</span>
+            <span class="text-sm text-muted">
+              {{ group(entry.person) }} · <span class="tabular-nums">{{ formatDateTime(entry.at) }}</span>
+            </span>
+          </li>
+        </ol>
+        <p v-if="older > 0" class="mt-3 text-sm text-muted">
+          {{ search ? 'La ricerca guarda le ultime' : 'Le ultime' }} {{ data.log.length }} aperture di
+          {{ formatNumber(data.logged) }}. In «Chi l’ha vista» ci sono tutte le persone.
+        </p>
       </template>
     </template>
   </IcSection>

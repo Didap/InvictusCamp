@@ -5,9 +5,9 @@ import { todayIso } from '#shared/utils/dates'
 import { formatDayRange, plural } from '#shared/utils/format'
 
 // Assigns a resource (docs/spec.md 3.6): to chosen people, all families, all approved staff (one team or both), the
-// families or the staff of a session; optional due date. Of a resource one team sees, the staff is that team. The numbers come from a dry run, and the
-// confirmation says how many emails leave. Fixed parts: `documentId` (the document page), `userIds`
-// (an account page), `sessionId` (the Risorse tab of a session: its families or its staff only).
+// families or the staff of a session; optional due date. Of a resource one team sees, the staff is that team. The
+// numbers come from a dry run, and the confirmation says how many emails leave. Fixed parts: `documentId` (the page of
+// a resource), `userIds` (an account page), `sessionId` (the Risorse tab of a session: its families or its staff only).
 const props = defineProps<{
   documentId?: string
   userIds?: string[]
@@ -39,6 +39,9 @@ const previewError = ref('')
 const previewing = ref(false)
 const saving = ref(false)
 const documentError = ref('')
+// The search of a list would take the id of its field, which its button has already.
+const documentSearch = { id: useId(), placeholder: 'Cerca una risorsa' }
+const peopleSearch = { id: useId(), placeholder: 'Cerca per nome, famiglia o email' }
 
 watch(
   open,
@@ -181,6 +184,11 @@ const summary = computed(() => {
       ? 'L’account non è attivo: potrà ricevere risorse quando avrà scelto la password o sarà riattivato.'
       : 'Nessuna persona corrisponde a questa scelta.'
   }
+  if (!p.created) {
+    return p.recipients === 1
+      ? 'Ha già la risorsa: non parte nessuna email.'
+      : `${p.recipients} persone, e tutte hanno già la risorsa: non parte nessuna email.`
+  }
   const parts = [plural(p.recipients, 'persona', 'persone')]
   if (p.alreadyAssigned) {
     parts.push(
@@ -189,24 +197,24 @@ const summary = computed(() => {
         : `${p.alreadyAssigned} l’hanno già e non ricevono nulla`,
     )
   }
-  if (!p.created) return `${parts.join(', ')}. Tutte hanno già la risorsa: non parte nessuna email.`
   return `${parts.join(', ')}. ${p.created === 1 ? 'Partirà 1 email' : `Partiranno ${p.created} email`}.`
 })
 
 async function submit() {
   documentError.value = documentId.value ? '' : 'Scegli la risorsa da assegnare'
-  if (!documentId.value || !target.value) return
-  await refreshPreview()
-  const count = preview.value?.created ?? 0
-  if (!count) return
-  const ok = await confirm({
-    title: 'Assegnare la risorsa?',
-    description: `${count === 1 ? 'Partirà 1 email' : `Partiranno ${count} email`} con il link per ${verb.value} «${chosenDocument.value?.title ?? 'la risorsa'}».`,
-    confirmLabel: count === 1 ? 'Invia 1 email' : `Invia ${count} email`,
-  })
-  if (!ok) return
+  // Busy from the first click, the confirmation included: a double click asks once.
+  if (!documentId.value || !target.value || saving.value) return
   saving.value = true
   try {
+    await refreshPreview()
+    const count = preview.value?.created ?? 0
+    if (!count) return
+    const ok = await confirm({
+      title: 'Assegnare la risorsa?',
+      description: `${count === 1 ? 'Partirà 1 email' : `Partiranno ${count} email`} con il link per ${verb.value} «${chosenDocument.value?.title ?? 'la risorsa'}».`,
+      confirmLabel: count === 1 ? 'Invia 1 email' : `Invia ${count} email`,
+    })
+    if (!ok) return
     const result = await api<AssignResult>(`/api/admin/documents/${documentId.value}/assign`, {
       method: 'POST',
       body: { target: target.value, dueDate: state.dueDate || null },
@@ -247,7 +255,7 @@ async function submit() {
             :items="documentItems"
             value-key="value"
             placeholder="Scegli una risorsa"
-            :search-input="{ placeholder: 'Cerca una risorsa' }"
+            :search-input="documentSearch"
             class="w-full"
           />
           <template v-if="!documentItems.length && options" #help>
@@ -267,7 +275,7 @@ async function submit() {
             multiple
             :filter-fields="['label', 'description']"
             placeholder="Cerca per nome, famiglia o email"
-            :search-input="{ placeholder: 'Cerca per nome, famiglia o email' }"
+            :search-input="peopleSearch"
             class="w-full"
           />
         </UFormField>

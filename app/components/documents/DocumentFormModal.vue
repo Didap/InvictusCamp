@@ -5,6 +5,7 @@ import { zWebAddress } from '#shared/schemas/common'
 import type { DocumentDetail, DocumentOptions } from '#shared/types/documents'
 import type { DocumentFormat, ResourceVisibility } from '#shared/utils/constants'
 import { formatDayRange } from '#shared/utils/format'
+import { VISIBILITY_TEXT } from '#shared/utils/resources'
 import { focusFirstError } from '~/utils/errors'
 
 // Adds a resource, a PDF or a link, with who sees it; or edits the details of `document`, whose format stays and
@@ -128,12 +129,7 @@ function validate(): FormError[] {
 function next(): string {
   const verb = isLink.value || !state.requiresSignature ? 'leggerla' : 'firmarla'
   if (visibility.value === NOBODY) return `Ora puoi assegnarla alle persone che devono ${verb}.`
-  return `${ADDED[visibility.value as ResourceVisibility]}, da consultare.`
-}
-const ADDED: Record<ResourceVisibility, string> = {
-  both: 'Staff e v-team la trovano già tra le loro risorse',
-  staff: 'Lo staff la trova già tra le sue risorse',
-  volunteer: 'Il v-team la trova già tra le sue risorse',
+  return `${VISIBILITY_TEXT[visibility.value as ResourceVisibility].added}, da consultare.`
 }
 
 async function submit() {
@@ -249,7 +245,7 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
         <UFormField label="Titolo" name="title" required>
           <UInput v-model="state.title" class="w-full" />
         </UFormField>
-        <div class="grid gap-5 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <UFormField label="Categoria" name="category" required>
             <USelect v-model="state.category" :items="categoryItems" class="w-full" />
           </UFormField>

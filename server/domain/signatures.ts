@@ -50,7 +50,7 @@ import { writeAudit } from './audit'
 import { otpCode, safeEqualHex, sha256 } from './crypto'
 import type { DbOrTx } from './db'
 import { viewSummaries } from './document-views'
-import { requestSignatures, signatureRequestEmails } from './signature-requests'
+import { lockTeams, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { cleanName, deleteStoredFile, readStoredFile, storeFile, type FileRow } from './storage'
 import { DomainError } from './errors'
 import { toWinAnsi, wrap } from './pdf'
@@ -491,8 +491,9 @@ export async function assignDocument(
   ctx: EmailContext,
   input: { documentId: string; target: AssignTarget; dueDate?: string | null; dryRun?: boolean; actor: Actor },
 ): Promise<{ result: AssignResult; messages: EmailMessage[] }> {
+  if (input.target.type === 'all_staff' && !input.dryRun) await lockTeams(db)
   const document = await requireDocument(db, input.documentId, 'share')
-  if (document.archivedAt) throw fail(409, 'Il documento è archiviato: ripristinalo prima di assegnarlo')
+  if (document.archivedAt) throw fail(409, 'La risorsa è archiviata: ripristinala prima di assegnarla')
   assertNotGenerated(document)
   if (input.dueDate && input.dueDate < todayIso()) throw fail(400, 'La scadenza non può essere nel passato')
   const named = input.target.type === 'all_staff' ? input.target.teams : undefined

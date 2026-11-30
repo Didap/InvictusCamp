@@ -42,6 +42,8 @@ watch(
 const codeError = ref('')
 const sending = ref(false)
 const working = ref(false)
+/** Just confirmed: the document was read above, so the outcome does not load it again (it would count as opened). */
+const justRead = ref(false)
 const outcome = useTemplateRef<HTMLElement>('outcome')
 
 /** After signing, the panel is still scrolled down at the form: bring the outcome into view and focus. */
@@ -134,10 +136,12 @@ function onSubmit() {
 async function confirmRead() {
   working.value = true
   try {
-    page.value = await api<SignaturePage>(`/api/signatures/${requestId.value}/read`, {
+    const answered = await api<SignaturePage>(`/api/signatures/${requestId.value}/read`, {
       method: 'POST',
       body: { consent: form.consent },
     })
+    justRead.value = true
+    page.value = answered
     notifySuccess('Lettura confermata')
     await showOutcome()
     await refreshNuxtData('my-signatures')
@@ -234,6 +238,7 @@ async function confirmRead() {
             v-else
             :src="doc.requiresSignature ? copyUrl : fileUrl"
             :title="doc.requiresSignature ? `Copia firmata di ${doc.title}` : doc.title"
+            :card="justRead"
           />
         </IcSection>
         <UButton :to="back" color="neutral" variant="link" icon="i-lucide-arrow-left" label="Torna ai tuoi documenti" />

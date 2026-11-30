@@ -89,7 +89,7 @@ import { loadEmailSettings } from './automatic-emails'
 import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
-import { neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
+import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { CANCELLED_REQUEST } from './signatures'
 import { checkLabels } from './staff-labels'
 import { trainingInterestsOf } from './training'
@@ -463,6 +463,7 @@ export async function setStaffTeam(
   db: DbOrTx,
   input: { userId: string; team: StaffTeam; actor: Actor },
 ): Promise<boolean> {
+  await lockTeams(db)
   const profile = await profileOf(db, input.userId, { lock: true })
   if (profile.team === input.team) return false
   // The formula a staff member chose does not follow them, either way: the handler makes the sheet's PDF again.

@@ -41,9 +41,27 @@ export function whoSees(resource: { visibility: ResourceVisibility | null; audie
   ]
 }
 
-/** «Ora la vedono staff e v-team», after a change of visibility. */
-export const VISIBILITY_DONE: Record<ResourceVisibility, string> = {
-  both: 'Ora la vedono staff e v-team',
-  staff: 'Ora la vede solo lo staff',
-  volunteer: 'Ora la vede solo il v-team',
+/** The sentences about who sees a resource: one team is singular, both are plural. */
+export const VISIBILITY_TEXT: Record<
+  ResourceVisibility,
+  Record<'changed' | 'added' | 'archiving' | 'restored', string>
+> = {
+  both: {
+    changed: 'Ora la vedono staff e v-team',
+    added: 'Staff e v-team la trovano già tra le loro risorse',
+    archiving: 'Staff e v-team non la troveranno più nelle loro risorse.',
+    restored: 'Staff e v-team la ritrovano subito nelle loro risorse.',
+  },
+  staff: {
+    changed: 'Ora la vede solo lo staff',
+    added: 'Lo staff la trova già tra le sue risorse',
+    archiving: 'Lo staff non la troverà più nelle sue risorse.',
+    restored: 'Lo staff la ritrova subito nelle sue risorse.',
+  },
+  volunteer: {
+    changed: 'Ora la vede solo il v-team',
+    added: 'Il v-team la trova già tra le sue risorse',
+    archiving: 'Il v-team non la troverà più nelle sue risorse.',
+    restored: 'Il v-team la ritrova subito nelle sue risorse.',
+  },
 }

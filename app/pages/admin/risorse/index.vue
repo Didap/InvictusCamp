@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '@nuxt/ui'
+import type { EmptyProps, TableColumn } from '@nuxt/ui'
 import type { DocumentListItem } from '#shared/types/documents'
 import { enumLabel, enumMeta, type DocumentAudience } from '#shared/utils/constants'
 import { formatDay } from '#shared/utils/format'
@@ -67,6 +67,39 @@ function clearFilters() {
   search.value = ''
   for (const filter of filters) filter.value = 'all'
 }
+
+/** Why the tab is empty: its filters, or nothing in it. */
+const nothing = computed((): EmptyProps => {
+  if (filtering.value) {
+    return {
+      icon: 'i-lucide-search-x',
+      title: 'Nessuna risorsa corrisponde ai filtri',
+      description: 'Prova a cercare con altre parole o azzera i filtri.',
+      actions: [{ label: 'Azzera i filtri', color: 'neutral', variant: 'outline', onClick: clearFilters }],
+    }
+  }
+  if (tab.value === 'archived') {
+    return {
+      icon: 'i-lucide-archive',
+      title: 'Nessuna risorsa archiviata',
+      description: 'Archivia le risorse che non usi più: escono dalle scelte ma restano qui, con le loro firme.',
+    }
+  }
+  return {
+    icon: 'i-lucide-library',
+    title: 'Nessuna risorsa in uso',
+    description: 'Sono tutte archiviate: aggiungine una, o riapri un’archiviata e ripristinala.',
+    actions: [
+      {
+        label: 'Aggiungi una risorsa',
+        icon: 'i-lucide-plus',
+        color: 'neutral',
+        variant: 'outline',
+        onClick: () => (uploadOpen.value = true),
+      },
+    ],
+  }
+})
 
 const uploadOpen = ref(false)
 async function onCreated(id: string) {
@@ -169,19 +202,7 @@ const columns: TableColumn<DocumentListItem>[] = [
         />
       </div>
 
-      <UEmpty
-        v-if="!rows.length"
-        :icon="filtering ? 'i-lucide-search-x' : 'i-lucide-archive'"
-        :title="filtering ? 'Nessuna risorsa corrisponde ai filtri' : 'Nessuna risorsa archiviata'"
-        :description="
-          filtering
-            ? 'Prova a cercare con altre parole o azzera i filtri.'
-            : 'Archivia le risorse che non usi più: escono dalle scelte ma restano qui, con le loro firme.'
-        "
-        :actions="
-          filtering ? [{ label: 'Azzera i filtri', color: 'neutral', variant: 'outline', onClick: clearFilters }] : []
-        "
-      />
+      <UEmpty v-if="!rows.length" v-bind="nothing" />
 
       <template v-else>
         <UTable

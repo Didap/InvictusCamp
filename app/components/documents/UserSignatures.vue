@@ -2,8 +2,8 @@
 import type { SignatureRequestRow } from '#shared/types/documents'
 import { plural } from '#shared/utils/format'
 
-// CONTRACT (docs/BUILD.md): owned by A4 Risorse. Admin family and staff pages: the documents assigned
-// to one account, with status, reminder, cancellation and signed copy, and "Assegna un documento".
+// CONTRACT (docs/BUILD.md): owned by A4 Risorse. Admin family and staff pages: the resources assigned
+// to one account, with status, reminder, cancellation and signed copy, and "Assegna una risorsa".
 // Props are final. Meant to sit inside a section of the embedding page (it has no heading of its own).
 const props = defineProps<{ userId: string }>()
 

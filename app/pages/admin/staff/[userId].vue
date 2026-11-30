@@ -615,7 +615,7 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
           </ul>
         </IcSection>
 
-        <IcSection title="Firme" description="I documenti assegnati a questa persona e il loro stato.">
+        <IcSection title="Firme" description="Le risorse assegnate a questa persona, da firmare o da leggere.">
           <DocumentsUserSignatures :key="signaturesKey" :user-id="person.userId" />
         </IcSection>
 

@@ -8,6 +8,15 @@ import { documentRequestEmail } from '../emails/signatures'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import type { DbOrTx } from './db'
 
+/**
+ * The team of a person and what a team is asked change one at a time, until the end of the transaction: somebody
+ * moved while their old team is being asked would keep the request of a resource they no longer see. To take before
+ * any row.
+ */
+export async function lockTeams(db: DbOrTx): Promise<void> {
+  await db.execute(sql`select pg_advisory_xact_lock(hashtext('staff_teams'))`)
+}
+
 export interface RequestSignaturesInput {
   documentId: string
   userIds: string[]

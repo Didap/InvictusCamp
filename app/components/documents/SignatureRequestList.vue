@@ -5,7 +5,7 @@ import { enumLabel } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { formatDateTime, formatDay } from '#shared/utils/format'
 
-// The requests of a document (show="person") or of an account (show="document"), for the
+// The requests of a resource (show="person") or of an account (show="document"), for the
 // administration: status, when it was asked and signed, the typed name, reminders, the signed copy.
 // Desktop: a table; phones: a list. Emits `changed` after a reminder or a cancellation.
 const props = defineProps<{ rows: SignatureRequestRow[]; show: 'person' | 'document' }>()
@@ -106,7 +106,7 @@ function dueText(row: SignatureRequestRow): string {
 }
 
 const columns = computed<TableColumn<SignatureRequestRow>[]>(() => [
-  props.show === 'person' ? { id: 'person', header: 'Persona' } : { id: 'document', header: 'Documento' },
+  props.show === 'person' ? { id: 'person', header: 'Persona' } : { id: 'document', header: 'Risorsa' },
   { id: 'status', header: 'Stato' },
   { id: 'requested', header: 'Richiesta' },
   { id: 'signed', header: 'Risposta' },
@@ -140,6 +140,7 @@ const columns = computed<TableColumn<SignatureRequestRow>[]>(() => [
         <DocumentsSignatureStatusBadge
           :status="row.original.status"
           :requires-signature="row.original.document.requiresSignature"
+          resource
         />
       </template>
       <template #requested-cell="{ row }">
@@ -185,10 +186,14 @@ const columns = computed<TableColumn<SignatureRequestRow>[]>(() => [
           <ULink v-else :to="`/admin/risorse/${row.document.id}`" class="block font-semibold text-primary">
             {{ row.document.title }}
           </ULink>
-          <DocumentsSignatureStatusBadge :status="row.status" :requires-signature="row.document.requiresSignature" />
+          <DocumentsSignatureStatusBadge
+            :status="row.status"
+            :requires-signature="row.document.requiresSignature"
+            resource
+          />
           <p class="text-sm text-muted">
             <template v-if="row.status === 'signed'">
-              {{ row.document.requiresSignature ? 'Firmato' : 'Letto' }} il
+              {{ row.document.requiresSignature ? 'Firmata' : 'Letta' }} il
               <span class="whitespace-nowrap">{{ signedText(row) }}</span
               ><template v-if="row.document.requiresSignature"> come «{{ row.signedName }}»</template>
             </template>

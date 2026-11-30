@@ -4,7 +4,7 @@ import type { DocumentDetail, RemindResult } from '#shared/types/documents'
 import { enumLabel, enumMeta } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { formatDateTime, formatDay } from '#shared/utils/format'
-import { ASK_META, askOf } from '#shared/utils/resources'
+import { ASK_META, VISIBILITY_TEXT, askOf } from '#shared/utils/resources'
 
 // One resource, a PDF or a link: who sees it in «Risorse», who must sign or read it and where each person is
 // (reminders, cancellations, signed copies), who opened it and when, its details and a preview. "Assegna" is the
@@ -47,8 +47,8 @@ const rows = computed(() => {
 const statusItems = computed(() => [
   { label: 'Tutti gli stati', value: 'all' },
   { label: doc.value?.requiresSignature ? 'Da firmare' : 'Da leggere', value: 'pending' },
-  { label: doc.value?.requiresSignature ? 'Firmati' : 'Letti', value: 'signed' },
-  { label: 'Annullati', value: 'cancelled' },
+  { label: doc.value?.requiresSignature ? 'Firmate' : 'Lette', value: 'signed' },
+  { label: 'Annullate', value: 'cancelled' },
 ])
 
 const details = computed(() => {
@@ -112,7 +112,7 @@ async function setArchived(archived: boolean) {
       title: generated ? 'Archiviare il documento?' : 'Archiviare la risorsa?',
       description: generated
         ? `${cancelled}Non sarà più in vigore, anche se è già firmato, e non si potrà ripristinare: al prossimo salvataggio dei dati il gestionale ne prepara uno nuovo da firmare.`
-        : `${doc.value?.visibility ? 'Staff e v-team non la troveranno più nelle loro risorse. ' : ''}${cancelled || 'Non comparirà più tra le risorse da assegnare. '}Firme e visualizzazioni restano qui.`,
+        : `${doc.value?.visibility ? `${VISIBILITY_TEXT[doc.value.visibility].archiving} ` : ''}${cancelled || 'Non comparirà più tra le risorse da assegnare. '}Firme e visualizzazioni restano qui.`,
       confirmLabel: 'Archivia',
       danger: generated || count > 0,
     })
@@ -128,7 +128,7 @@ async function setArchived(archived: boolean) {
       result.cancelled
         ? `${result.cancelled === 1 ? 'Annullata 1 richiesta' : `Annullate ${result.cancelled} richieste`}.`
         : !archived && doc.value?.visibility
-          ? `La ritrovano subito nelle loro risorse: ${enumLabel('resourceVisibility', doc.value.visibility).toLowerCase()}.`
+          ? VISIBILITY_TEXT[doc.value.visibility].restored
           : undefined,
     )
     await reload()
@@ -330,7 +330,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         </template>
       </IcSection>
 
-      <DocumentsViewLog :document-id="doc.id" :requires-signature="doc.requiresSignature" />
+      <DocumentsViewLog :document="doc" />
 
       <IcSection title="Dettagli">
         <IcDataList :items="details" :columns="2" />
@@ -375,7 +375,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
               <div class="min-w-0 flex-1">
                 <p class="font-semibold break-words text-highlighted">{{ row.person.familyName ?? row.person.name }}</p>
                 <p class="text-sm text-muted">
-                  <template v-if="row.person.familyName">{{ row.person.name }}, </template>firmato il
+                  <template v-if="row.person.familyName">{{ row.person.name }}, </template>firmata il
                   {{ formatDateTime(row.signedAt) }}
                 </p>
               </div>

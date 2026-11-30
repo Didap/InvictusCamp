@@ -277,8 +277,9 @@ availability or receive convocations. The administration can move a person to th
 - **Risorse** of staff and v-team (`/staff/risorse`): the resources their team sees, «da consultare» or «da leggere e
   accettare» (`documents.staffResource`, always with a visibility; audited `document.staff_resource`; never a release
   or a staff sheet, never archived). A new one starts «da consultare»: nobody is asked anything. On its page the
-  administration changes who sees it and how, each choice saved at once; a confirmation says first how many emails
-  leave and how many requests are cancelled.
+  administration changes who sees it and how, saved together; a confirmation says first how many emails leave and
+  how many requests are cancelled. Asking a team and moving a person to the other one never cross (a lock): nobody
+  is left with a request of what they do not see.
   - To accept: the approved people of the visible teams are asked as with «Assegna» (the request to read or to sign,
     as the resource says, and its email); whoever has no request yet (approved later, re-enabled, moved to the team,
     after a restore) gets it, without an email, when they press «Leggi il documento», «Apri e conferma» or «Leggi e
@@ -289,8 +290,10 @@ availability or receive convocations. The administration can move a person to th
   - Nobody else opens it, not even by its address: a file or a link is for the administration, for whoever it is
     assigned to, and for the staff area of the visible teams; 404 for anyone else.
 - **Visualizzazioni**: every opening of the PDF or the link of a resource by someone who is not an admin is a row of
-  `document_views` (who and when; the same person within ten minutes counts once; signed copies and previews of the
-  administration do not count; browsers that only prefetch neither). The page of the resource shows who opened it
+  `document_views` (who and when; the same person within ten minutes counts once, also for requests at the same
+  moment; signed copies and previews of the administration do not count; browsers that only prefetch neither). On
+  `/firma` the PDF loads by itself only where there is room for it, never on a phone, and not again after the reading
+  is confirmed. The page of the resource shows who opened it
   (first and last time, how many times), one opening after the other, and who of the people it is for has not yet;
   the list shows «Vista da N su M». M is the approved people of the visible teams and whoever it is assigned to, with
   an active account; N also counts who signed or confirmed without an opening on record. Staff and v-team read on
@@ -366,12 +369,13 @@ availability or receive convocations. The administration can move a person to th
   question can have a link («Per maggiori info, clicca qui») to a page of the gestionale or of the web, in a new tab. The
   help and the link come under the question, before the answers, and every text keeps its line breaks. The words of the fields the app needs (name, phone,
   residence, composition, name and birth date of a member…) are edited too; what those fields are is not.
-  A preview shows the form as the family sees it, conditions included.
+  A preview shows the form as the family sees it, conditions included; «Prova a salvare» says what is missing.
 - **Conditions** (`showIf`): a section, a question or a single option shows only when the answers before it say
   so: all the rules or at least one, each comparing a question (is, is not, at least, at most, has an answer,
   has none) or something the app knows (`FORMS[key].sources`: the composition and the region; the kind, age,
   relationship and condition of a member). A hidden question is not asked, is not required and its answer is
-  not kept; a question that depends on it counts it as not answered. A condition reads only what comes before
+  not kept; a question that depends on it counts it as not answered. One made required («Rendi obbligatoria», in its
+  menu or in the question) is so when it shows. A condition reads only what comes before
   it: the editor and the save say what does not work, and taking out a question or an option takes out the rules
   that read it. «Aggiungi una domanda collegata» and «Se la scelgono, chiedi altro» start from the answer.
 - Stored in `questionnaires` (one row per form; no row: the form of the code, `shared/content/forms.ts`), saved

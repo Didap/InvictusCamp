@@ -19,7 +19,7 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
-import { neededContract, requestSignatures } from './signature-requests'
+import { lockTeams, neededContract, requestSignatures } from './signature-requests'
 import { CANCELLED_REQUEST, assertNotGenerated, assignDocument, requireDocument, sourceOf } from './signatures'
 import type { Actor } from './users'
 
@@ -91,6 +91,7 @@ export async function setStaffResource(
     actor: Actor
   },
 ): Promise<{ result: VisibilityResult; messages: EmailMessage[] }> {
+  if (!input.dryRun) await lockTeams(db)
   const document = await requireDocument(db, input.documentId, 'update')
   assertNotGenerated(document)
   if (document.archivedAt && input.visibility) throw new DomainError(409, 'La risorsa è archiviata: ripristinala prima')

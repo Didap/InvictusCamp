@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// Shows a PDF served by the API (same origin, session cookie). On phones a frame is mostly blank or too
-// small to read, so below the sm breakpoint there is no frame: a file card opens the PDF in a new tab.
-defineProps<{ src: string; title: string }>()
-const wide = useMediaQuery('(min-width: 40rem)')
+// Shows a PDF served by the API (same origin, session cookie). On phones, also held sideways, a frame is mostly
+// blank or too small to read: a file card opens the PDF in a new tab. `card` asks for the card anyway: the frame asks
+// for the file by itself, which counts as an opening.
+defineProps<{ src: string; title: string; card?: boolean }>()
+const roomy = useMediaQuery('(min-width: 40rem) and (min-height: 30rem)')
 </script>
 
 <template>
-  <div v-if="wide" class="overflow-hidden rounded-lg border border-default bg-elevated">
+  <div v-if="roomy && !card" class="overflow-hidden rounded-lg border border-default bg-elevated">
     <iframe :src="src" :title="title" class="block h-[70vh] w-full bg-white" />
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-default px-4 py-2 text-sm">
       <span class="text-muted">Non vedi il documento?</span>

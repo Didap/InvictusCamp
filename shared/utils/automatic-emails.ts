@@ -11,7 +11,7 @@ export type AutomaticEmailArea = (typeof AUTOMATIC_EMAIL_AREAS)[number]
 export const AUTOMATIC_EMAIL_AREA_LABELS: Record<AutomaticEmailArea, string> = {
   sessions: 'Sessioni',
   staff: 'Staff',
-  documents: 'Documenti e firme',
+  documents: 'Risorse e firme',
   families: 'Famiglie',
   access: 'Accesso al gestionale',
 }
@@ -112,9 +112,10 @@ const SIGN_BODY = paragraphs(
   'ti chiediamo di leggere e firmare il documento «{documento}».',
   'La firma si fa nel gestionale: ti invieremo via email un codice per confermarla.',
 )
+// A PDF or a link: the words fit both.
 const READ_BODY = paragraphs(
-  'ti chiediamo di leggere il documento «{documento}».',
-  'Quando lo hai letto, confermalo nel gestionale: basta un clic.',
+  'ti chiediamo di leggere «{documento}».',
+  'Quando hai finito, conferma la lettura nel gestionale: basta un clic.',
 )
 const REMOVED_AFTER = 'Se pensi che sia un errore o vuoi saperne di più, contattaci.'
 const NOTHING_TO_DO = 'Non devi fare nulla. Se hai domande, scrivici.'
@@ -402,7 +403,7 @@ export const AUTOMATIC_EMAILS = {
     label: 'Documento da firmare',
     recipient: 'Chi deve firmare',
     trigger:
-      'Quando assegni un documento da firmare o lo metti «Da leggere e accettare», e quando una persona dello staff accetta una convocazione con un contratto da firmare.',
+      'Quando assegni una risorsa da firmare o la metti «Da leggere e accettare», e quando una persona dello staff accetta una convocazione con un contratto da firmare.',
     fields: DOCUMENT_FIELDS,
     defaults: texts({
       subject: 'Documento da firmare, «{documento}»',
@@ -416,7 +417,7 @@ export const AUTOMATIC_EMAILS = {
     area: 'documents',
     label: 'Promemoria di firma',
     recipient: 'Chi non ha ancora firmato',
-    trigger: 'Quando invii un promemoria per un documento da firmare.',
+    trigger: 'Quando invii un promemoria per una risorsa da firmare.',
     fields: DOCUMENT_FIELDS,
     defaults: texts({
       subject: 'Promemoria: documento da firmare, «{documento}»',
@@ -428,30 +429,31 @@ export const AUTOMATIC_EMAILS = {
   },
   'document.read': {
     area: 'documents',
-    label: 'Documento da leggere',
-    recipient: 'Chi deve leggerlo',
-    trigger: 'Quando assegni un documento o un link da leggere, senza firma, o lo metti «Da leggere e accettare».',
+    label: 'Risorsa da leggere',
+    recipient: 'Chi deve leggerla',
+    trigger:
+      'Quando assegni una risorsa (un PDF o un link) da leggere, senza firma, o la metti «Da leggere e accettare».',
     fields: DOCUMENT_FIELDS,
     defaults: texts({
-      subject: 'Documento da leggere, «{documento}»',
+      subject: 'Da leggere: «{documento}»',
       preheader: 'Leggi «{documento}» nel gestionale.',
-      title: 'Hai un documento da leggere',
+      title: 'Ti chiediamo di leggere «{documento}»',
       body: READ_BODY,
-      actionLabel: 'Leggi il documento',
+      actionLabel: 'Apri e leggi',
     }),
   },
   'document.read_reminder': {
     area: 'documents',
     label: 'Promemoria di lettura',
-    recipient: 'Chi non lo ha ancora letto',
-    trigger: 'Quando invii un promemoria per un documento da leggere.',
+    recipient: 'Chi non l’ha ancora letta',
+    trigger: 'Quando invii un promemoria per una risorsa da leggere.',
     fields: DOCUMENT_FIELDS,
     defaults: texts({
-      subject: 'Promemoria: documento da leggere, «{documento}»',
+      subject: 'Promemoria, da leggere: «{documento}»',
       preheader: 'Leggi «{documento}» nel gestionale.',
-      title: 'Promemoria: un documento da leggere',
+      title: 'Promemoria: leggi «{documento}»',
       body: READ_BODY,
-      actionLabel: 'Leggi il documento',
+      actionLabel: 'Apri e leggi',
     }),
   },
   'signature.signed': {

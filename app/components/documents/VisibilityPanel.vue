@@ -2,11 +2,11 @@
 import type { DocumentDetail, VisibilityResult } from '#shared/types/documents'
 import type { ResourceVisibility, StaffResourceMode } from '#shared/utils/constants'
 import { plural } from '#shared/utils/format'
-import { VISIBILITY_DONE } from '#shared/utils/resources'
+import { VISIBILITY_TEXT } from '#shared/utils/resources'
 
 // Who sees a resource in «Risorse» (docs/spec.md 3.6): one team, both, or only who it is assigned to; and whether
-// they only consult it or have to accept it. Each choice is saved at once; when it asks people (emails) or cancels
-// what others still had to answer, a dry run counts them and the confirmation says it first.
+// they only consult it or have to accept it. The choices are saved together: when that asks people (emails) or
+// cancels what others still had to answer, a dry run counts them and the confirmation says it first.
 const props = defineProps<{ document: DocumentDetail }>()
 const emit = defineEmits<{ changed: [] }>()
 
@@ -25,20 +25,56 @@ const visibilityItems = [
 ]
 const modeItems = options('staffResourceMode').map(({ value, label, description }) => ({ value, label, description }))
 
+const choice = reactive({
+  visibility: NOBODY as ResourceVisibility | typeof NOBODY,
+  mode: 'consult' as StaffResourceMode,
+})
+function reset() {
+  choice.visibility = props.document.visibility ?? NOBODY
+  choice.mode = props.document.staffResource ?? 'consult'
+}
+/** The buttons go away with the change: the focus goes back to the choices. */
+const choices = useTemplateRef<HTMLElement>('choices')
+async function focusChoices() {
+  await nextTick()
+  choices.value?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
+}
+let saved = false
+watch(
+  () => [props.document.id, props.document.visibility, props.document.staffResource, props.document.archivedAt],
+  () => {
+    reset()
+    if (saved) focusChoices()
+    saved = false
+  },
+  { immediate: true },
+)
+function cancel() {
+  reset()
+  focusChoices()
+}
+
+const next = computed(() => {
+  const visibility = choice.visibility === NOBODY ? null : choice.visibility
+  return { visibility, mode: visibility && choice.mode }
+})
+const othersSeeIt = computed(() => next.value.visibility !== props.document.visibility)
+const dirty = computed(() => othersSeeIt.value || next.value.mode !== props.document.staffResource)
+const archived = computed(() => Boolean(props.document.archivedAt))
+useLeaveGuard(dirty, 'a chi vede la risorsa')
+
 const saving = ref(false)
-async function change(visibility: ResourceVisibility | null, mode: StaffResourceMode | null) {
-  const next = { visibility, mode: visibility && (mode ?? 'consult') }
-  if (next.visibility === props.document.visibility && next.mode === props.document.staffResource) return
-  const url: string = `/api/admin/documents/${props.document.id}/staff-resource`
+async function save() {
+  if (saving.value) return
   saving.value = true
+  const url: string = `/api/admin/documents/${props.document.id}/staff-resource`
+  const body = { ...next.value }
   try {
-    const preview = await api<VisibilityResult>(url, { method: 'PUT', body: { ...next, dryRun: true } })
+    const preview = await api<VisibilityResult>(url, { method: 'PUT', body: { ...body, dryRun: true } })
     if (!(await confirmed(preview))) return
-    const result = await api<VisibilityResult>(url, { method: 'PUT', body: next })
-    notifySuccess(
-      next.visibility ? VISIBILITY_DONE[next.visibility] : 'Ora la vede solo chi la riceve con «Assegna»',
-      emailsOffNote(result.asked?.emailsOff) || undefined,
-    )
+    const result = await api<VisibilityResult>(url, { method: 'PUT', body })
+    notifySuccess(done(), outcome(result))
+    saved = true
     emit('changed')
   } catch (error) {
     notifyError(error)
@@ -70,14 +106,35 @@ async function confirmed({ asked, cancelled }: VisibilityResult): Promise<boolea
     )
   }
   return confirm({
-    title: asked ? 'Da leggere e accettare?' : 'Cambiare chi la vede?',
+    title: asked ? 'Da leggere e accettare?' : othersSeeIt.value ? 'Cambiare chi la vede?' : 'Solo da consultare?',
     description: parts.join(' '),
     confirmLabel: emails ? `Chiedi e invia ${plural(emails, 'email', 'email')}` : 'Conferma',
     danger: !asked && cancelled > 0,
   })
 }
 
-const disabled = computed(() => saving.value || Boolean(props.document.archivedAt))
+const ASKED: Record<StaffResourceMode, string> = {
+  accept: 'Ora va letta e accettata',
+  consult: 'Ora è solo da consultare',
+}
+/** What changed, for the toast: who sees it, or only what they do with it. */
+function done(): string {
+  const { visibility, mode } = next.value
+  if (!visibility) return 'Ora la vede solo chi la riceve con «Assegna»'
+  return othersSeeIt.value ? VISIBILITY_TEXT[visibility].changed : ASKED[mode!]
+}
+/** The emails that left and the requests cancelled. */
+function outcome({ asked, cancelled }: VisibilityResult): string | undefined {
+  const sent = (asked?.created ?? 0) - (asked?.emailsOff ?? 0)
+  const parts = [
+    sent ? `${sent === 1 ? 'È partita' : 'Sono partite'} ${plural(sent, 'email', 'email')}.` : '',
+    emailsOffNote(asked?.emailsOff),
+    cancelled
+      ? `${cancelled === 1 ? 'Annullata' : 'Annullate'} ${plural(cancelled, 'richiesta ancora aperta', 'richieste ancora aperte')}.`
+      : '',
+  ]
+  return parts.filter(Boolean).join(' ') || undefined
+}
 </script>
 
 <template>
@@ -85,26 +142,34 @@ const disabled = computed(() => saving.value || Boolean(props.document.archivedA
     title="Chi la vede"
     description="La trovano nella loro pagina «Risorse». Chi la riceve con «Assegna» la vede comunque."
   >
-    <div class="grid gap-8 lg:grid-cols-2">
+    <div ref="choices" class="grid gap-8 lg:grid-cols-2">
       <URadioGroup
-        :model-value="document.visibility ?? NOBODY"
+        v-model="choice.visibility"
         :items="visibilityItems"
-        :disabled="disabled"
+        :disabled="archived"
         legend="Visibilità"
         :ui="{ legend: 'mb-2 font-semibold' }"
-        @update:model-value="
-          value => change(value === NOBODY ? null : (value as ResourceVisibility), document.staffResource)
-        "
       />
       <URadioGroup
-        v-if="document.visibility"
-        :model-value="document.staffResource ?? 'consult'"
+        v-if="next.visibility"
+        v-model="choice.mode"
         :items="modeItems"
-        :disabled="disabled"
+        :disabled="archived"
         legend="Cosa ne fanno"
         :ui="{ legend: 'mb-2 font-semibold' }"
-        @update:model-value="value => change(document.visibility, value as StaffResourceMode)"
       />
+    </div>
+    <div v-if="dirty" class="mt-6 flex flex-wrap items-center gap-3">
+      <UButton icon="i-lucide-check" label="Salva" :loading="saving" class="pointer-coarse:min-h-11" @click="save" />
+      <UButton
+        color="neutral"
+        variant="outline"
+        label="Annulla"
+        :disabled="saving"
+        class="pointer-coarse:min-h-11"
+        @click="cancel"
+      />
+      <p class="text-sm text-muted" aria-live="polite">La modifica vale quando salvi.</p>
     </div>
   </IcSection>
 </template>
