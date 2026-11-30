@@ -63,6 +63,26 @@ export function keepsAnswers(
   return from.type === to.type || TYPE_FAMILIES.some(family => family.includes(from.type) && family.includes(to.type))
 }
 
+/** Two options the families read as the same. */
+export const sameLabel = (a: Pick<FormOption, 'label'>, b: Pick<FormOption, 'label'>) =>
+  a.label.trim().toLocaleLowerCase('it') === b.label.trim().toLocaleLowerCase('it')
+
+/**
+ * The option of `options` renamed, since `before`, with the name another one has in `names`. An answer keeps the id of
+ * its option: with the names exchanged it would say something else, to the families and to what the code reads of it.
+ */
+export function renamedAsAnother(
+  options: readonly FormOption[],
+  before: readonly FormOption[],
+  names: readonly FormOption[],
+): FormOption | undefined {
+  return options.find(option => {
+    const was = before.find(old => old.id === option.id)
+    if (!was || sameLabel(was, option)) return false
+    return names.some(name => name.id !== option.id && sameLabel(name, option))
+  })
+}
+
 /** True when a question has an answer (a ticked "no" counts, an empty text does not). */
 export function isAnswered(value: FormAnswer | undefined): boolean {
   if (value === undefined || value === null) return false
