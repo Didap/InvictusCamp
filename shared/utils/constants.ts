@@ -565,7 +565,7 @@ const formQuestionType: Record<FormQuestionType, EnumMeta> = {
     label: 'Testo da leggere',
     icon: 'i-lucide-info',
     color: 'neutral',
-    description: 'Un avviso o una spiegazione: la famiglia non risponde.',
+    description: 'Un avviso o una spiegazione, senza risposta.',
   },
 }
 

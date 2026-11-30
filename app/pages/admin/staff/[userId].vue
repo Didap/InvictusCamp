@@ -274,8 +274,12 @@ const sheet = computed(() => {
     item('address', s.address, 'residence'),
     item('city', formatTown(s), 'residence'),
     item('region', s.region, 'residence'),
-  ].filter(({ asked, value }) => value || (withSheet.value && asked))
+  ]
 })
+/** What the form asks; a candidate has at most what the older form asked. */
+const sheetAsked = computed(() => sheet.value.filter(({ asked, value }) => (withSheet.value ? asked : value)))
+/** Written when the form still asked it: it stays stored, out of the sheet. */
+const sheetNoMore = computed(() => (withSheet.value ? sheet.value.filter(({ asked, value }) => !asked && value) : []))
 /** The answers to the questions of the form, when there is something to show. */
 const answers = computed(() => {
   const p = person.value
@@ -500,15 +504,19 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
       </aside>
 
       <div class="min-w-0 lg:order-1">
-        <IcSection v-if="withSheet || sheet.length || answers" title="Scheda personale" :description="sheetNote">
+        <IcSection v-if="withSheet || sheetAsked.length || answers" title="Scheda personale" :description="sheetNote">
           <div class="space-y-6">
-            <IcDataList :items="sheet" :columns="2" />
+            <IcDataList v-if="sheetAsked.length" :items="sheetAsked" :columns="2" />
             <FamiliesQuestionnaireAnswers
               v-if="answers"
               :answers="answers.answers"
               :form="answers.form"
               :hidden="answers.hidden"
             />
+            <div v-if="sheetNoMore.length">
+              <h3 class="mb-4 font-bold text-highlighted">Dati che il modulo non chiede più</h3>
+              <IcDataList :items="sheetNoMore" :columns="2" />
+            </div>
             <StaffReservedHealth v-if="withSheet" :user-id="person.userId" :consent-at="person.healthConsentAt" />
           </div>
         </IcSection>

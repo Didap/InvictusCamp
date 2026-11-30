@@ -433,7 +433,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Salvando il modulo leggo che una domanda riparte da capo: che vuol dire?',
         answer:
-          'Che le hai cambiato tipo di risposta e le risposte già date non si leggono nel nuovo, per esempio da testo a menu a tendina. Le famiglie rispondono di nuovo e quelle di prima restano nella loro scheda, sotto «Domande non più nel modulo». Se rimetti il tipo di prima, prima di salvare, la domanda torna com’era.',
+          'Che le hai cambiato tipo di risposta e le risposte già date non si leggono nel nuovo, per esempio da testo a menu a tendina. Chi aveva risposto risponde di nuovo; le risposte di prima restano nella scheda della famiglia, o nella pagina della persona dello staff, sotto «Domande non più nel modulo». Se rimetti il tipo di prima, prima di salvare, la domanda torna com’era.',
       },
       {
         question: 'Posso rendere obbligatoria una domanda collegata?',

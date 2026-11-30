@@ -20,7 +20,7 @@ import {
   type StaffSheetValues,
 } from '../../shared/schemas/staff'
 import type { FormAnswers, FormDto, FormQuestion, FormSection } from '../../shared/types/forms'
-import type { StaffHealthDetail, StaffHealthDto, StaffSheet } from '../../shared/types/staff'
+import type { StaffHealthDetail, StaffSheet } from '../../shared/types/staff'
 import type { StaffTeam } from '../../shared/utils/constants'
 import {
   fitAnswers,
@@ -32,6 +32,7 @@ import {
 import { changedKeys } from '../../shared/utils/plain'
 import { staffProfiles } from '../db/schema'
 import { writeAudit } from './audit'
+import { sha256 } from './crypto'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { getForm, requireRevision } from './questionnaires'
@@ -51,7 +52,7 @@ const pick = (answers: FormAnswers, keep: (id: string) => boolean): FormAnswers 
 
 /** The sections, questions included, the form shows for these answers. */
 const shownSections = (form: FormDto, sheet: Partial<StaffSheet>, answers: FormAnswers): FormSection[] =>
-  visibleSections(form.content.sections, answers, sheetContext(sheet))
+  visibleSections(form.content.sections, answers, sheetContext(form.key, form.content.fields, sheet))
 
 /** A stored sheet with the form of a team: what it answers, what it asks, what is left to fill in. */
 export function readSheet(form: FormDto, profile: SheetProfile) {
@@ -86,6 +87,32 @@ export async function sheetMissingOf(db: DbOrTx, profile: SheetProfile): Promise
   return readSheet(await getForm(db, profile.team), profile).missing
 }
 
+/**
+ * What a sheet was when it was read: a save that starts from another one is refused, or a page left open would write
+ * over what was saved since, health answers and their consent included. With the team, whose form it answers.
+ */
+export function sheetVersion(profile: SheetProfile): string {
+  return sha256(
+    JSON.stringify([
+      profile.team,
+      staffSheetOf(profile),
+      joinSheetAnswers(profile),
+      joinHealthAnswers(profile),
+      profile.usefulInfoConsentAt,
+    ]),
+  )
+}
+
+/** 409 when the sheet changed since it was read: another window, the other team. */
+export function requireSheetVersion(profile: SheetProfile, version: unknown): void {
+  if (version === sheetVersion(profile)) return
+  throw new DomainError(
+    409,
+    'Nel frattempo la scheda è cambiata, forse da un’altra finestra: ricontrolla i dati e salva di nuovo.',
+    { reason: 'sheet_changed' },
+  )
+}
+
 // ─── Saving ────────────────────────────────────────────────────────────────────────────────────────
 
 async function lockedProfile(db: DbOrTx, userId: string): Promise<SheetProfile> {
@@ -112,9 +139,7 @@ export async function saveStaffSheet(
   // The form first, then the row: two saves at once (two tabs) each compare with what the other left.
   const form = await getForm(db, input.team, 'share')
   const before = await lockedProfile(db, userId)
-  if (before.team !== input.team) {
-    throw new DomainError(409, 'Nel frattempo la tua squadra è cambiata: ricarica la pagina.')
-  }
+  requireSheetVersion(before, values.version)
   requireRevision(form, values.formRevision)
 
   const sheet: StaffSheet = { ...staffSheetOf(before), ...values.sheet }
@@ -208,14 +233,13 @@ async function auditHealth(db: DbOrTx, profile: SheetProfile, data: Record<strin
 }
 
 /** Deletes the health answers, those to questions taken out too, and withdraws the consent at once. */
-export async function withdrawHealth(db: DbOrTx, input: { userId: string; actor: Actor }): Promise<StaffHealthDto> {
+export async function withdrawHealth(db: DbOrTx, input: { userId: string; actor: Actor }): Promise<void> {
   const before = await lockedProfile(db, input.userId)
   const fields = Object.keys(joinHealthAnswers(before))
   if (fields.length || before.usefulInfoConsentAt) {
     await writeHealth(db, before, null)
     await auditHealth(db, before, { fields, withdrawn: true }, input.actor)
   }
-  return { answers: {}, consentAt: null }
 }
 
 // ─── Reading the health data ───────────────────────────────────────────────────────────────────────

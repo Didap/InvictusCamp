@@ -21,7 +21,7 @@ import {
   type FormView,
   type MemberFormKey,
 } from '../../shared/types/forms'
-import { formQuestions, keepsAnswers, upgradeContent } from '../../shared/utils/forms'
+import { formQuestions, hasOptions, keepsAnswers, upgradeContent } from '../../shared/utils/forms'
 import { fullName } from '../../shared/utils/format'
 import { sameContent } from '../../shared/utils/plain'
 import { questionnaires, users } from '../db/schema'
@@ -46,10 +46,12 @@ function withLock(key: FormKey, question: FormQuestion): FormQuestion {
   const code = CODE_QUESTIONS[key].get(question.id)!
   const { showIf, required, menu, ...rest } = question
   const type = lock.types.includes(question.type) ? question.type : code.type
+  // A kind put back finds its options gone with the one that was refused.
+  const given = question.options ?? (hasOptions(type) ? code.options : undefined)
   const missing = (code.options ?? []).filter(
-    option => lock.options?.includes(option.id) && !question.options?.some(item => item.id === option.id),
+    option => lock.options?.includes(option.id) && !given?.some(item => item.id === option.id),
   )
-  const options = missing.length ? [...(question.options ?? []), ...missing] : question.options
+  const options = missing.length ? [...(given ?? []), ...missing] : given
   return {
     ...rest,
     type,
@@ -193,7 +195,8 @@ export async function saveForm(db: DbOrTx, input: { values: FormSaveValues; acto
   for (const question of next.values()) {
     const old = before.get(question.id)
     // Its answers are where the others of its section are: health data never moves out, nothing else moves in.
-    if (previous.has(question.id) && wasReserved!.has(question.id) !== nowReserved!.has(question.id)) {
+    const health = previous.has(question.id) ? wasReserved!.has(question.id) : !!old?.reserved
+    if (old && health !== nowReserved!.has(question.id)) {
       throw new DomainError(
         400,
         `«${question.label}» non può passare dai dati sulla salute alle altre domande, o viceversa: toglila e creane una nuova.`,
@@ -207,7 +210,9 @@ export async function saveForm(db: DbOrTx, input: { values: FormSaveValues; acto
     }
   }
 
-  const removed = was.filter(question => !next.has(question.id))
+  const removed = was
+    .filter(question => !next.has(question.id))
+    .map(question => (wasReserved!.has(question.id) ? { ...question, reserved: true } : question))
   const content: FormContent = {
     sections,
     retired: [...current.content.retired.filter(question => !next.has(question.id)), ...removed],

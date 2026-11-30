@@ -82,7 +82,7 @@ import { withdrawQueuedEmails } from './email-quota'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { CANCELLED_REQUEST } from './signatures'
 import { getForm, formView } from './questionnaires'
-import { readSheet, sheetMissingOf } from './staff-form'
+import { readSheet, sheetMissingOf, sheetVersion } from './staff-form'
 import { checkLabels, checkRoles } from './staff-labels'
 import { staffSheetDetail } from './staff-sheets'
 import { trainingInterestsOf } from './training'
@@ -1475,6 +1475,7 @@ async function sheetDto(db: DbOrTx, profile: ProfileRow, form: FormDto): Promise
     health: { answers: health, consentAt: iso(profile.usefulInfoConsentAt) },
     missing,
     signature: await sheetSignature(db, profile.userId),
+    version: sheetVersion(profile),
   }
 }
 

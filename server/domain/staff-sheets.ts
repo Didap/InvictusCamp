@@ -6,10 +6,10 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import { FORMS, formText } from '../../shared/content/forms'
 import { joinSheetAnswers } from '../../shared/content/staff-form'
-import type { FormAnswers, FormDto } from '../../shared/types/forms'
+import type { FormDto } from '../../shared/types/forms'
 import type { StaffSheetDetail } from '../../shared/types/staff'
 import { inStaffArea, type UserStatus } from '../../shared/utils/constants'
-import { displayAnswer, fitAnswers, formQuestions, isAnswered } from '../../shared/utils/forms'
+import { displayAnswer, fitAnswers, formQuestions } from '../../shared/utils/forms'
 import { formatDay, formatTown, fullName } from '../../shared/utils/format'
 import { documents, staffProfiles, users } from '../db/schema'
 import type { EmailContext, EmailMessage } from '../emails/types'
@@ -33,60 +33,65 @@ interface SheetAccount {
 }
 
 /**
- * A complete sheet as its PDF has it: the personal data asked and the answers to the questions shown, without those
- * of the health section; null while something is missing. The digest is of the data, not of the words: a label that
- * changes asks nobody to sign again. Its shape is the one it had before the form (the size and the formula with the
- * personal data), so a sheet signed then stays in force.
+ * A sheet as its PDF has it: the personal data asked and the answers to the questions shown, without those of the health
+ * section. The digest is of everything the person gave, also to what is no longer asked, in no order of the form's: a
+ * form that changes asks nobody to sign again, only what they write does. Its shape is the one it had before the forms
+ * (the size and the formula with the personal data), so a sheet signed then stays in force.
  */
 function sheetSource(account: SheetAccount, form: FormDto, profile: SheetProfile) {
   const { sheet, modes, sections, answers, missing } = readSheet(form, profile)
-  if (missing.length) return null
-  const asked = (field: keyof typeof modes) => modes[field] !== 'off'
-  const residence = asked('residence')
   const questions = formQuestions(sections)
   const given = fitAnswers(answers, questions)
-  const others: FormAnswers = {}
-  for (const { id } of questions) {
-    if (id !== 'shirtSize' && id !== 'contractType' && isAnswered(given[id])) others[id] = given[id]!
-  }
-  const data = {
-    account,
-    sheet: {
-      birthDate: asked('birthDate') ? sheet.birthDate : null,
-      birthPlace: asked('birthPlace') ? sheet.birthPlace : null,
-      fiscalCode: asked('fiscalCode') ? sheet.fiscalCode : null,
-      address: residence ? sheet.address : null,
-      city: residence ? sheet.city : null,
-      postalCode: residence ? sheet.postalCode : null,
-      region: residence ? sheet.region : null,
-      province: residence ? sheet.province : null,
-      shirtSize: given.shirtSize ?? null,
-      ...(profile.team === 'staff' ? { contractType: given.contractType ?? null } : {}),
-    },
-    ...(Object.keys(others).length ? { answers: others } : {}),
-  }
-  return { data, sections, given, form, digest: sha256(JSON.stringify(data)) }
+  const { shirtSize = null, contractType = null, ...stored } = joinSheetAnswers(profile)
+  const known = new Set([...formQuestions(form.content.sections), ...form.content.retired].map(({ id }) => id))
+  const others = Object.entries(stored)
+    .filter(([id]) => known.has(id))
+    .map(([id, value]) => [id, Array.isArray(value) ? [...value].sort() : value] as const)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+  const { birthDate, birthPlace, fiscalCode, address, city, postalCode, region, province } = sheet
+  const digest = sha256(
+    JSON.stringify({
+      account,
+      sheet: {
+        birthDate,
+        birthPlace,
+        fiscalCode,
+        address,
+        city,
+        postalCode,
+        region,
+        province,
+        shirtSize,
+        ...(profile.team === 'staff' ? { contractType } : {}),
+      },
+      ...(others.length ? { answers: Object.fromEntries(others) } : {}),
+    }),
+  )
+  return { account, sheet, modes, sections, given, form, digest, complete: !missing.length }
 }
 
 /** The PDF: what the person filled in, and what the signature confirms. */
-function sheetBlocks(source: NonNullable<ReturnType<typeof sheetSource>>): PdfBlock[] {
-  const { account, sheet } = source.data
+function sheetBlocks({ account, sheet, modes, ...source }: ReturnType<typeof sheetSource>): PdfBlock[] {
   const label = (id: string) => formText(source.form.key, source.form.content.texts, id).label
   const field = (name: string, value: string | null | undefined): PdfBlock[] => (value ? [{ label: name }, value] : [])
+  const asked = (id: keyof typeof modes, blocks: PdfBlock[]) => (modes[id] === 'off' ? [] : blocks)
   const section = (heading: string, blocks: PdfBlock[]): PdfBlock[] => (blocks.length ? [{ heading }, ...blocks] : [])
   return [
     { heading: 'Dati personali' },
     ...field('Nome e cognome', fullName(account)),
     ...field('Email', account.email),
     ...field('Telefono', account.phone ?? 'Non indicato'),
-    ...field(label('birthDate'), sheet.birthDate && formatDay(sheet.birthDate, 'long')),
-    ...field(label('birthPlace'), sheet.birthPlace),
-    ...field(label('fiscalCode'), sheet.fiscalCode),
-    ...section(label('residence'), [
-      ...field(label('address'), sheet.address),
-      ...field(label('city'), formatTown(sheet)),
-      ...field(label('region'), sheet.region),
-    ]),
+    ...asked('birthDate', field(label('birthDate'), sheet.birthDate && formatDay(sheet.birthDate, 'long'))),
+    ...asked('birthPlace', field(label('birthPlace'), sheet.birthPlace)),
+    ...asked('fiscalCode', field(label('fiscalCode'), sheet.fiscalCode)),
+    ...asked(
+      'residence',
+      section(label('residence'), [
+        ...field(label('address'), sheet.address),
+        ...field(label('city'), formatTown(sheet)),
+        ...field(label('region'), sheet.region),
+      ]),
+    ),
     ...source.sections.flatMap(({ title, questions }) =>
       section(
         title,
@@ -142,7 +147,7 @@ export async function staffSheetDetail(
       sendsSheet:
         inStaffArea(profile.status) &&
         input.accountStatus !== 'disabled' &&
-        source !== null &&
+        source.complete &&
         source.digest !== current?.digest,
     },
   }
@@ -175,10 +180,11 @@ export async function staffSheetDocument(
   const { profile, ...account } = row
   const current = await sheetInForce(db, input.userId)
   const source = inStaffArea(profile.status) ? sheetSource(account, await getForm(db, profile.team), profile) : null
-  if (current?.digest === source?.digest) return []
+  // The same data, also while something asked since is missing: nothing new to sign.
+  if (source && current?.digest === source.digest) return []
   // The PDF in force no longer matches the sheet: it goes, and a new one comes while the sheet is complete.
   if (current) await setDocumentArchived(db, { documentId: current.id, archived: true, actor: input.actor })
-  if (!source) return []
+  if (!source?.complete) return []
 
   const title = `Scheda personale · ${fullName(account)}`
   const { documentId, requestIds } = await createGeneratedDocument(db, input.uploadsDir, {

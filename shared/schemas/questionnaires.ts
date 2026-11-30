@@ -2,7 +2,7 @@
 // modal of the editor) and the whole form (PUT /api/admin/forms/:key). The rules that need the form already
 // saved (questions the code reads, kinds of answer) are in server/domain/questionnaires.ts.
 import { z } from 'zod'
-import { FORMS } from '../content/forms'
+import { FORMS, formSources } from '../content/forms'
 import {
   FIELD_MODES,
   FORM_KEYS,
@@ -243,7 +243,8 @@ export const formSaveSchema = z
     if (questionIds.size > MAX_FORM_QUESTIONS) {
       ctx.addIssue({ code: 'custom', message: `Al massimo ${MAX_FORM_QUESTIONS} domande in tutto il modulo` })
     }
-    for (const message of conditionProblems(sections, FORMS[key].sources)) ctx.addIssue({ code: 'custom', message })
+    for (const message of conditionProblems(sections, formSources(key, fields)))
+      ctx.addIssue({ code: 'custom', message })
     if (Object.keys(texts).some(id => !FORMS[key].texts.some(text => text.id === id))) {
       ctx.addIssue({ code: 'custom', message: 'Un testo non è di questo modulo' })
     }

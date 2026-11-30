@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import { FORMS, changedFields, changedTexts, fieldMode, formText, lockOf } from '#shared/content/forms'
+import { FORMS, changedFields, changedTexts, fieldMode, formSources, formText, lockOf } from '#shared/content/forms'
 import { formSaveSchema, MAX_FORM_SECTIONS, type FormSaveInput } from '#shared/schemas/questionnaires'
 import {
   isMemberForm,
@@ -104,16 +104,19 @@ const staysIn = (question: FormQuestion) => {
 
 // ─── Conditions ────────────────────────────────────────────────────────────────────────────────────
 
+/** What the app knows besides the answers: not what comes from a field that is not asked. */
+const sources = computed(() => formSources(props.form.key, fields.value))
+
 const allQuestions = computed(
   () => new Map([...definition.value.sources, ...formQuestions(draft.value)].map(question => [question.id, question])),
 )
 const saysWhen = (condition: FormCondition) => `Solo se ${conditionText(condition, id => allQuestions.value.get(id))}`
 /** A question moved above the one it depends on, a rule left without answers. */
-const problems = computed(() => conditionProblems(draft.value, definition.value.sources))
+const problems = computed(() => conditionProblems(draft.value, sources.value))
 
 /** What the conditions of a section can read: what the app knows and the questions of the sections before. */
 const sectionSources = (sectionIndex: number) => [
-  ...definition.value.sources,
+  ...sources.value,
   ...formQuestions(draft.value.slice(0, sectionIndex)).filter(takesAnswer),
 ]
 /** The same for the question at `index` of a section, or for a new one there. */
@@ -523,7 +526,7 @@ const TRY: FormAnswers = {
   '@youngWithoutCondition': 0,
 }
 const trySources = computed(() => {
-  return definition.value.sources.filter(source => dependantsOf(source.id, draft.value) > 0)
+  return sources.value.filter(source => dependantsOf(source.id, draft.value) > 0)
 })
 const tryFields = ref<AnswerFields>(emptyFields())
 const tryContext = computed(() =>

@@ -1,7 +1,7 @@
 // The personal sheet of staff and v-team (/staff/scheda): the codice fiscale, the personal data as the form of the team
 // asks it, the consent to the health answers, and where the answers are stored.
 import { describe, expect, it } from 'vitest'
-import { FORMS, changedFields, fieldMode, reservedIds, sheetContext } from '#shared/content/forms'
+import { FORMS, changedFields, fieldMode, formSources, reservedIds, sheetContext } from '#shared/content/forms'
 import { joinHealthAnswers, joinSheetAnswers, splitHealthAnswers, splitSheetAnswers } from '#shared/content/staff-form'
 import { isFiscalCode, zFiscalCode } from '#shared/schemas/common'
 import {
@@ -127,8 +127,14 @@ describe('the form of a sheet', () => {
       ])
       expect(FORMS[key].content.sections.at(-1)!.questions.some(question => question.required)).toBe(false)
     }
-    expect(sheetContext({ birthDate: '1990-01-01', region: 'Puglia' })).toMatchObject({ '@region': 'Puglia' })
-    expect(sheetContext({ birthDate: '', region: null })).toEqual({})
+    const person = { birthDate: '1990-01-01', region: 'Puglia' }
+    expect(sheetContext('staff', {}, person)).toMatchObject({ '@region': 'Puglia', '@age': expect.any(Number) })
+    expect(sheetContext('staff', {}, { birthDate: '', region: null })).toEqual({})
+    // What is not asked cannot be read.
+    expect(sheetContext('staff', { birthDate: 'off', residence: 'optional' }, person)).toEqual({ '@region': 'Puglia' })
+    expect(formSources('staff', { birthDate: 'off' }).map(({ id }) => id)).toEqual(['@region'])
+    expect(formSources('staff', undefined)).toHaveLength(2)
+    expect(formSources('adults', undefined).map(({ id }) => id)).toContain('@age')
   })
 
   it('stores each answer where the app reads it, and reads it back', () => {

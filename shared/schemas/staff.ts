@@ -93,6 +93,7 @@ export function staffSheetFormSchema(modes: SheetModes) {
       answers: zFormAnswers,
       consent: z.boolean().default(false),
       formRevision: z.number().int().min(0),
+      version: z.string().max(100),
     }),
   )
 }
@@ -101,6 +102,8 @@ export interface StaffSheetValues {
   answers: FormAnswers
   consent: boolean
   formRevision: number
+  /** Of the sheet the page read (StaffSheetSaved). */
+  version: string
 }
 
 /** «Ci mancano: Data di nascita, Residenza e altre 2»: what the home and the sheet say while it is incomplete. */

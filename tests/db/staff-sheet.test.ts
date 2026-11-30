@@ -11,7 +11,7 @@ import { canteenOf } from '../../server/domain/canteen'
 import { getForm, saveForm } from '../../server/domain/questionnaires'
 import { assignDocument, documentDetail, setDocumentArchived } from '../../server/domain/signatures'
 import { myStaffSheet, savedSheet, setStaffTeam, sheetSignature, staffHome } from '../../server/domain/staff'
-import { saveStaffSheet, staffHealthDetail, withdrawHealth } from '../../server/domain/staff-form'
+import { saveStaffSheet, sheetVersion, staffHealthDetail, withdrawHealth } from '../../server/domain/staff-form'
 import { staffSheetDetail, staffSheetDocument } from '../../server/domain/staff-sheets'
 import { formSaveSchema } from '../../shared/schemas/questionnaires'
 import { sheetModes, staffSheetFormSchema } from '../../shared/schemas/staff'
@@ -58,18 +58,21 @@ const rowOf = async (userId: string) =>
 /** As PUT /api/staff/sheet: the body through the schema of the form, then the save in a transaction. */
 async function save(
   userId: string,
-  body: { sheet?: object; answers?: FormAnswers; consent?: boolean; formRevision?: number } = {},
+  body: { sheet?: object; answers?: FormAnswers; consent?: boolean; formRevision?: number; version?: string } = {},
 ) {
-  const { team } = await rowOf(userId)
+  const profile = await rowOf(userId)
+  const { team } = profile
   const form = await getForm(db, team)
-  const { answers, consent, formRevision, ...sheet } = staffSheetFormSchema(sheetModes(team, form.content)).parse({
+  const parsed = staffSheetFormSchema(sheetModes(team, form.content)).parse({
     ...SHEET,
     ...body.sheet,
     answers: body.answers ?? ANSWERS,
     consent: body.consent ?? false,
     formRevision: body.formRevision ?? form.revision,
+    version: body.version ?? sheetVersion(profile),
   })
-  const values = { sheet, answers, consent, formRevision }
+  const { answers, consent, formRevision, version, ...sheet } = parsed
+  const values = { sheet, answers, consent, formRevision, version }
   await db.transaction(tx => saveStaffSheet(tx, { userId, team, values, actor: { userId, ip: null } }))
   return savedSheet(db, await rowOf(userId))
 }
@@ -133,12 +136,39 @@ describe('staff personal sheet', () => {
     await expect(save(user.id, { answers: { ...ANSWERS, shirtSize: 'XXXXL' } })).rejects.toMatchObject({
       statusCode: 400,
     })
+    // What the database cannot hold is left out.
+    expect((await save(user.id, { sheet: { birthPlace: 'Ro\u0000ma' } })).sheet.birthPlace).toBe('Roma')
     const { revision } = await change('staff', sections => sections[0]!.questions.push(text('q1')))
+    expect((await save(user.id, { answers: { ...ANSWERS, q1: 'a\u0000b\ud800' } })).answers.q1).toBe('ab')
     await expect(save(user.id, { formRevision: 0 })).rejects.toMatchObject({
       statusCode: 409,
       data: { reason: 'form_changed' },
     })
     await save(user.id, { formRevision: revision })
+  })
+
+  it('refuses to write over what was saved since the page was opened', async () => {
+    const { user, actor } = await person()
+    await save(user.id)
+    // Two windows: the first saves its health data, the second, opened before, does not delete it.
+    const open = sheetVersion(await rowOf(user.id))
+    await save(user.id, { answers: { ...ANSWERS, ...HEALTH }, consent: true })
+    const conflict = { statusCode: 409, data: { reason: 'sheet_changed' } }
+    await expect(save(user.id, { version: open })).rejects.toMatchObject(conflict)
+    expect((await rowOf(user.id)).usefulInfo).toMatchObject({ allergies: ['gluten'] })
+    // The consent withdrawn in one: the other reads the sheet again.
+    const withConsent = sheetVersion(await rowOf(user.id))
+    await withdrawHealth(db, { userId: user.id, actor: { userId: user.id } })
+    const answers = { ...ANSWERS, ...HEALTH }
+    await expect(save(user.id, { answers, version: withConsent })).rejects.toMatchObject(conflict)
+    // Moved to the other team, whose form may have the same revision.
+    const asStaff = sheetVersion(await rowOf(user.id))
+    await setStaffTeam(db, { userId: user.id, team: 'volunteer', actor })
+    await expect(save(user.id, { answers: { shirtSize: 'L' }, version: asStaff })).rejects.toMatchObject(conflict)
+    // What the administration does to the profile is not the sheet's.
+    const now = sheetVersion(await rowOf(user.id))
+    await db.update(t.staffProfiles).set({ reviewNotes: 'x' }).where(eq(t.staffProfiles.userId, user.id))
+    await save(user.id, { answers: { shirtSize: 'L' }, version: now })
   })
 
   it('has a form for each team: what is asked of one is not of the other', async () => {
@@ -200,6 +230,21 @@ describe('staff personal sheet', () => {
     await expect(
       change('staff', sections => void sections[1]!.questions.push(sections[0]!.questions.shift()!)),
     ).rejects.toMatchObject({ statusCode: 400 })
+    // Not even in two saves: taken out, it can only come back among the health ones.
+    await change('staff', sections => sections[1]!.questions.push(text('h0')))
+    const taken = formQuestions((await getForm(db, 'staff')).content.sections).find(({ id }) => id === 'h0')!
+    await change('staff', without('h0'))
+    await expect(change('staff', sections => sections[0]!.questions.push(taken))).rejects.toMatchObject({
+      statusCode: 400,
+    })
+    await change('staff', sections => sections[1]!.questions.push(taken))
+    // A kind the code does not understand is put back, with its options.
+    const back = await change('staff', sections => {
+      const size = sections[0]!.questions.find(({ id }) => id === 'shirtSize')!
+      size.type = 'text'
+    })
+    const size = formQuestions(back.content.sections).find(({ id }) => id === 'shirtSize')!
+    expect(size).toMatchObject({ type: 'select', options: [{ id: 'XS' }, ...Array(6).fill({})] })
     // Never required, whatever the editor sent, and always shown.
     const saved = await change('staff', sections => {
       sections[1]!.showIf = { match: 'all', rules: [{ question: 'shirtSize', op: 'answered' }] }
@@ -208,6 +253,13 @@ describe('staff personal sheet', () => {
     })
     expect(saved.content.sections[1]!.showIf).toBeUndefined()
     expect(saved.content.sections[1]!.questions.some(question => question.required)).toBe(false)
+    // Conditions cannot read what is not asked.
+    const byAge = (sections: FormSection[]) =>
+      sections[0]!.questions.push(
+        text('adults', { showIf: { match: 'all', rules: [{ question: '@age', op: 'atLeast', values: ['18'] }] } }),
+      )
+    await expect(change('volunteer', byAge, { birthDate: 'off' })).rejects.toThrow()
+    await change('volunteer', byAge, { birthDate: 'optional' })
     // A field of the app has no mode of its own unless it can be chosen.
     expect(
       formSaveSchema.safeParse({ ...saved.content, key: 'staff', revision: 1, texts: {}, fields: { city: 'off' } })
@@ -254,10 +306,8 @@ describe('staff personal sheet', () => {
     expect(await rowOf(user.id)).toMatchObject({ usefulInfo: null, nonFoodAllergies: null, healthAnswers: {} })
     expect((await auditOf('staff.useful_info')).at(-1)?.data).toMatchObject({ withdrawn: true })
     await save(user.id, { answers: { ...ANSWERS, h1: 'Asma' }, consent: true })
-    expect(await withdrawHealth(db, { userId: user.id, actor: { userId: user.id } })).toEqual({
-      answers: {},
-      consentAt: null,
-    })
+    await withdrawHealth(db, { userId: user.id, actor: { userId: user.id } })
+    expect((await savedSheet(db, await rowOf(user.id))).health).toEqual({ answers: {}, consentAt: null })
     expect(await rowOf(user.id)).toMatchObject({ healthAnswers: {}, usefulInfoConsentAt: null, shirtSize: 'L' })
   })
 
@@ -319,6 +369,13 @@ describe('staff personal sheet', () => {
     // An answer to it is in the PDF: to sign again.
     await save(user.id, { answers: { ...ANSWERS, ...HEALTH, q1: 'Mi piace' } })
     expect(await prepare(user.id)).toHaveLength(1)
+    // Nor when it puts the questions in another order, stops asking one, or a field.
+    await change('staff', sections => void sections[0]!.questions.reverse())
+    await save(user.id, { answers: { ...ANSWERS, ...HEALTH, q1: 'Mi piace' } })
+    expect(await prepare(user.id)).toEqual([])
+    await change('staff', sections => void sections[0]!.questions.shift(), { birthPlace: 'off' })
+    await save(user.id, { answers: { ...ANSWERS, ...HEALTH } })
+    expect(await prepare(user.id)).toEqual([])
 
     // The phone of the account changes: a new PDF, the old one archived and its signature cancelled.
     const before = await sheetSignature(db, user.id)
@@ -341,6 +398,9 @@ describe('staff personal sheet', () => {
     const read = await myStaffSheet(db, user, await rowOf(user.id))
     expect(read.missing).toEqual(['q2'])
     expect(read.signature).toMatchObject({ status: 'pending' })
+    // «Salva» in /account with nothing changed writes nothing new: what is signed stays.
+    expect(await prepare(user.id)).toEqual([])
+    expect(await sheetSignature(db, user.id)).toEqual(read.signature)
   })
 
   it('keeps in force the sheets signed before the forms: the digest has the same shape', async () => {
@@ -403,16 +463,6 @@ describe('staff personal sheet', () => {
     expect(await prepare(user.id)).toEqual([])
     expect(await sheetSignature(db, user.id)).toBeNull()
     expect((await detail()).answers).toEqual({ shirtSize: 'M', why: 'Mi piace' })
-  })
-
-  it('refuses a save that comes with the form of the team the person has just left', async () => {
-    const { user, actor } = await person()
-    const form = await getForm(db, 'staff')
-    await setStaffTeam(db, { userId: user.id, team: 'volunteer', actor })
-    const values = { sheet: {}, answers: ANSWERS, consent: false, formRevision: form.revision }
-    await expect(saveStaffSheet(db, { userId: user.id, team: 'staff', values, actor })).rejects.toMatchObject({
-      statusCode: 409,
-    })
   })
 
   it('asks no signature before the approval', async () => {

@@ -108,8 +108,9 @@ const lock = computed(() => lockOf(props.formKey, state.id))
 const lockNote = computed(() => {
   if (!lock.value) return ''
   const { reason, free, always } = lock.value
-  if (free) return `${reason} Puoi cambiare testi e opzioni, o toglierla: il tipo di risposta resta questo.`
-  return `${reason} Puoi cambiare testi e opzioni, non toglierla${always ? ' né renderla facoltativa o condizionale' : ''}.`
+  const words = hasOptions(state.type) ? 'testi e opzioni' : 'i testi'
+  if (free) return `${reason} Puoi cambiare ${words}, o toglierla; il tipo di risposta solo tra quelli proposti.`
+  return `${reason} Puoi cambiare ${words}, non toglierla${always ? ' né renderla facoltativa o condizionale' : ''}.`
 })
 /** The kind of answer as it is stored: a menu that takes several is a multiple choice in a menu. */
 const type = computed(() => (state.type === 'dropdown' && state.many ? 'multiselect' : state.type))

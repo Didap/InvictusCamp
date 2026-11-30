@@ -528,8 +528,23 @@ export function familyContext(family: {
 const ageOf = (birthDate: string | null | undefined) =>
   birthDate && /^\d{4}-\d{2}-\d{2}$/.test(birthDate) ? ageOn(birthDate, todayIso()) : null
 
-export function sheetContext(sheet: { birthDate?: string | null; region?: string | null }): FormContext {
-  return defined({ '@age': ageOf(sheet.birthDate), '@region': sheet.region || undefined })
+/** What a fixed field that is not asked cannot say. */
+const SOURCE_FIELDS: Readonly<Record<string, string>> = { '@age': 'birthDate', '@region': 'residence' }
+const asksFor = (key: FormKey, fields: FormContent['fields'] | undefined, source: string) =>
+  !SOURCE_FIELDS[source] || fieldMode(key, fields, SOURCE_FIELDS[source]) !== 'off'
+
+/** What conditions of a form can read besides its questions: not what it does not ask. */
+export function formSources(key: FormKey, fields: FormContent['fields'] | undefined): FormQuestion[] {
+  return FORMS[key].sources.filter(source => asksFor(key, fields, source.id))
+}
+
+export function sheetContext(
+  key: FormKey,
+  fields: FormContent['fields'] | undefined,
+  sheet: { birthDate?: string | null; region?: string | null },
+): FormContext {
+  const known = { '@age': ageOf(sheet.birthDate), '@region': sheet.region || undefined }
+  return defined(Object.fromEntries(Object.entries(known).filter(([id]) => asksFor(key, fields, id))))
 }
 
 export function memberContext(member: {

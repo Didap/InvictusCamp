@@ -14,6 +14,7 @@ import type {
 import type { FormQuestionType, FormRuleOp } from './constants'
 import { isIsoDay } from './dates'
 import { formatDay } from './format'
+import { storable } from './plain'
 
 /** The answer «Altro» of a choice: this, then what was written. */
 export const OTHER = 'other:'
@@ -445,7 +446,10 @@ export function normalizeFormAnswers(
 }
 
 function trimmed(value: FormAnswer): FormAnswer {
-  const one = (text: string) => (text.startsWith(OTHER) ? OTHER + text.slice(OTHER.length).trim() : text.trim())
+  const one = (text: string) => {
+    const kept = storable(text)
+    return kept.startsWith(OTHER) ? OTHER + kept.slice(OTHER.length).trim() : kept.trim()
+  }
   if (typeof value === 'string') return one(value)
   return Array.isArray(value) ? value.map(one) : value
 }

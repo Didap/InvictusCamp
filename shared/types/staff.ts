@@ -261,6 +261,8 @@ export interface StaffSheetSaved {
   /** What is still to fill in, by label: none and the PDF is made. */
   missing: string[]
   signature: StaffSheetSignature | null
+  /** Sent back with a save: it is refused when the sheet changed since. */
+  version: string
 }
 
 /** The sheet on the admin page of a person: what they filled in, with the form of their team. */

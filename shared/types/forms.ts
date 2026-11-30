@@ -90,6 +90,8 @@ export interface FormQuestion {
   showIf?: FormCondition
   /** Options taken out: the answers that chose them still read right (set by the server). */
   retiredOptions?: FormOption[]
+  /** Of a question taken out: it was in the section of health data (set by the server). */
+  reserved?: boolean
 }
 
 export interface FormSection {

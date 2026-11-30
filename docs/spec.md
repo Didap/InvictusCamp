@@ -150,7 +150,8 @@ and `/admin/v-team/modulo`, from «Modulo della scheda» in each list. Audited `
 - **Questions**: the starting forms ask the T-shirt size («Taglia della maglietta», for the uniform) and, of the staff
   only, the contract formula; then the health section. Both can be changed or taken out; they are stored in
   `staff_profiles.shirtSize` and `contractType`, the other answers in `formAnswers`. Conditions can read the age and
-  the region. A save keeps the answers to the questions taken out and to the form of the other team.
+  the region, unless the form does not ask for them. A save keeps the answers to the questions taken out and to the form
+  of the other team.
 - **Health**: the section `health` is always there and the last one; every question in it is optional (the editor and
   the server never let it be required) and behind one consent, and no question moves in or out of it. The starting one
   asks food allergies («Altro» included) and diet, which reach the canteen (3.14: locked, kept in `usefulInfo`, the
@@ -160,8 +161,9 @@ and `/admin/v-team/modulo`, from «Modulo della scheda» in each list. Audited `
   answers again keep the consent given, shown as «Consenso dato il …»; saving none, or «Cancella queste informazioni e
   ritira il consenso» (at once, whatever the rest of the sheet), withdraws it and deletes them all.
 - Saving is audited with the names of what changed, never the values (`staff.sheet`, `staff.useful_info`). It carries
-  the revision of the form: if the administration changed it meanwhile, 409 and the page loads the new questions,
-  keeping what was typed. Until everything required is there the home and the sheet say what is missing, by name; a
+  the revision of the form and the version of the sheet the page read: if the administration changed the form, or the
+  sheet was saved elsewhere (another window, a withdrawn consent, a move to the other team), 409 and the page loads what
+  there is now, keeping what was typed in it: nothing is written over unseen, health data least of all. Until everything required is there the home and the sheet say what is missing, by name; a
   required question added later makes the sheet to complete again, its PDF in force stays until the next save. The
   admins see the sheet on the person's page with the words of the form, the health answers in a reserved section opened
   on demand and audited (`staff.health_view`), as for families.
@@ -170,8 +172,8 @@ Once the sheet is complete, the gestionale writes its PDF («Scheda personale ·
 name, email and phone, the personal data asked, the answers section by section and «Con la firma confermo che i dati di
 questa scheda sono corretti e aggiornati»; no health data) and asks the person to sign it like every document,
 with the code by email (3.6): the email «Hai un documento da firmare», «Firma la tua scheda» on the sheet and the
-document among those to sign. A change of its data (not of the words of the form), or of name or phone from `/account`,
-makes it again: the old one archived, its signature cancelled if still to sign (audited, `staff.sheet_document`). Like
+document among those to sign. A change of what the person gave (never of the form alone: its words, its order, what it
+asks), or of name or phone from `/account`, makes it again: the old one archived, its signature cancelled if still to sign (audited, `staff.sheet_document`). Like
 a family's release it is never edited, assigned or restored by hand (`documents.staffUserId`); the administration finds
 it in Risorse and in «Firme» on the person's page.
 **Required documents** (`/staff/documenti`, «Documenti obbligatori» first): a CV and an ID, personal documents of
