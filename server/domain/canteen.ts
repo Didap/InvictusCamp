@@ -19,14 +19,14 @@ import { familyMembers, families, sessionFamilies, sessionStaff, staffProfiles, 
 import { sessionCsv } from './csv'
 import type { DbOrTx } from './db'
 import { sessionPdf, type PdfBlock } from './pdf'
-import { getMemberForms } from './questionnaires'
+import { getForm, getMemberForms } from './questionnaires'
 import { activeStaff, findSession, holdingPlace } from './sessions'
 
 /** GET /api/admin/sessions/:id/canteen */
 export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenDto> {
   const [session, forms, members, staff] = await Promise.all([
     findSession(db, sessionId),
-    getMemberForms(db),
+    Promise.all([getMemberForms(db), getForm(db, 'staff'), getForm(db, 'volunteer')]),
     db
       .select({
         familyId: families.id,
@@ -57,7 +57,9 @@ export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenD
       .where(activeStaff(sessionId)),
   ])
   // Each form names its options: a person's needs read as their own form has them.
-  const lists = byMemberForm(key => canteenLists(forms[key].content.sections))
+  const [cards, ...sheets] = forms
+  const lists = byMemberForm(key => canteenLists(cards[key].content.sections))
+  const [staffLists, volunteerLists] = sheets.map(form => canteenLists(form.content.sections))
   const people: CanteenPerson[] = [
     ...members.flatMap(row =>
       row.cardId && row.kind
@@ -72,7 +74,12 @@ export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenD
           ]
         : [],
     ),
-    ...staff.map(row => ({ name: fullName(row), info: row.info, foodSelectivity: null })),
+    ...staff.map(row => ({
+      name: fullName(row),
+      info: row.info,
+      foodSelectivity: null,
+      lists: row.team === 'volunteer' ? volunteerLists : staffLists,
+    })),
   ]
   const volunteers = staff.filter(row => row.team === 'volunteer').length
   return {

@@ -136,50 +136,6 @@ export const DISABILITY_CHOICES = [
 ] as const satisfies readonly { key: string; label: string; options: readonly Choice[] }[]
 export type DisabilityChoiceKey = (typeof DISABILITY_CHOICES)[number]['key']
 
-/** A list of choices in two columns from the tablet up, the legend for screen readers only. */
-export const CHOICES_UI = { legend: 'sr-only', fieldset: 'grid gap-2 sm:grid-cols-2' }
-/** A short list of choices on one line, wrapping, the legend for screen readers only. */
-export const INLINE_CHOICES_UI = { legend: 'sr-only', fieldset: 'flex-wrap gap-x-4 gap-y-2' }
-
-/** The food preference as a form offers it: «Nessuna» first. */
-export const DIET_ITEMS: Choice[] = [{ value: '', label: 'Nessuna' }, ...DIETS]
-
-/**
- * A staff member's health data as label and value: allergies with what they wrote in «Altro» (for food, the
- * notes of «Informazioni utili»), diet, the other details.
- */
-export function staffHealthItems(health: {
-  info: { allergies?: string[]; diet?: string; notes?: string } | null
-  nonFoodAllergies: { allergies?: string[]; other?: string } | null
-  otherInfo: string | null
-}) {
-  const { info, nonFoodAllergies: nonFood } = health
-  return [
-    { label: HEALTH_LABELS.foodAllergies, value: choicesWithOther(ALLERGIES, info?.allergies, info?.notes) },
-    dietItem(info),
-    {
-      label: HEALTH_LABELS.nonFoodAllergies,
-      value: choicesWithOther(NON_FOOD_ALLERGIES, nonFood?.allergies, nonFood?.other),
-    },
-    { label: HEALTH_LABELS.staffOther, value: health.otherInfo },
-  ]
-}
-
-function dietItem(info: { diet?: string } | null) {
-  return { label: HEALTH_LABELS.diet, value: info?.diet ? choiceLabel(DIETS, info.diet) : 'Nessuna indicata' }
-}
-
-/** «Glutine (celiachia), Fragole»: the choices, then what was written in «Altro». */
-function choicesWithOther(options: readonly Choice[], chosen: string[] | undefined, other?: string): string {
-  const all = [...(chosen ?? []).map(value => choiceLabel(options, value)), ...(other ? [other] : [])]
-  return all.length ? all.join(', ') : 'Nessuna indicata'
-}
-
-/** The label of a stored choice; an unknown key (an option removed since) shows as it is. */
-export function choiceLabel(options: readonly Choice[], value: string): string {
-  return options.find(option => option.value === value)?.label ?? value
-}
-
 // ─── The forms of the cards ────────────────────────────────────────────────────────────────────────
 
 /** The questions whose answers are in family_members.disability: only for a young person with a condition. */

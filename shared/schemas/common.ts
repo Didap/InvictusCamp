@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ITALIAN_REGIONS, type ItalianRegion } from '../utils/constants'
 import { isIsoDay, todayIso } from '../utils/dates'
+import { storable } from '../utils/plain'
 
 // Italian messages for every schema, on the client (UForm) and on the server (parseBody).
 z.config(z.locales.it())
@@ -51,6 +52,7 @@ export const zRequiredPhone = zPhone.min(1, { error: 'Campo obbligatorio' })
 export const zText = (max: number) =>
   z
     .string()
+    .overwrite(storable)
     .trim()
     .max(max, { error: `Al massimo ${max} caratteri` })
 
@@ -64,6 +66,7 @@ export const zOptionalText = (max: number) =>
 export const zRequiredText = (max: number) =>
   z
     .string()
+    .overwrite(storable)
     .trim()
     .min(1, { error: 'Campo obbligatorio' })
     .max(max, { error: `Al massimo ${max} caratteri` })

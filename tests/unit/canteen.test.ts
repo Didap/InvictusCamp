@@ -1,7 +1,7 @@
 // The canteen summary of a session (docs/spec.md 3.14): totals, needs with names, the text for the supplier.
 import { describe, expect, it } from 'vitest'
-import { needsHealthConsent } from '../../shared/schemas/staff'
-import { canteenSummary, canteenText, canteenWho } from '../../shared/utils/canteen'
+import type { FormOption, FormSection } from '../../shared/types/forms'
+import { canteenLists, canteenSummary, canteenText, canteenWho } from '../../shared/utils/canteen'
 
 describe('canteen', () => {
   const people = [
@@ -56,8 +56,20 @@ describe('canteen', () => {
     expect(text).toContain('Matteo Rossi: Selettività alimentare: Solo cibi frullati')
   })
 
-  it('asks the staff for the consent only when they write something', () => {
-    expect(needsHealthConsent({ info: { allergies: ['milk'] } }, { info: null })).toBe(true)
-    expect(needsHealthConsent({ info: { allergies: [], diet: '', notes: ' ' } }, { info: null })).toBe(false)
+  it('reads each person with the lists of the form they filled in', () => {
+    const lists = (options: FormOption[]) => {
+      const sections: FormSection[] = [
+        { id: 's', title: 'S', questions: [{ id: 'allergies', label: 'A', type: 'multiselect', options }] },
+      ]
+      return canteenLists(sections)
+    }
+    const staff = lists([{ id: 'kiwi', label: 'Kiwi' }])
+    const volunteers = lists([{ id: 'milk', label: 'Latte', canteen: 'niente latte' }])
+    const { needs } = canteenSummary([
+      { name: 'Anna', info: { allergies: ['kiwi', 'milk'] }, foodSelectivity: null, lists: staff },
+      { name: 'Bruno', info: { allergies: ['kiwi', 'milk'] }, foodSelectivity: null, lists: volunteers },
+    ])
+    const who = (label: string) => needs.find(need => need.label === label)?.people
+    expect([who('Kiwi'), who('senza lattosio'), who('niente latte')]).toEqual([['Anna'], ['Anna'], ['Bruno']])
   })
 })

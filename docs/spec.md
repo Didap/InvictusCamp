@@ -136,35 +136,46 @@ a CV and a confirmed address. The home says «Grazie per la tua richiesta, stiam
 aggiornamenti», with the staff address (`contact.staffEmail`, staff@), or asks for the CV; not selected, a kind
 message. Applications sent with the older, longer form keep birth date, city, roles and texts.
 
-Once approved, «Scheda personale» (`/staff/scheda`, staff and v-team alike) takes the place of the application
-page; nothing of the application is shown there (the CV is among the documents). Name, surname, email and
-phone are the account's, read only (changed from `/account`). One form, one «Salva la scheda», in two sections.
-**«Altri dati anagrafici»**, all required but the province: birth date (the age counts itself as it is typed),
-birthplace, codice fiscale (checked with its control letter, omocodia included), residence (street and number,
-city, CAP, province, region). **«Info utili per la nostra collaborazione»**, every question in sight: «Qual è la
-taglia che ti senti più comoda?» (XS to 3XL, required, for the uniform); «Formula contrattuale» («Ho partita
-IVA» / «Collaborazione occasionale», required, asked of the staff only: the v-team volunteer, and one moved
-there keeps none, `staff_profiles.contractType`); then the optional health questions: «Hai intolleranze o
-allergie alimentari?» (the allergens of the families' list, 3.8, plus «Altro» with a text, kept as the notes of
-`usefulInfo`), «Hai preferenze alimentari?», which both reach the canteen (3.14); «Hai altre allergie o
-intolleranze non alimentari da segnalare?» (dust mites, cat or dog hair, pollen, insect stings, latex, nickel,
-plus «Altro»: `staff_profiles.nonFoodAllergies`) and «Hai altre info da segnalare?» (dyscalculia, colour
-blindness…, `otherInfo`), which only the admins read. All the health answers are under one consent, a box under
-them that always starts empty: answers new or changed are saved only with it ticked then (the server checks it
-against what is stored), and its date is renewed; the same answers again keep the consent given, shown as
-«Consenso dato il …»; saving none, or «Cancella queste informazioni e ritira il consenso» (at once, whatever the
-rest of the sheet), withdraws it. Saving is audited with the names of the fields that changed, never their
-values (`staff.sheet`, `staff.useful_info`). Until the sheet is complete the home asks for it. The admins see the
-sheet on the person's page, the health data in a reserved section opened on demand and audited
-(`staff.health_view`), as for families.
+Once approved, «Scheda personale» (`/staff/scheda`) takes the place of the application page; nothing of the
+application is shown there (the CV is among the documents). Name, surname, email and phone are the account's, read
+only (changed from `/account`). One page, one «Salva la scheda»: the personal data, then the questions of **the form of
+the person's team**. Staff and v-team have one each, separate and different, which the administration builds like the
+families' forms (3.8; same editor and engine, keys `staff` and `volunteer` of `questionnaires`): `/admin/staff/modulo`
+and `/admin/v-team/modulo`, from «Modulo della scheda» in each list. Audited `staff_form.update`.
+- **Personal data**, fixed: birth date (the age counts itself as it is typed), birthplace, codice fiscale (checked with
+  its control letter, omocodia included), residence (street and number, city, CAP, region; the province never
+  required). For each of the four the form of the team says how it is asked: required (as usual), optional or not at
+  all (`FormContent.fields`); their words are the administration's too. What was written in a field no longer asked
+  stays stored, out of the sheet.
+- **Questions**: the starting forms ask the T-shirt size («Taglia della maglietta», for the uniform) and, of the staff
+  only, the contract formula; then the health section. Both can be changed or taken out; they are stored in
+  `staff_profiles.shirtSize` and `contractType`, the other answers in `formAnswers`. Conditions can read the age and
+  the region, unless the form does not ask for them. A save keeps the answers to the questions taken out and to the form
+  of the other team.
+- **Health**: the section `health` is always there and the last one; every question in it is optional (the editor and
+  the server never let it be required) and behind one consent, and no question moves in or out of it. The starting one
+  asks food allergies («Altro» included) and diet, which reach the canteen (3.14: locked, kept in `usefulInfo`, the
+  «Altro» as its notes), allergies not to food (`nonFoodAllergies`) and other details (`otherInfo`); the questions the
+  administration adds are in `healthAnswers`. The consent box, under them, always starts empty: answers new or changed
+  are saved only with it ticked then (the server checks it against what is stored), and its date is renewed; the same
+  answers again keep the consent given, shown as «Consenso dato il …»; saving none, or «Cancella queste informazioni e
+  ritira il consenso» (at once, whatever the rest of the sheet), withdraws it and deletes them all.
+- Saving is audited with the names of what changed, never the values (`staff.sheet`, `staff.useful_info`). It carries
+  the revision of the form and the version of the sheet the page read: if the administration changed the form, or the
+  sheet was saved elsewhere (another window, a withdrawn consent, a move to the other team), 409 and the page loads what
+  there is now, keeping what was typed in it: nothing is written over unseen, health data least of all. Until everything required is there the home and the sheet say what is missing, by name; a
+  required question added later makes the sheet to complete again, its PDF in force stays until the next save. The
+  admins see the sheet on the person's page with the words of the form, the health answers in a reserved section opened
+  on demand and audited (`staff.health_view`), as for families.
+
 Once the sheet is complete, the gestionale writes its PDF («Scheda personale · Nome Cognome»: the account's
-name, email and phone, birth, codice fiscale, residence, T-shirt size, the staff's contract formula and «Con la firma confermo che i dati di
+name, email and phone, the personal data asked, the answers section by section and «Con la firma confermo che i dati di
 questa scheda sono corretti e aggiornati»; no health data) and asks the person to sign it like every document,
 with the code by email (3.6): the email «Hai un documento da firmare», «Firma la tua scheda» on the sheet and the
-document among those to sign. A change of the sheet, or of name or phone from `/account`, makes it again: the
-old one archived, its signature cancelled if still to sign (audited, `staff.sheet_document`). Like a family's
-release it is never edited, assigned or restored by hand (`documents.staffUserId`); the administration finds it
-in Risorse and in «Firme» on the person's page.
+document among those to sign. A change of what the person gave (never of the form alone: its words, its order, what it
+asks), or of name or phone from `/account`, makes it again: the old one archived, its signature cancelled if still to sign (audited, `staff.sheet_document`). Like
+a family's release it is never edited, assigned or restored by hand (`documents.staffUserId`); the administration finds
+it in Risorse and in «Firme» on the person's page.
 **Required documents** (`/staff/documenti`, «Documenti obbligatori» first): a CV and an ID, personal documents of
 categories `cv` and `id_document`, in PDF only (a family never has `cv`). The CV sent with the application
 (`staff_profiles.cvFileId`) counts as the CV and stays as it was; an updated one, or the first for someone invited as
@@ -198,7 +209,8 @@ availability or receive convocations. The administration can move a person to th
   the other team (an old link, the users list, a change of team) moves to the list of their team. The
   application is one for both: the team comes from the link (`/candidati?squadra=v-team`), shown in the person's
   status; it changes only for a mistake, with «Sposta nel v-team» / «Sposta nello staff» in the page's menu (⋯),
-  after a confirmation (audited `staff.team`; the contract formula is dropped and the sheet's PDF made again; what
+  after a confirmation that says what the sheet of the other team will miss and whether an email leaves (audited
+  `staff.team`; the contract formula is dropped and the sheet's PDF made again; what
   they still had to accept of the resources the new team does not see is cancelled, without emails, 3.6; the roles
   of the old team go, also in the sessions still open, and who passes to the v-team leads no group).
   The Valutazione is the same for both lists. The Panoramica has a tile of applications to review for

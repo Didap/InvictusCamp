@@ -46,8 +46,6 @@ import type {
   PersonalDocumentCategory,
   ProgrammeGroup,
   SessionStatus,
-  ShirtSize,
-  StaffContract,
   SignatureStatus,
   ResourceVisibility,
   StaffResourceMode,
@@ -324,10 +322,13 @@ export const staffProfiles = pgTable(
     postalCode: text(),
     province: text(),
     region: text().$type<ItalianRegion>(),
-    /** For the uniform. */
-    shirtSize: text().$type<ShirtSize>(),
-    /** Partita IVA or collaborazione occasionale: asked of the staff only, the v-team volunteer. */
-    contractType: text().$type<StaffContract>(),
+    // Answers to the form of the sheet (shared/content/staff-form.ts), which the administration builds for each team.
+    /** For the uniform: the id of the option. */
+    shirtSize: text(),
+    /** The contract formula, in the staff's form only: the id of the option. */
+    contractType: text(),
+    /** The other answers, by question id: of the forms of both teams, and of the questions taken out. */
+    formAnswers: jsonb().$type<FormAnswers>().notNull().default({}),
     /** Ids of `staff_roles`: chosen in the application, then given by the administration. */
     roles: jsonb().$type<StaffRole[]>().notNull().default([]),
     /** Ids of `staff_tags`: the «Valutazione» of the administration, never shown to the person. */
@@ -349,7 +350,9 @@ export const staffProfiles = pgTable(
      * same consent, read by the administration only, never by the canteen.
      */
     otherInfo: text(),
-    /** The consent to health data: `usefulInfo`, `nonFoodAllergies` and `otherInfo`. */
+    /** The other answers to the section of health data of the sheet's form, under the same consent. */
+    healthAnswers: jsonb().$type<FormAnswers>().notNull().default({}),
+    /** The consent to health data: `usefulInfo`, `nonFoodAllergies`, `otherInfo` and `healthAnswers`. */
     usefulInfoConsentAt: timestamp(tz),
     appliedAt: timestamp(tz),
     reviewedAt: timestamp(tz),
