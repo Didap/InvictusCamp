@@ -65,6 +65,7 @@ shared/
   content/        forms.ts (the three forms the admin builds, table questionnaires: family, member, feedback),
                   family-form.ts, member-form.ts, feedback-form.ts (the starting questions of each)
                   programme-template.ts (the model week: Nicola's 2027 draft)
+                  privacy.ts (the privacy notice, /privacy)
 tests/unit, tests/db   vitest projects `unit` and `db`
 ```
 
@@ -89,6 +90,9 @@ tests/unit, tests/db   vitest projects `unit` and `db`
 - **Resources**: a `documents` row is a PDF (`fileId`) or a link (`url`), exactly one, with who sees it
   (`visibility`). What is not an admin's opening goes through the endpoints that record it in `document_views`; the
   address of a link never travels in a DTO or an email of families and staff.
+- **Privacy notice**: `shared/content/privacy.ts` tells what is collected, why, who reads it and where it goes: a
+  change to any of these (a new field, a new reader, a new supplier) changes its text and `PRIVACY_UPDATED`. Nothing
+  is loaded from other sites.
 - **Files**: never public; upload with `readUpload` + `saveFile`, download through an authorised endpoint.
 - **Imports**: shared code explicitly from `#shared/...`; domain and email modules with explicit imports
   only (no auto-imports) so tests can load them.

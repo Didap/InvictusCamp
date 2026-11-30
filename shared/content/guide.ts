@@ -8,7 +8,7 @@ import {
   type UserRole,
 } from '#shared/utils/constants'
 import { formatBytes } from '#shared/utils/format'
-import { ACCOUNT_ITEM } from '#shared/utils/nav'
+import { ACCOUNT_ITEM, PRIVACY_ITEM } from '#shared/utils/nav'
 
 // The guide of each role (/guida): what each section of the menu is for, the common tasks step by step and
 // the frequent questions. Plain words for people who are not at ease with a computer: one action per step,
@@ -35,7 +35,9 @@ interface Guide {
 const INTRO =
   'Qui trovi a cosa serve ogni parte del gestionale, come fare le cose più comuni e le risposte alle domande che ci fate più spesso.'
 
-const ACCOUNT = {
+/** The pages every role has. */
+const COMMON_AREAS = {
+  [PRIVACY_ITEM.to]: 'Quali dati raccogliamo, a cosa servono, chi li vede e come farli correggere o cancellare.',
   [ACCOUNT_ITEM.to]: 'Il tuo nome, il telefono e la password. Lo apri premendo il tuo nome, in fondo al menu.',
 }
 
@@ -88,7 +90,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         'Una scheda per ogni persona della famiglia: nome, data di nascita, parentela, informazioni utili come allergie e alimentazione, e il documento di identità.',
       '/famiglia/documenti':
         'I documenti da firmare, come la liberatoria, e i documenti che carichi tu: certificati, documenti di identità, tessera sanitaria.',
-      ...ACCOUNT,
+      ...COMMON_AREAS,
     },
     howTos: [
       {
@@ -174,7 +176,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         'Le formazioni che proponiamo: spunta quelle che ti interessano, ogni spunta si salva da sola.',
       '/staff/risorse':
         'I documenti e i link che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare.',
-      ...ACCOUNT,
+      ...COMMON_AREAS,
     },
     howTos: [
       {
@@ -298,7 +300,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/admin/feedback': 'Cosa hanno detto le famiglie a fine sessione: voti, commenti e staff.',
       '/admin/utenti':
         'Gli account: inviti una persona, mandi di nuovo un invito o il link per la password, disattivi un account.',
-      ...ACCOUNT,
+      ...COMMON_AREAS,
     },
     howTos: [
       {
