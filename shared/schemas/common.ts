@@ -68,6 +68,9 @@ export const zRequiredText = (max: number) =>
     .min(1, { error: 'Campo obbligatorio' })
     .max(max, { error: `Al massimo ${max} caratteri` })
 
+const ADDRESS_MAX = 2000
+const ADDRESS_TOO_LONG = `L’indirizzo è troppo lungo: al massimo ${ADDRESS_MAX} caratteri`
+
 /**
  * A web address as `new URL()` writes it, so that it can go in a Location header and compare with itself. Written
  * without the protocol («www.invictuscamp.it») it gets https. Only http and https; no user and password in it.
@@ -76,9 +79,11 @@ export const zWebAddress = z
   .string({ error: 'Scrivi l’indirizzo' })
   .trim()
   .min(1, { error: 'Scrivi l’indirizzo' })
-  .max(2000, { error: 'Al massimo 2000 caratteri' })
+  .max(ADDRESS_MAX, { error: ADDRESS_TOO_LONG })
   .transform(value => (/^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`))
   .pipe(z.httpUrl({ error: 'Scrivi un indirizzo valido, per esempio https://www.invictuscamp.it', normalize: true }))
+  // Accents and spaces take more room once written as an address: what is kept must pass when it is saved again.
+  .refine(value => value.length <= ADDRESS_MAX, { error: ADDRESS_TOO_LONG })
   .refine(value => !/^https?:\/\/[^/?#]*@/i.test(value), {
     error: 'Togli il nome utente e la password dall’indirizzo',
   })

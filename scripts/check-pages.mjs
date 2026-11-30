@@ -31,7 +31,10 @@ export const PAGES = {
     '/admin/v-team',
     '/admin/formazione',
     '/admin/v-team/{volunteer}',
-    '/admin/documenti',
+    '/admin/risorse',
+    '/admin/risorse/{document}',
+    '/admin/risorse/{link}',
+    // The old address, which redirects.
     '/admin/documenti/{document}',
     '/admin/comunicazioni',
     '/admin/comunicazioni/nuova',

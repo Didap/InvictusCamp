@@ -606,7 +606,7 @@ describe('convocations', () => {
     const toRead = await makeDocument(db, { title: 'Regolamento', requiresSignature: false })
     const second = await sentConvocation({ contractDocumentId: toRead.id })
     const result = await answerConvocation(db, ctx, { id: second.id, userId: second.person.user.id, answer: 'accept' })
-    expect(result.emails.map(email => email.subject)).toEqual(['Documento da leggere, «Regolamento»'])
+    expect(result.emails.map(email => email.subject)).toEqual(['Da leggere: «Regolamento»'])
   })
 
   it('the cancellation dialog knows whether its email reaches the person', async () => {

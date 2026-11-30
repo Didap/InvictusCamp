@@ -86,7 +86,7 @@ describe('emails of the documents area', () => {
       reminder: true,
     })
     expect(message.template).toBe('document.read_reminder')
-    expect(message.subject).toBe('Promemoria: documento da leggere, «Guida al camp»')
+    expect(message.subject).toBe('Promemoria, da leggere: «Guida al camp»')
     expect(message.text).not.toContain('codice')
   })
 })

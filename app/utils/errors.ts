@@ -47,14 +47,25 @@ export function notifySuccess(title: string, description?: string, action?: { la
 }
 
 /** A form's `@error`: brings the first field with an error into view and puts the focus on its control. */
-export function focusFirstError(event: FormErrorEvent) {
+export async function focusFirstError(event: FormErrorEvent) {
+  // While it checks, the form is disabled, and nothing of it takes the focus: by the next frame it is not, and its
+  // fields say what is wrong (a group of choices has no id to be found by).
+  await new Promise(resolve => requestAnimationFrame(resolve))
+  const wrong = [...document.querySelectorAll<HTMLElement>('form [aria-invalid="true"]')]
+  // With a dialog open, its form is the last one of the page.
+  const form = wrong.at(-1)?.closest('form')
   const id = event.errors[0]?.id
-  const field = id ? document.getElementById(id) : null
+  const field = wrong.find(item => item.closest('form') === form) ?? (id ? document.getElementById(id) : null)
   if (!field) return
-  field.scrollIntoView({ block: 'center' })
-  // A group of choices carries the id on its wrapper: its first control takes the focus.
-  const control = field.matches('input, textarea, button, select')
-    ? field
-    : field.querySelector<HTMLElement>('input, textarea, button')
-  control?.focus({ preventScroll: true })
+  const control = controlOf(field) ?? field
+  control.scrollIntoView({ block: 'center' })
+  control.focus({ preventScroll: true })
+}
+
+/** What takes the focus of a field: itself, the first choice of a group, the area of an upload (its input is hidden). */
+function controlOf(field: HTMLElement): HTMLElement | null | undefined {
+  if (field.matches('input[type="file"]'))
+    return field.parentElement?.querySelector<HTMLElement>('[role="button"], button')
+  if (field.matches('input, textarea, button, select')) return field
+  return field.querySelector<HTMLElement>('input, textarea, button')
 }

@@ -1,7 +1,7 @@
 import { documentUploadFieldsSchema } from '#shared/schemas/documents'
 import { createDocument } from '~~/server/domain/signatures'
 
-/** Uploads a PDF (multipart: `file` plus title, category, description, requiresSignature, sessionId). */
+/** Uploads a PDF (multipart: `file` plus title, category, description, requiresSignature, sessionId, visibility). */
 export default defineEventHandler(async (event): Promise<{ id: string }> => {
   const admin = await requireAdmin(event)
   const upload = await readUpload(event, { accept: ['application/pdf'] })

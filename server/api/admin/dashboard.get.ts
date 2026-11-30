@@ -231,8 +231,8 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
   if (overdueSignatures > 0) {
     todo.push({
       key: 'signatures',
-      label: `${plural(overdueSignatures, 'firma oltre la scadenza', 'firme oltre la scadenza')}: manda un promemoria`,
-      to: '/admin/documenti',
+      label: `${plural(overdueSignatures, 'firma o lettura oltre la scadenza', 'firme o letture oltre la scadenza')}: manda un promemoria`,
+      to: '/admin/risorse',
       icon: 'i-lucide-pen-line',
     })
   }

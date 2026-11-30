@@ -1,0 +1,216 @@
+// Who opened each resource (docs/spec.md 3.6): the log behind «Visualizzazioni» and the counts of the list. A row of
+// document_views each time someone who is not an admin opens the PDF of a resource (GET /api/files/:id) or its link
+// (GET /api/documents/:id/open); openings a few minutes apart are one, since a viewer may ask for the same file
+// twice. Whoever signed or confirmed the reading counts as having seen it, also without an opening on record (on a
+// phone the PDF opens by hand, and the log starts later than the signatures). Imports only the schema: the signing
+// and the resources read it. Explicit imports only, so the database tests can load it.
+import { and, desc, eq, gt, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
+import type { ResourcePerson, ResourceViews, ViewSummary } from '../../shared/types/documents'
+import { STAFF_STATUSES, VISIBLE_TEAMS, inStaffArea, type StaffTeam } from '../../shared/utils/constants'
+import { fullName } from '../../shared/utils/format'
+import { documentViews, documents, families, signatureRequests, staffProfiles, users } from '../db/schema'
+import type { DbOrTx } from './db'
+import { DomainError } from './errors'
+
+/** Openings of the same resource by the same person within this time are one. */
+export const VIEW_GAP_MS = 10 * 60_000
+/** The most recent openings the page of a resource lists one by one. */
+const LOG_MAX = 300
+
+/**
+ * Records that someone opened a resource. One request of theirs at a time: the second click of a double click waits
+ * for the first and finds its row.
+ */
+export async function recordView(db: DbOrTx, input: { documentId: string; userId: string; now?: Date }): Promise<void> {
+  const { documentId, userId, now = new Date() } = input
+  await db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`document_view:${documentId}:${userId}`}, 0))`)
+    const [recent] = await tx
+      .select({ id: documentViews.id })
+      .from(documentViews)
+      .where(
+        and(
+          eq(documentViews.documentId, documentId),
+          eq(documentViews.userId, userId),
+          gt(documentViews.viewedAt, new Date(now.getTime() - VIEW_GAP_MS)),
+        ),
+      )
+      .limit(1)
+    if (!recent) await tx.insert(documentViews).values({ documentId, userId, viewedAt: now })
+  })
+}
+
+/** The document whose PDF a file is, if it is one (never the signed copies, nor what people upload). */
+export async function documentOfFile(db: DbOrTx, fileId: string): Promise<string | null> {
+  const [row] = await db.select({ id: documents.id }).from(documents).where(eq(documents.fileId, fileId)).limit(1)
+  return row?.id ?? null
+}
+
+// ─── Who it is for ──────────────────────────────────────────────────────────────────────────────────
+
+type Seen = Pick<typeof documents.$inferSelect, 'id' | 'visibility' | 'archivedAt'>
+
+/** An archived resource is in nobody's «Risorse» any more. */
+const teamsOf = (document: Seen): readonly StaffTeam[] =>
+  document.visibility && !document.archivedAt ? VISIBLE_TEAMS[document.visibility] : []
+
+/** The approved staff and v-team with an active account: who a visible team is made of. */
+const approvedStaff = and(eq(users.status, 'active'), eq(users.role, 'staff'), eq(staffProfiles.status, 'approved'))
+
+/**
+ * Seen by N of M, for each document: M is the approved people of the teams that see it and whoever it is assigned
+ * to, with an active account, each once; N those of them who opened it, signed it or confirmed the reading.
+ */
+export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<string, ViewSummary>> {
+  if (!list.length) return new Map()
+  const ids = list.map(document => document.id)
+  const [staff, asked, opened] = await Promise.all([
+    db
+      .select({ userId: users.id, team: staffProfiles.team })
+      .from(users)
+      .innerJoin(staffProfiles, eq(staffProfiles.userId, users.id))
+      .where(approvedStaff),
+    db
+      .select({
+        documentId: signatureRequests.documentId,
+        userId: signatureRequests.userId,
+        status: signatureRequests.status,
+      })
+      .from(signatureRequests)
+      .innerJoin(users, eq(users.id, signatureRequests.userId))
+      .where(
+        and(
+          inArray(signatureRequests.documentId, ids),
+          ne(signatureRequests.status, 'cancelled'),
+          eq(users.status, 'active'),
+        ),
+      ),
+    db
+      .selectDistinct({ documentId: documentViews.documentId, userId: documentViews.userId })
+      .from(documentViews)
+      .where(inArray(documentViews.documentId, ids)),
+  ])
+  const askedOf = Map.groupBy(asked, row => row.documentId)
+  const openedOf = Map.groupBy(opened, row => row.documentId)
+  return new Map(
+    list.map(document => {
+      const teams = teamsOf(document)
+      const requests = askedOf.get(document.id) ?? []
+      const audience = new Set([
+        ...staff.filter(person => teams.includes(person.team)).map(person => person.userId),
+        ...requests.map(request => request.userId),
+      ])
+      const seen = new Set([
+        ...(openedOf.get(document.id) ?? []).map(row => row.userId),
+        ...requests.filter(request => request.status === 'signed').map(request => request.userId),
+      ])
+      return [document.id, { seen: [...audience].filter(id => seen.has(id)).length, audience: audience.size }]
+    }),
+  )
+}
+
+// ─── The log of one resource ────────────────────────────────────────────────────────────────────────
+
+/** GET /api/admin/documents/:id/views: who opened it, when and how many times, and who of its audience has not. */
+export async function documentViewLog(db: DbOrTx, documentId: string): Promise<ResourceViews> {
+  const [document] = await db
+    .select({ id: documents.id, visibility: documents.visibility, archivedAt: documents.archivedAt })
+    .from(documents)
+    .where(eq(documents.id, documentId))
+    .limit(1)
+  if (!document) throw new DomainError(404, 'Risorsa non trovata')
+  const teams = teamsOf(document)
+  const ofTeam = teams.length ? inArray(staffProfiles.team, [...teams]) : sql`false`
+  const inVisibleTeam: SQL | undefined = and(approvedStaff, ofTeam)
+  // Who is not active any more keeps the staff area, with its resources, but nobody waits for them.
+  const inArea: SQL | undefined = and(
+    eq(users.status, 'active'),
+    eq(users.role, 'staff'),
+    inArray(staffProfiles.status, STAFF_STATUSES.filter(inStaffArea)),
+    ofTeam,
+  )
+
+  const opened = db
+    .select({ userId: documentViews.userId })
+    .from(documentViews)
+    .where(eq(documentViews.documentId, document.id))
+  const [people, openings] = await Promise.all([
+    db
+      .select({
+        userId: users.id,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        email: users.email,
+        role: users.role,
+        status: users.status,
+        team: staffProfiles.team,
+        familyId: families.id,
+        familyName: families.name,
+        request: signatureRequests.status,
+        signedAt: signatureRequests.signedAt,
+        inTeam: sql<boolean>`coalesce(${inVisibleTeam}, false)`,
+        inArea: sql<boolean>`coalesce(${inArea}, false)`,
+      })
+      .from(users)
+      .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
+      .leftJoin(families, eq(families.userId, users.id))
+      .leftJoin(
+        signatureRequests,
+        and(
+          eq(signatureRequests.userId, users.id),
+          eq(signatureRequests.documentId, document.id),
+          ne(signatureRequests.status, 'cancelled'),
+        ),
+      )
+      .where(
+        and(
+          ne(users.role, 'admin'),
+          or(inVisibleTeam, sql`${signatureRequests.id} is not null`, inArray(users.id, opened)),
+        ),
+      )
+      .orderBy(users.lastName, users.firstName),
+    db
+      .select({ userId: documentViews.userId, viewedAt: documentViews.viewedAt })
+      .from(documentViews)
+      .where(eq(documentViews.documentId, document.id))
+      .orderBy(desc(documentViews.viewedAt)),
+  ])
+
+  const openingsOf = Map.groupBy(openings, row => row.userId)
+  const rows = people.map(row => {
+    const times = openingsOf.get(row.userId) ?? []
+    const person: ResourcePerson = {
+      userId: row.userId,
+      name: fullName(row),
+      email: row.email,
+      role: row.role === 'family' ? 'family' : 'staff',
+      team: row.team,
+      family: row.familyId && row.familyName ? { id: row.familyId, name: row.familyName } : null,
+    }
+    return {
+      person,
+      // Newest first: the first of the list is the last opening.
+      firstAt: times.at(-1)?.viewedAt.toISOString() ?? null,
+      lastAt: times[0]?.viewedAt.toISOString() ?? null,
+      times: times.length,
+      signedAt: row.request === 'signed' ? (row.signedAt?.toISOString() ?? null) : null,
+      expected: row.inTeam || (row.request !== null && row.status === 'active'),
+      sees: row.inArea || (row.request !== null && row.status === 'active'),
+    }
+  })
+  const seen = rows.filter(row => row.times > 0 || row.signedAt)
+  const latest = (row: (typeof rows)[number]) => row.lastAt ?? row.signedAt ?? ''
+  const nameOf = new Map(rows.map(row => [row.person.userId, row.person]))
+  return {
+    seen: seen.filter(row => row.expected).length,
+    audience: rows.filter(row => row.expected).length,
+    viewers: seen.sort((a, b) => (latest(a) < latest(b) ? 1 : -1)),
+    missing: rows.filter(row => row.expected && !row.times && !row.signedAt).map(row => row.person),
+    // Everyone who opened it is in `people`, but for an account that is an admin's now.
+    log: openings
+      .filter(row => nameOf.has(row.userId))
+      .slice(0, LOG_MAX)
+      .map(row => ({ userId: row.userId, at: row.viewedAt.toISOString() })),
+    logged: openings.length,
+  }
+}

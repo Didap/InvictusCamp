@@ -121,7 +121,7 @@ function onSubmit(event: FormSubmitEvent<SessionInput>) {
       label="Contratto per lo staff"
       name="contractDocumentId"
       hint="Facoltativo"
-      help="Chi accetta la convocazione lo riceve da firmare. I contratti si caricano in Documenti, con la categoria Contratto."
+      help="Chi accetta la convocazione lo riceve da firmare. I contratti si caricano in Risorse, con la categoria Contratto."
     >
       <USelectMenu
         v-model="state.contractDocumentId"

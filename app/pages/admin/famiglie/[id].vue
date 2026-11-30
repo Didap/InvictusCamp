@@ -183,7 +183,7 @@ async function saveNotes() {
         <p v-else class="text-muted">La famiglia non ha ancora caricato documenti.</p>
       </IcSection>
 
-      <IcSection title="Documenti da firmare">
+      <IcSection title="Firme" description="Le risorse assegnate alla famiglia, da firmare o da leggere.">
         <DocumentsUserSignatures :user-id="family.referent.userId" />
       </IcSection>
 

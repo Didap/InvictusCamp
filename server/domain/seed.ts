@@ -53,6 +53,7 @@ const TABLES = [
   'session_staff',
   'session_families',
   'lodgings',
+  'document_views',
   'documents',
   'programmes',
   'questionnaires',
@@ -747,7 +748,14 @@ export async function seedDemo(
   }
 
   // Staff
-  const staff: { userId: string; email: string; firstName: string; status: StaffStatus; sessions: DemoSession[] }[] = []
+  const staff: {
+    userId: string
+    email: string
+    firstName: string
+    status: StaffStatus
+    team: StaffTeam
+    sessions: DemoSession[]
+  }[] = []
   // The «Valutazione» of the approved, with the tags of migration 0023 that the administration kept.
   const tagIds = new Map((await db.select().from(t.staffTags)).map(tag => [tag.name, tag.id]))
   const DEMO_TAGS = [['Leader', 'Top'], ['In training'], ['Animatore', 'Energia moderata'], ['Staff tecnico'], []]
@@ -805,6 +813,7 @@ export async function seedDemo(
       email: user.email,
       firstName: user.firstName,
       status: s.status,
+      team: s.team ?? 'staff',
       sessions: s.sessions,
     })
   }
@@ -1132,7 +1141,7 @@ export async function seedDemo(
   const conduct = await document('Codice di condotta dello staff', 'regulation', null)
 
   const ask = async (
-    doc: { id: string; sha256: string },
+    doc: { id: string; sha256: string | null },
     rows: [string, boolean][],
     sessionId: string | null = null,
   ) => {
@@ -1185,6 +1194,49 @@ export async function seedDemo(
     conduct,
     staff.filter(s => s.status === 'approved').map(s => [s.userId, s.firstName === 'Martina']),
   )
+
+  // «Risorse» of staff and v-team: one for each visibility, PDFs and links, and some openings.
+  const approved = staff.filter(s => s.status === 'approved')
+  const handbook = await document('Manuale operativo dello staff', 'other', null)
+  await db
+    .update(t.documents)
+    .set({ requiresSignature: false, visibility: 'staff', staffResource: 'consult' })
+    .where(sql`${t.documents.id} = ${handbook.id}`)
+  const link = async (title: string, url: string, values: Partial<typeof t.documents.$inferInsert>) => {
+    const [row] = await db
+      .insert(t.documents)
+      .values({ title, category: 'other', url, requiresSignature: false, createdBy: admin.id, ...values })
+      .returning({ id: t.documents.id })
+    return row!
+  }
+  const video = await link('Video: come accogliamo le famiglie', 'https://example.com/video-accoglienza', {
+    description: 'Dura dieci minuti: guardalo prima della tua prima sessione (esempio).',
+    visibility: 'both',
+    staffResource: 'accept',
+  })
+  const photos = await link('Cartella delle foto per i volontari', 'https://example.com/foto', {
+    visibility: 'volunteer',
+    staffResource: 'consult',
+  })
+  await ask(
+    { ...video, sha256: null },
+    approved.map(s => [s.userId, s.firstName === 'Chiara']),
+  )
+  const opened = (documentId: string, people: typeof approved, day: string) =>
+    people.map((person, index) => ({
+      documentId,
+      userId: person.userId,
+      viewedAt: new Date(`${day}T${String(9 + index).padStart(2, '0')}:15:00Z`),
+    }))
+  const ofTeam = (team: 'staff' | 'volunteer') => approved.filter(s => s.team === team)
+  await db
+    .insert(t.documentViews)
+    .values([
+      ...opened(handbook.id, ofTeam('staff').slice(0, 3), '2026-11-03'),
+      ...opened(handbook.id, ofTeam('staff').slice(0, 1), '2026-11-12'),
+      ...opened(video.id, approved.slice(0, 4), '2026-11-10'),
+      ...opened(photos.id, ofTeam('volunteer').slice(0, 1), '2026-11-11'),
+    ])
 
   // Documents uploaded by a family and by staff
   const rossi = families[0]!
@@ -1289,7 +1341,7 @@ export async function seedDemo(
     families: families.length,
     staff: staff.length,
     sessions: 2 + CALENDAR_2027.length,
-    documents: 4,
+    documents: 7,
     accounts: DEMO_ACCOUNTS,
     password: DEMO_PASSWORD,
   }

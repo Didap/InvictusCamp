@@ -36,7 +36,7 @@ export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
           { label: 'Staff', icon: 'i-lucide-id-card', to: '/admin/staff' },
           { label: 'V-team', icon: 'i-lucide-hand-heart', to: '/admin/v-team' },
           { label: 'Formazione', icon: 'i-lucide-graduation-cap', to: '/admin/formazione' },
-          { label: 'Documenti', icon: 'i-lucide-files', to: '/admin/documenti' },
+          { label: 'Risorse', icon: 'i-lucide-library', to: '/admin/risorse' },
           { label: 'Comunicazioni', icon: 'i-lucide-mail', to: '/admin/comunicazioni' },
           { label: 'Anagrafica', icon: 'i-lucide-book-user', to: '/admin/anagrafica' },
           { label: 'Feedback', icon: 'i-lucide-message-square-heart', to: '/admin/feedback' },
@@ -66,7 +66,7 @@ export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
           { label: 'Sessioni', icon: 'i-lucide-calendar-days', to: '/staff/sessioni' },
           { label: 'Documenti', icon: 'i-lucide-folder-open', to: '/staff/documenti' },
           { label: 'Formazione', icon: 'i-lucide-graduation-cap', to: '/staff/formazione' },
-          { label: 'Risorse utili', icon: 'i-lucide-library', to: '/staff/risorse' },
+          { label: 'Risorse', icon: 'i-lucide-library', to: '/staff/risorse' },
         ],
         [GUIDE_ITEM],
       ]

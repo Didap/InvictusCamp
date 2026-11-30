@@ -438,12 +438,12 @@ export async function getSessionDetail(db: DbOrTx, sessionId: string): Promise<S
   }
 }
 
-/** Contracts a session can use: documents of category "contract" (archived ones only if already chosen). */
+/** Contracts a session can use: PDFs of category "contract" (archived ones only if already chosen). */
 export async function contractOptions(db: DbOrTx): Promise<ContractOption[]> {
   const rows = await db
     .select({ id: documents.id, title: documents.title, archivedAt: documents.archivedAt })
     .from(documents)
-    .where(eq(documents.category, 'contract'))
+    .where(and(eq(documents.category, 'contract'), isNotNull(documents.fileId)))
     .orderBy(desc(documents.createdAt))
   return rows.map(row => ({ id: row.id, title: row.title, archived: row.archivedAt !== null }))
 }
@@ -695,12 +695,19 @@ function familyEmail(
 
 // ─── The session ───────────────────────────────────────────────────────────────────────────────────
 
-/** A contract a session can use: a document of category "contract", not archived. */
+/** A contract a session can use: a PDF of category "contract", not archived; a link is never signed. */
 async function isUsableContract(db: DbOrTx, documentId: string): Promise<boolean> {
   const [document] = await db
     .select({ id: documents.id })
     .from(documents)
-    .where(and(eq(documents.id, documentId), eq(documents.category, 'contract'), isNull(documents.archivedAt)))
+    .where(
+      and(
+        eq(documents.id, documentId),
+        eq(documents.category, 'contract'),
+        isNotNull(documents.fileId),
+        isNull(documents.archivedAt),
+      ),
+    )
     .limit(1)
   return Boolean(document)
 }

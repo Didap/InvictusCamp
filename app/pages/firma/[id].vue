@@ -5,10 +5,11 @@ import type { MySignatureItem, SignatureCodeState, SignaturePage } from '#shared
 import { LOCALE, TIME_ZONE, enumLabel } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { formatDateTime, formatDay } from '#shared/utils/format'
+import { answerLabel } from '#shared/utils/resources'
 
 // Signing a document (docs/spec.md 3.6), only for the person it is assigned to: read it, tick the
 // consent, type the full name, ask for the code (6 digits by email, 10 minutes, 5 attempts, a new one
-// after 60 seconds), enter it and sign. A document to read is confirmed with the tick alone.
+// after 60 seconds), enter it and sign. A document to read, or a link, is confirmed with the tick alone.
 const route = useRoute()
 const api = useApi()
 const { user } = useUserSession()
@@ -19,11 +20,14 @@ const back = computed(() =>
   user.value?.role === 'staff'
     ? '/staff/documenti'
     : user.value?.role === 'admin'
-      ? '/admin/documenti'
+      ? '/admin/risorse'
       : '/famiglia/documenti',
 )
 const doc = computed(() => page.value?.document)
-const fileUrl = computed(() => (doc.value ? `/api/files/${doc.value.file.id}` : ''))
+const fileUrl = computed(() => (doc.value?.file ? `/api/files/${doc.value.file.id}` : ''))
+const isLink = computed(() => doc.value?.format === 'link')
+/** What it is, in the sentences of the page. */
+const noun = computed(() => (isLink.value ? 'il link' : 'il documento'))
 const copyUrl = computed(() => `/api/signatures/${requestId.value}/copy`)
 
 const form = reactive({ consent: false, name: '', code: [] as (number | undefined)[] })
@@ -38,6 +42,8 @@ watch(
 const codeError = ref('')
 const sending = ref(false)
 const working = ref(false)
+/** Just confirmed: the document was read above, so the outcome does not load it again (it would count as opened). */
+const justRead = ref(false)
 const outcome = useTemplateRef<HTMLElement>('outcome')
 
 /** After signing, the panel is still scrolled down at the form: bring the outcome into view and focus. */
@@ -130,10 +136,12 @@ function onSubmit() {
 async function confirmRead() {
   working.value = true
   try {
-    page.value = await api<SignaturePage>(`/api/signatures/${requestId.value}/read`, {
+    const answered = await api<SignaturePage>(`/api/signatures/${requestId.value}/read`, {
       method: 'POST',
       body: { consent: form.consent },
     })
+    justRead.value = true
+    page.value = answered
     notifySuccess('Lettura confermata')
     await showOutcome()
     await refreshNuxtData('my-signatures')
@@ -197,7 +205,7 @@ async function confirmRead() {
           </div>
           <UButton
             :to="`/firma/${next.id}`"
-            :label="next.document.requiresSignature ? 'Leggi e firma' : 'Leggi il documento'"
+            :label="answerLabel(next.document)"
             trailing-icon="i-lucide-arrow-right"
             size="lg"
             class="justify-center sm:shrink-0"
@@ -224,10 +232,13 @@ async function confirmRead() {
             class="max-sm:hidden"
           />
         </div>
-        <IcSection title="Il documento" class="mt-10">
+        <IcSection :title="isLink ? 'Il link' : 'Il documento'" class="mt-10">
+          <DocumentsLinkCard v-if="isLink" :id="doc.id" :title="doc.title" :host="doc.linkHost" />
           <IcPdfViewer
+            v-else
             :src="doc.requiresSignature ? copyUrl : fileUrl"
             :title="doc.requiresSignature ? `Copia firmata di ${doc.title}` : doc.title"
+            :card="justRead"
           />
         </IcSection>
         <UButton :to="back" color="neutral" variant="link" icon="i-lucide-arrow-left" label="Torna ai tuoi documenti" />
@@ -238,7 +249,7 @@ async function confirmRead() {
         color="neutral"
         variant="subtle"
         icon="i-lucide-ban"
-        title="Non serve più firmare questo documento"
+        :title="doc.requiresSignature ? 'Non serve più firmare questo documento' : `Non serve più leggere ${noun}`"
         :actions="[{ label: 'Torna ai tuoi documenti', to: back, color: 'neutral', variant: 'outline' }]"
       >
         <template #description>
@@ -253,11 +264,13 @@ async function confirmRead() {
             Leggi il documento fino in fondo. Poi, qui sotto, conferma di averlo letto, scrivi il tuo nome e cognome e
             chiedi il codice: te lo inviamo via email e vale come firma.
           </template>
+          <template v-else-if="isLink">Apri il link e leggilo fino in fondo, poi conferma qui sotto.</template>
           <template v-else>Leggi il documento fino in fondo, poi conferma qui sotto di averlo letto.</template>
         </p>
 
-        <IcSection title="Il documento" :description="doc.description ?? undefined">
-          <IcPdfViewer :src="fileUrl" :title="doc.title" />
+        <IcSection :title="isLink ? 'Il link' : 'Il documento'" :description="doc.description ?? undefined">
+          <DocumentsLinkCard v-if="isLink" :id="doc.id" :title="doc.title" :host="doc.linkHost" />
+          <IcPdfViewer v-else :src="fileUrl" :title="doc.title" />
         </IcSection>
 
         <IcSection
@@ -350,7 +363,7 @@ async function confirmRead() {
             <UFormField name="consent">
               <UCheckbox
                 v-model="form.consent"
-                label="Ho letto il documento"
+                :label="`Ho letto ${noun}`"
                 required
                 :ui="{ label: 'font-semibold', base: 'size-5', container: 'h-6' }"
               />

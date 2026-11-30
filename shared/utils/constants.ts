@@ -62,7 +62,7 @@ export type StaffTeam = (typeof STAFF_TEAMS)[number]
 export const OF_TEAM: Record<StaffTeam, string> = { staff: 'dello staff', volunteer: 'del v-team' }
 export const IN_TEAM: Record<StaffTeam, string> = { staff: 'nello staff', volunteer: 'nel v-team' }
 
-/** Who a document went to, for the filter of the documents list: families, or one of the two teams. */
+/** Who a resource is for, for the filter of the list: families, or one of the two teams. */
 export const DOCUMENT_AUDIENCES = ['family', ...STAFF_TEAMS] as const
 export type DocumentAudience = (typeof DOCUMENT_AUDIENCES)[number]
 
@@ -131,9 +131,22 @@ export type StaffContract = (typeof STAFF_CONTRACTS)[number]
 export const DOCUMENT_CATEGORIES = ['contract', 'consent', 'regulation', 'privacy', 'other'] as const
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number]
 
+/** A resource of the administration (docs/spec.md 3.6): a PDF, or the address of a page. */
+export const DOCUMENT_FORMATS = ['pdf', 'link'] as const
+export type DocumentFormat = (typeof DOCUMENT_FORMATS)[number]
+
+/** Who sees a resource in «Risorse»: one of the two teams, or both. Without: only who it is assigned to. */
+export const RESOURCE_VISIBILITIES = ['both', ...STAFF_TEAMS] as const
+export type ResourceVisibility = (typeof RESOURCE_VISIBILITIES)[number]
+export const VISIBLE_TEAMS: Record<ResourceVisibility, readonly StaffTeam[]> = {
+  both: STAFF_TEAMS,
+  staff: ['staff'],
+  volunteer: ['volunteer'],
+}
+
 /**
- * A document in the «Risorse utili» of staff and v-team (docs/spec.md 3.6): to read and accept (or sign, as the
- * document says), each approved person asked; or only to consult.
+ * A resource in the «Risorse» of the teams that see it: to read and accept (or sign, as it says), each approved
+ * person of those teams asked; or only to consult.
  */
 export const STAFF_RESOURCE_MODES = ['accept', 'consult'] as const
 export type StaffResourceMode = (typeof STAFF_RESOURCE_MODES)[number]
@@ -371,6 +384,52 @@ const documentAudience: Record<DocumentAudience, EnumMeta> = {
   volunteer: { label: 'V-team', icon: 'i-lucide-hand-heart', color: 'neutral' },
 }
 
+const documentFormat: Record<DocumentFormat, EnumMeta> = {
+  pdf: { label: 'PDF', icon: 'i-lucide-file-text', color: 'neutral', description: 'Un file, fino a 15 MB.' },
+  link: {
+    label: 'Link',
+    icon: 'i-lucide-link',
+    color: 'neutral',
+    description: 'L’indirizzo di una pagina, un video o una cartella online.',
+  },
+}
+
+const resourceVisibility: Record<ResourceVisibility, EnumMeta> = {
+  both: {
+    label: 'Staff e v-team',
+    icon: 'i-lucide-users',
+    color: 'neutral',
+    description: 'La trovano nelle loro «Risorse» lo staff e i volontari.',
+  },
+  staff: {
+    label: 'Solo staff',
+    icon: 'i-lucide-id-card',
+    color: 'neutral',
+    description: 'I volontari del v-team non la vedono.',
+  },
+  volunteer: {
+    label: 'Solo v-team (volontari)',
+    icon: 'i-lucide-hand-heart',
+    color: 'neutral',
+    description: 'Lo staff non la vede.',
+  },
+}
+
+const staffResourceMode: Record<StaffResourceMode, EnumMeta> = {
+  consult: {
+    label: 'Da consultare',
+    icon: 'i-lucide-library',
+    color: 'neutral',
+    description: 'Resta a disposizione, senza conferme né email.',
+  },
+  accept: {
+    label: 'Da leggere e accettare',
+    icon: 'i-lucide-book-check',
+    color: 'neutral',
+    description: 'La chiediamo con un’email a ogni persona approvata che la vede.',
+  },
+}
+
 const convocationStatus: Record<ConvocationStatus, EnumMeta> = {
   draft: {
     label: 'Da inviare',
@@ -592,6 +651,9 @@ export const ENUM_META = {
   documentCategory,
   signatureStatus,
   documentAudience,
+  documentFormat,
+  resourceVisibility,
+  staffResourceMode,
   personalDocumentCategory,
   emailStatus,
   lodgingFeature,

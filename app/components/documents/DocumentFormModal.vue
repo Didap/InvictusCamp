@@ -1,10 +1,16 @@
 <script setup lang="ts">
+import type { FormError } from '@nuxt/ui'
 import { documentFieldsSchema, type DocumentFieldsInput } from '#shared/schemas/documents'
+import { zWebAddress } from '#shared/schemas/common'
 import type { DocumentDetail, DocumentOptions } from '#shared/types/documents'
+import type { DocumentFormat, ResourceVisibility } from '#shared/utils/constants'
 import { formatDayRange } from '#shared/utils/format'
+import { VISIBILITY_TEXT } from '#shared/utils/resources'
+import { focusFirstError } from '~/utils/errors'
 
-// Uploads a PDF with its details, or edits the details of `document`. v-model:open; emits `saved`
-// with the id. `sessionId` preselects the session (the Documenti tab of a session).
+// Adds a resource, a PDF or a link, with who sees it; or edits the details of `document`, whose format stays and
+// whose visibility changes on its page (DocumentsVisibilityPanel: it may ask people). v-model:open; emits `saved`
+// with the id. `sessionId` preselects the session (the Risorse tab of a session).
 const props = defineProps<{ document?: DocumentDetail; sessionId?: string }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ saved: [id: string] }>()
@@ -17,14 +23,21 @@ const { data: options } = useApiFetch<DocumentOptions>('/api/admin/documents/opt
 })
 
 const NO_SESSION = 'none'
-const state = reactive<DocumentFieldsInput>({
+/** The value of «Solo a chi la assegno», which the API takes as no visibility. */
+const NOBODY = 'nobody'
+const state = reactive<DocumentFieldsInput & { url: string }>({
   title: '',
   category: 'regulation',
   description: '',
   requiresSignature: true,
   sessionId: null,
+  url: '',
 })
+const format = ref<DocumentFormat>('pdf')
+const isLink = computed(() => format.value === 'link')
 const sessionChoice = ref(NO_SESSION)
+/** Chosen each time: a contract must not reach every volunteer by a default nobody looked at. */
+const visibility = ref<ResourceVisibility | typeof NOBODY>()
 const kind = computed({
   get: () => (state.requiresSignature ? 'sign' : 'read'),
   set: (value: string) => {
@@ -32,7 +45,6 @@ const kind = computed({
   },
 })
 const file = ref<File | null>(null)
-const fileError = ref('')
 const saving = ref(false)
 
 watch(
@@ -45,16 +57,23 @@ watch(
       category: d?.category ?? 'regulation',
       description: d?.description ?? '',
       requiresSignature: d?.requiresSignature ?? true,
+      url: d?.url ?? '',
     })
+    format.value = d?.format ?? 'pdf'
+    visibility.value = undefined
     sessionChoice.value = d ? (d.session?.id ?? NO_SESSION) : (props.sessionId ?? NO_SESSION)
     file.value = null
-    fileError.value = ''
   },
   { immediate: true },
 )
 
+/** The category each format usually has, until another one is chosen. */
+const USUAL_CATEGORY = { pdf: 'regulation', link: 'other' } as const
+watch(format, (value, before) => {
+  if (!props.document && state.category === USUAL_CATEGORY[before]) state.category = USUAL_CATEGORY[value]
+})
+
 watch(file, value => {
-  if (value) fileError.value = ''
   if (value && !state.title.trim()) {
     state.title = value.name
       .replace(/\.pdf$/i, '')
@@ -64,6 +83,17 @@ watch(file, value => {
   }
 })
 
+const formatItems = computed(() =>
+  enumOptions('documentFormat').map(({ value, label, description }) => ({ value, label, description })),
+)
+const visibilityItems = computed(() => [
+  ...enumOptions('resourceVisibility').map(({ value, label, description }) => ({ value, label, description })),
+  {
+    value: NOBODY,
+    label: 'Solo a chi la assegno',
+    description: 'Non sta nelle «Risorse» di nessuno, per esempio un documento per le famiglie.',
+  },
+])
 const categoryItems = computed(() => enumOptions('documentCategory'))
 const sessionItems = computed(() => [
   { label: 'Nessuna sessione', value: NO_SESSION },
@@ -76,77 +106,146 @@ const kindItems = [
   {
     value: 'sign',
     label: 'Da firmare',
-    description: 'Chi lo riceve lo firma con un codice che arriva via email.',
+    description: 'Chi la riceve la firma con un codice che arriva via email.',
   },
-  { value: 'read', label: 'Da leggere', description: 'Chi lo riceve conferma soltanto di averlo letto.' },
+  { value: 'read', label: 'Da leggere', description: 'Chi la riceve conferma soltanto di averla letta.' },
 ]
-const signLocked = computed(() => !!props.document?.locked)
+const locked = computed(() => !!props.document?.locked)
+
+/** What the fields shared with the server do not know: the file or the address, and who sees it. */
+function validate(): FormError[] {
+  const errors: FormError[] = []
+  if (isLink.value) {
+    const address = zWebAddress.safeParse(state.url)
+    if (!address.success) errors.push({ name: 'url', message: address.error.issues[0]!.message })
+  } else if (!props.document && !file.value) {
+    errors.push({ name: 'file', message: 'Scegli il file PDF da caricare' })
+  }
+  if (!props.document && !visibility.value) errors.push({ name: 'visibility', message: 'Scegli chi la vede' })
+  return errors
+}
+
+/** What comes next, once it is added. */
+function next(): string {
+  const verb = isLink.value || !state.requiresSignature ? 'leggerla' : 'firmarla'
+  if (visibility.value === NOBODY) return `Ora puoi assegnarla alle persone che devono ${verb}.`
+  return `${VISIBILITY_TEXT[visibility.value as ResourceVisibility].added}, da consultare.`
+}
 
 async function submit() {
-  if (!props.document && !file.value) {
-    fileError.value = 'Scegli il file PDF da caricare'
-    return
+  const fields = {
+    title: state.title,
+    category: state.category,
+    description: state.description,
+    requiresSignature: isLink.value ? false : state.requiresSignature,
+    sessionId: sessionChoice.value === NO_SESSION ? null : sessionChoice.value,
   }
-  const fields = { ...state, sessionId: sessionChoice.value === NO_SESSION ? null : sessionChoice.value }
   saving.value = true
   try {
     if (props.document) {
       // A plain string: the typed $fetch cannot tell this template path from /options (GET only).
       const url: string = `/api/admin/documents/${props.document.id}`
-      await api(url, { method: 'PATCH', body: fields })
-      notifySuccess('Documento aggiornato')
+      await api(url, { method: 'PATCH', body: { ...fields, ...(isLink.value ? { url: state.url } : {}) } })
+      notifySuccess('Risorsa aggiornata')
       emit('saved', props.document.id)
     } else {
-      const body = new FormData()
-      body.append('file', file.value!)
-      body.append('title', fields.title)
-      body.append('category', fields.category)
-      body.append('description', fields.description ?? '')
-      body.append('requiresSignature', String(fields.requiresSignature))
-      body.append('sessionId', fields.sessionId ?? '')
-      const { id } = await api<{ id: string }>('/api/admin/documents', { method: 'POST', body })
-      notifySuccess(
-        'Documento caricato',
-        `Ora puoi assegnarlo alle persone che devono ${fields.requiresSignature ? 'firmarlo' : 'leggerlo'}.`,
-      )
+      const seenBy = visibility.value === NOBODY ? null : (visibility.value ?? null)
+      const { id } = isLink.value
+        ? await api<{ id: string }>('/api/admin/documents/link', {
+            method: 'POST',
+            body: { ...fields, url: state.url, visibility: seenBy },
+          })
+        : await api<{ id: string }>('/api/admin/documents', { method: 'POST', body: upload(fields, seenBy) })
+      notifySuccess('Risorsa aggiunta', next())
       emit('saved', id)
     }
     open.value = false
   } catch (error) {
-    notifyError(error, props.document ? 'Modifica non riuscita' : 'Caricamento non riuscito')
+    notifyError(error, props.document ? 'Modifica non riuscita' : 'Risorsa non aggiunta')
   } finally {
     saving.value = false
   }
+}
+
+function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null): FormData {
+  const body = new FormData()
+  body.append('file', file.value!)
+  body.append('title', fields.title)
+  body.append('category', fields.category)
+  body.append('description', fields.description ?? '')
+  body.append('requiresSignature', String(fields.requiresSignature))
+  body.append('sessionId', fields.sessionId ?? '')
+  body.append('visibility', seenBy ?? '')
+  return body
 }
 </script>
 
 <template>
   <UModal
     v-model:open="open"
-    :title="document ? 'Modifica il documento' : 'Carica un documento'"
+    :title="document ? 'Modifica la risorsa' : 'Aggiungi una risorsa'"
     :description="
       document
-        ? 'Cambia titolo, categoria, descrizione o sessione.'
-        : 'Un PDF da far firmare o leggere a famiglie e staff. Dopo il caricamento scegli a chi assegnarlo.'
+        ? `Cambia titolo, categoria, descrizione, sessione${isLink ? ' o indirizzo' : ''}.`
+        : 'Un PDF o un link per staff, v-team e famiglie.'
     "
     :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
-      <UForm :schema="documentFieldsSchema" :state="state" class="space-y-5" @submit="submit">
-        <UFormField v-if="!document" label="File PDF" name="file" :error="fileError || undefined" required>
-          <UFileUpload
-            v-model="file"
-            accept="application/pdf"
-            label="Trascina qui il PDF o sceglilo dal dispositivo"
-            description="Solo PDF, fino a 15 MB"
-            icon="i-lucide-file-up"
-            class="min-h-32 w-full"
+      <UForm
+        :schema="documentFieldsSchema"
+        :state="state"
+        :validate="validate"
+        class="space-y-5"
+        @submit="submit"
+        @error="focusFirstError"
+      >
+        <template v-if="!document">
+          <UFormField label="Formato" name="format" required>
+            <URadioGroup
+              v-model="format"
+              :items="formatItems"
+              variant="card"
+              class="w-full"
+              :ui="{ fieldset: 'grid gap-2 sm:grid-cols-2' }"
+            />
+          </UFormField>
+          <UFormField v-if="!isLink" label="File PDF" name="file" required>
+            <UFileUpload
+              v-model="file"
+              accept="application/pdf"
+              label="Trascina qui il PDF o sceglilo dal dispositivo"
+              description="Solo PDF, fino a 15 MB"
+              icon="i-lucide-file-up"
+              class="min-h-32 w-full"
+            />
+          </UFormField>
+        </template>
+        <UFormField
+          v-if="isLink"
+          label="Indirizzo"
+          name="url"
+          :help="
+            locked
+              ? 'Qualcuno ha già confermato di averlo letto: non si può più cambiare.'
+              : 'Una pagina, un video o una cartella online. Si apre in una nuova scheda.'
+          "
+          required
+        >
+          <UInput
+            v-model="state.url"
+            inputmode="url"
+            icon="i-lucide-link"
+            placeholder="https://"
+            autocomplete="off"
+            :disabled="locked"
+            class="w-full"
           />
         </UFormField>
         <UFormField label="Titolo" name="title" required>
           <UInput v-model="state.title" class="w-full" />
         </UFormField>
-        <div class="grid gap-5 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <UFormField label="Categoria" name="category" required>
             <USelect v-model="state.category" :items="categoryItems" class="w-full" />
           </UFormField>
@@ -158,25 +257,29 @@ async function submit() {
           label="Descrizione"
           name="description"
           hint="Facoltativa"
-          help="La legge chi firma, sopra il documento."
+          :help="`La legge chi riceve la risorsa, sopra il ${isLink ? 'link' : 'PDF'}.`"
         >
           <UTextarea v-model="state.description" :rows="3" autoresize class="w-full" />
         </UFormField>
+        <UFormField v-if="!document" label="Chi la vede" name="visibility" required>
+          <URadioGroup v-model="visibility" :items="visibilityItems" variant="card" class="w-full" />
+        </UFormField>
         <UFormField
-          label="Cosa deve fare chi lo riceve"
+          v-if="!isLink"
+          label="Cosa deve fare chi la riceve con «Assegna»"
           name="requiresSignature"
-          :help="signLocked ? 'Qualcuno lo ha già firmato o letto: non si può più cambiare.' : undefined"
+          :help="locked ? 'Qualcuno l’ha già firmata o letta: non si può più cambiare.' : undefined"
           required
         >
-          <URadioGroup v-model="kind" :items="kindItems" variant="card" :disabled="signLocked" class="w-full" />
+          <URadioGroup v-model="kind" :items="kindItems" variant="card" :disabled="locked" class="w-full" />
         </UFormField>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
           <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
           <UButton
             type="submit"
             :loading="saving"
-            :icon="document ? 'i-lucide-check' : 'i-lucide-upload'"
-            :label="document ? 'Salva' : 'Carica il documento'"
+            :icon="document ? 'i-lucide-check' : 'i-lucide-plus'"
+            :label="document ? 'Salva' : 'Aggiungi la risorsa'"
           />
         </div>
       </UForm>

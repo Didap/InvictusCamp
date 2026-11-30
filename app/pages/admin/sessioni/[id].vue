@@ -41,7 +41,7 @@ const TABS = [
   { ...teamTab('staff'), slot: 'staff' as const },
   { ...teamTab('volunteer'), slot: 'vteam' as const },
   { value: 'programma', label: 'Programma', icon: 'i-lucide-calendar-clock', slot: 'programma' as const },
-  { value: 'documenti', label: 'Documenti', icon: 'i-lucide-files', slot: 'documenti' as const },
+  { value: 'risorse', label: 'Risorse', icon: 'i-lucide-library', slot: 'risorse' as const },
   { value: 'comunicazioni', label: 'Comunicazioni', icon: 'i-lucide-mail', slot: 'comunicazioni' as const },
 ]
 // Ten tabs: they wrap on narrow screens instead of scrolling, so none hides past the edge (on a phone a
@@ -56,7 +56,8 @@ const TABS_UI = {
 }
 const tab = computed<string>({
   get: () => {
-    const value = route.query.tab
+    // The tab of the resources was «documenti»: links already around still open it.
+    const value = route.query.tab === 'documenti' ? 'risorse' : route.query.tab
     return typeof value === 'string' && TABS.some(item => item.value === value) ? value : 'panoramica'
   },
   set: value => {
@@ -559,7 +560,7 @@ const staffHint = computed(() => {
         <template #programma>
           <ProgrammeSessionPanel :session-id="session.id" />
         </template>
-        <template #documenti>
+        <template #risorse>
           <DocumentsSessionDocumentsPanel :session-id="session.id" />
         </template>
         <template #comunicazioni>

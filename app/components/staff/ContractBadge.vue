@@ -10,7 +10,7 @@ const META: Record<Exclude<ContractState, 'none'>, { label: string; icon: string
     label: 'Contratto non inviato',
     icon: 'i-lucide-file',
     color: 'neutral',
-    title: 'Non c’è una richiesta di firma aperta: assegna il contratto dalla scheda Documenti',
+    title: 'Non c’è una richiesta di firma aperta: assegna il contratto dalla scheda Risorse',
   },
   pending: {
     label: 'Contratto da firmare',

@@ -30,7 +30,8 @@ export function documentRequestEmail(
 ): EmailMessage {
   const sign = input.requiresSignature
   const key = REQUEST_KEYS[sign ? 'sign' : 'read'][input.reminder ? 1 : 0]
-  const details = [{ label: 'Documento', value: input.documentTitle }]
+  // What is read may be a link.
+  const details = [{ label: sign ? 'Documento' : 'Da leggere', value: input.documentTitle }]
   if (input.dueDate) {
     details.push({ label: sign ? 'Da firmare entro' : 'Da leggere entro', value: formatDay(input.dueDate, 'long') })
   }

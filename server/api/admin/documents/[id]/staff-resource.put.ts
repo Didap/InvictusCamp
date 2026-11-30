@@ -1,8 +1,9 @@
 import { staffResourceSchema } from '#shared/schemas/documents'
+import type { VisibilityResult } from '#shared/types/documents'
 import { setStaffResource } from '~~/server/domain/staff-resources'
 
-/** The document in the «Risorse utili» of staff and v-team, or not (spec 3.6). */
-export default defineEventHandler(async event => {
+/** Who sees the resource in «Risorse» and how, or nobody (spec 3.6). With `dryRun` it only counts. */
+export default defineEventHandler(async (event): Promise<VisibilityResult> => {
   const admin = await requireAdmin(event)
   const documentId = requireUuidParam(event, 'id')
   const input = await parseBody(event, staffResourceSchema)
@@ -10,12 +11,13 @@ export default defineEventHandler(async event => {
   const { result, messages } = await useDb().transaction(tx =>
     setStaffResource(tx, {
       documentId,
+      visibility: input.visibility,
       mode: input.mode,
       dryRun: input.dryRun,
       ctx: emailCtx,
       actor: { userId: admin.id, ip: clientIp(event) },
     }),
   )
-  await deliver(messages)
-  return { result }
+  const report = await deliver(messages)
+  return { ...result, asked: result.asked && { ...result.asked, emailsOff: report.disabled } }
 })

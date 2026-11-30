@@ -3,6 +3,7 @@ import type { MySignatureItem } from '#shared/types/documents'
 import { enumLabel } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { formatDateTime, formatDay } from '#shared/utils/format'
+import { answerLabel } from '#shared/utils/resources'
 
 // CONTRACT (docs/BUILD.md): owned by A4 Documenti. The signed-in user's documents: those to sign (or to
 // read) first, each with a link to /firma/:id, then the signed ones with their copy. No props. Used in
@@ -73,7 +74,7 @@ function dueText(item: MySignatureItem): string {
           </div>
           <UButton
             :to="`/firma/${item.id}`"
-            :label="item.document.requiresSignature ? 'Leggi e firma' : 'Leggi il documento'"
+            :label="answerLabel(item.document)"
             trailing-icon="i-lucide-arrow-right"
             variant="subtle"
             size="lg"

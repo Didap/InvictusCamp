@@ -1,10 +1,14 @@
-// DTOs of the documents area (A4): documents of the administration, signature requests, the signing page.
+// DTOs of the resources area (A4): documents and links of the administration, who opened them, signature requests,
+// the signing page.
 import type {
   DocumentAudience,
   DocumentCategory,
+  DocumentFormat,
+  ResourceVisibility,
   SessionStatus,
   SignatureStatus,
   StaffResourceMode,
+  StaffTeam,
   UserRole,
 } from '../utils/constants'
 import type { FileDto } from './api'
@@ -29,14 +33,61 @@ export interface DocumentListItem {
   id: string
   title: string
   category: DocumentCategory
-  /** False for a document to read: the person confirms the reading, without a code. */
+  format: DocumentFormat
+  /** False for a document to read (a link always): the person confirms the reading, without a code. */
   requiresSignature: boolean
   session: { id: string; title: string } | null
   progress: SignatureProgress
-  /** Who the live requests went to, in the order of DOCUMENT_AUDIENCES. */
+  /** Who it is for, in the order of DOCUMENT_AUDIENCES: the live requests and the teams that see it. */
   audiences: DocumentAudience[]
+  /** A family's release or a staff sheet, prepared by the gestionale: never changed by hand. */
+  generated: boolean
+  /** The teams that see it in «Risorse», and how: to accept or to consult. Null: only who it is assigned to. */
+  visibility: ResourceVisibility | null
+  staffResource: StaffResourceMode | null
+  views: ViewSummary
   createdAt: string
   archivedAt: string | null
+}
+
+/** Of the people a resource is for (active accounts), how many opened it, signed it or confirmed the reading. */
+export interface ViewSummary {
+  seen: number
+  audience: number
+}
+
+/** Someone in the log of a resource. */
+export interface ResourcePerson {
+  userId: string
+  name: string
+  email: string
+  role: Extract<UserRole, 'family' | 'staff'>
+  team: StaffTeam | null
+  family: { id: string; name: string } | null
+}
+
+export interface ResourceViewer {
+  person: ResourcePerson
+  /** Null when no opening is on record: they signed it or confirmed the reading all the same (`signedAt`). */
+  firstAt: string | null
+  lastAt: string | null
+  times: number
+  signedAt: string | null
+  /** Among the people it is for now: counted in «Vista da N su M». */
+  expected: boolean
+  /** Can still open it; false for who moved to the other team, or whose account is disabled. */
+  sees: boolean
+}
+
+/** GET /api/admin/documents/:id/views: the log of a resource. */
+export interface ResourceViews extends ViewSummary {
+  /** The last who opened it first. */
+  viewers: ResourceViewer[]
+  /** Those it is for who have not opened it yet. */
+  missing: ResourcePerson[]
+  /** The openings one by one, newest first (the last ones), and how many they are in all. */
+  log: { userId: string; at: string }[]
+  logged: number
 }
 
 /** Someone a document can be assigned to: active family and staff accounts. */
@@ -53,7 +104,14 @@ export interface AssignablePerson {
 export interface DocumentOptions {
   sessions: DocumentSessionRef[]
   people: AssignablePerson[]
-  documents: { id: string; title: string; requiresSignature: boolean; sessionId: string | null }[]
+  documents: {
+    id: string
+    title: string
+    format: DocumentFormat
+    requiresSignature: boolean
+    sessionId: string | null
+    visibility: ResourceVisibility | null
+  }[]
 }
 
 /** The person of a request, as the administration sees it. */
@@ -62,6 +120,7 @@ export interface SignaturePerson {
   name: string
   email: string
   role: UserRole
+  team: StaffTeam | null
   familyName: string | null
 }
 
@@ -90,27 +149,34 @@ export interface SignatureRequestRow {
 }
 
 /** GET /api/admin/documents/:id */
-export interface DocumentDetail extends Omit<DocumentListItem, 'audiences'> {
+export interface DocumentDetail extends Omit<DocumentListItem, 'audiences' | 'views'> {
   description: string | null
-  file: FileDto & { sha256: string }
+  /** Its PDF, or (a link) its address: exactly one of the two. */
+  file: (FileDto & { sha256: string }) | null
+  url: string | null
   createdBy: string | null
-  /** Somebody has already signed or read it: the file can no longer be replaced. */
+  /** Somebody has already signed or read it: the file, or the address, can no longer change. */
   locked: boolean
   requests: SignatureRequestRow[]
-  /** A family's release or a staff sheet, prepared by the gestionale: never changed by hand. */
-  generated: boolean
-  /** In the «Risorse utili» of staff and v-team: to accept or to consult. */
-  staffResource: StaffResourceMode | null
 }
 
-/** GET /api/staff/resources: a document of the «Risorse utili». */
-export interface MyStaffResource {
+/**
+ * What a person opens: the PDF, or a link, whose address they get only from GET /api/documents/:id/open, which
+ * records the opening. Here only the site it is on.
+ */
+export interface ResourceSource {
+  format: DocumentFormat
+  file: FileDto | null
+  linkHost: string | null
+}
+
+/** GET /api/staff/resources: one of the «Risorse» of the signed-in person. */
+export interface MyStaffResource extends ResourceSource {
   id: string
   title: string
   description: string | null
   category: DocumentCategory
   mode: StaffResourceMode
-  file: FileDto
   /** To accept by signing (otherwise by confirming the reading). */
   requiresSignature: boolean
   /** For one to accept: the person's request, if they have one (it is made when they open it). */
@@ -121,7 +187,8 @@ export interface MyStaffResource {
 export type AssignTarget =
   | { type: 'users'; userIds: string[] }
   | { type: 'all_families' }
-  | { type: 'all_staff' }
+  /** The approved people of both teams, or of the ones named. */
+  | { type: 'all_staff'; teams?: StaffTeam[] }
   | { type: 'session_families'; sessionId: string }
   | { type: 'session_staff'; sessionId: string }
 
@@ -140,6 +207,15 @@ export interface AssignResult {
   emailsOff?: number
 }
 
+/** PUT /api/admin/documents/:id/staff-resource, also its dry run. */
+export interface VisibilityResult {
+  /** Who is asked to accept it; null when nobody is. */
+  asked: AssignResult | null
+  /** Requests still to answer cancelled, of who no longer sees it. */
+  cancelled: number
+  dryRun: boolean
+}
+
 /** POST /api/admin/documents/:id/remind, POST /api/admin/signatures/:id/remind */
 export interface RemindResult {
   emails: number
@@ -149,7 +225,7 @@ export interface RemindResult {
 export interface MySignatureItem {
   id: string
   status: SignatureStatus
-  document: { title: string; category: DocumentCategory; requiresSignature: boolean }
+  document: { title: string; category: DocumentCategory; format: DocumentFormat; requiresSignature: boolean }
   requestedAt: string
   dueDate: string | null
   signedAt: string | null
@@ -159,12 +235,12 @@ export interface MySignatureItem {
 export interface SignaturePage {
   id: string
   status: SignatureStatus
-  document: {
+  document: ResourceSource & {
+    id: string
     title: string
     description: string | null
     category: DocumentCategory
     requiresSignature: boolean
-    file: FileDto
   }
   dueDate: string | null
   requestedAt: string
