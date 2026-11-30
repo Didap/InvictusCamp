@@ -3,28 +3,17 @@
 import { describe, expect, it } from 'vitest'
 import { healthDocumentOfFile } from '../../server/domain/health-documents'
 import { PERSONAL_DOCUMENT_CATEGORIES, type PersonalDocumentCategory } from '../../shared/utils/constants'
-import { makeDocument, makeFamily, makeStaff, t, useTestDb } from './helpers'
+import { makeDocument, makeFamily, makeFile, makeStaff, t, useTestDb } from './helpers'
 
 const db = useTestDb()
 
 async function upload(userId: string, category: PersonalDocumentCategory) {
-  const [file] = await db
-    .insert(t.files)
-    .values({
-      storageKey: `2026/11/${crypto.randomUUID()}.pdf`,
-      originalName: `${category}.pdf`,
-      mimeType: 'application/pdf',
-      sizeBytes: 1,
-      sha256: 'x',
-      purpose: 'personal_document',
-      ownerUserId: userId,
-    })
-    .returning()
+  const file = await makeFile(db, { purpose: 'personal_document', ownerUserId: userId })
   const [document] = await db
     .insert(t.personalDocuments)
-    .values({ userId, category, title: category, fileId: file!.id })
+    .values({ userId, category, title: category, fileId: file.id })
     .returning()
-  return { fileId: file!.id, id: document!.id }
+  return { fileId: file.id, id: document!.id }
 }
 
 describe('health documents', () => {
