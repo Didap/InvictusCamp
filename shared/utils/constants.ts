@@ -87,6 +87,10 @@ export type MemberRelationship = (typeof MEMBER_RELATIONSHIPS)[number]
 export const MEMBER_KINDS = ['adult', 'young'] as const
 export type MemberKind = (typeof MEMBER_KINDS)[number]
 
+/** A member's gender, as the family says it. */
+export const MEMBER_GENDERS = ['male', 'female', 'other'] as const
+export type MemberGender = (typeof MEMBER_GENDERS)[number]
+
 /** `draft`: the family data is not confirmed yet; `submitted`: confirmed, the members' cards exist. */
 export const FAMILY_FORM_STATUSES = ['draft', 'submitted'] as const
 export type FamilyFormStatus = (typeof FAMILY_FORM_STATUSES)[number]
@@ -453,6 +457,12 @@ const memberKind: Record<MemberKind, EnumMeta> = {
   young: { label: 'Ragazzo o ragazza', icon: 'i-lucide-smile', color: 'neutral' },
 }
 
+const memberGender: Record<MemberGender, EnumMeta> = {
+  male: { label: 'Maschio', icon: 'i-lucide-user', color: 'neutral' },
+  female: { label: 'Femmina', icon: 'i-lucide-user', color: 'neutral' },
+  other: { label: 'Altro', icon: 'i-lucide-user', color: 'neutral' },
+}
+
 const familyFormStatus: Record<FamilyFormStatus, EnumMeta> = {
   draft: { label: 'Da completare', icon: 'i-lucide-file-pen-line', color: 'warning' },
   submitted: { label: 'Confermati', icon: 'i-lucide-file-check', color: 'success' },
@@ -636,6 +646,7 @@ export const ENUM_META = {
   convocationStatus,
   memberRelationship,
   memberKind,
+  memberGender,
   familyFormStatus,
   documentCategory,
   signatureStatus,

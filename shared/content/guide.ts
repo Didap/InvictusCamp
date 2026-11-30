@@ -411,6 +411,11 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Da «Famiglie» apri «Moduli» e scegli: dati della famiglia, scheda del componente o questionario di fine sessione. Aggiungi, togli e riordini domande e sezioni, cambi testi, opzioni e tipo di risposta, e nell’anteprima provi a rispondere come una famiglia. I dati sulla salute vanno solo nella scheda del componente, che chiede il consenso.',
       },
       {
+        question: 'Come spiego meglio le opzioni di una domanda?',
+        answer:
+          'Nel menu di ogni opzione premi «Aggiungi una spiegazione»: la famiglia la legge sotto l’opzione. Con «Link sotto la domanda» metti anche un rimando, per esempio «Per maggiori info, clicca qui» all’informativa (/privacy) o a una pagina del sito.',
+      },
+      {
         question: 'Come chiedo qualcosa solo a chi ha dato una certa risposta?',
         answer:
           'Nel modulo apri il menu della domanda e premi «Aggiungi una domanda collegata», oppure, nelle opzioni, «Se la scelgono, chiedi altro». Puoi mostrare solo in certi casi anche una sezione intera o una singola opzione: la condizione legge le domande che vengono prima.',

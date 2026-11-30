@@ -1,5 +1,5 @@
 {
-  "id": "79f0ff93-a6bc-4661-a944-9b4c28b0f1ba",
+  "id": "ce2cae6b-22aa-4a6d-aa5d-9975bea465f4",
   "prevId": "69ff5b3d-63c0-4226-85c4-d2caef6fca04",
   "version": "7",
   "dialect": "postgresql",
@@ -937,115 +937,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.document_views": {
-      "name": "document_views",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "document_id": {
-          "name": "document_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "viewed_at": {
-          "name": "viewed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "document_views_document_idx": {
-          "name": "document_views_document_idx",
-          "columns": [
-            {
-              "expression": "document_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "viewed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "document_views_user_idx": {
-          "name": "document_views_user_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "document_views_document_id_documents_id_fk": {
-          "name": "document_views_document_id_documents_id_fk",
-          "tableFrom": "document_views",
-          "tableTo": "documents",
-          "columnsFrom": [
-            "document_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "document_views_user_id_users_id_fk": {
-          "name": "document_views_user_id_users_id_fk",
-          "tableFrom": "document_views",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
     "public.documents": {
       "name": "documents",
       "schema": "",
@@ -1079,13 +970,7 @@
           "name": "file_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "requires_signature": {
           "name": "requires_signature",
@@ -1114,12 +999,6 @@
         },
         "staff_resource": {
           "name": "staff_resource",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "visibility": {
-          "name": "visibility",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -1260,20 +1139,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "documents_source": {
-          "name": "documents_source",
-          "value": "(\"documents\".\"file_id\" is null) <> (\"documents\".\"url\" is null)"
-        },
-        "documents_link": {
-          "name": "documents_link",
-          "value": "\"documents\".\"url\" is null or (\"documents\".\"url\" ~ '^https?://' and not \"documents\".\"requires_signature\")"
-        },
-        "documents_visibility": {
-          "name": "documents_visibility",
-          "value": "(\"documents\".\"visibility\" is null) = (\"documents\".\"staff_resource\" is null) and (\"documents\".\"visibility\" is null or (\"documents\".\"visibility\" in ('both', 'staff', 'volunteer') and \"documents\".\"family_id\" is null and \"documents\".\"staff_user_id\" is null))"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.email_log": {
@@ -1705,6 +1571,12 @@
         },
         "relationship": {
           "name": "relationship",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gender": {
+          "name": "gender",
           "type": "text",
           "primaryKey": false,
           "notNull": false

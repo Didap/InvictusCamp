@@ -38,6 +38,7 @@ import type {
   ItalianRegion,
   LodgingFeature,
   LodgingLocation,
+  MemberGender,
   MemberKind,
   MemberRelationship,
   ParticipationKind,
@@ -228,6 +229,8 @@ export const familyMembers = pgTable(
     lastName: text(),
     birthDate: day(),
     relationship: text().$type<MemberRelationship>(),
+    /** Null on the cards not filled in yet, and on those filled in before it was asked (30/11/2026). */
+    gender: text().$type<MemberGender>(),
     kind: text().$type<MemberKind>().notNull().default('adult'),
     /** The person the camp talks to. */
     isReferent: boolean().notNull().default(false),

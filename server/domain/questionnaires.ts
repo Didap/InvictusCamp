@@ -5,7 +5,7 @@
 // show what was answered), the kind of answer changes only where the answers given still fit, and the
 // questions the code reads (locks) keep what the code needs of them.
 import { eq, sql } from 'drizzle-orm'
-import { FORMS, changedTexts, lockOf } from '../../shared/content/forms'
+import { FORMS, changedTexts, lockOf, upgradeForm } from '../../shared/content/forms'
 import type { FormSaveValues } from '../../shared/schemas/questionnaires'
 import {
   FORM_KEYS,
@@ -87,7 +87,7 @@ export async function getForm(db: DbOrTx, key: FormKey, lock?: 'share' | 'update
     .where(eq(questionnaires.key, key))
     .limit(1)
   if (!row) return { key, content: FORMS[key].content, revision: 0, updatedAt: null, updatedByName: null }
-  const content = upgradeContent(row.content)
+  const content = upgradeForm(key, upgradeContent(row.content))
   return {
     key,
     content: { ...content, sections: withLocks(key, content.sections) },

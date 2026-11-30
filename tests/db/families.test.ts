@@ -37,6 +37,7 @@ const child = (values: Partial<MemberInput> = {}): MemberInput => ({
   firstName: 'Matteo',
   lastName: 'Prova',
   birthDate: '2015-04-12',
+  gender: 'male',
   relationship: 'sibling',
   kind: 'young',
   isReferent: false,
@@ -49,8 +50,7 @@ const ANSWERS = {
   howDidYouHear: 'Passaparola',
   sessionPreferences: [WEEKEND],
   dog: false,
-  photoConsent: true,
-  publicationConsent: false,
+  photoUse: 'private',
 }
 
 /** The family data as /famiglia/profilo sends it: the account holder and one young person. */
@@ -335,7 +335,7 @@ describe('family data', () => {
       }),
     ).rejects.toMatchObject({
       statusCode: 400,
-      data: { missing: ['sessionPreferences', 'dog', 'photoConsent', 'publicationConsent'] },
+      data: { missing: ['sessionPreferences', 'dog', 'photoUse'] },
     })
     await expect(
       saveFamilyData(db, {
@@ -354,8 +354,7 @@ describe('family data', () => {
           association: '   ',
           sessionPreferences: [WEEK, WEEKEND, WEEK],
           dog: true,
-          photoConsent: false,
-          publicationConsent: false,
+          photoUse: 'none',
         },
       }),
       actor,
@@ -364,8 +363,7 @@ describe('family data', () => {
       howDidYouHear: 'Passaparola',
       sessionPreferences: [WEEKEND, WEEK],
       dog: true,
-      photoConsent: false,
-      publicationConsent: false,
+      photoUse: 'none',
     })
     expect(saved).toMatchObject({ postalCode: '74121', region: 'Puglia', formStatus: 'submitted' })
   })

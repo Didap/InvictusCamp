@@ -6,7 +6,7 @@ import { FORMS } from '../content/forms'
 import { FORM_KEYS, type FormCondition, type FormKey, type FormOption, type FormQuestion } from '../types/forms'
 import { FORM_QUESTION_TYPES, FORM_RULE_OPS } from '../utils/constants'
 import { OTHER, conditionProblems, hasOptions, needsValues } from '../utils/forms'
-import { zRequiredText, zText } from './common'
+import { zRequiredText, zText, zWebAddress } from './common'
 
 export const MAX_FORM_SECTIONS = 20
 export const MAX_FORM_QUESTIONS = 100
@@ -54,16 +54,33 @@ const conditionSchema = z
   .transform((condition): FormCondition | undefined => (condition.rules.length ? condition : undefined))
   .optional()
 
+const ADDRESS_HELP = 'Scrivi un indirizzo valido, per esempio /privacy o https://www.invictuscamp.it'
+/** A page of the gestionale («/privacy», never «//altro.it») or a web address. */
+const zPageAddress = z.union(
+  [
+    z
+      .string()
+      .trim()
+      .regex(/^\/(?![/\\])[\w\-./?=&#%]*$/, { error: ADDRESS_HELP }),
+    zWebAddress,
+  ],
+  { error: ADDRESS_HELP },
+)
+
+const linkSchema = z.object({ label: zRequiredText(160), url: zPageAddress })
+
 const optionSchema = z
   .object({
     id: zOptionId,
     label: zRequiredText(OPTION_MAX),
+    description: zText(500).optional(),
     alone: z.boolean().optional(),
     canteen: zText(80).optional(),
     showIf: conditionSchema,
   })
-  .transform(({ alone, canteen, showIf, ...option }): FormOption => ({
+  .transform(({ description, alone, canteen, showIf, ...option }): FormOption => ({
     ...option,
+    ...(description ? { description } : {}),
     ...(alone ? { alone: true } : {}),
     ...(canteen ? { canteen } : {}),
     ...(showIf ? { showIf } : {}),
@@ -81,6 +98,7 @@ export const formQuestionSchema = z
     type: z.enum(FORM_QUESTION_TYPES),
     short: zText(120).optional(),
     help: zText(1000).optional(),
+    link: linkSchema.optional(),
     required: z.boolean().optional(),
     options: z
       .array(optionSchema)
@@ -132,7 +150,7 @@ export const formQuestionSchema = z
   })
   // Stored without empty parts, and only with what its kind of answer uses.
   .transform((question): FormQuestion => {
-    const { id, label, type, short, help, required, options, other, min, max, scale, showIf } = question
+    const { id, label, type, short, help, link, required, options, other, min, max, scale, showIf } = question
     const limited = type === 'number' || type === 'multiselect'
     return {
       id,
@@ -140,6 +158,7 @@ export const formQuestionSchema = z
       type,
       ...(short ? { short } : {}),
       ...(help ? { help } : {}),
+      ...(link ? { link } : {}),
       ...(required && type !== 'info' ? { required: true } : {}),
       ...(hasOptions(type)
         ? { options: type === 'multiselect' ? options : options?.map(({ alone: _, ...option }) => option) }

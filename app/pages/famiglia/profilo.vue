@@ -27,6 +27,8 @@ const [{ data: profile }, { data: form, error: formError, refresh: refreshForm }
   useApiFetch<FormView>('/api/family/form'),
 ])
 const sections = computed(() => form.value?.sections ?? [])
+/** What helps to answer comes before the answer, with the line breaks it was written with (FamiliesFormQuestionField). */
+const TEXT_UI = { label: 'whitespace-pre-wrap', description: 'mb-2 max-w-prose whitespace-pre-wrap' }
 /** The words of a fixed field. */
 const words = (id: string) => formText('family', form.value?.texts, id)
 const residenceWords = computed(() => ({
@@ -176,6 +178,7 @@ async function save() {
       icon="i-lucide-info"
       :title="words('intro').label"
       :description="words('intro').help"
+      :ui="{ description: 'whitespace-pre-wrap' }"
     />
     <UAlert
       v-else-if="toAnswer"
@@ -214,10 +217,16 @@ async function save() {
     >
       <IcSection :title="words('family').label" :description="words('family').help">
         <div class="space-y-5">
-          <UFormField :label="words('name').label" name="name" required :help="words('name').help">
+          <UFormField :label="words('name').label" name="name" required :description="words('name').help" :ui="TEXT_UI">
             <UInput v-model="state.name" class="w-full" />
           </UFormField>
-          <UFormField :label="words('phone').label" name="phone" required :help="words('phone').help">
+          <UFormField
+            :label="words('phone').label"
+            name="phone"
+            required
+            :description="words('phone').help"
+            :ui="TEXT_UI"
+          >
             <UInput v-model="state.phone" type="tel" autocomplete="tel" class="w-full" />
           </UFormField>
         </div>
@@ -232,7 +241,8 @@ async function save() {
           <template v-for="field in COMPOSITION_GROUPS" :key="field.key">
             <UFormField
               :label="words(field.key).label"
-              :help="fieldHelp(field)"
+              :description="fieldHelp(field)"
+              :ui="TEXT_UI"
               :name="`composition.${field.key}`"
               required
             >

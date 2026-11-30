@@ -20,7 +20,7 @@ withDefaults(
   <template v-for="section in sections" :key="section.id">
     <fieldset v-if="layout === 'groups'" class="space-y-5 rounded-lg border border-default p-4">
       <legend class="px-1 font-semibold text-highlighted">{{ text ? text(section.title) : section.title }}</legend>
-      <p v-if="section.description" class="max-w-prose text-sm whitespace-pre-line text-muted">
+      <p v-if="section.description" class="max-w-prose text-sm whitespace-pre-wrap text-muted">
         {{ text ? text(section.description) : section.description }}
       </p>
       <FamiliesFormQuestionField

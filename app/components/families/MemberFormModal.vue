@@ -4,7 +4,7 @@ import { joinMemberAnswers, splitMemberAnswers } from '#shared/content/member-fo
 import { memberSchema } from '#shared/schemas/families'
 import type { OwnFamilyMember } from '#shared/types/families'
 import type { FormView } from '#shared/types/forms'
-import { YES_NO_ITEMS, type MemberKind, type MemberRelationship } from '#shared/utils/constants'
+import { YES_NO_ITEMS, type MemberGender, type MemberKind, type MemberRelationship } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { fullName, isEmptyCard, isYoungWithCondition } from '#shared/utils/format'
 import { focusFirstError } from '~/utils/errors'
@@ -28,6 +28,7 @@ interface State {
   firstName: string
   lastName: string
   birthDate: string
+  gender: MemberGender | undefined
   relationship: MemberRelationship | undefined
   kind: MemberKind | undefined
   isReferent: boolean
@@ -39,6 +40,7 @@ function initialState(member: OwnFamilyMember | null): State {
     firstName: member?.firstName ?? '',
     lastName: member?.lastName ?? '',
     birthDate: member?.birthDate ?? '',
+    gender: member?.gender ?? undefined,
     relationship: member?.relationship ?? undefined,
     kind: member?.kind,
     isReferent: member?.isReferent ?? false,
@@ -55,6 +57,7 @@ const { fields, typed, visible, load, answers, problems } = useFormAnswers({
       kind: state.kind,
       hasDisability: state.health.hasDisability,
       birthDate: state.birthDate,
+      gender: state.gender,
       relationship: withCondition.value ? null : state.relationship,
       isReferent: state.isReferent,
     }),
@@ -88,6 +91,7 @@ async function close() {
 const { options } = useEnums()
 const relationships = options('memberRelationship')
 const kinds = options('memberKind')
+const genders = options('memberGender').map(({ value, label }) => ({ value, label }))
 const today = todayIso()
 /**
  * Only a young person can be the one with a condition (an adult's card asks none of it), and that is the
@@ -126,6 +130,7 @@ async function save() {
     firstName: state.firstName,
     lastName: state.lastName,
     birthDate: state.birthDate,
+    gender: state.gender,
     relationship: withCondition.value ? null : state.relationship,
     kind: state.kind,
     isReferent: state.isReferent,
@@ -202,6 +207,9 @@ async function save() {
           <UFormField :label="words('birthDate').label" name="birthDate" required>
             <UInput v-model="state.birthDate" type="date" :max="today" min="1900-01-01" class="w-full" />
           </UFormField>
+          <UFormField :label="words('gender').label" name="gender" :help="words('gender').help" required>
+            <USelect v-model="state.gender" :items="genders" value-key="value" placeholder="Scegli" class="w-full" />
+          </UFormField>
           <UFormField v-if="!withCondition" :label="relationshipLabel" name="relationship" required>
             <USelect
               v-model="state.relationship"
@@ -226,21 +234,30 @@ async function save() {
             v-model="state.isReferent"
             :label="words('isReferent').label"
             :description="words('isReferent').help"
+            :ui="{ description: 'whitespace-pre-wrap' }"
           />
         </UFormField>
 
         <template v-if="consent">
           <!-- Only a young person can be the one with a condition: adults and siblings are not asked. -->
-          <div v-if="asksCondition" class="space-y-2 rounded-lg border border-default p-4">
+          <div v-if="asksCondition" class="rounded-lg border border-default p-4">
             <URadioGroup
               v-model="state.health.hasDisability"
               :items="YES_NO_ITEMS"
               value-key="value"
               orientation="horizontal"
-              :legend="words('hasDisability').label"
-              :ui="{ legend: 'font-semibold text-highlighted' }"
-            />
-            <p v-if="words('hasDisability').help" class="text-sm text-muted">{{ words('hasDisability').help }}</p>
+            >
+              <template #legend>
+                <span class="block font-semibold whitespace-pre-wrap text-highlighted">{{
+                  words('hasDisability').label
+                }}</span>
+                <span
+                  v-if="words('hasDisability').help"
+                  class="mt-1 block max-w-prose font-normal whitespace-pre-wrap text-muted"
+                  >{{ words('hasDisability').help }}</span
+                >
+              </template>
+            </URadioGroup>
           </div>
           <FamiliesFormQuestions layout="groups" :sections="visible" :fields="fields" :text="personal" />
         </template>

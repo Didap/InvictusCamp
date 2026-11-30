@@ -6,8 +6,8 @@ import type { FamilyComposition } from '../schemas/families'
 import type { FormAnswers, FormContent, FormContext, FormKey, FormQuestion, FormText } from '../types/forms'
 import { ENUM_META, ITALIAN_REGIONS, type FormQuestionType, type MemberKind } from '../utils/constants'
 import { ageOn, todayIso } from '../utils/dates'
-import { optionOf, type FormGates } from '../utils/forms'
-import { ACCOMMODATION_NEED_LABELS, FAMILY_FORM_SECTIONS } from './family-form'
+import { formQuestions, optionOf, type FormGates } from '../utils/forms'
+import { ACCOMMODATION_NEED_LABELS, FAMILY_FORM_SECTIONS, PHOTO_USE, PHOTO_USE_BEFORE, PHOTO_USES } from './family-form'
 import { FEEDBACK_FORM_SECTIONS } from './feedback-form'
 import { DISABILITY_IDS, MEMBER_FORM_SECTIONS } from './member-form'
 
@@ -60,7 +60,11 @@ export interface FormDefinition {
   sources: readonly FormQuestion[]
 }
 
-const content = (sections: FormContent['sections']): FormContent => ({ sections, retired: [], texts: {} })
+const content = (sections: FormContent['sections'], retired: FormQuestion[] = []): FormContent => ({
+  sections,
+  retired,
+  texts: {},
+})
 
 const FAMILY_TEXTS: FixedText[] = [
   {
@@ -123,6 +127,7 @@ const MEMBER_TEXTS: FixedText[] = [
   { id: 'firstName', group: 'Dati della persona', label: 'Nome' },
   { id: 'lastName', group: 'Dati della persona', label: 'Cognome' },
   { id: 'birthDate', group: 'Dati della persona', label: 'Data di nascita' },
+  { id: 'gender', group: 'Dati della persona', label: 'Genere', withHelp: true },
   {
     id: 'relationship',
     name: 'Legame di parentela ({nome} è il ragazzo o la ragazza con patologia)',
@@ -191,7 +196,7 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
       icon: 'i-lucide-shield-alert',
     },
     keptIn: 'nella scheda di ogni famiglia, sotto «Domande non più nel modulo»',
-    content: content(FAMILY_FORM_SECTIONS),
+    content: content(FAMILY_FORM_SECTIONS, PHOTO_USE_BEFORE),
     texts: FAMILY_TEXTS,
     locks: {
       accommodationNeeds: {
@@ -200,17 +205,12 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
         types: ['multiselect'],
         options: Object.values(ACCOMMODATION_NEED_LABELS),
       },
-      photoConsent: {
-        reason: 'La legge la liberatoria da firmare, che riporta questo consenso con una formula sua.',
-        types: ['boolean'],
+      photoUse: {
+        reason: 'La legge la liberatoria da firmare, che riporta le parole dell’opzione scelta.',
+        types: ['select', 'dropdown'],
         required: true,
         always: true,
-      },
-      publicationConsent: {
-        reason: 'La legge la liberatoria da firmare, che riporta questo consenso con una formula sua.',
-        types: ['boolean'],
-        required: true,
-        always: true,
+        options: PHOTO_USES,
       },
     },
     gates: {},
@@ -260,6 +260,12 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
       { id: '@withCondition', label: 'Ha una patologia o disabilità', type: 'boolean' },
       { id: '@age', label: 'Età', type: 'number', min: 0 },
       {
+        id: '@gender',
+        label: 'Genere',
+        type: 'select',
+        options: Object.entries(ENUM_META.memberGender).map(([id, { label }]) => ({ id, label })),
+      },
+      {
         id: '@relationship',
         label: 'Legame di parentela',
         type: 'select',
@@ -294,6 +300,34 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
 export function lockOf(key: FormKey, id: string): QuestionLock | undefined {
   const { locks } = FORMS[key]
   return Object.hasOwn(locks, id) ? locks[id] : undefined
+}
+
+/**
+ * A saved form with the questions the code changed since: the one on photos in the place of the two it had, which
+ * go with those taken out. In the form at once, in the saved row at the administration's next save.
+ */
+export function upgradeForm(key: FormKey, form: FormContent): FormContent {
+  if (key !== 'family' || formQuestions(form.sections).some(question => question.id === PHOTO_USE.id)) return form
+  const before = new Set(PHOTO_USE_BEFORE.map(question => question.id))
+  const out = formQuestions(form.sections).filter(question => before.has(question.id))
+  let placed = false
+  const sections = form.sections.map(section => ({
+    ...section,
+    questions: section.questions.flatMap(question => {
+      if (!before.has(question.id)) return [question]
+      if (placed) return []
+      placed = true
+      return [PHOTO_USE]
+    }),
+  }))
+  // Without either (a form never saved so, but the lock would ask for it): at the end of the last section.
+  if (!placed) sections.at(-1)?.questions.push(PHOTO_USE)
+  return {
+    ...form,
+    // The second question may have been alone in its section.
+    sections: sections.filter(section => section.questions.length),
+    retired: [...form.retired.filter(question => !before.has(question.id)), ...out],
+  }
 }
 
 /** The words of a fixed field: the administration's, or the starting ones. */
@@ -336,6 +370,7 @@ export function memberContext(member: {
   kind?: MemberKind | null
   hasDisability: boolean
   birthDate?: string | null
+  gender?: string | null
   relationship?: string | null
   isReferent?: boolean
 }): FormContext {
@@ -345,6 +380,7 @@ export function memberContext(member: {
     '@kind': member.kind,
     '@withCondition': member.kind === 'young' && member.hasDisability,
     '@age': age,
+    '@gender': member.gender || undefined,
     '@relationship': member.relationship || undefined,
     '@isReferent': member.isReferent ?? false,
   })

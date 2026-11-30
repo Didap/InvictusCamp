@@ -1,5 +1,6 @@
 // DTOs of the families area (A3). Health details (MemberHealth) travel only in the family's own
 // endpoints and in the reserved endpoint of the administration, never in lists.
+import type { PhotoUseWords } from '../content/release'
 import type { FileDto, Paginated } from './api'
 import type { DisabilityInfo, FormAnswers, UsefulInfo } from './domain'
 import type { FormContent, FormView } from './forms'
@@ -8,6 +9,7 @@ import type {
   FamilyFormStatus,
   GuestAgeStatus,
   ItalianRegion,
+  MemberGender,
   MemberKind,
   MemberRelationship,
   ParticipationKind,
@@ -68,6 +70,7 @@ export interface FamilyMemberDto {
   firstName: string | null
   lastName: string | null
   birthDate: string | null
+  gender: MemberGender | null
   relationship: MemberRelationship | null
   kind: MemberKind
   isReferent: boolean
@@ -93,7 +96,7 @@ export interface OwnFamilyMember extends FamilyMemberDto {
 /** A member in the family's list: whether the card is still to complete, and whether its ID is uploaded. */
 export interface FamilyMemberCard extends OwnFamilyMember {
   toComplete: boolean
-  /** Required questions to answer after the form of the cards changed. */
+  /** Required questions to answer: the gender on a card that has none, and those of the form of the cards after it changed. */
   questionsToAnswer: number
   hasIdDocument: boolean
 }
@@ -235,6 +238,8 @@ export interface ReleaseTextDto {
   revision: number
   updatedAt: string | null
   updatedByName: string | null
+  /** What {autorizzazione} writes for each option of the question on photos. */
+  words: PhotoUseWords
   /** Releases in force; `outdated` of them written with another text, `outdatedSigned` of those already signed. */
   inForce: number
   outdated: number

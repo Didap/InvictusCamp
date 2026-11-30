@@ -10,7 +10,7 @@ const id = useId()
     <header class="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <component :is="`h${level}`" :id="id" class="text-lg font-bold text-highlighted">{{ title }}</component>
-        <p v-if="description" class="mt-1 max-w-prose text-sm text-muted">{{ description }}</p>
+        <p v-if="description" class="mt-1 max-w-prose text-sm whitespace-pre-line text-muted">{{ description }}</p>
       </div>
       <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2">
         <slot name="actions" />
