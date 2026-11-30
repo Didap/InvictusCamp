@@ -57,6 +57,7 @@ export const PAGES = {
     '/famiglia/profilo',
     '/famiglia/membri',
     '/famiglia/documenti',
+    '/famiglia/risorse',
     '/firma/{signature}',
     '/guida',
     '/privacy',

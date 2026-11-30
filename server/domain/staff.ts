@@ -416,7 +416,8 @@ async function cancelUnseenResources(db: DbOrTx, input: { userId: string; team: 
     )
     .for('share')
   const unseen = asked.filter(
-    document => document.visibility && !VISIBLE_TEAMS[document.visibility].includes(input.team),
+    // One of the families, assigned to them by hand, has nothing to do with their team.
+    ({ visibility }) => visibility && visibility !== 'family' && !VISIBLE_TEAMS[visibility].includes(input.team),
   )
   if (!unseen.length) return 0
   const rows = await db

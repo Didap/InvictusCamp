@@ -130,18 +130,24 @@ export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number]
 export const DOCUMENT_FORMATS = ['pdf', 'link'] as const
 export type DocumentFormat = (typeof DOCUMENT_FORMATS)[number]
 
-/** Who sees a resource in «Risorse»: one of the two teams, or both. Without: only who it is assigned to. */
-export const RESOURCE_VISIBILITIES = ['both', ...STAFF_TEAMS] as const
+/** Who sees a resource in «Risorse»: one of the two teams, both, or the families. Without: only who it is assigned to. */
+export const RESOURCE_VISIBILITIES = ['both', ...STAFF_TEAMS, 'family'] as const
 export type ResourceVisibility = (typeof RESOURCE_VISIBILITIES)[number]
 export const VISIBLE_TEAMS: Record<ResourceVisibility, readonly StaffTeam[]> = {
   both: STAFF_TEAMS,
   staff: ['staff'],
   volunteer: ['volunteer'],
+  family: [],
+}
+/** The groups of people each visibility is for. */
+export const VISIBLE_TO: Record<ResourceVisibility, readonly DocumentAudience[]> = {
+  ...VISIBLE_TEAMS,
+  family: ['family'],
 }
 
 /**
- * A resource in the «Risorse» of the teams that see it: to read and accept (or sign, as it says), each approved
- * person of those teams asked; or only to consult.
+ * A resource in the «Risorse» of who sees it: to read and accept (or sign, as it says), each approved person of the
+ * teams, or each family, asked; or only to consult.
  */
 export const STAFF_RESOURCE_MODES = ['accept', 'consult'] as const
 export type StaffResourceMode = (typeof STAFF_RESOURCE_MODES)[number]
@@ -403,6 +409,12 @@ const resourceVisibility: Record<ResourceVisibility, EnumMeta> = {
     color: 'neutral',
     description: 'Lo staff non la vede.',
   },
+  family: {
+    label: 'Solo famiglie',
+    icon: 'i-lucide-house-heart',
+    color: 'neutral',
+    description: 'Tutte le famiglie la trovano nelle loro «Risorse».',
+  },
 }
 
 const staffResourceMode: Record<StaffResourceMode, EnumMeta> = {
@@ -416,7 +428,7 @@ const staffResourceMode: Record<StaffResourceMode, EnumMeta> = {
     label: 'Da leggere e accettare',
     icon: 'i-lucide-book-check',
     color: 'neutral',
-    description: 'La chiediamo con un’email a ogni persona approvata che la vede.',
+    description: 'La chiediamo con un’email a ogni persona che la vede.',
   },
 }
 

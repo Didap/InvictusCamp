@@ -24,6 +24,7 @@ import {
   LOCALE,
   TIME_ZONE,
   VISIBLE_TEAMS,
+  VISIBLE_TO,
   type DocumentAudience,
   type DocumentCategory,
   type DocumentFormat,
@@ -481,11 +482,19 @@ export async function resolveAssignees(
   return [...new Set(rows.map(row => row.id))]
 }
 
+/** The teams a staff target is kept to: the ones it names, if any, among those that see the resource. */
+function teamsOf(target: AssignTarget, visibility: ResourceVisibility | null): readonly StaffTeam[] | undefined {
+  if (target.type !== 'all_staff' && target.type !== 'session_staff') return undefined
+  const named = target.type === 'all_staff' ? target.teams : undefined
+  const visible = visibility ? VISIBLE_TEAMS[visibility] : undefined
+  return named && visible ? named.filter(team => visible.includes(team)) : (named ?? visible)
+}
+
 /**
  * Assigns a document to a target: one request per person (idempotent, cancelled ones reopen) and one
  * email per new request. `dryRun` only counts, for the confirmation ("Partiranno N email"). The staff, or the staff of
- * a session, of a resource one team sees are the people of that team, whatever teams are named; chosen people are always
- * the administration's. `visibility` is the one the resource is about to take, when it is changing.
+ * a session, of a resource one team sees are the people of that team (`teams`: of those that are about to); chosen
+ * people are always the administration's.
  */
 export async function assignDocument(
   db: DbOrTx,
@@ -493,7 +502,7 @@ export async function assignDocument(
   input: {
     documentId: string
     target: AssignTarget
-    visibility?: ResourceVisibility
+    teams?: readonly StaffTeam[]
     dueDate?: string | null
     dryRun?: boolean
     actor: Actor
@@ -504,10 +513,7 @@ export async function assignDocument(
   if (document.archivedAt) throw fail(409, 'La risorsa è archiviata: ripristinala prima di assegnarla')
   assertNotGenerated(document)
   if (input.dueDate && input.dueDate < todayIso()) throw fail(400, 'La scadenza non può essere nel passato')
-  const named = input.target.type === 'all_staff' ? input.target.teams : undefined
-  const visibility = input.visibility ?? document.visibility
-  const seeing: readonly StaffTeam[] | undefined = visibility ? VISIBLE_TEAMS[visibility] : undefined
-  const teams = named && seeing ? named.filter(team => seeing.includes(team)) : (named ?? seeing)
+  const teams = input.teams ?? teamsOf(input.target, document.visibility)
   const userIds = await resolveAssignees(db, input.target, teams)
   const existing = userIds.length
     ? await db
@@ -1265,9 +1271,7 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
     session: row.sessionId && row.sessionTitle ? { id: row.sessionId, title: row.sessionTitle } : null,
     progress: { assigned: row.assigned, signed: row.signed },
     audiences: DOCUMENT_AUDIENCES.filter(
-      audience =>
-        row.audiences.includes(audience) ||
-        (audience !== 'family' && row.visibility && VISIBLE_TEAMS[row.visibility].includes(audience)),
+      audience => row.audiences.includes(audience) || (row.visibility && VISIBLE_TO[row.visibility].includes(audience)),
     ),
     generated: row.generated,
     visibility: row.visibility,

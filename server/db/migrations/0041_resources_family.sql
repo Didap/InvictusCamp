@@ -1,0 +1,2 @@
+ALTER TABLE "documents" DROP CONSTRAINT "documents_visibility";--> statement-breakpoint
+ALTER TABLE "documents" ADD CONSTRAINT "documents_visibility" CHECK (("documents"."visibility" is null) = ("documents"."staff_resource" is null) and ("documents"."visibility" is null or ("documents"."visibility" in ('both', 'staff', 'volunteer', 'family') and "documents"."family_id" is null and "documents"."staff_user_id" is null)));
