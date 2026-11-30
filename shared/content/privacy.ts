@@ -135,7 +135,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Soggiorno e preferenze',
-            text: 'Come la famiglia ha conosciuto il camp, associazione di appartenenza o con cui ha concordato l’iscrizione, sessioni preferite, esigenze per l’alloggio, animali che viaggiano con la famiglia, scelta su foto e video e le altre risposte del modulo «Dati della famiglia». Un’esigenza per l’alloggio, come il bagno senza barriere architettoniche, può dire qualcosa sulla salute: la indica chi vuole e la legge chi organizza il camp, anche nell’elenco degli alloggi.',
+            text: 'Come la famiglia ha conosciuto il camp, associazione di appartenenza o con cui ha concordato l’iscrizione, sessioni preferite, esigenze per l’alloggio, animali che viaggiano con la famiglia, scelta su foto e video e le altre risposte del modulo «Dati della famiglia». Un’esigenza per l’alloggio, come il bagno senza barriere architettoniche, può dire qualcosa sulla salute: la indica solo chi vuole, si toglie quando si vuole dallo stesso modulo e la legge chi organizza il camp, anche nell’elenco degli alloggi.',
           },
           {
             label: 'Salute, solo con il consenso',
@@ -343,7 +343,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Ritirare il consenso',
-            text: 'Si può fare in ogni momento: le famiglie in «Componenti», staff e v-team nella «Scheda personale». Il gestionale cancella subito queste risposte e, per le famiglie, anche i file caricati come certificato medico o diagnosi; gli altri documenti si tolgono da «Documenti». Nel registro resta che il consenso è stato dato e ritirato e quali voci sono cambiate, non che cosa dicevano. Quello che abbiamo fatto prima del ritiro resta valido.',
+            text: 'Si può fare in ogni momento: le famiglie in «Componenti», staff e v-team nella «Scheda personale». Il gestionale cancella subito queste risposte e, per le famiglie, anche i file caricati come certificato medico o diagnosi; gli altri documenti si tolgono da «Documenti» e le esigenze per l’alloggio da «Dati della famiglia». Nel registro resta che il consenso è stato dato e ritirato e quali voci sono cambiate, non che cosa dicevano. Quello che abbiamo fatto prima del ritiro resta valido.',
           },
           {
             label: 'Chi le legge',
