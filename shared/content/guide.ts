@@ -421,6 +421,16 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Nel modulo apri il menu della domanda e premi «Aggiungi una domanda collegata», oppure, nelle opzioni, «Se la scelgono, chiedi altro». Puoi mostrare solo in certi casi anche una sezione intera o una singola opzione: la condizione legge le domande che vengono prima.',
       },
       {
+        question: 'In un menu a tendina si possono scegliere più risposte?',
+        answer:
+          'Sì: nella domanda scegli «Menu a tendina» come tipo di risposta e, sotto «Quante risposte», «Più risposte». Con «Minimo» e «Massimo» decidi quante se ne possono scegliere.',
+      },
+      {
+        question: 'Salvando il modulo leggo che una domanda riparte da capo: che vuol dire?',
+        answer:
+          'Che le hai cambiato tipo di risposta e le risposte già date non si leggono nel nuovo, per esempio da testo a menu a tendina. Le famiglie rispondono di nuovo e quelle di prima restano nella loro scheda, sotto «Domande non più nel modulo». Se rimetti il tipo di prima, prima di salvare, la domanda torna com’era.',
+      },
+      {
         question: 'Posso rendere obbligatoria una domanda collegata?',
         answer:
           'Sì: spunta «Risposta obbligatoria quando compare» nella domanda, oppure apri il suo menu e premi «Rendi obbligatoria». Vale solo per chi la vede: se la risposta da cui dipende è un’altra, non si chiede. Nell’anteprima, «Prova a salvare» ti mostra cosa manca.',

@@ -17,6 +17,7 @@ import {
   keepsAnswers,
   optionOf,
   pruneConditions,
+  renameSource,
   upgradeContent,
   visibleSections,
 } from '../../shared/utils/forms'
@@ -123,6 +124,35 @@ describe('conditions', () => {
   })
 })
 
+describe('a question under another id', () => {
+  it('takes along the conditions of sections, questions and options that read it', () => {
+    const reads = (question: string): FormCondition => ({ match: 'all', rules: [{ question, op: 'answered' }] })
+    const form: FormSection[] = [
+      { id: 'a', title: 'A', questions: [{ id: 'old', label: 'Prima', type: 'text' }] },
+      {
+        id: 'b',
+        title: 'B',
+        showIf: reads('old'),
+        questions: [
+          {
+            id: 'q',
+            label: 'Q',
+            type: 'select',
+            options: [optionOf('x'), { ...optionOf('y'), showIf: reads('old') }],
+            showIf: { match: 'any', rules: [...reads('old').rules, ...reads('@adults').rules] },
+          },
+        ],
+      },
+    ]
+    const [first, second] = renameSource(form, 'old', 'new')
+    expect(first).toEqual(form[0])
+    expect(second!.showIf).toEqual(reads('new'))
+    expect(second!.questions[0]!.options![1]!.showIf).toEqual(reads('new'))
+    expect(second!.questions[0]!.showIf!.rules.map(rule => rule.question)).toEqual(['new', '@adults'])
+    expect(renameSource(form, 'other', 'new')).toEqual(form)
+  })
+})
+
 describe('answers', () => {
   const many: FormQuestion = {
     id: 'many',
@@ -143,6 +173,19 @@ describe('answers', () => {
     expect(answerProblem(many, ['a', OTHER])).toBe('Scrivi la risposta accanto a «Altro»')
     expect(answerProblem(many, ['a', 'zzz'])).toBe('Risposta non valida')
     expect(answerProblem({ ...many, other: false }, ['a', `${OTHER}x`])).toBe('Risposta non valida')
+  })
+
+  it('takes several answers in a menu, as a multiple choice', () => {
+    const menu = { id: 'q', label: 'Q', options: [optionOf('a'), optionOf('b')], menu: true }
+    expect(formQuestionSchema.parse({ ...menu, type: 'multiselect' })).toMatchObject({
+      type: 'multiselect',
+      menu: true,
+    })
+    // A menu of one answer is a kind of its own.
+    expect(formQuestionSchema.parse({ ...menu, type: 'dropdown' })).not.toHaveProperty('menu')
+    expect(formQuestionSchema.parse({ ...menu, type: 'multiselect', menu: false })).not.toHaveProperty('menu')
+    expect(answerProblem({ ...many, menu: true }, ['a'])).toBe('Scegline almeno 2')
+    expect(fitAnswer({ ...many, menu: true }, 'b')).toEqual(['b'])
   })
 
   it('reads one choice as several and the other way round', () => {

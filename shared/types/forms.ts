@@ -60,6 +60,8 @@ export interface FormQuestion {
   link?: FormLink
   required?: boolean
   options?: FormOption[]
+  /** A multiple choice in a menu, as a single one can be («dropdown»): «Menu a tendina», «Più risposte». */
+  menu?: boolean
   /** A choice with «Altro» and a text of one's own. */
   other?: boolean
   /** The least and the most: of a number, or of the options picked in a multiple choice. */

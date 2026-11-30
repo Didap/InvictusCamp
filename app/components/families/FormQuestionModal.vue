@@ -10,10 +10,11 @@ import { focusFirstError } from '~/utils/errors'
 
 // Adds a question (`question` null) to a form of the families, or edits one: words, kind of answer, options,
 // conditions. `saved` is the question as it is in the saved form, if it is there: a kind of answer its answers
-// do not fit makes it a new question (`replaces`). The questions the code reads (locks) keep what it needs.
+// do not fit gives it a new id, one they fit gives it back the saved one (`replaces`). The questions the code reads
+// (locks) keep what it needs.
 export interface EditedQuestion {
   question: FormQuestion
-  /** The question it takes the place of, when its kind of answer changed too much to keep the answers. */
+  /** The id it had until now, when its kind of answer gives it another. */
   replaces?: string
   /** The option to ask more about: the editor opens a new question that depends on it. */
   followUp?: string
@@ -45,6 +46,8 @@ const state = reactive({
   linkLabel: '',
   linkUrl: '',
   type: 'select' as FormQuestionType,
+  /** Of a menu: several answers, or one. */
+  many: false,
   required: false,
   options: [] as OptionRow[],
   other: false,
@@ -65,6 +68,7 @@ const row = (option: FormOption = { id: newId('o'), label: '' }): OptionRow => (
 watch(open, value => {
   if (!value) return
   const question = props.question
+  const menu = question?.type === 'multiselect' && !!question.menu
   Object.assign(state, {
     id: question?.id ?? newId('q'),
     label: question?.label ?? '',
@@ -72,7 +76,8 @@ watch(open, value => {
     help: question?.help ?? '',
     linkLabel: question?.link?.label ?? '',
     linkUrl: question?.link?.url ?? '',
-    type: question?.type ?? 'select',
+    type: menu ? 'dropdown' : (question?.type ?? 'select'),
+    many: menu,
     required: question?.required ?? false,
     options: question?.options?.map(option => row(option)) ?? [row(), row()],
     other: question?.other ?? false,
@@ -90,15 +95,48 @@ watch(open, value => {
 const enums = useEnums()
 const lock = computed(() => lockOf(props.formKey, state.id))
 const gated = computed(() => Object.hasOwn(FORMS[props.formKey].gates, state.id))
-const typeItems = computed(() => enums.options('formQuestionType', lock.value?.types ?? FORM_QUESTION_TYPES))
-const typeHelp = computed(() => enums.meta('formQuestionType', state.type).description)
+/** The kind of answer as it is stored: a menu that takes several is a multiple choice in a menu. */
+const type = computed(() => (state.type === 'dropdown' && state.many ? 'multiselect' : state.type))
+const several = computed(() => type.value === 'multiselect')
+/** The kinds the code understands; a menu is one also for a question of several answers. */
+const kinds = computed(() => lock.value?.types ?? FORM_QUESTION_TYPES)
+const typeItems = computed(() =>
+  enums.options(
+    'formQuestionType',
+    FORM_QUESTION_TYPES.filter(
+      kind => kinds.value.includes(kind) || (kind === 'dropdown' && kinds.value.includes('multiselect')),
+    ),
+  ),
+)
+const typeHelp = computed(() => {
+  const help = enums.meta('formQuestionType', state.type).description
+  const fewer = props.saved?.type === 'multiselect' && withOptions.value && !several.value
+  return fewer ? `${help} Chi aveva scelto più risposte risponde di nuovo.` : help
+})
+/** A multiple choice put in a menu goes on taking several answers. */
+function setType(next: FormQuestionType) {
+  if (next === 'dropdown') {
+    state.many = kinds.value.includes('multiselect') && (several.value || !kinds.value.includes('dropdown'))
+  }
+  state.type = next
+}
+const manyItems = computed(() => [
+  { value: 'one', label: 'Unica risposta', disabled: !kinds.value.includes('dropdown') },
+  { value: 'many', label: 'Più risposte', disabled: !kinds.value.includes('multiselect') },
+])
+const many = computed({
+  get: () => (state.many ? 'many' : 'one'),
+  set: value => {
+    state.many = value === 'many'
+  },
+})
 const withOptions = computed(() => hasOptions(state.type))
 const takesAnswers = computed(() => state.type !== 'info')
 /** The answers given do not fit the new kind: they stay in the records, and the question starts again. */
 const startsAgain = computed(
   () =>
     !!props.saved &&
-    !keepsAnswers(props.saved, { type: state.type, scale: { min: state.scaleMin, max: state.scaleMax } }),
+    !keepsAnswers(props.saved, { type: type.value, scale: { min: state.scaleMin, max: state.scaleMax } }),
 )
 /** The canteen lists these options with words of its own. */
 const withCanteen = computed(() => props.formKey === 'member' && ['allergies', 'diet'].includes(state.id))
@@ -198,7 +236,7 @@ function optionItems(option: OptionRow, index: number): DropdownMenuItem[][] {
               },
             },
           ]),
-      ...(state.type === 'multiselect'
+      ...(several.value
         ? [
             {
               label: option.alone ? 'Si può scegliere con altre' : 'Va scelta da sola',
@@ -227,14 +265,15 @@ function optionItems(option: OptionRow, index: number): DropdownMenuItem[][] {
 // ─── Submit ────────────────────────────────────────────────────────────────────────────────────────
 
 function draft() {
-  const limited = state.type === 'number' || state.type === 'multiselect'
+  const limited = state.type === 'number' || several.value
   return {
     id: state.id,
     label: state.label,
     short: state.short,
     help: state.help,
     link: state.linkLabel.trim() || state.linkUrl.trim() ? { label: state.linkLabel, url: state.linkUrl } : undefined,
-    type: state.type,
+    type: type.value,
+    menu: state.type === 'dropdown' && several.value,
     required: state.required,
     options: withOptions.value ? state.options.map(({ key: _, ...option }) => option) : undefined,
     other: state.other,
@@ -290,13 +329,20 @@ function submitWith(optionId: string) {
 
 function onSubmit() {
   const question = formQuestionSchema.parse(copyOf(draft()))
-  const replaces = startsAgain.value ? question.id : undefined
+  const id = answersId()
   emit('submit', {
-    question: replaces ? { ...question, id: newId('q') } : question,
-    replaces,
+    question: { ...question, id },
+    replaces: id === question.id ? undefined : question.id,
     followUp: followUp.value,
   })
   open.value = false
+}
+
+/** What its answers go by: the id it was saved with while they fit, otherwise one of its own. */
+function answersId(): string {
+  if (!props.saved) return state.id
+  if (!startsAgain.value) return props.saved.id
+  return state.id === props.saved.id ? newId('q') : state.id
 }
 </script>
 
@@ -356,7 +402,22 @@ function onSubmit() {
           </div>
         </fieldset>
         <UFormField label="Tipo di risposta" name="type" :help="typeHelp">
-          <USelect v-model="state.type" :items="typeItems" :disabled="typeItems.length < 2" class="w-full" />
+          <USelect
+            :model-value="state.type"
+            :items="typeItems"
+            :disabled="typeItems.length < 2"
+            class="w-full"
+            @update:model-value="value => setType(value as FormQuestionType)"
+          />
+        </UFormField>
+        <UFormField v-if="state.type === 'dropdown'" label="Quante risposte" name="menu">
+          <URadioGroup
+            v-model="many"
+            :items="manyItems"
+            orientation="horizontal"
+            legend="Quante risposte"
+            :ui="{ legend: 'sr-only', fieldset: 'flex-wrap gap-x-4 gap-y-2' }"
+          />
         </UFormField>
         <UAlert
           v-if="startsAgain"
@@ -415,9 +476,7 @@ function onSubmit() {
                   class="w-full"
                 />
               </UFormField>
-              <p v-if="option.alone && state.type === 'multiselect'" class="text-sm text-muted">
-                Va scelta da sola: toglie le altre.
-              </p>
+              <p v-if="option.alone && several" class="text-sm text-muted">Va scelta da sola: toglie le altre.</p>
               <UFormField v-if="withCanteen" class="ps-4">
                 <UInput
                   :model-value="option.canteen ?? ''"
@@ -478,16 +537,16 @@ function onSubmit() {
             </UFormField>
           </div>
         </div>
-        <fieldset v-if="state.type === 'number' || state.type === 'multiselect'" class="space-y-3">
+        <fieldset v-if="state.type === 'number' || several" class="space-y-3">
           <legend class="mb-1 text-sm font-semibold text-default">
             {{ state.type === 'number' ? 'Quali numeri accettare' : 'Quante opzioni può scegliere la famiglia' }}
           </legend>
           <div class="grid gap-4 sm:grid-cols-2">
             <UFormField label="Minimo" name="min" hint="Facoltativo">
-              <UInputNumber v-model="state.min" :min="state.type === 'multiselect' ? 1 : undefined" class="w-40" />
+              <UInputNumber v-model="state.min" :min="several ? 1 : undefined" class="w-40" />
             </UFormField>
             <UFormField label="Massimo" name="max" hint="Facoltativo">
-              <UInputNumber v-model="state.max" :min="state.type === 'multiselect' ? 1 : undefined" class="w-40" />
+              <UInputNumber v-model="state.max" :min="several ? 1 : undefined" class="w-40" />
             </UFormField>
           </div>
           <p class="max-w-prose text-sm text-muted" aria-live="polite">{{ limitsHelp }}</p>

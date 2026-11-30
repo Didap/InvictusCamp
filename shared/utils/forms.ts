@@ -278,6 +278,14 @@ export function pruneConditions(
   return { sections: next, pruned }
 }
 
+/** The form with the conditions that read question `from` reading `to` in its place. */
+export function renameSource(sections: readonly FormSection[], from: string, to: string): FormSection[] {
+  return mapConditions(sections, [], condition => ({
+    ...condition,
+    rules: condition.rules.map(rule => (rule.question === from ? { ...rule, question: to } : rule)),
+  }))
+}
+
 /** The questions, sections and options whose condition reads question `id`. */
 export function dependantsOf(id: string, sections: readonly FormSection[]): number {
   let count = 0

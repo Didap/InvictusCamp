@@ -363,7 +363,8 @@ availability or receive convocations. The administration can move a person to th
   `feedback` (the end-of-session questionnaire, 3.13). Sections and questions are added, removed, ordered,
   duplicated and edited; a question has its text, help, an optional short name for the administration, whether it
   is required, and one of eleven kinds of answer: short or long text, single choice (all in view or as a menu),
-  multiple choice (with the least and the most options, and options that go alone), yes/no, scale (0 or 1 to 10,
+  multiple choice (all in view or as a menu: «Menu a tendina», «Più risposte», stored as a multiple choice with
+  `menu`; with the least and the most options, and options that go alone), yes/no, scale (0 or 1 to 10,
   with the words of its ends), number (with limits), date, time, or a text to read. A choice can have «Altro»
   with a text of one's own (stored as `other:` and the text), and an option what it means, under its label. A
   question can have a link («Per maggiori info, clicca qui») to a page of the gestionale or of the web, in a new tab. The
@@ -390,7 +391,9 @@ availability or receive convocations. The administration can move a person to th
   - an option keeps its id: renaming it changes no answer. One taken out goes to the question's `retiredOptions`
     (the records still read it), and who chose it answers again;
   - the kind of answer changes freely among texts and among choices; any other change (also of the ends of a
-    scale) makes it a new question, the old one with its answers goes to `retired`;
+    scale) makes it a new question, the old one with its answers goes to `retired` (changed back before saving, it is
+    the one it was; the conditions that read it follow). Saving says by name what was taken out, what starts again
+    and what is now required;
   - a question taken out goes to `retired`: its answers stay, the admin record shows them under «Domande non
     più nel modulo», the family's saves keep them (answers to ids neither in the form nor retired go);
   - a required question to answer after a change (new, made required, its option taken out) leaves the family

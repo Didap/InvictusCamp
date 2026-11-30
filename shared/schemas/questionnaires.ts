@@ -104,6 +104,7 @@ export const formQuestionSchema = z
       .array(optionSchema)
       .max(MAX_QUESTION_OPTIONS, { error: `Al massimo ${MAX_QUESTION_OPTIONS} opzioni` })
       .optional(),
+    menu: z.boolean().optional(),
     other: z.boolean().optional(),
     min: zLimit.optional(),
     max: zLimit.optional(),
@@ -150,7 +151,7 @@ export const formQuestionSchema = z
   })
   // Stored without empty parts, and only with what its kind of answer uses.
   .transform((question): FormQuestion => {
-    const { id, label, type, short, help, link, required, options, other, min, max, scale, showIf } = question
+    const { id, label, type, short, help, link, required, options, menu, other, min, max, scale, showIf } = question
     const limited = type === 'number' || type === 'multiselect'
     return {
       id,
@@ -163,6 +164,7 @@ export const formQuestionSchema = z
       ...(hasOptions(type)
         ? { options: type === 'multiselect' ? options : options?.map(({ alone: _, ...option }) => option) }
         : {}),
+      ...(type === 'multiselect' && menu ? { menu: true } : {}),
       ...(hasOptions(type) && other ? { other: true } : {}),
       ...(limited && min !== undefined ? { min } : {}),
       ...(limited && max !== undefined ? { max } : {}),

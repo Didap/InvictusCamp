@@ -137,10 +137,12 @@ describe('family form', () => {
     const photos = question(moved, 'photoUse')
     delete photos.required
     photos.type = 'multiselect'
+    photos.menu = true
     photos.options!.pop()
     photos.showIf = { match: 'all', rules: [{ question: '@adults', op: 'atLeast', values: ['2'] }] }
     const saved = (await save(moved, 0)).content.sections
     expect(question(saved, 'accommodationNeeds')).toMatchObject({ type: 'multiselect' })
+    expect(question(saved, 'photoUse')).not.toHaveProperty('menu')
     expect(question(saved, 'accommodationNeeds').options!.map(option => option.label)).toEqual([
       'Angolo cottura',
       'Aria condizionata',

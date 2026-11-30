@@ -135,6 +135,16 @@ const columns = computed(() =>
       class="w-full sm:w-96"
       @update:model-value="fields.texts[question.id] = String($event)"
     />
+    <!-- The answers chosen are read in full, on more lines if they need them. -->
+    <USelect
+      v-else-if="question.type === 'multiselect' && question.menu"
+      v-model="choices"
+      multiple
+      :items="items"
+      placeholder="Scegli una o più risposte"
+      class="w-full sm:w-96"
+      :ui="{ value: 'text-start whitespace-normal' }"
+    />
     <UCheckboxGroup
       v-else-if="question.type === 'multiselect'"
       v-model="choices"
