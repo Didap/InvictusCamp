@@ -2,7 +2,7 @@
 import type { SignatureRequestRow } from '#shared/types/documents'
 import { plural } from '#shared/utils/format'
 
-// CONTRACT (docs/BUILD.md): owned by A4 Documenti. Admin family and staff pages: the documents assigned
+// CONTRACT (docs/BUILD.md): owned by A4 Risorse. Admin family and staff pages: the documents assigned
 // to one account, with status, reminder, cancellation and signed copy, and "Assegna un documento".
 // Props are final. Meant to sit inside a section of the embedding page (it has no heading of its own).
 const props = defineProps<{ userId: string }>()
@@ -15,12 +15,19 @@ const assignOpen = ref(false)
 
 const rows = computed(() => data.value ?? [])
 const summary = computed(() => {
-  const pending = rows.value.filter(r => r.status === 'pending').length
-  const signed = rows.value.filter(r => r.status === 'signed').length
-  if (!pending && !signed) return 'Nessun documento in corso.'
-  return [pending ? `${pending} da firmare` : '', signed ? plural(signed, 'firmato', 'firmati') : '']
-    .filter(Boolean)
-    .join(', ')
+  const count = (status: SignatureRequestRow['status'], toSign: boolean) =>
+    rows.value.filter(r => r.status === status && r.document.requiresSignature === toSign).length
+  const toSign = count('pending', true)
+  const toRead = count('pending', false)
+  const signed = count('signed', true)
+  const read = count('signed', false)
+  const parts = [
+    toSign ? `${toSign} da firmare` : '',
+    toRead ? `${toRead} da leggere` : '',
+    signed ? plural(signed, 'firmata', 'firmate') : '',
+    read ? plural(read, 'letta', 'lette') : '',
+  ].filter(Boolean)
+  return parts.length ? parts.join(', ') : 'Nessuna risorsa in corso.'
 })
 </script>
 
@@ -32,7 +39,7 @@ const summary = computed(() => {
         icon="i-lucide-file-plus"
         color="neutral"
         variant="outline"
-        label="Assegna un documento"
+        label="Assegna una risorsa"
         @click="assignOpen = true"
       />
     </div>
@@ -45,15 +52,15 @@ const summary = computed(() => {
       color="error"
       variant="subtle"
       icon="i-lucide-circle-alert"
-      title="Non riesco a caricare i documenti di questo account"
+      title="Non riesco a caricare le risorse di questo account"
       :description="apiErrorMessage(error)"
       :actions="[{ label: 'Riprova', color: 'error', variant: 'outline', onClick: () => refresh() }]"
     />
     <UEmpty
       v-else-if="!rows.length"
       icon="i-lucide-file-signature"
-      title="Nessun documento assegnato"
-      description="Assegna un documento da firmare o da leggere: la persona riceve un’email con il link."
+      title="Nessuna risorsa assegnata"
+      description="Assegna una risorsa da firmare o da leggere: la persona riceve un’email con il link."
     />
     <DocumentsSignatureRequestList v-else :rows="rows" show="document" @changed="refresh" />
 

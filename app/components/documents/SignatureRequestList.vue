@@ -20,6 +20,11 @@ function who(row: SignatureRequestRow): string {
   return row.person.familyName ? `${row.person.familyName} (${row.person.name})` : row.person.name
 }
 
+/** Their family, or the team they are in. */
+function groupOf({ person }: SignatureRequestRow): string {
+  return person.familyName ?? (person.team ? enumLabel('staffTeam', person.team) : enumLabel('userRole', person.role))
+}
+
 async function remind(row: SignatureRequestRow) {
   const ok = await confirm({
     title: 'Inviare un promemoria?',
@@ -43,7 +48,7 @@ async function remind(row: SignatureRequestRow) {
 async function cancel(row: SignatureRequestRow) {
   const ok = await confirm({
     title: 'Annullare la richiesta?',
-    description: `${who(row)} non potrà più firmare «${row.document.title}». Non parte nessuna email: se serve, avvisa tu la persona.`,
+    description: `${who(row)} non dovrà più ${row.document.requiresSignature ? 'firmare' : 'leggere'} «${row.document.title}». Non parte nessuna email: se serve, avvisa tu la persona.`,
     confirmLabel: 'Annulla la richiesta',
     cancelLabel: 'Indietro',
     danger: true,
@@ -104,7 +109,7 @@ const columns = computed<TableColumn<SignatureRequestRow>[]>(() => [
   props.show === 'person' ? { id: 'person', header: 'Persona' } : { id: 'document', header: 'Documento' },
   { id: 'status', header: 'Stato' },
   { id: 'requested', header: 'Richiesta' },
-  { id: 'signed', header: 'Firmato' },
+  { id: 'signed', header: 'Risposta' },
   { id: 'reminded', header: 'Promemoria' },
   { id: 'actions', header: () => h('span', { class: 'sr-only' }, 'Azioni') },
 ])
@@ -121,12 +126,12 @@ const columns = computed<TableColumn<SignatureRequestRow>[]>(() => [
       <template #person-cell="{ row }">
         <p class="font-semibold text-highlighted">{{ row.original.person.name }}</p>
         <p class="text-sm text-muted">
-          {{ row.original.person.familyName ?? enumLabel('userRole', row.original.person.role) }} ·
+          {{ groupOf(row.original) }} ·
           {{ row.original.person.email }}
         </p>
       </template>
       <template #document-cell="{ row }">
-        <ULink :to="`/admin/documenti/${row.original.document.id}`" class="font-semibold text-primary hover:underline">
+        <ULink :to="`/admin/risorse/${row.original.document.id}`" class="font-semibold text-primary hover:underline">
           {{ row.original.document.title }}
         </ULink>
         <p class="text-sm text-muted">{{ enumLabel('documentCategory', row.original.document.category) }}</p>
@@ -175,11 +180,9 @@ const columns = computed<TableColumn<SignatureRequestRow>[]>(() => [
         <div class="min-w-0 flex-1 space-y-1.5">
           <template v-if="show === 'person'">
             <p class="font-semibold break-words text-highlighted">{{ row.person.name }}</p>
-            <p class="text-sm break-words text-muted">
-              {{ row.person.familyName ?? enumLabel('userRole', row.person.role) }} · {{ row.person.email }}
-            </p>
+            <p class="text-sm break-words text-muted">{{ groupOf(row) }} · {{ row.person.email }}</p>
           </template>
-          <ULink v-else :to="`/admin/documenti/${row.document.id}`" class="block font-semibold text-primary">
+          <ULink v-else :to="`/admin/risorse/${row.document.id}`" class="block font-semibold text-primary">
             {{ row.document.title }}
           </ULink>
           <DocumentsSignatureStatusBadge :status="row.status" :requires-signature="row.document.requiresSignature" />

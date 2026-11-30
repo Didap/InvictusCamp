@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { MyStaffResource } from '#shared/types/documents'
 import { formatDateTime } from '#shared/utils/format'
+import { answerLabel } from '#shared/utils/resources'
 
-// «Risorse utili» (spec 3.6): what the administration puts here for staff and v-team. The documents to read and
-// accept (confirmed or signed on /firma, as the document says; the request is made when the person opens it if they
-// have none yet) and those to consult, always at hand.
+// «Risorse» (spec 3.6): what the administration puts here for the person's team, staff or v-team. The documents and
+// links to read and accept (confirmed or signed on /firma, as each says; the request is made when the person opens
+// it if they have none yet) and those to consult, always at hand. Opening one is recorded: the page says so.
 const api = useApi()
 const { label } = useEnums()
 const { data } = await useApiFetch<MyStaffResource[]>('/api/staff/resources')
@@ -19,7 +20,7 @@ const toAccept = computed(() =>
         r.request?.status === 'signed'
           ? `${r.requiresSignature ? 'Firmato' : 'Letto e accettato'} il ${formatDateTime(r.request.signedAt)}`
           : null,
-      action: r.requiresSignature ? 'Leggi e firma' : 'Leggi il documento',
+      action: answerLabel(r),
     })),
 )
 const toConsult = computed(() => resources.value.filter(r => r.mode === 'consult'))
@@ -42,20 +43,24 @@ async function open(r: MyStaffResource) {
 </script>
 
 <template>
-  <IcPage title="Risorse utili" width="narrow">
+  <IcPage title="Risorse" width="narrow">
     <template v-if="data">
       <UEmpty
         v-if="!resources.length"
         icon="i-lucide-library"
         title="Ancora nessuna risorsa"
-        description="Qui trovi i documenti che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare."
+        description="Qui trovi i documenti e i link che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare."
         variant="naked"
       />
+      <p v-else class="mb-8 flex max-w-prose items-start gap-2 text-sm text-muted">
+        <UIcon name="i-lucide-info" class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        Quando apri una risorsa lo registriamo: chi organizza il camp vede chi l’ha aperta e quando.
+      </p>
 
       <IcSection
         v-if="toAccept.length"
         title="Da leggere e accettare"
-        description="Documenti da leggere con attenzione: confermi la lettura, o firmi, quando hai finito."
+        description="Documenti e link da leggere con attenzione: confermi la lettura, o firmi, quando hai finito."
       >
         <ul class="divide-y divide-default rounded-lg border border-default bg-elevated">
           <li
@@ -66,7 +71,7 @@ async function open(r: MyStaffResource) {
             <div class="min-w-0 space-y-1">
               <p class="font-semibold text-highlighted">{{ r.title }}</p>
               <p class="text-sm text-muted">{{ label('documentCategory', r.category) }}</p>
-              <IcFileLink :file="r.file" />
+              <DocumentsResourceSource :id="r.id" :source="r" />
               <p v-if="r.description" class="max-w-prose text-sm whitespace-pre-line">{{ r.description }}</p>
               <p v-if="r.done" class="text-sm text-muted">{{ r.done }}</p>
             </div>
@@ -84,12 +89,12 @@ async function open(r: MyStaffResource) {
         </ul>
       </IcSection>
 
-      <IcSection v-if="toConsult.length" title="Da consultare" description="Documenti sempre a disposizione.">
+      <IcSection v-if="toConsult.length" title="Da consultare" description="Documenti e link sempre a disposizione.">
         <ul class="divide-y divide-default rounded-lg border border-default bg-elevated">
           <li v-for="r in toConsult" :key="r.id" class="space-y-1 px-4 py-3">
             <p class="font-semibold text-highlighted">{{ r.title }}</p>
             <p class="text-sm text-muted">{{ label('documentCategory', r.category) }}</p>
-            <IcFileLink :file="r.file" />
+            <DocumentsResourceSource :id="r.id" :source="r" />
             <p v-if="r.description" class="max-w-prose text-sm whitespace-pre-line">{{ r.description }}</p>
           </li>
         </ul>

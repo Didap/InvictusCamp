@@ -73,7 +73,7 @@ const past = computed(() => (sessions.value ?? []).filter(session => session.end
       <IcSection
         title="Prossime sessioni"
         :description="
-          upcoming.length ? 'Dalla più vicina. Apri una sessione per gestire famiglie, staff e documenti.' : undefined
+          upcoming.length ? 'Dalla più vicina. Apri una sessione per gestire famiglie, staff e risorse.' : undefined
         "
       >
         <SessionsListTable v-if="upcoming.length" :sessions="upcoming" caption="Prossime sessioni" />

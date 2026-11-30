@@ -1,8 +1,9 @@
-// The documents area (docs/spec.md 3.6): documents of the administration, who they go to, reminders,
+// The resources area (docs/spec.md 3.6): documents and links of the administration, who they go to, reminders,
 // cancellations, the archive, and the signature itself: a simple electronic signature (FES) confirmed
 // by a one-time code sent by email. Signing records time, IP, user agent, the typed name and the
 // SHA-256 of the original, then stores the signed copy: the original with a certificate page appended.
-// A document "to read" (requiresSignature false) is confirmed with a tick, without a code or a copy.
+// A document "to read" (requiresSignature false) is confirmed with a tick, without a code or a copy; a link is
+// always to read, and has neither file nor SHA-256. Who sees a resource in «Risorse» is staff-resources.ts.
 import { and, asc, desc, eq, inArray, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import type {
@@ -13,6 +14,7 @@ import type {
   DocumentListItem,
   DocumentOptions,
   MySignatureItem,
+  ResourceSource,
   SignatureCodeState,
   SignaturePage,
   SignatureRequestRow,
@@ -21,8 +23,12 @@ import {
   DOCUMENT_AUDIENCES,
   LOCALE,
   TIME_ZONE,
+  VISIBLE_TEAMS,
   type DocumentAudience,
   type DocumentCategory,
+  type DocumentFormat,
+  type ResourceVisibility,
+  type StaffTeam,
 } from '../../shared/utils/constants'
 import { todayIso } from '../../shared/utils/dates'
 import { fullName } from '../../shared/utils/format'
@@ -43,6 +49,7 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import { otpCode, safeEqualHex, sha256 } from './crypto'
 import type { DbOrTx } from './db'
+import { viewSummaries } from './document-views'
 import { requestSignatures, signatureRequestEmails } from './signature-requests'
 import { cleanName, deleteStoredFile, readStoredFile, storeFile, type FileRow } from './storage'
 import { DomainError } from './errors'
@@ -79,8 +86,28 @@ type DocumentLock = 'update' | 'share'
 export async function requireDocument(db: DbOrTx, documentId: string, lock?: DocumentLock): Promise<DocumentRow> {
   const query = db.select().from(documents).where(eq(documents.id, documentId)).limit(1)
   const [row] = lock ? await query.for(lock) : await query
-  if (!row) throw fail(404, 'Documento non trovato')
+  if (!row) throw fail(404, 'Risorsa non trovata')
   return row
+}
+
+/** A PDF or a link: exactly one of the two, by the CHECK of the table. */
+export function formatOf(document: Pick<DocumentRow, 'url'>): DocumentFormat {
+  return document.url === null ? 'pdf' : 'link'
+}
+
+/** What a person opens, as its DTOs say it: the address of a link only by its site (ResourceSource). */
+export function sourceOf(document: Pick<DocumentRow, 'url'>, file: FileRow | null): ResourceSource {
+  return {
+    format: formatOf(document),
+    file: file && {
+      id: file.id,
+      originalName: file.originalName,
+      mimeType: file.mimeType,
+      sizeBytes: file.sizeBytes,
+      createdAt: file.createdAt.toISOString(),
+    },
+    linkHost: document.url && new URL(document.url).host.replace(/^www\./, ''),
+  }
 }
 
 // A document the gestionale prepares for one person has its owner: a family's release (releases.ts) or a staff
@@ -124,11 +151,21 @@ export interface DocumentFields {
   sessionId?: string | null
 }
 
+/** A new resource goes in the «Risorse» of the teams that see it only to consult: nobody is asked anything. */
+function resourceColumns(visibility: ResourceVisibility | null | undefined) {
+  return visibility ? ({ visibility, staffResource: 'consult' } as const) : {}
+}
+
 /** Stores an uploaded PDF and records the document. Returns its id. */
 export async function createDocument(
   db: DbOrTx,
   uploadsDir: string,
-  input: { data: Uint8Array; filename: string; fields: DocumentFields; actor: Actor },
+  input: {
+    data: Uint8Array
+    filename: string
+    fields: DocumentFields & { visibility?: ResourceVisibility | null }
+    actor: Actor
+  },
 ): Promise<string> {
   await assertReadablePdf(input.data)
   if (input.fields.sessionId) await requireSession(db, input.fields.sessionId)
@@ -150,6 +187,7 @@ export async function createDocument(
       sessionId: input.fields.sessionId ?? null,
       fileId: file.id,
       createdBy: input.actor.userId,
+      ...resourceColumns(input.fields.visibility),
     })
     .returning({ id: documents.id })
   await writeAudit(db, {
@@ -157,7 +195,45 @@ export async function createDocument(
     action: 'document.create',
     entityType: 'document',
     entityId: row!.id,
-    data: { title: input.fields.title, requiresSignature: input.fields.requiresSignature },
+    data: {
+      title: input.fields.title,
+      requiresSignature: input.fields.requiresSignature,
+      visibility: input.fields.visibility ?? null,
+    },
+    ip: input.actor.ip,
+  })
+  return row!.id
+}
+
+/** Records a link: always to read. Returns its id. */
+export async function createLink(
+  db: DbOrTx,
+  input: {
+    url: string
+    fields: Omit<DocumentFields, 'requiresSignature'> & { visibility: ResourceVisibility | null }
+    actor: Actor
+  },
+): Promise<string> {
+  if (input.fields.sessionId) await requireSession(db, input.fields.sessionId)
+  const [row] = await db
+    .insert(documents)
+    .values({
+      title: input.fields.title,
+      category: input.fields.category,
+      description: input.fields.description || null,
+      requiresSignature: false,
+      sessionId: input.fields.sessionId ?? null,
+      url: input.url,
+      createdBy: input.actor.userId,
+      ...resourceColumns(input.fields.visibility),
+    })
+    .returning({ id: documents.id })
+  await writeAudit(db, {
+    actorUserId: input.actor.userId,
+    action: 'document.create',
+    entityType: 'document',
+    entityId: row!.id,
+    data: { title: input.fields.title, url: input.url, visibility: input.fields.visibility },
     ip: input.actor.ip,
   })
   return row!.id
@@ -212,15 +288,31 @@ async function signedCount(db: DbOrTx, documentId: string): Promise<number> {
   return row?.count ?? 0
 }
 
-/** Edits the details. Whether it must be signed changes only while nobody has signed or read it. */
+/**
+ * Edits the details. Whether it must be signed, and the address of a link, change only while nobody has signed or
+ * read it. A PDF stays a PDF and a link a link.
+ */
 export async function updateDocument(
   db: DbOrTx,
-  input: { documentId: string; fields: DocumentFields; actor: Actor },
+  input: { documentId: string; fields: DocumentFields & { url?: string }; actor: Actor },
 ): Promise<void> {
   const document = await requireDocument(db, input.documentId, 'update')
   assertNotGenerated(document)
-  if (document.requiresSignature !== input.fields.requiresSignature && (await signedCount(db, document.id)) > 0) {
-    throw fail(409, 'Qualcuno lo ha già firmato o letto: non puoi più cambiare se va firmato')
+  const isLink = formatOf(document) === 'link'
+  if (isLink && input.fields.requiresSignature) throw fail(400, 'Un link si legge soltanto: non si firma')
+  if (!isLink && input.fields.url) throw fail(400, 'È un PDF: non ha un indirizzo')
+  const url = isLink ? (input.fields.url ?? document.url) : null
+  const changed = url !== document.url
+  if (
+    (changed || document.requiresSignature !== input.fields.requiresSignature) &&
+    (await signedCount(db, document.id)) > 0
+  ) {
+    throw fail(
+      409,
+      changed
+        ? 'Qualcuno ha già confermato di averlo letto: aggiungi un link nuovo invece di cambiare l’indirizzo'
+        : 'Qualcuno lo ha già firmato o letto: non puoi più cambiare se va firmato',
+    )
   }
   if (input.fields.sessionId) await requireSession(db, input.fields.sessionId)
   await db
@@ -231,6 +323,7 @@ export async function updateDocument(
       description: input.fields.description || null,
       requiresSignature: input.fields.requiresSignature,
       sessionId: input.fields.sessionId ?? null,
+      url,
     })
     .where(eq(documents.id, document.id))
   await writeAudit(db, {
@@ -238,7 +331,7 @@ export async function updateDocument(
     action: 'document.update',
     entityType: 'document',
     entityId: document.id,
-    data: { title: input.fields.title },
+    data: { title: input.fields.title, ...(changed ? { url, previousUrl: document.url } : {}) },
     ip: input.actor.ip,
   })
 }
@@ -251,8 +344,10 @@ export async function replaceDocumentFile(
 ): Promise<{ oldFileId: string }> {
   const document = await requireDocument(db, input.documentId, 'update')
   assertNotGenerated(document)
+  const oldFileId = document.fileId
+  if (!oldFileId) throw fail(409, 'È un link: cambia il suo indirizzo da «Modifica i dettagli»')
   if ((await signedCount(db, document.id)) > 0) {
-    throw fail(409, 'Qualcuno lo ha già firmato o letto: carica un nuovo documento invece di sostituirlo')
+    throw fail(409, 'Qualcuno lo ha già firmato o letto: aggiungi una risorsa nuova invece di sostituirlo')
   }
   await assertReadablePdf(input.data)
   const file = await storeFile(db, uploadsDir, {
@@ -276,7 +371,7 @@ export async function replaceDocumentFile(
     data: { sha256: file.sha256 },
     ip: input.actor.ip,
   })
-  return { oldFileId: document.fileId }
+  return { oldFileId }
 }
 
 /** Removes the bytes of a replaced file (call after the transaction that replaced it). */
@@ -324,10 +419,16 @@ export async function setDocumentArchived(
 
 /**
  * The active accounts a target resolves to, without duplicates: chosen family or staff accounts, all
- * families, all approved staff, the titolari of a session invited or confirmed, its accepted staff.
+ * families, all approved staff, the titolari of a session invited or confirmed, its accepted staff. `teams`
+ * keeps the staff targets to those teams.
  */
-export async function resolveAssignees(db: DbOrTx, target: AssignTarget): Promise<string[]> {
+export async function resolveAssignees(
+  db: DbOrTx,
+  target: AssignTarget,
+  teams?: readonly StaffTeam[],
+): Promise<string[]> {
   const active = eq(users.status, 'active')
+  const ofTeams = teams ? inArray(staffProfiles.team, [...teams]) : undefined
   let rows: { id: string }[]
   switch (target.type) {
     case 'users':
@@ -349,7 +450,7 @@ export async function resolveAssignees(db: DbOrTx, target: AssignTarget): Promis
         .select({ id: users.id })
         .from(users)
         .innerJoin(staffProfiles, eq(staffProfiles.userId, users.id))
-        .where(and(active, eq(users.role, 'staff'), eq(staffProfiles.status, 'approved')))
+        .where(and(active, eq(users.role, 'staff'), eq(staffProfiles.status, 'approved'), ofTeams))
       break
     case 'session_families':
       await requireSession(db, target.sessionId)
@@ -373,7 +474,8 @@ export async function resolveAssignees(db: DbOrTx, target: AssignTarget): Promis
         .select({ id: users.id })
         .from(sessionStaff)
         .innerJoin(users, eq(users.id, sessionStaff.userId))
-        .where(and(eq(sessionStaff.sessionId, target.sessionId), eq(sessionStaff.status, 'accepted'), active))
+        .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
+        .where(and(eq(sessionStaff.sessionId, target.sessionId), eq(sessionStaff.status, 'accepted'), active, ofTeams))
       break
   }
   return [...new Set(rows.map(row => row.id))]
@@ -381,7 +483,8 @@ export async function resolveAssignees(db: DbOrTx, target: AssignTarget): Promis
 
 /**
  * Assigns a document to a target: one request per person (idempotent, cancelled ones reopen) and one
- * email per new request. `dryRun` only counts, for the confirmation ("Partiranno N email").
+ * email per new request. `dryRun` only counts, for the confirmation ("Partiranno N email"). The staff, or the staff of
+ * a session, of a resource one team sees are the people of that team; chosen people are always the administration's.
  */
 export async function assignDocument(
   db: DbOrTx,
@@ -392,7 +495,9 @@ export async function assignDocument(
   if (document.archivedAt) throw fail(409, 'Il documento è archiviato: ripristinalo prima di assegnarlo')
   assertNotGenerated(document)
   if (input.dueDate && input.dueDate < todayIso()) throw fail(400, 'La scadenza non può essere nel passato')
-  const userIds = await resolveAssignees(db, input.target)
+  const named = input.target.type === 'all_staff' ? input.target.teams : undefined
+  const teams = named ?? (document.visibility ? VISIBLE_TEAMS[document.visibility] : undefined)
+  const userIds = await resolveAssignees(db, input.target, teams)
   const existing = userIds.length
     ? await db
         .select({ userId: signatureRequests.userId })
@@ -428,7 +533,7 @@ export async function assignDocument(
       action: 'signature.assign',
       entityType: 'document',
       entityId: document.id,
-      data: { target: input.target.type, sessionId, created: created.length },
+      data: { target: input.target.type, ...(teams ? { teams } : {}), sessionId, created: created.length },
       ip: input.actor.ip,
     })
   }
@@ -521,7 +626,7 @@ function codeState(expiresAt: Date, attempts: number): SignatureCodeState {
 }
 
 /**
- * A request of `userId` with its document, file and person; 404 for anybody else. With `lock`, the
+ * A request of `userId` with its document, file (none for a link) and person; 404 for anybody else. With `lock`, the
  * document is locked first (requireDocument), so what follows reads the file it has now.
  */
 async function requireOwnRequest(db: DbOrTx, requestId: string, userId: string, lock?: DocumentLock) {
@@ -542,7 +647,7 @@ async function requireOwnRequest(db: DbOrTx, requestId: string, userId: string, 
     })
     .from(signatureRequests)
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
-    .innerJoin(files, eq(files.id, documents.fileId))
+    .leftJoin(files, eq(files.id, documents.fileId))
     .innerJoin(users, eq(users.id, signatureRequests.userId))
     .where(eq(signatureRequests.id, requestId))
     .limit(1)
@@ -552,7 +657,7 @@ async function requireOwnRequest(db: DbOrTx, requestId: string, userId: string, 
 
 function assertPending(status: string): void {
   if (status === 'signed') throw fail(409, 'Hai già firmato questo documento')
-  if (status === 'cancelled') throw fail(409, 'Questa richiesta è stata annullata: non serve più firmare')
+  if (status === 'cancelled') throw fail(409, 'Questa richiesta è stata annullata: non serve più rispondere')
 }
 
 /** An archived document is no longer signed nor read: archiving cancels its requests still to sign. */
@@ -581,17 +686,12 @@ export async function signaturePage(
     id: request.id,
     status,
     document: {
+      id: document.id,
       title: document.title,
       description: document.description,
       category: document.category,
       requiresSignature: document.requiresSignature,
-      file: {
-        id: file.id,
-        originalName: file.originalName,
-        mimeType: file.mimeType,
-        sizeBytes: file.sizeBytes,
-        createdAt: file.createdAt.toISOString(),
-      },
+      ...sourceOf(document, file),
     },
     dueDate: request.dueDate,
     requestedAt: request.requestedAt.toISOString(),
@@ -684,7 +784,10 @@ export async function signRequest(
   const { request, document, file, user } = await requireOwnRequest(db, input.requestId, input.userId, 'share')
   assertPending(request.status)
   assertNotArchived(document)
-  if (!document.requiresSignature) throw fail(409, 'Questo documento si legge soltanto: conferma la lettura')
+  // A link is never to sign, by the CHECK of the table: what is to sign has its PDF.
+  if (!document.requiresSignature || !file) {
+    throw fail(409, 'Questo documento si legge soltanto: conferma la lettura')
+  }
   if (!request.otpHash) return { ok: false, reason: 'no_code', attemptsLeft: 0 }
   const now = input.now ?? new Date()
 
@@ -779,7 +882,10 @@ export async function signRequest(
   return { ok: true, signedAt: now, signedFileId: copy.id, message }
 }
 
-/** A document to read: the person confirms the reading (time, IP, user agent, SHA-256), no code. */
+/**
+ * A document to read: the person confirms the reading (time, IP, user agent, SHA-256), no code. Of a link, which
+ * has no SHA-256, the audit keeps the address they confirmed.
+ */
 export async function confirmReading(
   db: DbOrTx,
   uploadsDir: string,
@@ -791,7 +897,7 @@ export async function confirmReading(
   assertNotArchived(document)
   if (document.requiresSignature) throw fail(409, 'Questo documento va firmato con il codice')
   const now = input.now ?? new Date()
-  const documentSha256 = sha256(await readStoredFile(uploadsDir, file))
+  const documentSha256 = file ? sha256(await readStoredFile(uploadsDir, file)) : null
   const [row] = await db
     .update(signatureRequests)
     .set({
@@ -810,7 +916,7 @@ export async function confirmReading(
     action: 'signature.read',
     entityType: 'signature_request',
     entityId: request.id,
-    data: { documentId: document.id, sha256: documentSha256 },
+    data: { documentId: document.id, ...(file ? { sha256: documentSha256 } : { url: document.url }) },
     ip: input.ip,
   })
 }
@@ -1044,6 +1150,7 @@ export async function signatureRows(
         lastName: users.lastName,
         email: users.email,
         role: users.role,
+        team: staffProfiles.team,
       },
       familyName: families.name,
       document: {
@@ -1058,6 +1165,7 @@ export async function signatureRows(
     .innerJoin(users, eq(users.id, signatureRequests.userId))
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
     .leftJoin(families, eq(families.userId, users.id))
+    .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
     .where(where)
     .orderBy(
       STATUS_ORDER,
@@ -1073,6 +1181,7 @@ export async function signatureRows(
       name: fullName(person),
       email: person.email,
       role: person.role,
+      team: person.team,
       familyName,
     },
     document,
@@ -1087,7 +1196,7 @@ export async function signatureRows(
 }
 
 /**
- * Every document, newest first, with its progress. With `sessionId`: the documents of that session
+ * Every resource, newest first, with its progress and who opened it. With `sessionId`: those of that session
  * (its own, or assigned to people for that session), counting only the requests of the session.
  */
 export async function listDocuments(db: DbOrTx, options: { sessionId?: string } = {}): Promise<DocumentListItem[]> {
@@ -1099,6 +1208,10 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
       title: documents.title,
       category: documents.category,
       requiresSignature: documents.requiresSignature,
+      url: documents.url,
+      generated: GENERATED,
+      visibility: documents.visibility,
+      staffResource: documents.staffResource,
       createdAt: documents.createdAt,
       archivedAt: documents.archivedAt,
       sessionId: campSessions.id,
@@ -1131,14 +1244,24 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
     )
     .groupBy(documents.id, campSessions.id)
     .orderBy(desc(documents.createdAt))
+  const views = await viewSummaries(db, rows)
   return rows.map(row => ({
     id: row.id,
     title: row.title,
     category: row.category,
+    format: formatOf(row),
     requiresSignature: row.requiresSignature,
     session: row.sessionId && row.sessionTitle ? { id: row.sessionId, title: row.sessionTitle } : null,
     progress: { assigned: row.assigned, signed: row.signed },
-    audiences: DOCUMENT_AUDIENCES.filter(audience => row.audiences.includes(audience)),
+    audiences: DOCUMENT_AUDIENCES.filter(
+      audience =>
+        row.audiences.includes(audience) ||
+        (audience !== 'family' && row.visibility && VISIBLE_TEAMS[row.visibility].includes(audience)),
+    ),
+    generated: row.generated,
+    visibility: row.visibility,
+    staffResource: row.staffResource,
+    views: views.get(row.id)!,
     createdAt: row.createdAt.toISOString(),
     archivedAt: row.archivedAt?.toISOString() ?? null,
   }))
@@ -1155,12 +1278,12 @@ export async function documentDetail(db: DbOrTx, documentId: string): Promise<Do
       author: { firstName: users.firstName, lastName: users.lastName },
     })
     .from(documents)
-    .innerJoin(files, eq(files.id, documents.fileId))
+    .leftJoin(files, eq(files.id, documents.fileId))
     .leftJoin(campSessions, eq(campSessions.id, documents.sessionId))
     .leftJoin(users, eq(users.id, documents.createdBy))
     .where(eq(documents.id, documentId))
     .limit(1)
-  if (!row) throw fail(404, 'Documento non trovato')
+  if (!row) throw fail(404, 'Risorsa non trovata')
   const { document, generated, file, session, author } = row
   const requests = await signatureRows(db, eq(signatureRequests.documentId, document.id))
   const live = requests.filter(r => r.status !== 'cancelled')
@@ -1168,6 +1291,7 @@ export async function documentDetail(db: DbOrTx, documentId: string): Promise<Do
     id: document.id,
     title: document.title,
     category: document.category,
+    format: formatOf(document),
     requiresSignature: document.requiresSignature,
     session: session?.id ? { id: session.id, title: session.title } : null,
     progress: { assigned: live.length, signed: live.filter(r => r.status === 'signed').length },
@@ -1175,8 +1299,9 @@ export async function documentDetail(db: DbOrTx, documentId: string): Promise<Do
     archivedAt: document.archivedAt?.toISOString() ?? null,
     description: document.description,
     generated,
+    visibility: document.visibility,
     staffResource: document.staffResource,
-    file: {
+    file: file && {
       id: file.id,
       originalName: file.originalName,
       mimeType: file.mimeType,
@@ -1184,6 +1309,7 @@ export async function documentDetail(db: DbOrTx, documentId: string): Promise<Do
       createdAt: file.createdAt.toISOString(),
       sha256: file.sha256,
     },
+    url: document.url,
     createdBy: author?.firstName ? fullName(author) : null,
     locked: live.some(r => r.status === 'signed'),
     requests,
@@ -1220,8 +1346,10 @@ export async function documentOptions(db: DbOrTx): Promise<DocumentOptions> {
     .select({
       id: documents.id,
       title: documents.title,
+      url: documents.url,
       requiresSignature: documents.requiresSignature,
       sessionId: documents.sessionId,
+      visibility: documents.visibility,
     })
     .from(documents)
     .where(and(isNull(documents.archivedAt), NOT_GENERATED))
@@ -1235,7 +1363,7 @@ export async function documentOptions(db: DbOrTx): Promise<DocumentOptions> {
       role: p.role === 'family' ? 'family' : 'staff',
       familyName: p.familyName,
     })),
-    documents: docs,
+    documents: docs.map(({ url, ...document }) => ({ ...document, format: formatOf({ url }) })),
   }
 }
 
@@ -1253,6 +1381,7 @@ export async function mySignatures(db: DbOrTx, userId: string): Promise<MySignat
       signedAt: signatureRequests.signedAt,
       title: documents.title,
       category: documents.category,
+      url: documents.url,
       requiresSignature: documents.requiresSignature,
     })
     .from(signatureRequests)
@@ -1268,7 +1397,12 @@ export async function mySignatures(db: DbOrTx, userId: string): Promise<MySignat
   return rows.map(row => ({
     id: row.id,
     status: row.status,
-    document: { title: row.title, category: row.category, requiresSignature: row.requiresSignature },
+    document: {
+      title: row.title,
+      category: row.category,
+      format: formatOf(row),
+      requiresSignature: row.requiresSignature,
+    },
     requestedAt: row.requestedAt.toISOString(),
     dueDate: row.dueDate,
     signedAt: row.signedAt?.toISOString() ?? null,

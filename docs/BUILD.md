@@ -62,7 +62,7 @@ Endpoints other areas call:
 
 Tables you write: A1 `camp_sessions`, `session_families`; A2 `staff_profiles`, `session_availability`,
 `session_staff`, `personal_documents` of staff accounts; A3 `families`, `family_members`,
-`personal_documents` of family accounts; A4 `documents`, `signature_requests`, signed copies in `files`;
+`personal_documents` of family accounts; A4 `documents`, `document_views`, `signature_requests`, signed copies in `files`;
 A5 `communications`, `users` (status, invitations) and their tokens. Everyone writes `audit_log` through
 `audit()`, `email_log` through `deliver()`, `files` through `saveFile()`. Read any table you need in your
 own endpoints.
@@ -131,7 +131,7 @@ P0:
 - Session page `/admin/sessioni/:id`: header with status and the valid moves (`SESSION_TRANSITIONS`,
   `SESSION_TRANSITION_ACTIONS`); each move opens a confirmation that states `SESSION_TRANSITION_EFFECTS`
   and the exact number of emails, then applies it (spec 3.2). Tabs: Panoramica (facts, `slotSummary`,
-  staff summary), Famiglie (`FamiliesPanel`), Staff and V-team (`SessionStaffPanel`, one tab per team), Documenti
+  staff summary), Famiglie (`FamiliesPanel`), Staff and V-team (`SessionStaffPanel`, one tab per team), Risorse
   (`SessionDocumentsPanel`), Comunicazioni (`SessionCommunicationsPanel`). Tab in the query string.
 - `FamiliesPanel`: titolari and reserves with status; add families (search, as titolare or reserve,
   refuse titolari beyond the places); "Chiama la riserva" (next or a chosen one) when a place is free;
@@ -202,18 +202,18 @@ P0:
 
 P1: admin edits a family's data on its behalf; export of the families list (CSV, no health details).
 
-### A4. Documenti e firme
+### A4. Risorse, documenti e firme
 
-Files: `app/pages/admin/documenti/**`, `app/pages/firma/**`, `app/components/documents/**`,
+Files: `app/pages/admin/risorse/**`, `app/pages/firma/**`, `app/components/documents/**`,
 `server/api/admin/documents/**`, `server/api/admin/signatures/**`, `server/api/signatures/**`,
 `server/api/dev/otp/**` (dev only), `server/domain/signatures.ts`, `server/emails/documents.ts`,
 `shared/schemas/documents.ts`, `shared/types/documents.ts`, `tests/db/signatures.test.ts`,
 `tests/unit/documents*.test.ts`.
 
 P0:
-- `/admin/documenti`: list (title, category, session, to sign or to read, progress signed/assigned,
+- `/admin/risorse`: list (title, category, session, to sign or to read, progress signed/assigned,
   uploaded on); upload a PDF with title, category, description, "da firmare", optional session.
-- `/admin/documenti/:id`: preview (`IcPdfViewer`), details, assign (chosen people, all families, all
+- `/admin/risorse/:id`: preview (`IcPdfViewer`), details, assign (chosen people, all families, all
   approved staff, families of a session, staff of a session; optional due date; confirmation with the
   number of emails), requests table (person, status, signed at, typed name, reminder, cancel, signed copy),
   "Sollecita tutti", archive.

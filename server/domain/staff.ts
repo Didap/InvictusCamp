@@ -3,7 +3,7 @@
 // tests load this module directly. Functions take the client or a transaction; those that produce emails
 // return them, and the handler delivers them after the commit. A review never sends anything by itself:
 // the outcome leaves only from staffOutcomeEmails ("Comunica l’esito").
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, max, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, max, ne, not, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import {
   canMoveStaff,
@@ -47,6 +47,7 @@ import type {
 } from '../../shared/types/staff'
 import {
   OPEN_CONVOCATIONS,
+  VISIBLE_TEAMS,
   inStaffArea,
   type ConvocationStatus,
   type SignatureStatus,
@@ -88,7 +89,8 @@ import { loadEmailSettings } from './automatic-emails'
 import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
-import { requestSignatures, signatureRequestEmails } from './signature-requests'
+import { neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
+import { CANCELLED_REQUEST } from './signatures'
 import { checkLabels } from './staff-labels'
 import { trainingInterestsOf } from './training'
 import { createError } from './errors'
@@ -452,7 +454,11 @@ export async function approveApplications(
   return { approved: waiting.length, skipped: userIds.length - waiting.length }
 }
 
-/** Moves a person between staff and v-team; their convocations keep the role they have. */
+/**
+ * Moves a person between staff and v-team; their convocations keep the role they have. The requests still to answer
+ * of resources the new team does not see are cancelled (docs/spec.md 3.6), without emails; those it sees are asked
+ * when the person opens them.
+ */
 export async function setStaffTeam(
   db: DbOrTx,
   input: { userId: string; team: StaffTeam; actor: Actor },
@@ -461,15 +467,51 @@ export async function setStaffTeam(
   if (profile.team === input.team) return false
   // The formula a staff member chose does not follow them, either way: the handler makes the sheet's PDF again.
   await db.update(staffProfiles).set({ team: input.team, contractType: null }).where(eq(staffProfiles.id, profile.id))
+  const cancelled = await cancelUnseenResources(db, input)
   await writeAudit(db, {
     actorUserId: input.actor.userId,
     action: 'staff.team',
     entityType: 'user',
     entityId: input.userId,
-    data: { from: profile.team, to: input.team },
+    data: { from: profile.team, to: input.team, ...(cancelled ? { cancelled } : {}) },
     ip: input.actor.ip ?? null,
   })
   return true
+}
+
+/** Cancels what a person still has to accept of the resources their team does not see; how many. */
+async function cancelUnseenResources(db: DbOrTx, input: { userId: string; team: StaffTeam }): Promise<number> {
+  const pending = and(eq(signatureRequests.userId, input.userId), eq(signatureRequests.status, 'pending'))
+  // Locked: a change of their visibility at the same moment waits, and finds the person in the new team.
+  const asked = await db
+    .select({ id: documents.id, visibility: documents.visibility })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.staffResource, 'accept'),
+        inArray(documents.id, db.select({ id: signatureRequests.documentId }).from(signatureRequests).where(pending)),
+      ),
+    )
+    .for('share')
+  const unseen = asked.filter(
+    document => document.visibility && !VISIBLE_TEAMS[document.visibility].includes(input.team),
+  )
+  if (!unseen.length) return 0
+  const rows = await db
+    .update(signatureRequests)
+    .set(CANCELLED_REQUEST)
+    .where(
+      and(
+        pending,
+        inArray(
+          signatureRequests.documentId,
+          unseen.map(document => document.id),
+        ),
+        not(neededContract(db)),
+      ),
+    )
+    .returning({ id: signatureRequests.id })
+  return rows.length
 }
 
 /** The roles the administration gives a person (docs/spec.md 3.4). Convocations keep the role they have. */

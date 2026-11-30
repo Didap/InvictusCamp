@@ -402,7 +402,7 @@ export const AUTOMATIC_EMAILS = {
     label: 'Documento da firmare',
     recipient: 'Chi deve firmare',
     trigger:
-      'Quando assegni un documento da firmare, e quando una persona dello staff accetta una convocazione con un contratto da firmare.',
+      'Quando assegni un documento da firmare o lo metti «Da leggere e accettare», e quando una persona dello staff accetta una convocazione con un contratto da firmare.',
     fields: DOCUMENT_FIELDS,
     defaults: texts({
       subject: 'Documento da firmare, «{documento}»',
@@ -430,7 +430,7 @@ export const AUTOMATIC_EMAILS = {
     area: 'documents',
     label: 'Documento da leggere',
     recipient: 'Chi deve leggerlo',
-    trigger: 'Quando assegni un documento da leggere, senza firma.',
+    trigger: 'Quando assegni un documento o un link da leggere, senza firma, o lo metti «Da leggere e accettare».',
     fields: DOCUMENT_FIELDS,
     defaults: texts({
       subject: 'Documento da leggere, «{documento}»',

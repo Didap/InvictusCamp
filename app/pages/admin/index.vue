@@ -29,11 +29,11 @@ const tiles = computed(() => {
       to: '/admin/famiglie?formStatus=draft',
     },
     {
-      label: 'Firme in attesa',
+      label: 'Firme e letture in attesa',
       value: formatNumber(counts.signaturesPending),
-      hint: 'Documenti assegnati da firmare',
+      hint: 'Risorse assegnate da firmare o da leggere',
       icon: 'i-lucide-pen-line',
-      to: '/admin/documenti',
+      to: '/admin/risorse',
     },
     ...(counts.emailsFailed
       ? [

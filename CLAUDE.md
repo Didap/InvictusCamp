@@ -50,7 +50,8 @@ app/
   utils/errors.ts notifyError, notifySuccess, apiErrorMessage
 server/
   db/schema.ts    the data model (read it first); migrations in db/migrations
-  api/            auth, account, files, dev (development only), admin/*, family/*, staff/*, signatures/*
+  api/            auth, account, files, documents (opening a link), dev (development only), admin/*, family/*,
+                  staff/*, signatures/*
   utils/          auto-imported: db, auth (requireAdmin/Family/Staff), validation, rate-limit, email
                   (deliver), files, audit
   domain/         explicit imports, testable against a real database: tokens, storage, audit,
@@ -85,6 +86,9 @@ tests/unit, tests/db   vitest projects `unit` and `db`
   with names, reading audited), audited on change. The admin family list shows only the ages
   of the members with a condition (`hasDisability`), never the details (the type of condition is an audited
   filter, never a column); the CSV export shows neither.
+- **Resources**: a `documents` row is a PDF (`fileId`) or a link (`url`), exactly one, with who sees it
+  (`visibility`). What is not an admin's opening goes through the endpoints that record it in `document_views`; the
+  address of a link never travels in a DTO or an email of families and staff.
 - **Files**: never public; upload with `readUpload` + `saveFile`, download through an authorised endpoint.
 - **Imports**: shared code explicitly from `#shared/...`; domain and email modules with explicit imports
   only (no auto-imports) so tests can load them.

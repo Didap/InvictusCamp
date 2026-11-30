@@ -48,6 +48,7 @@ import type {
   ShirtSize,
   StaffContract,
   SignatureStatus,
+  ResourceVisibility,
   StaffResourceMode,
   StaffRole,
   StaffStatus,
@@ -57,7 +58,13 @@ import type {
   UserRole,
   UserStatus,
 } from '../../shared/utils/constants'
-import { CONTACT_KINDS, LODGING_LOCATIONS, OPEN_CONVOCATIONS, STAFF_TAG_COLORS } from '../../shared/utils/constants'
+import {
+  CONTACT_KINDS,
+  LODGING_LOCATIONS,
+  OPEN_CONVOCATIONS,
+  RESOURCE_VISIBILITIES,
+  STAFF_TAG_COLORS,
+} from '../../shared/utils/constants'
 import { ACTIVE_STATUSES } from '../../shared/utils/slots'
 
 const tz = { withTimezone: true } as const
@@ -649,9 +656,10 @@ export const documents = pgTable(
     title: text().notNull(),
     description: text(),
     category: text().$type<DocumentCategory>().notNull(),
-    fileId: uuid()
-      .notNull()
-      .references(() => files.id, { onDelete: 'restrict' }),
+    /** Its PDF; null for a link. */
+    fileId: uuid().references(() => files.id, { onDelete: 'restrict' }),
+    /** Or the address it opens (http or https, as `new URL()` writes it): to read, never to sign. */
+    url: text(),
     requiresSignature: boolean().notNull().default(true),
     /**
      * A document the gestionale prepares for one family, its release (server/domain/releases.ts), with the
@@ -665,8 +673,10 @@ export const documents = pgTable(
      */
     staffUserId: uuid().references(() => users.id, { onDelete: 'cascade' }),
     sourceDigest: text(),
-    /** In the «Risorse utili» of staff and v-team: to accept (each approved person asked) or to consult. */
+    /** In the «Risorse» of the teams that see it: to accept (each approved person of them asked) or to consult. */
     staffResource: text().$type<StaffResourceMode>(),
+    /** Which teams see it there, always with `staffResource`; null: only who it is assigned to. */
+    visibility: text().$type<ResourceVisibility>(),
     /** Set when the document belongs to one session (e.g. its contract). */
     sessionId: uuid().references((): AnyPgColumn => campSessions.id, { onDelete: 'set null' }),
     createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
@@ -680,8 +690,38 @@ export const documents = pgTable(
     uniqueIndex('documents_staff_sheet_key')
       .on(t.staffUserId)
       .where(sql`${t.archivedAt} is null`),
+    check('documents_source', sql`(${t.fileId} is null) <> (${t.url} is null)`),
+    check('documents_link', sql`${t.url} is null or (${t.url} ~ '^https?://' and not ${t.requiresSignature})`),
+    // A document the gestionale prepares for one person is in nobody's «Risorse».
+    check(
+      'documents_visibility',
+      sql`(${t.visibility} is null) = (${t.staffResource} is null) and (${t.visibility} is null or (${t.visibility} in (${sqlList(RESOURCE_VISIBILITIES)}) and ${t.familyId} is null and ${t.staffUserId} is null))`,
+    ),
   ],
 )
+
+/**
+ * Who opened each resource (docs/spec.md 3.6): a row each time someone who is not an admin opens its file or its
+ * link, openings a few minutes apart once (server/domain/document-views.ts). The app owns the table, so its row
+ * level security only closes it to the other roles of the database.
+ */
+export const documentViews = pgTable(
+  'document_views',
+  {
+    id: pk(),
+    documentId: uuid()
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    viewedAt: timestamp(tz).notNull().defaultNow(),
+  },
+  t => [
+    index('document_views_document_idx').on(t.documentId, t.userId, t.viewedAt),
+    index('document_views_user_idx').on(t.userId),
+  ],
+).enableRLS()
 
 /**
  * A document assigned to one person. Signing is a simple electronic signature (FES) confirmed by a

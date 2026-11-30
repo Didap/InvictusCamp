@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { AssignResult, AssignTarget, AssignTargetType, DocumentOptions } from '#shared/types/documents'
-import { enumLabel } from '#shared/utils/constants'
+import { VISIBLE_TEAMS, enumLabel, type StaffTeam } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { formatDayRange, plural } from '#shared/utils/format'
 
-// Assigns a document (docs/spec.md 3.6): to chosen people, all families, all approved staff, the
-// families or the staff of a session; optional due date. The numbers come from a dry run, and the
+// Assigns a resource (docs/spec.md 3.6): to chosen people, all families, all approved staff (one team or both), the
+// families or the staff of a session; optional due date. Of a resource one team sees, the staff is that team. The numbers come from a dry run, and the
 // confirmation says how many emails leave. Fixed parts: `documentId` (the document page), `userIds`
-// (an account page), `sessionId` (the Documenti tab of a session: its families or its staff only).
+// (an account page), `sessionId` (the Risorse tab of a session: its families or its staff only).
 const props = defineProps<{
   documentId?: string
   userIds?: string[]
@@ -25,9 +25,11 @@ const { data: options, refresh: refreshOptions } = useApiFetch<DocumentOptions>(
   lazy: true,
 })
 
+/** A target, or the staff of one team. */
+type TargetChoice = AssignTargetType | `staff:${StaffTeam}`
 const state = reactive({
   documentId: '',
-  type: 'users' as AssignTargetType,
+  type: 'users' as TargetChoice,
   userIds: [] as string[],
   sessionId: '',
   dueDate: '',
@@ -75,6 +77,10 @@ const target = computed<AssignTarget | null>(() => {
       return { type: 'all_families' }
     case 'all_staff':
       return { type: 'all_staff' }
+    case 'staff:staff':
+      return { type: 'all_staff', teams: ['staff'] }
+    case 'staff:volunteer':
+      return { type: 'all_staff', teams: ['volunteer'] }
     default:
       return state.sessionId ? { type: state.type, sessionId: state.sessionId } : null
   }
@@ -97,15 +103,40 @@ const typeItems = computed(() => {
   return [
     { value: 'users', label: 'Persone scelte', description: 'Famiglie o membri dello staff, uno per uno.' },
     { value: 'all_families', label: 'Tutte le famiglie', description: 'Ogni account famiglia attivo.' },
-    { value: 'all_staff', label: 'Tutto lo staff approvato', description: 'Chi ha la candidatura approvata.' },
+    ...staffItems.value,
     ...session,
   ]
+})
+
+/** The staff to choose: both teams and each alone, or only the team that sees the resource. */
+const staffItems = computed(() => {
+  const teams = chosenDocument.value?.visibility ? VISIBLE_TEAMS[chosenDocument.value.visibility] : null
+  const approved = 'Chi ha la candidatura approvata.'
+  return [
+    { value: 'all_staff', label: 'Staff e v-team', description: approved, team: null },
+    { value: 'staff:staff', label: 'Solo lo staff', description: approved, team: 'staff' as const },
+    {
+      value: 'staff:volunteer',
+      label: 'Solo il v-team (volontari)',
+      description: approved,
+      team: 'volunteer' as const,
+    },
+  ].filter(item => !teams || (item.team ? teams.includes(item.team) : teams.length > 1))
+})
+// Another resource may not offer the team chosen for the one before.
+watch(staffItems, items => {
+  const staff = state.type === 'all_staff' || state.type.startsWith('staff:')
+  if (staff && !items.some(item => item.value === state.type)) state.type = items[0]!.value as TargetChoice
 })
 
 const documentItems = computed(() =>
   [...(options.value?.documents ?? [])]
     .sort((a, b) => Number(b.sessionId === props.sessionId) - Number(a.sessionId === props.sessionId))
-    .map(d => ({ label: d.title, value: d.id, description: d.requiresSignature ? 'Da firmare' : 'Da leggere' })),
+    .map(d => ({
+      label: d.title,
+      value: d.id,
+      description: `${enumLabel('documentFormat', d.format)} · ${d.requiresSignature ? 'Da firmare' : 'Da leggere'}`,
+    })),
 )
 const peopleItems = computed(() =>
   (options.value?.people ?? []).map(p => ({
@@ -147,30 +178,30 @@ const summary = computed(() => {
   if (!p) return ''
   if (!p.recipients) {
     return props.userIds
-      ? 'L’account non è attivo: potrà ricevere documenti quando avrà scelto la password o sarà riattivato.'
+      ? 'L’account non è attivo: potrà ricevere risorse quando avrà scelto la password o sarà riattivato.'
       : 'Nessuna persona corrisponde a questa scelta.'
   }
   const parts = [plural(p.recipients, 'persona', 'persone')]
   if (p.alreadyAssigned) {
     parts.push(
       p.alreadyAssigned === 1
-        ? '1 ha già il documento e non riceve nulla'
-        : `${p.alreadyAssigned} lo hanno già e non ricevono nulla`,
+        ? '1 ha già la risorsa e non riceve nulla'
+        : `${p.alreadyAssigned} l’hanno già e non ricevono nulla`,
     )
   }
-  if (!p.created) return `${parts.join(', ')}. Tutte hanno già il documento: non parte nessuna email.`
+  if (!p.created) return `${parts.join(', ')}. Tutte hanno già la risorsa: non parte nessuna email.`
   return `${parts.join(', ')}. ${p.created === 1 ? 'Partirà 1 email' : `Partiranno ${p.created} email`}.`
 })
 
 async function submit() {
-  documentError.value = documentId.value ? '' : 'Scegli il documento da assegnare'
+  documentError.value = documentId.value ? '' : 'Scegli la risorsa da assegnare'
   if (!documentId.value || !target.value) return
   await refreshPreview()
   const count = preview.value?.created ?? 0
   if (!count) return
   const ok = await confirm({
-    title: 'Assegnare il documento?',
-    description: `${count === 1 ? 'Partirà 1 email' : `Partiranno ${count} email`} con il link per ${verb.value} «${chosenDocument.value?.title ?? 'il documento'}».`,
+    title: 'Assegnare la risorsa?',
+    description: `${count === 1 ? 'Partirà 1 email' : `Partiranno ${count} email`} con il link per ${verb.value} «${chosenDocument.value?.title ?? 'la risorsa'}».`,
     confirmLabel: count === 1 ? 'Invia 1 email' : `Invia ${count} email`,
   })
   if (!ok) return
@@ -182,7 +213,7 @@ async function submit() {
     })
     const sent = result.created - (result.emailsOff ?? 0)
     notifySuccess(
-      'Documento assegnato',
+      'Risorsa assegnata',
       [sent === 1 ? 'È partita 1 email.' : sent ? `Sono partite ${sent} email.` : '', emailsOffNote(result.emailsOff)]
         .filter(Boolean)
         .join(' ') || undefined,
@@ -200,27 +231,27 @@ async function submit() {
 <template>
   <UModal
     v-model:open="open"
-    title="Assegna il documento"
+    title="Assegna la risorsa"
     :description="
       userIds
-        ? `Chiedi a ${fixedPeople ?? 'questa persona'} di firmare o leggere un documento.`
-        : 'Scegli chi deve firmarlo o leggerlo. Ognuno riceve un’email con il link.'
+        ? `Scegli la risorsa che ${fixedPeople ?? 'questa persona'} deve firmare o leggere.`
+        : 'Scegli chi deve firmarla o leggerla. Ognuno riceve un’email con il link.'
     "
     :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
       <form class="space-y-5" @submit.prevent="submit">
-        <UFormField v-if="!props.documentId" label="Documento" :error="documentError || undefined" required>
+        <UFormField v-if="!props.documentId" label="Risorsa" :error="documentError || undefined" required>
           <USelectMenu
             v-model="state.documentId"
             :items="documentItems"
             value-key="value"
-            placeholder="Scegli un documento"
-            :search-input="{ placeholder: 'Cerca un documento' }"
+            placeholder="Scegli una risorsa"
+            :search-input="{ placeholder: 'Cerca una risorsa' }"
             class="w-full"
           />
           <template v-if="!documentItems.length && options" #help>
-            Non ci sono documenti in uso: caricane uno dalla pagina Documenti.
+            Non ci sono risorse in uso: aggiungine una dalla pagina Risorse.
           </template>
         </UFormField>
 

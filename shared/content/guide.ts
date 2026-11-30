@@ -173,7 +173,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/staff/formazione':
         'Le formazioni che proponiamo: spunta quelle che ti interessano, ogni spunta si salva da sola.',
       '/staff/risorse':
-        'I documenti che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare.',
+        'I documenti e i link che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare.',
       ...ACCOUNT,
     },
     howTos: [
@@ -224,6 +224,14 @@ export const GUIDES: Record<UserRole, Guide> = {
         ],
       },
       SIGN_DOCUMENT,
+      {
+        title: 'Leggere una risorsa',
+        steps: [
+          'Apri «Risorse»: sotto «Da consultare» trovi i documenti e i link sempre a disposizione, e li apri quando vuoi.',
+          'Sotto «Da leggere e accettare» ci sono quelli che ti chiediamo di leggere: apri il documento o il link con il suo pulsante.',
+          'Quando hai finito spunta la casella e premi «Conferma la lettura». Se è da firmare, firmi con il codice che ricevi via email.',
+        ],
+      },
     ],
     faqs: [
       PASSWORD,
@@ -252,6 +260,10 @@ export const GUIDES: Record<UserRole, Guide> = {
         answer: 'In «Sessioni», nella sessione che hai accettato.',
       },
       {
+        question: 'Si vede quando apro una risorsa?',
+        answer: 'Sì. Chi organizza il camp vede chi ha aperto ogni risorsa e quando.',
+      },
+      {
         question: 'Chi vede le mie allergie e le mie note?',
         answer:
           'Allergie, intolleranze e preferenze alimentari arrivano con il tuo nome a chi prepara i pasti. Le allergie non alimentari e le altre informazioni le leggono solo gli organizzatori del camp. Le indichi solo con il consenso; per ritirarlo premi «Cancella queste informazioni e ritira il consenso».',
@@ -268,7 +280,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/admin':
         'La prossima sessione, i numeri che chiedono un’azione e la lista «Da fare», con un link a dove si fa ogni cosa.',
       '/admin/sessioni':
-        'Le sessioni dell’anno. Dentro ognuna, una scheda per famiglie, alloggi, gruppi, mensa, staff, v-team, programma, documenti e comunicazioni.',
+        'Le sessioni dell’anno. Dentro ognuna, una scheda per famiglie, alloggi, gruppi, mensa, staff, v-team, programma, risorse e comunicazioni.',
       '/admin/programma':
         'La settimana tipo dell’anno, blocco per blocco. Ogni sessione usa quella del suo anno, a meno che non abbia una copia sua.',
       '/admin/alloggi': 'I posti letto del camp: li inserisci una volta e li assegni in ogni sessione.',
@@ -277,7 +289,8 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/admin/staff': 'Le persone dello staff: candidature da valutare, schede, ruoli, valutazione e disponibilità.',
       '/admin/v-team': 'Come lo staff, per i volontari del v-team.',
       '/admin/formazione': 'Le formazioni che proponi a staff e v-team, e chi è interessato a ognuna.',
-      '/admin/documenti': 'Carichi un PDF, lo assegni da firmare e segui chi ha firmato.',
+      '/admin/risorse':
+        'PDF e link per staff, v-team e famiglie: scegli chi li vede, li assegni da firmare o da leggere e guardi chi li ha aperti.',
       '/admin/comunicazioni':
         'Le email a famiglie e staff, i modelli da cui partire e il registro di tutte le email partite.',
       '/admin/anagrafica':
@@ -320,10 +333,19 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         title: 'Far firmare un documento',
         steps: [
-          'In «Documenti» carica il PDF con titolo, categoria e «da firmare».',
-          'Assegnalo: a persone scelte, a tutte le famiglie, a tutto lo staff approvato, o alle famiglie o allo staff di una sessione.',
+          'In «Risorse» premi «Aggiungi una risorsa», carica il PDF e scegli chi lo vede e «Da firmare».',
+          'Premi «Assegna»: a persone scelte, a tutte le famiglie, a staff e v-team o a uno solo dei due, o alle famiglie o allo staff di una sessione.',
           'Ognuno riceve un’email e firma dal suo account con un codice.',
-          'Nella pagina del documento vedi chi ha firmato, mandi i promemoria e scarichi le copie firmate.',
+          'Nella pagina della risorsa vedi chi ha firmato, mandi i promemoria e scarichi le copie firmate.',
+        ],
+      },
+      {
+        title: 'Condividere un PDF o un link con staff e v-team',
+        steps: [
+          'In «Risorse» premi «Aggiungi una risorsa» e scegli se è un PDF o un link.',
+          'Sotto «Chi la vede» scegli «Solo staff», «Solo v-team (volontari)» o «Staff e v-team»: la trovano subito nelle loro «Risorse», da consultare.',
+          'Per chiedere a tutti di leggerla, nella sua pagina scegli «Da leggere e accettare»: prima di inviare ti dice quante email partono.',
+          'Nella stessa pagina, sotto «Visualizzazioni», vedi chi l’ha aperta, quando e quante volte, e chi ancora non l’ha fatto.',
         ],
       },
       {
@@ -372,6 +394,16 @@ export const GUIDES: Record<UserRole, Guide> = {
         question: 'Chi vede i dati sulla salute?',
         answer:
           'Solo gli admin: nella pagina della famiglia, in quella di ogni persona dello staff e nella scheda «Mensa» della sessione, e ogni lettura resta registrata. L’elenco e il CSV delle famiglie non li mostrano. Il PDF e il CSV della mensa sì, con i nomi, e così i certificati caricati dalle famiglie: mandali solo a chi deve averli.',
+      },
+      {
+        question: 'Come vedo chi ha aperto una risorsa?',
+        answer:
+          'Nella sua pagina, sotto «Visualizzazioni»: persona per persona, con la prima e l’ultima volta, oppure tutte le aperture in ordine di tempo. Sotto «Chi manca» trovi chi non l’ha ancora aperta. Le aperture dell’amministrazione non contano.',
+      },
+      {
+        question: 'Se cambio chi vede una risorsa, cosa succede?',
+        answer:
+          'Chi non la vede più non la trova nelle sue «Risorse» e non la può aprire nemmeno con il link. Se era «Da leggere e accettare», le sue richieste ancora aperte vengono annullate senza email; chi l’aveva già firmata o letta la conserva tra i suoi documenti.',
       },
       {
         question: 'Come cambio le domande che le famiglie compilano?',

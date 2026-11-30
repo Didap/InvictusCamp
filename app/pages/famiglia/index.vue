@@ -68,13 +68,13 @@ const steps = computed<Step[]>(() => {
       id: 'signatures',
       done: h.pendingSignatures === 0,
       title: h.pendingSignatures
-        ? `Firma ${plural(h.pendingSignatures, 'documento', 'documenti')}`
-        : 'Nessun documento da firmare',
+        ? `${plural(h.pendingSignatures, 'documento', 'documenti')} da firmare o da leggere`
+        : 'Nessun documento da firmare o da leggere',
       description: h.pendingSignatures
-        ? 'Leggili e firmali con un codice che ricevi via email.'
+        ? 'Per firmare ricevi un codice via email; per gli altri confermi la lettura.'
         : 'Quando il camp te ne chiede uno, lo trovi qui.',
       to: '/famiglia/documenti',
-      action: 'Firma',
+      action: 'Apri',
     },
     // Only while there is one to answer: the questionnaire of a session that just ended.
     ...(h.openFeedback

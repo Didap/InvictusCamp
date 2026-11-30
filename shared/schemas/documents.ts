@@ -1,8 +1,11 @@
 import { z } from 'zod'
-import { DOCUMENT_CATEGORIES, STAFF_RESOURCE_MODES } from '../utils/constants'
-import { zIsoDay, zRequiredText, zText, zUuid } from './common'
+import { DOCUMENT_CATEGORIES, RESOURCE_VISIBILITIES, STAFF_RESOURCE_MODES, STAFF_TEAMS } from '../utils/constants'
+import { zIsoDay, zRequiredText, zText, zUuid, zWebAddress } from './common'
 
-/** The details of a document: the upload form (with the file) and the edit form. */
+/** Who sees a resource: the teams, or (null) only who it is assigned to. Chosen each time: it has no default. */
+const zVisibility = z.enum(RESOURCE_VISIBILITIES, { error: 'Scegli chi la vede' }).nullable()
+
+/** The details of a resource: the upload form of a PDF (with the file) and the edit form. */
 export const documentFieldsSchema = z.object({
   title: zRequiredText(200),
   category: z.enum(DOCUMENT_CATEGORIES, { error: 'Scegli una categoria' }),
@@ -12,8 +15,11 @@ export const documentFieldsSchema = z.object({
 })
 export type DocumentFieldsInput = z.infer<typeof documentFieldsSchema>
 
-/** The same fields as they arrive in the multipart upload (every value is a string). */
+/** The same fields as they arrive in the multipart upload (every value is a string), with who sees the resource. */
 export const documentUploadFieldsSchema = documentFieldsSchema.extend({
+  visibility: z
+    .enum(['', ...RESOURCE_VISIBILITIES], { error: 'Scegli chi la vede' })
+    .transform(v => (v === '' ? null : v)),
   requiresSignature: z
     .enum(['true', 'false'], { error: 'Indica se il documento va firmato' })
     .transform(v => v === 'true'),
@@ -23,9 +29,19 @@ export const documentUploadFieldsSchema = documentFieldsSchema.extend({
     .transform(v => v || null),
 })
 
-/** PATCH /api/admin/documents/:id. "Da firmare" changes only while nobody has signed. */
+/** POST /api/admin/documents/link: a link, always to read and never to sign. */
+export const documentLinkSchema = documentFieldsSchema
+  .omit({ requiresSignature: true })
+  .extend({ url: zWebAddress, visibility: zVisibility })
+export type DocumentLinkInput = z.infer<typeof documentLinkSchema>
+
+/**
+ * PATCH /api/admin/documents/:id. "Da firmare", and the address of a link, change only while nobody has signed or
+ * read it. Who sees it changes with PUT .../staff-resource, which asks and cancels.
+ */
 export const documentUpdateSchema = documentFieldsSchema.extend({
   description: zText(2000).nullable().optional(),
+  url: zWebAddress.optional(),
 })
 export type DocumentUpdateInput = z.infer<typeof documentUpdateSchema>
 
@@ -38,7 +54,7 @@ export const assignTargetSchema = z.discriminatedUnion('type', [
     userIds: z.array(zUuid).min(1, { error: 'Scegli almeno una persona' }).max(1000),
   }),
   z.object({ type: z.literal('all_families') }),
-  z.object({ type: z.literal('all_staff') }),
+  z.object({ type: z.literal('all_staff'), teams: z.array(z.enum(STAFF_TEAMS)).min(1).optional() }),
   z.object({ type: z.literal('session_families'), sessionId: zUuid }),
   z.object({ type: z.literal('session_staff'), sessionId: zUuid }),
 ])
@@ -51,11 +67,16 @@ export const assignSchema = z.object({
 })
 export type AssignInput = z.infer<typeof assignSchema>
 
-/** PUT /api/admin/documents/:id/staff-resource: in the «Risorse utili» of staff and v-team, or not. */
-export const staffResourceSchema = z.object({
-  mode: z.enum(STAFF_RESOURCE_MODES).nullable(),
-  dryRun: z.boolean().optional(),
-})
+/** PUT /api/admin/documents/:id/staff-resource: in the «Risorse» of which teams and how, or in nobody's. */
+export const staffResourceSchema = z
+  .object({
+    visibility: zVisibility,
+    mode: z.enum(STAFF_RESOURCE_MODES).nullable(),
+    dryRun: z.boolean().optional(),
+  })
+  .refine(value => (value.visibility === null) === (value.mode === null), {
+    error: 'Chi vede la risorsa e come vanno insieme',
+  })
 
 /** A checkbox that must be ticked before signing or confirming the reading. */
 export const zReadConsent = z

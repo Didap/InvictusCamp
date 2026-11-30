@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, isNotNull, isNull, sql, type SQL } from 'drizzle-orm'
 import { DEMO_ACCOUNTS } from '../../domain/seed'
 
 /**
@@ -29,6 +29,15 @@ export default defineEventHandler(async event => {
     ? ((await db.select({ id: families.id }).from(families).where(eq(families.userId, familyUserId)).limit(1))[0]?.id ??
       null)
     : null
+  const resource = async (where: SQL | undefined) =>
+    (
+      await db
+        .select({ id: documents.id })
+        .from(documents)
+        .where(and(where, isNull(documents.archivedAt)))
+        .orderBy(asc(documents.title))
+        .limit(1)
+    )[0]?.id ?? null
   const session = await getUserSession(event)
   const signature = session.user
     ? ((
@@ -57,8 +66,11 @@ export default defineEventHandler(async event => {
           .orderBy(asc(users.lastName), asc(users.firstName))
           .limit(1)
       )[0]?.id ?? null,
-    document:
-      (await db.select({ id: documents.id }).from(documents).orderBy(asc(documents.createdAt)).limit(1))[0]?.id ?? null,
+    // A PDF the administration added, and a link of the «Risorse».
+    document: await resource(
+      and(isNotNull(documents.fileId), isNull(documents.familyId), isNull(documents.staffUserId)),
+    ),
+    link: await resource(isNotNull(documents.url)),
     communication: (await db.select({ id: communications.id }).from(communications).limit(1))[0]?.id ?? null,
     signature,
   }

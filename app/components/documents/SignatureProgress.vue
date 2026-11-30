@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// Signed (or read) out of assigned, as a labelled bar: "Firmati 2 su 5".
+// Signed (or read) out of assigned, as a labelled bar: "Firmata da 2 su 5".
 const props = defineProps<{ signed: number; assigned: number; requiresSignature: boolean }>()
 
 const label = computed(() =>
   props.assigned
-    ? `${props.requiresSignature ? 'Firmati' : 'Letti'} ${props.signed} su ${props.assigned}`
-    : 'Non ancora assegnato',
+    ? `${props.requiresSignature ? 'Firmata' : 'Letta'} da ${props.signed} su ${props.assigned}`
+    : 'Non ancora assegnata',
 )
 </script>
 
