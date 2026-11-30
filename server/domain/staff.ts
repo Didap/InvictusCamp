@@ -8,23 +8,14 @@ import { alias } from 'drizzle-orm/pg-core'
 import {
   canMoveStaff,
   isReviewMove,
-  isSheetComplete,
-  asksContract,
-  hasStaffHealth,
-  HEALTH_CONSENT_NEEDED,
-  needsHealthConsent,
-  normalizeNonFoodAllergies,
   REQUIRED_STAFF_DOCUMENTS,
   STAFF_DOCUMENT_TYPES,
-  staffHealthChanges,
   type ConvocationAddInput,
   type RequiredStaffDocument,
   type ConvocationSendInput,
-  type StaffSheetInput,
-  type StaffHealthInput,
 } from '../../shared/schemas/staff'
-import { normalizeUsefulInfo } from '../../shared/schemas/families'
 import type { FileDto } from '../../shared/types/api'
+import type { FormDto } from '../../shared/types/forms'
 import type {
   AvailabilitySession,
   AvailableStaff,
@@ -40,10 +31,9 @@ import type {
   StaffListItem,
   StaffOutcomeTemplate,
   MyStaffDocuments,
-  StaffSheet,
   StaffSheetDto,
+  StaffSheetSaved,
   StaffSheetSignature,
-  StaffUsefulInfoDto,
 } from '../../shared/types/staff'
 import {
   OPEN_CONVOCATIONS,
@@ -57,7 +47,6 @@ import {
   type StaffTeam,
 } from '../../shared/utils/constants'
 import { todayIso } from '../../shared/utils/dates'
-import { changedKeys } from '../../shared/utils/plain'
 import {
   SESSION_EDITABLE_STATUSES,
   isConvocationWaiting,
@@ -92,117 +81,15 @@ import type { DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { CANCELLED_REQUEST } from './signatures'
+import { getForm, formView } from './questionnaires'
+import { readSheet, sheetMissingOf, sheetVersion } from './staff-form'
 import { checkLabels, checkRoles } from './staff-labels'
+import { staffSheetDetail } from './staff-sheets'
 import { trainingInterestsOf } from './training'
 import { createError } from './errors'
 
 /** What a convocation declined or withdrawn lets go: its activity group and its lodging. */
 const LEAVE_SESSION = { activityGroup: null, lodgingId: null } as const
-
-/** The health data of a staff member as the person and the administration read it. */
-export function staffUsefulInfo(
-  profile: Pick<ProfileRow, 'usefulInfo' | 'nonFoodAllergies' | 'otherInfo' | 'usefulInfoConsentAt'>,
-): StaffUsefulInfoDto {
-  return {
-    info: profile.usefulInfo,
-    nonFoodAllergies: profile.nonFoodAllergies,
-    otherInfo: profile.otherInfo,
-    consentAt: iso(profile.usefulInfoConsentAt),
-  }
-}
-
-/**
- * Saves the health data of a staff member, or with nothing clears them and withdraws the consent; audited with the
- * fields that changed, never their values. New or changed data needs the consent ticked now; the same data again
- * keeps the consent of when it was given.
- */
-export async function saveStaffUsefulInfo(
-  db: DbOrTx,
-  input: { userId: string; value: StaffHealthInput; actor: Actor },
-): Promise<StaffUsefulInfoDto> {
-  // Locked: two saves at once each compare with what the other left.
-  const before = await profileOf(db, input.userId, { lock: true })
-  const stored = staffUsefulInfo(before)
-  const fields = staffHealthChanges(stored, input.value)
-  if (!fields.length) return stored
-  if (needsHealthConsent(input.value, stored) && !input.value.consent) {
-    throw createError({ statusCode: 400, message: HEALTH_CONSENT_NEEDED })
-  }
-  const kept = hasStaffHealth(input.value)
-  const [row] = await db
-    .update(staffProfiles)
-    // Data saved is the consent given to it now; saving nothing withdraws it.
-    .set({
-      usefulInfo: normalizeUsefulInfo(input.value.info),
-      nonFoodAllergies: normalizeNonFoodAllergies(input.value.nonFoodAllergies),
-      otherInfo: input.value.otherInfo?.trim() || null,
-      usefulInfoConsentAt: kept ? sql`now()` : null,
-    })
-    .where(eq(staffProfiles.id, before.id))
-    .returning({
-      usefulInfo: staffProfiles.usefulInfo,
-      nonFoodAllergies: staffProfiles.nonFoodAllergies,
-      otherInfo: staffProfiles.otherInfo,
-      usefulInfoConsentAt: staffProfiles.usefulInfoConsentAt,
-    })
-  await writeAudit(db, {
-    actorUserId: input.actor.userId,
-    action: 'staff.useful_info',
-    entityType: 'user',
-    entityId: input.userId,
-    data: { fields, ...(kept ? {} : { withdrawn: true }) },
-    ip: input.actor.ip,
-  })
-  return staffUsefulInfo(row!)
-}
-
-/** The personal sheet of a profile row. */
-export function staffSheetOf(profile: ProfileRow): StaffSheet {
-  return {
-    birthDate: profile.birthDate,
-    birthPlace: profile.birthPlace,
-    fiscalCode: profile.fiscalCode,
-    address: profile.address,
-    city: profile.city,
-    postalCode: profile.postalCode,
-    province: profile.province,
-    region: profile.region,
-    shirtSize: profile.shirtSize,
-    contractType: profile.contractType,
-  }
-}
-
-/** Saves the personal sheet of a staff member; the audit names the fields that changed, never their values. */
-export async function saveStaffSheet(
-  db: DbOrTx,
-  input: { userId: string; value: StaffSheetInput; actor: Actor },
-): Promise<StaffSheet> {
-  // Locked: two saves at once (two tabs) each audit what they changed against what the other left.
-  const before = await profileOf(db, input.userId, { lock: true })
-  const sheet: StaffSheet = {
-    ...input.value,
-    province: input.value.province || null,
-    // The formula is the staff's (the v-team's schema has none): checked on the row locked.
-    contractType: asksContract(before.team) ? (input.value.contractType ?? null) : null,
-  }
-  const fields = changedKeys(staffSheetOf(before), sheet)
-  if (!fields.length) return sheet
-  await db.update(staffProfiles).set(sheet).where(eq(staffProfiles.id, before.id))
-  await writeAudit(db, {
-    actorUserId: input.actor.userId,
-    action: 'staff.sheet',
-    entityType: 'user',
-    entityId: input.userId,
-    data: { fields },
-    ip: input.actor.ip,
-  })
-  return sheet
-}
-
-/** The health data of a staff member for the reserved section of their admin page (the handler audits it). */
-export async function adminStaffHealth(db: DbOrTx, userId: string): Promise<StaffUsefulInfoDto> {
-  return staffUsefulInfo(await profileOf(db, userId))
-}
 
 /** A disabled account leaves the open sessions: its convocations let go of their group and lodging. */
 export async function leaveOpenSessions(db: DbOrTx, userId: string): Promise<void> {
@@ -1399,7 +1286,12 @@ export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDeta
         .limit(1)
     : []
 
-  const [documents, training] = await Promise.all([staffDocuments(db, userId), trainingInterestsOf(db, userId)])
+  const { firstName, lastName, email, phone } = user
+  const [documents, training, sheet] = await Promise.all([
+    staffDocuments(db, userId),
+    trainingInterestsOf(db, userId),
+    staffSheetDetail(db, { profile, account: { firstName, lastName, email, phone }, accountStatus: user.status }),
+  ])
   return {
     userId: user.id,
     firstName: user.firstName,
@@ -1410,7 +1302,7 @@ export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDeta
     createdAt: user.createdAt.toISOString(),
     status: profile.status,
     team: profile.team,
-    sheet: staffSheetOf(profile),
+    sheet,
     healthConsentAt: iso(profile.usefulInfoConsentAt),
     roles: profile.roles,
     tags: profile.tags,
@@ -1572,21 +1464,38 @@ export async function sheetSignature(db: DbOrTx, userId: string): Promise<StaffS
   return row ? { ...row, signedAt: iso(row.signedAt) } : null
 }
 
+/** The sheet of a person as saved, with its PDF and the health answers. */
+export async function savedSheet(db: DbOrTx, profile: ProfileRow): Promise<StaffSheetSaved> {
+  return sheetDto(db, profile, await getForm(db, profile.team))
+}
+
+async function sheetDto(db: DbOrTx, profile: ProfileRow, form: FormDto): Promise<StaffSheetSaved> {
+  const { sheet, answers, health, missing } = readSheet(form, profile)
+  return {
+    sheet,
+    answers,
+    health: { answers: health, consentAt: iso(profile.usefulInfoConsentAt) },
+    missing,
+    signature: await sheetSignature(db, profile.userId),
+    version: sheetVersion(profile),
+  }
+}
+
 /**
- * The personal sheet of the signed-in person, from the rows `requireStaff` read: the account's details, the
- * sheet with its PDF and the health data.
+ * The personal sheet of the signed-in person, from the rows `requireStaff` read: the account's details, the form of
+ * the team, what they filled in with its PDF and the health answers.
  */
 export async function myStaffSheet(
   db: DbOrTx,
   user: Pick<typeof users.$inferSelect, 'firstName' | 'lastName' | 'email' | 'phone'>,
   profile: ProfileRow,
 ): Promise<StaffSheetDto> {
+  const form = await getForm(db, profile.team)
   return {
     account: { firstName: user.firstName, lastName: user.lastName, email: user.email, phone: user.phone },
     team: profile.team,
-    sheet: staffSheetOf(profile),
-    health: staffUsefulInfo(profile),
-    signature: await sheetSignature(db, profile.userId),
+    form: formView(form),
+    ...(await sheetDto(db, profile, form)),
   }
 }
 
@@ -1702,7 +1611,6 @@ export async function myConvocations(
 
 /** The home of the signed-in staff member, whatever the status of the application. */
 export async function staffHome(db: DbOrTx, profile: ProfileRow, today: string = todayIso()): Promise<StaffHome> {
-  const sheetComplete = isSheetComplete(staffSheetOf(profile), profile.team)
   // Before the approval the home is only where the application stands.
   if (!inStaffArea(profile.status)) {
     return {
@@ -1710,15 +1618,16 @@ export async function staffHome(db: DbOrTx, profile: ProfileRow, today: string =
       toAnswer: [],
       upcoming: [],
       availability: { available: 0, total: 0, toConfirm: 0 },
-      sheetComplete,
+      sheetMissing: [],
       team: profile.team,
       documentsMissing: [],
     }
   }
-  const [convocations, { sessions }, documents] = await Promise.all([
+  const [convocations, { sessions }, documents, sheetMissing] = await Promise.all([
     myConvocations(db, profile.userId, { approved: profile.status === 'approved' }),
     myAvailability(db, profile, today),
     staffDocuments(db, profile.userId),
+    sheetMissingOf(db, profile),
   ])
   const available = sessions.filter(session => session.available).length
   return {
@@ -1726,7 +1635,7 @@ export async function staffHome(db: DbOrTx, profile: ProfileRow, today: string =
     toAnswer: convocations.filter(c => c.answerable),
     upcoming: convocations.filter(c => c.status === 'accepted' && isSessionAhead(c.session, today)),
     availability: { available, total: sessions.length, toConfirm: sessions.filter(session => !session.locked).length },
-    sheetComplete,
+    sheetMissing,
     team: profile.team,
     documentsMissing: requiredDocumentsMissing(profile, documents),
   }

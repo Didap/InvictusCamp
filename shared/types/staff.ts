@@ -1,16 +1,14 @@
-import type { NonFoodAllergies, UsefulInfo } from './domain'
 // DTOs of the staff area (applications, review, availability, convocations). Dates are ISO days,
 // instants ISO strings. Never a raw `users` row.
 import type { RequiredStaffDocument } from '../schemas/staff'
 import type { FileDto } from './api'
 import type { MySignatureItem } from './documents'
+import type { FormAnswers, FormContent, FormView } from './forms'
 import type {
   ConvocationStatus,
   ItalianRegion,
   PersonalDocumentCategory,
   SessionStatus,
-  ShirtSize,
-  StaffContract,
   StaffRole,
   StaffStatus,
   StaffTagColor,
@@ -22,15 +20,17 @@ import type { IsoDay } from '../utils/dates'
 /** The outcome emails of a review, sent only by an explicit action of the administration. */
 export type StaffOutcomeTemplate = 'staff.approved' | 'staff.rejected'
 
-/**
- * The health data of a staff member, under the consent: the details for the canteen and the other ones. In
- * GET /api/staff/sheet for the person, GET /api/admin/staff/:userId/health for the administration (audited).
- */
-export interface StaffUsefulInfoDto {
-  info: UsefulInfo | null
-  nonFoodAllergies: NonFoodAllergies | null
-  otherInfo: string | null
+/** The health answers of a sheet, under the consent: in GET /api/staff/sheet, for the person. */
+export interface StaffHealthDto {
+  answers: FormAnswers
   consentAt: string | null
+}
+
+/** GET /api/admin/staff/:userId/health: the same for the administration (audited), with the questions. */
+export interface StaffHealthDetail extends StaffHealthDto {
+  form: Pick<FormContent, 'sections' | 'retired'>
+  /** The questions not asked: their conditions say no. */
+  hidden: string[]
 }
 
 /** The personal sheet as stored (/staff/scheda): null where it is not filled in. */
@@ -43,8 +43,6 @@ export interface StaffSheet {
   postalCode: string | null
   province: string | null
   region: ItalianRegion | null
-  shirtSize: ShirtSize | null
-  contractType: StaffContract | null
 }
 
 /**
@@ -156,7 +154,7 @@ export interface StaffDetail {
   createdAt: string
   status: StaffStatus
   team: StaffTeam
-  sheet: StaffSheet
+  sheet: StaffSheetDetail
   /** When the person consented to health data: the reserved section opens only then. */
   healthConsentAt: string | null
   roles: StaffRole[]
@@ -247,17 +245,36 @@ export interface SessionStaffData {
 
 // ─── Staff side ────────────────────────────────────────────────────────────────────────────────────
 
-/** GET /api/staff/sheet: the personal sheet, with the account's details and the team (the formula is the staff's). */
+/** GET /api/staff/sheet: the personal sheet, with the account's details and the form of the team. */
 export interface StaffSheetDto extends StaffSheetSaved {
   account: { firstName: string; lastName: string; email: string; phone: string | null }
   team: StaffTeam
+  form: FormView
 }
 
-/** PUT /api/staff/sheet: the sheet and the health data as saved, and the signature of its PDF, perhaps a new one. */
+/** PUT /api/staff/sheet: the sheet as saved, and the signature of its PDF, perhaps a new one. */
 export interface StaffSheetSaved {
   sheet: StaffSheet
-  health: StaffUsefulInfoDto
+  /** The answers to the form but for the health ones. */
+  answers: FormAnswers
+  health: StaffHealthDto
+  /** What is still to fill in, by label: none and the PDF is made. */
+  missing: string[]
   signature: StaffSheetSignature | null
+  /** Sent back with a save: it is refused when the sheet changed since. */
+  version: string
+}
+
+/** The sheet on the admin page of a person: what they filled in, with the form of their team. */
+export interface StaffSheetDetail {
+  sheet: StaffSheet
+  answers: FormAnswers
+  form: Pick<FormContent, 'sections' | 'retired' | 'texts' | 'fields'>
+  /** The questions not asked: their conditions say no. */
+  hidden: string[]
+  missing: string[]
+  /** What the sheet of the other team would miss, and whether moving there gives a new PDF to sign (1 email). */
+  move: { missing: string[]; sendsSheet: boolean }
 }
 
 /** The PDF of the sheet in force and its signature request (`id`); null when there is none. */
@@ -308,8 +325,8 @@ export interface StaffHome {
    * still to confirm.
    */
   availability: { available: number; total: number; toConfirm: number }
-  /** The personal sheet has every required field (the home asks for it once approved, sheetMissing(team)). */
-  sheetComplete: boolean
+  /** What the personal sheet still misses, by label (the home asks for it once approved). */
+  sheetMissing: string[]
   team: StaffTeam
   /** The required documents not uploaded yet (CV, ID): the home asks for them once in the staff area. */
   documentsMissing: RequiredStaffDocument[]

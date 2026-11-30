@@ -1,24 +1,19 @@
 // Schemas of the staff area, shared by the forms (UForm) and the API (parseBody), plus the small rules
 // both sides need: the moves of a review (docs/spec.md 3.4, 3.5).
 import { z } from 'zod'
-import { NON_FOOD_ALLERGIES } from '../content/member-form'
-import type { NonFoodAllergies, UsefulInfo } from '../types/domain'
-import { compact, normalizeUsefulInfo, picked, usefulInfoForm, usefulInfoSchema, zChoices } from './families'
+import { fieldMode } from '../content/forms'
+import type { FieldMode, FormAnswers, FormContent } from '../types/forms'
+import type { StaffSheet } from '../types/staff'
 import {
   COORDINATOR_ROLE,
   PERSONAL_DOCUMENT_CATEGORIES,
-  SHIRT_SIZES,
-  STAFF_CONTRACTS,
   STAFF_TAG_COLORS,
   STAFF_TEAMS,
   type PersonalDocumentCategory,
-  type StaffContract,
   type StaffRole,
   type UploadMimeType,
   type StaffStatus,
-  type UserStatus,
   type StaffTeam,
-  inStaffArea,
 } from '../utils/constants'
 import { andList } from '../utils/format'
 import { changedKeys } from '../utils/plain'
@@ -32,6 +27,7 @@ import {
   zText,
   zUuid,
 } from './common'
+import { zFormAnswers } from './questionnaires'
 
 /** The id of a role of `staff_roles` (the server checks it exists). */
 export const zStaffRole = z.string().trim().min(1).max(64)
@@ -42,155 +38,92 @@ const zRoles = z.array(zStaffRole).max(STAFF_LABELS_MAX)
 
 // ─── The personal sheet ────────────────────────────────────────────────────────────────────────────
 
-/** The fields of the sheet everyone fills in: required, the province apart. */
-const sheetFields = z.object({
-  birthDate: zBirthDate,
-  birthPlace: zRequiredText(100),
-  fiscalCode: zFiscalCode,
-  ...requiredResidence,
-  /** Nullish: the sheet as stored passes it too (isSheetComplete). */
+/** The personal data of a sheet the administration chooses how to ask, for each team (FormContent.fields). */
+export const SHEET_FIELDS = ['birthDate', 'birthPlace', 'fiscalCode', 'residence'] as const
+export type SheetField = (typeof SHEET_FIELDS)[number]
+export type SheetModes = Record<SheetField, FieldMode>
+
+/** How each field is asked by the form of the team. */
+export function sheetModes(team: StaffTeam, form: Pick<FormContent, 'fields'>): SheetModes {
+  return Object.fromEntries(SHEET_FIELDS.map(id => [id, fieldMode(team, form.fields, id)])) as SheetModes
+}
+
+/** An empty field is null. */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(value => (typeof value === 'string' && !value.trim() ? null : (value ?? null)), schema.nullable())
+
+/** The fields of a residence; the province is never required. Nullish: the sheet as stored passes it too. */
+const RESIDENCE = { ...requiredResidence, province: zProvince.nullish() }
+const OPTIONAL_RESIDENCE = {
+  address: optional(requiredResidence.address),
+  city: optional(requiredResidence.city),
+  postalCode: optional(requiredResidence.postalCode),
+  region: optional(requiredResidence.region),
   province: zProvince.nullish(),
-  shirtSize: z.enum(SHIRT_SIZES, { error: 'Scegli la taglia' }),
-})
-export type StaffSheetInput = z.output<typeof sheetFields> & { contractType?: StaffContract | null }
-
-/** The contract formula is asked of the staff: the v-team volunteer. */
-export function asksContract(team: StaffTeam): boolean {
-  return team === 'staff'
 }
 
 /**
- * The personal sheet of an approved staff or v-team member, as the form sends it and as stored once complete
- * (isSheetComplete, its PDF): the staff's has the contract formula, a field of its own so its error comes with the
- * others; the v-team's has none, so a formula left there is dropped.
+ * The personal data of the sheet of an approved staff or v-team member, as the form of their team asks it: what the
+ * form sends, and what is stored once it has everything (sheetMissing). A field not asked is not there.
  */
-const SHEET_SCHEMAS: Record<StaffTeam, z.ZodType<StaffSheetInput>> = {
-  staff: sheetFields.extend({ contractType: z.enum(STAFF_CONTRACTS, { error: 'Scegli la formula contrattuale' }) }),
-  volunteer: sheetFields,
-}
-export function staffSheetSchema(team: StaffTeam): z.ZodType<StaffSheetInput> {
-  return SHEET_SCHEMAS[team]
-}
-
-/** What the home and the sheet say while the sheet is incomplete. */
-export function sheetMissing(team: StaffTeam): string {
-  const fields = ['la data e il luogo di nascita', 'il codice fiscale', 'la residenza', 'la taglia della maglietta']
-  return `Ci servono ${andList(asksContract(team) ? [...fields, 'la formula contrattuale'] : fields)}.`
+export function staffSheetSchema(modes: SheetModes): z.ZodType<Partial<StaffSheet>> {
+  const field = <T extends z.ZodType>(id: Exclude<SheetField, 'residence'>, schema: T) =>
+    modes[id] === 'off' ? {} : { [id]: modes[id] === 'required' ? schema : optional(schema) }
+  return z.object({
+    ...field('birthDate', zBirthDate),
+    ...field('birthPlace', zRequiredText(100)),
+    ...field('fiscalCode', zFiscalCode),
+    ...(modes.residence === 'off' ? {} : modes.residence === 'required' ? RESIDENCE : OPTIONAL_RESIDENCE),
+  }) as z.ZodType<Partial<StaffSheet>>
 }
 
-/** Whether a sheet as stored passes the form's schema: until then the home asks for it. */
-export function isSheetComplete(sheet: Record<keyof StaffSheetInput, string | null>, team: StaffTeam): boolean {
-  return staffSheetSchema(team).safeParse(sheet).success
+/** The fields of the stored sheet still to fill in, by the key of their label in the form (`formText`). */
+export function sheetFieldsMissing(sheet: StaffSheet, modes: SheetModes): string[] {
+  const { error } = staffSheetSchema(modes).safeParse(sheet)
+  return [...new Set(error?.issues.map(issue => String(issue.path[0])) ?? [])]
 }
 
 /**
- * Whether moving a person to the team `to` gives their sheet a new PDF to sign, with its email: to the v-team the
- * formula goes (setStaffTeam) and a sheet complete without it is written again (server/domain/staff-sheets.ts); a
- * disabled account gets no email. The confirmation of the move says it; a database test holds it to the server.
+ * PUT /api/staff/sheet: the personal data, the answers to the form of the team with the consent to keep the health
+ * ones, and the revision of the form they come from. Which answers are right, the form says (server/domain/staff-form.ts).
  */
-export function teamMoveSendsSheet(
-  person: { status: StaffStatus; accountStatus: UserStatus; sheet: Record<keyof StaffSheetInput, string | null> },
-  to: StaffTeam,
-): boolean {
-  return (
-    inStaffArea(person.status) &&
-    person.accountStatus !== 'disabled' &&
-    !asksContract(to) &&
-    isSheetComplete({ ...person.sheet, contractType: null }, to)
-  )
-}
-
-// ─── Health: allergies, diet and other details ─────────────────────────────────────────────────────
-
-const nonFoodAllergiesSchema = z.object({
-  allergies: zChoices(NON_FOOD_ALLERGIES).optional(),
-  other: zText(500).optional(),
-})
-
-/** The allergies not to food as stored: choices in the order of the list, empty values dropped, null for none. */
-export function normalizeNonFoodAllergies(value: NonFoodAllergies | null | undefined): NonFoodAllergies | null {
-  return compact<NonFoodAllergies>({
-    allergies: picked(NON_FOOD_ALLERGIES, value?.allergies),
-    other: value?.other?.trim(),
-  })
-}
-
-/** The health answers of a staff member, as stored or as typed. */
-export interface StaffHealthValue {
-  info?: UsefulInfo | null
-  nonFoodAllergies?: NonFoodAllergies | null
-  otherInfo?: string | null
-}
-
-/** Whether there is health data to keep: «Informazioni utili», the allergies not to food, the other details. */
-export function hasStaffHealth(value: StaffHealthValue): boolean {
-  return Boolean(
-    normalizeUsefulInfo(value.info) || normalizeNonFoodAllergies(value.nonFoodAllergies) || value.otherInfo?.trim(),
-  )
-}
-
-/** The health answers that differ, as the families' (healthChangedFields): `info.allergies`, `otherInfo`… */
-export function staffHealthChanges(before: StaffHealthValue, after: StaffHealthValue): string[] {
-  return [
-    ...changedKeys(normalizeUsefulInfo(before.info), normalizeUsefulInfo(after.info)).map(key => `info.${key}`),
-    ...changedKeys(
-      normalizeNonFoodAllergies(before.nonFoodAllergies),
-      normalizeNonFoodAllergies(after.nonFoodAllergies),
-    ).map(key => `nonFoodAllergies.${key}`),
-    ...((before.otherInfo?.trim() || null) !== (after.otherInfo?.trim() || null) ? ['otherInfo'] : []),
-  ]
-}
-
-/**
- * Health data saved new or changed needs the consent ticked then; the same answers keep the consent given, and
- * none withdraws it. The form, the schema and the server (against the row locked) all ask this.
- */
-export function needsHealthConsent(value: StaffHealthValue, stored: StaffHealthValue): boolean {
-  return hasStaffHealth(value) && staffHealthChanges(stored, value).length > 0
-}
-export const HEALTH_CONSENT_NEEDED = 'Per salvare questi dati serve il tuo consenso'
-
-/**
- * The health answers of the personal sheet: allergies, diet and notes for the canteen (the notes are the «Altro»
- * of the food allergies), the allergies not to food and the other details the camp should know, with the consent
- * box. DELETE /api/staff/useful-info withdraws the consent.
- */
-export const staffHealthSchema = z.object({
-  info: usefulInfoSchema,
-  nonFoodAllergies: nonFoodAllergiesSchema.optional(),
-  otherInfo: zText(2000).optional(),
-  consent: z.boolean().default(false),
-})
-export type StaffHealthInput = z.output<typeof staffHealthSchema>
-
-/**
- * PUT /api/staff/sheet: the sheet and the health answers, saved together from /staff/scheda (name, email and phone
- * are the account's). `stored` is the health data as saved, to tell whether the consent is needed.
- */
-export function staffSheetFormSchema(team: StaffTeam, stored: StaffHealthValue) {
-  return staffSheetSchema(team).and(
+export function staffSheetFormSchema(modes: SheetModes) {
+  return staffSheetSchema(modes).and(
     z.object({
-      health: staffHealthSchema.refine(health => health.consent || !needsHealthConsent(health, stored), {
-        path: ['consent'],
-        error: HEALTH_CONSENT_NEEDED,
-      }),
+      answers: zFormAnswers,
+      consent: z.boolean().default(false),
+      formRevision: z.number().int().min(0),
+      version: z.string().max(100),
     }),
   )
 }
-
-/** The health data as the form of /staff/scheda holds it: every field present, the consent box empty. */
-export function staffHealthForm(health: StaffHealthValue) {
-  return {
-    info: usefulInfoForm(health.info),
-    nonFoodAllergies: {
-      allergies: [...(health.nonFoodAllergies?.allergies ?? [])],
-      other: health.nonFoodAllergies?.other ?? '',
-    },
-    otherInfo: health.otherInfo ?? '',
-    consent: false,
-  }
+export interface StaffSheetValues {
+  sheet: Partial<StaffSheet>
+  answers: FormAnswers
+  consent: boolean
+  formRevision: number
+  /** Of the sheet the page read (StaffSheetSaved). */
+  version: string
 }
-export type StaffHealthForm = ReturnType<typeof staffHealthForm>
+
+/** «Ci mancano: Data di nascita, Residenza e altre 2»: what the home and the sheet say while it is incomplete. */
+export function sheetMissingText(missing: readonly string[]): string {
+  const shown = missing.slice(0, 4)
+  const more = missing.length - shown.length
+  const names = more ? [...shown, more === 1 ? 'un’altra domanda' : `altre ${more} domande`] : shown
+  return `${missing.length === 1 ? 'Ci manca' : 'Ci mancano'}: ${andList(names)}.`
+}
+
+// ─── Health: the answers behind the consent ────────────────────────────────────────────────────────
+
+/**
+ * Health answers (as normalizeFormAnswers leaves them) new or changed need the consent ticked then; the same ones keep
+ * the consent given, and none withdraws it. The form and the server (against the row locked) both ask this.
+ */
+export function needsHealthConsent(answers: FormAnswers, stored: FormAnswers): boolean {
+  return Object.keys(answers).length > 0 && changedKeys(stored, answers).length > 0
+}
+export const HEALTH_CONSENT_NEEDED = 'Per salvare questi dati serve il tuo consenso'
 
 /**
  * Where a person sits in the base of a session (spec 3.5): the coordinator of the staff, or one of the staff

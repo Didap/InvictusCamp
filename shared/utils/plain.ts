@@ -30,6 +30,9 @@ export function moveAt<T>(list: T[], index: number, by: number): void {
   list.splice(index + by, 0, item!)
 }
 
+/** Text the database can hold: without NUL characters and halves of a surrogate pair. */
+export const storable = (text: string): string => text.replace(/[\u0000\p{Cs}]/gu, '')
+
 /** The keys whose values differ between two records, whatever their fields (null and missing are the same). */
 export function changedKeys(before: object | null, after: object | null): string[] {
   const a: Record<string, unknown> = { ...before }

@@ -202,10 +202,21 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
   <IcPage :title="label('staffTeam', team)" width="wide">
     <template #actions>
       <UButton
+        :to="`${teamPath(team)}/modulo`"
+        icon="i-lucide-id-card"
+        label="Modulo della scheda"
+        color="neutral"
+        variant="outline"
+        :ui="{ label: 'max-sm:sr-only' }"
+        class="pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center"
+      />
+      <UButton
         icon="i-lucide-tags"
         label="Ruoli e valutazione"
         color="neutral"
         variant="outline"
+        :ui="{ label: 'max-sm:sr-only' }"
+        class="pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center"
         @click="labelsOpen = true"
       />
     </template>

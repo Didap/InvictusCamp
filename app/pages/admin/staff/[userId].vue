@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import { asksContract, isSheetComplete, requiredDocumentsText, teamMoveSendsSheet } from '#shared/schemas/staff'
+import { fieldMode, formText } from '#shared/content/forms'
+import { requiredDocumentsText } from '#shared/schemas/staff'
 import type { StaffDetail, StaffTagDto } from '#shared/types/staff'
 import { IN_TEAM, inStaffArea, OF_TEAM, type StaffStatus, type StaffTeam } from '#shared/utils/constants'
 import { ageOn, todayIso } from '#shared/utils/dates'
@@ -105,16 +106,12 @@ async function changeTeam() {
   const p = person.value
   if (!p) return
   const to = otherTeam.value
-  const sendsSheet = teamMoveSendsSheet(p, to)
+  const { missing, sendsSheet } = p.sheet.move
   let follows = ' Nessuna email parte.'
-  if (asksContract(to) && inStaffArea(p.status)) {
-    follows =
-      ' Nella scheda personale dovrà indicare la formula contrattuale: fino ad allora la scheda resta da completare.'
+  if (inStaffArea(p.status) && missing.length) {
+    follows = ` Passa alla scheda ${OF_TEAM[to]}, che resta da completare: ${andList(missing)}. Nessuna email parte.`
   } else if (sendsSheet) {
-    follows =
-      ' La formula contrattuale si cancella e la scheda personale cambia: le chiediamo di firmarla, parte 1 email.'
-  } else if (inStaffArea(p.status)) {
-    follows = ' La formula contrattuale si cancella.'
+    follows = ` Passa alla scheda ${OF_TEAM[to]}: le chiediamo di firmarla, parte 1 email.`
   }
   const roles = ` Perde i ruoli ${OF_TEAM[p.team]}, anche nelle sessioni aperte${to === 'volunteer' ? ', e non guida più gruppi' : ''}.`
   const ok = await confirm({
@@ -131,7 +128,7 @@ async function changeTeam() {
   } catch (error) {
     notifyError(error)
   } finally {
-    // The formula and the sheet's PDF change on the server too; the page then moves to the other list.
+    // The sheet and its PDF change on the server too; the page then moves to the other list.
     await refresh()
     signaturesKey.value++
     movingTeam.value = false
@@ -253,31 +250,41 @@ const contacts = computed(() => {
 /** The sheet is the approved person's to fill in: a candidate has at most what the older form asked. */
 const withSheet = computed(() => inStaffArea(person.value?.status))
 /** Said only while the approved person still has something to fill in. */
-const sheetNote = computed(() =>
-  person.value && withSheet.value && !isSheetComplete(person.value.sheet, person.value.team)
-    ? 'Non ancora completa: la compila la persona.'
-    : undefined,
-)
+const sheetNote = computed(() => {
+  const missing = person.value?.sheet.missing ?? []
+  return withSheet.value && missing.length
+    ? `Non ancora completa, la compila la persona. ${missing.length === 1 ? 'Manca' : 'Mancano'}: ${andList(missing)}.`
+    : undefined
+})
 
-/** The personal sheet the person fills in once approved (/staff/scheda). */
+/** The personal data of the sheet the person fills in once approved (/staff/scheda): what the form asks. */
 const sheet = computed(() => {
-  const s = person.value?.sheet
-  if (!s) return []
+  const p = person.value
+  if (!p) return []
+  const { sheet: s, form } = p.sheet
+  const item = (id: string, value: string | null, field = id) => ({
+    label: formText(p.team, form.texts, id).label,
+    value,
+    asked: fieldMode(p.team, form.fields, field) !== 'off',
+  })
   return [
-    {
-      label: 'Data di nascita',
-      value: s.birthDate && `${formatDay(s.birthDate, 'long')} (${formatAge(ageOn(s.birthDate, today))})`,
-    },
-    { label: 'Luogo di nascita', value: s.birthPlace },
-    { label: 'Codice fiscale', value: s.fiscalCode },
-    { label: 'Taglia della maglietta', value: s.shirtSize },
-    ...(person.value && asksContract(person.value.team)
-      ? [{ label: 'Formula contrattuale', value: s.contractType && label('staffContract', s.contractType) }]
-      : []),
-    { label: 'Indirizzo', value: s.address },
-    { label: 'Città', value: formatTown(s) },
-    { label: 'Regione', value: s.region },
-  ].filter(item => withSheet.value || item.value)
+    item('birthDate', s.birthDate && `${formatDay(s.birthDate, 'long')} (${formatAge(ageOn(s.birthDate, today))})`),
+    item('birthPlace', s.birthPlace),
+    item('fiscalCode', s.fiscalCode),
+    item('address', s.address, 'residence'),
+    item('city', formatTown(s), 'residence'),
+    item('region', s.region, 'residence'),
+  ]
+})
+/** What the form asks; a candidate has at most what the older form asked. */
+const sheetAsked = computed(() => sheet.value.filter(({ asked, value }) => (withSheet.value ? asked : value)))
+/** Written when the form still asked it: it stays stored, out of the sheet. */
+const sheetNoMore = computed(() => (withSheet.value ? sheet.value.filter(({ asked, value }) => !asked && value) : []))
+/** The answers to the questions of the form, when there is something to show. */
+const answers = computed(() => {
+  const p = person.value
+  if (!p || (!withSheet.value && !Object.keys(p.sheet.answers).length)) return null
+  return p.sheet
 })
 
 /** The sessions the person can come to: the ones still ahead first. */
@@ -497,9 +504,19 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
       </aside>
 
       <div class="min-w-0 lg:order-1">
-        <IcSection v-if="withSheet || sheet.length" title="Scheda personale" :description="sheetNote">
+        <IcSection v-if="withSheet || sheetAsked.length || answers" title="Scheda personale" :description="sheetNote">
           <div class="space-y-6">
-            <IcDataList :items="sheet" :columns="2" />
+            <IcDataList v-if="sheetAsked.length" :items="sheetAsked" :columns="2" />
+            <FamiliesQuestionnaireAnswers
+              v-if="answers"
+              :answers="answers.answers"
+              :form="answers.form"
+              :hidden="answers.hidden"
+            />
+            <div v-if="sheetNoMore.length">
+              <h3 class="mb-4 font-bold text-highlighted">Dati che il modulo non chiede più</h3>
+              <IcDataList :items="sheetNoMore" :columns="2" />
+            </div>
             <StaffReservedHealth v-if="withSheet" :user-id="person.userId" :consent-at="person.healthConsentAt" />
           </div>
         </IcSection>

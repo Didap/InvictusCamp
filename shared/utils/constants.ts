@@ -122,11 +122,6 @@ export type ItalianRegion = (typeof ITALIAN_REGIONS)[number]
 
 /** The T-shirt sizes of the staff's uniform (the personal sheet, /staff/scheda). */
 export const SHIRT_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'] as const
-export type ShirtSize = (typeof SHIRT_SIZES)[number]
-
-/** How a member of the staff works with the camp, asked in the personal sheet; not the v-team, who volunteer. */
-export const STAFF_CONTRACTS = ['vat_number', 'occasional'] as const
-export type StaffContract = (typeof STAFF_CONTRACTS)[number]
 
 export const DOCUMENT_CATEGORIES = ['contract', 'consent', 'regulation', 'privacy', 'other'] as const
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number]
@@ -355,11 +350,6 @@ const staffStatus: Record<StaffStatus, EnumMeta> = {
   inactive: { label: 'Non attivo', icon: 'i-lucide-pause', color: 'neutral', description: 'Non viene più convocato' },
 }
 
-const staffContract: Record<StaffContract, EnumMeta> = {
-  vat_number: { label: 'Partita IVA', icon: 'i-lucide-briefcase', color: 'neutral' },
-  occasional: { label: 'Collaborazione occasionale', icon: 'i-lucide-handshake', color: 'neutral' },
-}
-
 const staffTeam: Record<StaffTeam, EnumMeta> = {
   staff: { label: 'Staff', icon: 'i-lucide-id-card', color: 'neutral' },
   volunteer: { label: 'V-team', icon: 'i-lucide-hand-heart', color: 'neutral', description: 'Volontari' },
@@ -584,7 +574,7 @@ const formQuestionType: Record<FormQuestionType, EnumMeta> = {
     label: 'Testo da leggere',
     icon: 'i-lucide-info',
     color: 'neutral',
-    description: 'Un avviso o una spiegazione: la famiglia non risponde.',
+    description: 'Un avviso o una spiegazione, senza risposta.',
   },
 }
 
@@ -649,7 +639,6 @@ export const ENUM_META = {
   participationStatus,
   staffStatus,
   staffTeam,
-  staffContract,
   staffTagColor,
   staffAvailability,
   convocationStatus,
