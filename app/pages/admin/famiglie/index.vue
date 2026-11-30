@@ -172,7 +172,7 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
         icon="i-lucide-clipboard-pen"
         color="neutral"
         variant="outline"
-        aria-label="Modifica i moduli delle famiglie"
+        aria-label="Moduli: modifica quelli di famiglie, staff e v-team"
       >
         <span class="hidden sm:inline">Moduli</span>
       </UButton>

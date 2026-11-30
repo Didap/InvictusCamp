@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { FORMS } from '#shared/content/forms'
-import { FAMILY_FORMS, type FormDto } from '#shared/types/forms'
+import { FORM_KEYS, type FormDto, type FormKey } from '#shared/types/forms'
 
-// One form of the families, in its editor (FamiliesFormEditor).
+// One form of the list, in its editor (FamiliesFormEditor). The sheets of staff and v-team are also in
+// /admin/staff/modulo and /admin/v-team/modulo, from their lists.
 definePageMeta({ key: route => route.fullPath })
 const route = useRoute()
-const key = String(route.params.key) as (typeof FAMILY_FORMS)[number]
-if (!FAMILY_FORMS.includes(key)) throw createError({ statusCode: 404, message: 'Modulo non trovato', fatal: true })
+const key = String(route.params.key) as FormKey
+if (!FORM_KEYS.includes(key)) throw createError({ statusCode: 404, message: 'Modulo non trovato', fatal: true })
 
 const { data: form, error } = await useApiFetch<FormDto>(`/api/admin/forms/${key}`)
 </script>
