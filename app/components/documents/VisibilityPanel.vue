@@ -4,8 +4,8 @@ import type { ResourceVisibility, StaffResourceMode } from '#shared/utils/consta
 import { plural } from '#shared/utils/format'
 import { VISIBILITY_TEXT } from '#shared/utils/resources'
 
-// Who sees a resource in «Risorse» (docs/spec.md 3.6): one team, both, or only who it is assigned to; and whether
-// they only consult it or have to accept it. The choices are saved together: when that asks people (emails) or
+// Who sees a resource in «Risorse» (docs/spec.md 3.6): one team, both, the families, or only who it is assigned to; and
+// whether they only consult it or have to accept it. The choices are saved together: when that asks people (emails) or
 // cancels what others still had to answer, a dry run counts them and the confirmation says it first.
 const props = defineProps<{ document: DocumentDetail }>()
 const emit = defineEmits<{ changed: [] }>()

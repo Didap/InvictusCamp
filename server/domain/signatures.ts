@@ -535,7 +535,7 @@ export async function assignDocument(
       action: 'signature.assign',
       entityType: 'document',
       entityId: document.id,
-      data: { target: input.target.type, ...(teams ? { teams } : {}), sessionId, created: created.length },
+      data: { target: input.target.type, ...(teams?.length ? { teams } : {}), sessionId, created: created.length },
       ip: input.actor.ip,
     })
   }

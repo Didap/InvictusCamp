@@ -51,6 +51,7 @@ export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
           { label: 'Dati della famiglia', icon: 'i-lucide-clipboard-list', to: '/famiglia/profilo' },
           { label: 'Componenti', icon: 'i-lucide-users', to: '/famiglia/membri' },
           { label: 'Documenti', icon: 'i-lucide-folder-open', to: '/famiglia/documenti' },
+          { label: 'Risorse', icon: 'i-lucide-library', to: '/famiglia/risorse' },
         ],
         [GUIDE_ITEM],
       ]

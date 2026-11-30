@@ -170,8 +170,8 @@ export interface ResourceSource {
   linkHost: string | null
 }
 
-/** GET /api/staff/resources: one of the «Risorse» of the signed-in person. */
-export interface MyStaffResource extends ResourceSource {
+/** GET /api/staff/resources and /api/family/resources: one of the «Risorse» of the signed-in person. */
+export interface MyResource extends ResourceSource {
   id: string
   title: string
   description: string | null

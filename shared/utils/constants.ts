@@ -413,7 +413,7 @@ const resourceVisibility: Record<ResourceVisibility, EnumMeta> = {
     label: 'Solo famiglie',
     icon: 'i-lucide-house-heart',
     color: 'neutral',
-    description: 'La trovano nelle loro «Risorse» tutte le famiglie. Staff e v-team non la vedono.',
+    description: 'Tutte le famiglie la trovano nelle loro «Risorse».',
   },
 }
 

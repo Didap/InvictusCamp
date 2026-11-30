@@ -5,7 +5,7 @@
 // sees it, because its visibility or their team changed, loses the request still to answer. Explicit imports only, so
 // the database tests can load it.
 import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, not, notInArray, or, type SQL } from 'drizzle-orm'
-import type { MyStaffResource, VisibilityResult } from '../../shared/types/documents'
+import type { MyResource, VisibilityResult } from '../../shared/types/documents'
 import {
   STAFF_STATUSES,
   VISIBLE_TO,
@@ -210,7 +210,7 @@ export async function openResource(db: DbOrTx, input: { viewer: Viewer; document
 }
 
 /** The «Risorse» of the signed-in person, or family: each with their request, for those to accept. */
-export async function myResources(db: DbOrTx, viewer: Viewer): Promise<MyStaffResource[]> {
+export async function myResources(db: DbOrTx, viewer: Viewer): Promise<MyResource[]> {
   const rows = await db
     .select({ document: documents, file: files, request: signatureRequests })
     .from(documents)

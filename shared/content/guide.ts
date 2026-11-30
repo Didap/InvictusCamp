@@ -51,6 +51,15 @@ const SIGN_DOCUMENT: GuideHowTo = {
   ],
 }
 
+const READ_RESOURCE: GuideHowTo = {
+  title: 'Leggere una risorsa',
+  steps: [
+    'Apri «Risorse»: sotto «Da consultare» trovi i documenti e i link sempre a disposizione, e li apri quando vuoi.',
+    'Sotto «Da leggere e accettare» ci sono quelli che ti chiediamo di leggere: apri il documento o il link con il suo pulsante.',
+    'Quando hai finito spunta la casella e premi «Conferma la lettura». Se è da firmare, firmi con il codice che ricevi via email.',
+  ],
+}
+
 const PASSWORD: GuideFaq = {
   question: 'Non ricordo la password',
   answer:
@@ -88,6 +97,8 @@ export const GUIDES: Record<UserRole, Guide> = {
         'Una scheda per ogni persona della famiglia: nome, data di nascita, parentela, informazioni utili come allergie e alimentazione, e il documento di identità.',
       '/famiglia/documenti':
         'I documenti da firmare, come la liberatoria, e i documenti che carichi tu: certificati, documenti di identità, tessera sanitaria.',
+      '/famiglia/risorse':
+        'I documenti e i link che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare.',
       ...ACCOUNT,
     },
     howTos: [
@@ -112,6 +123,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         ],
       },
       SIGN_DOCUMENT,
+      READ_RESOURCE,
       {
         title: 'Rispondere al questionario di fine sessione',
         steps: [
@@ -224,14 +236,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         ],
       },
       SIGN_DOCUMENT,
-      {
-        title: 'Leggere una risorsa',
-        steps: [
-          'Apri «Risorse»: sotto «Da consultare» trovi i documenti e i link sempre a disposizione, e li apri quando vuoi.',
-          'Sotto «Da leggere e accettare» ci sono quelli che ti chiediamo di leggere: apri il documento o il link con il suo pulsante.',
-          'Quando hai finito spunta la casella e premi «Conferma la lettura». Se è da firmare, firmi con il codice che ricevi via email.',
-        ],
-      },
+      READ_RESOURCE,
     ],
     faqs: [
       PASSWORD,
@@ -340,10 +345,10 @@ export const GUIDES: Record<UserRole, Guide> = {
         ],
       },
       {
-        title: 'Condividere un PDF o un link con staff e v-team',
+        title: 'Condividere un PDF o un link con staff, v-team o famiglie',
         steps: [
           'In «Risorse» premi «Aggiungi una risorsa» e scegli se è un PDF o un link.',
-          'Sotto «Chi la vede» scegli «Solo staff», «Solo v-team (volontari)» o «Staff e v-team»: la trovano subito nelle loro «Risorse», da consultare.',
+          'Sotto «Chi la vede» scegli «Staff e v-team», «Solo staff», «Solo v-team (volontari)» o «Solo famiglie»: la trovano subito nelle loro «Risorse», da consultare.',
           'Per chiedere a tutti di leggerla, nella sua pagina scegli «Da leggere e accettare»: prima di inviare ti dice quante email partono.',
           'Nella stessa pagina, sotto «Visualizzazioni», vedi chi l’ha aperta, quando e quante volte, e chi ancora non l’ha fatto.',
         ],

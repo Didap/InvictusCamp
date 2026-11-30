@@ -165,7 +165,7 @@ const columns: TableColumn<DocumentListItem>[] = [
       v-else-if="!all.length"
       icon="i-lucide-library"
       title="Nessuna risorsa"
-      description="Aggiungi il regolamento, un contratto o il link a un video: poi scegli se lo vede lo staff, il v-team o tutti e due, oppure assegnalo a chi deve firmarlo o leggerlo."
+      description="Aggiungi il regolamento, un contratto o il link a un video: poi scegli se lo vedono lo staff, il v-team, tutti e due o le famiglie, oppure assegnalo a chi deve firmarlo o leggerlo."
       :actions="[
         {
           label: 'Aggiungi una risorsa',
