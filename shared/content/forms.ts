@@ -35,6 +35,10 @@ export interface QuestionLock {
   free?: boolean
   /** The options that cannot go (their label and place can change). */
   options?: readonly string[]
+  /** Those options and no other, nor «Altro»: the code reads each of them. */
+  closed?: boolean
+  /** The canteen lists its options, with words of its own. */
+  canteen?: boolean
 }
 
 /** A field of the app inside a form: the administration changes its words, not what it is. */
@@ -67,6 +71,8 @@ export interface FormDefinition {
   warning: { title: string; description: string; icon: string }
   /** Where the answers to a question taken out stay readable. */
   keptIn: string
+  /** Sent once, never filled in again. */
+  once?: boolean
   content: FormContent
   texts: readonly FixedText[]
   locks: Readonly<Record<string, QuestionLock>>
@@ -83,6 +89,23 @@ const content = (sections: FormContent['sections'], retired: FormQuestion[] = []
   fields: {},
 })
 const FAMILY = { one: 'la famiglia', many: 'le famiglie' }
+
+const AGE_SOURCE: FormQuestion = { id: '@age', label: 'Età', type: 'number', min: 0 }
+const REGION_SOURCE: FormQuestion = {
+  id: '@region',
+  label: 'Regione di residenza',
+  type: 'dropdown',
+  options: ITALIAN_REGIONS.map(optionOf),
+}
+
+/** The fields of a residence, of a family and of the staff. */
+const RESIDENCE_TEXTS: FixedText[] = [
+  { id: 'address', group: 'Residenza', label: 'Via e numero civico' },
+  { id: 'city', group: 'Residenza', label: 'Città' },
+  { id: 'postalCode', group: 'Residenza', label: 'CAP' },
+  { id: 'region', group: 'Residenza', label: 'Regione' },
+  { id: 'province', group: 'Residenza', label: 'Provincia', help: 'La sigla, per esempio TA.', withHelp: true },
+]
 
 const FAMILY_TEXTS: FixedText[] = [
   {
@@ -103,17 +126,7 @@ const FAMILY_TEXTS: FixedText[] = [
   },
   { id: 'phone', group: 'La famiglia', label: 'Telefono', withHelp: true },
   { id: 'residence', name: 'Titolo', group: 'Residenza', label: 'Residenza', withHelp: true },
-  { id: 'address', group: 'Residenza', label: 'Via e numero civico' },
-  { id: 'city', group: 'Residenza', label: 'Città' },
-  { id: 'postalCode', group: 'Residenza', label: 'CAP' },
-  { id: 'region', group: 'Residenza', label: 'Regione' },
-  {
-    id: 'province',
-    group: 'Residenza',
-    label: 'Provincia',
-    help: 'La sigla, per esempio TA.',
-    withHelp: true,
-  },
+  ...RESIDENCE_TEXTS,
   {
     id: 'composition',
     name: 'Titolo',
@@ -212,17 +225,18 @@ const SHEET_TEXTS: FixedText[] = [
   { id: 'birthPlace', group: 'Dati anagrafici', label: 'Luogo di nascita', withHelp: true, mode: 'required' },
   { id: 'fiscalCode', group: 'Dati anagrafici', label: 'Codice fiscale', withHelp: true, mode: 'required' },
   { id: 'residence', group: 'Residenza', label: 'Residenza', withHelp: true, mode: 'required' },
-  { id: 'address', group: 'Residenza', label: 'Via e numero civico' },
-  { id: 'city', group: 'Residenza', label: 'Città' },
-  { id: 'postalCode', group: 'Residenza', label: 'CAP' },
-  { id: 'region', group: 'Residenza', label: 'Regione' },
-  { id: 'province', group: 'Residenza', label: 'Provincia', help: 'La sigla, per esempio TA.', withHelp: true },
+  ...RESIDENCE_TEXTS,
 ]
+
+/** The needs the canteen lists, with words of its own for each option. */
+const FOOD_LOCKS: FormDefinition['locks'] = {
+  allergies: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['multiselect'], canteen: true },
+  diet: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['select', 'dropdown'], canteen: true },
+}
 
 const SHEET_LOCKS: FormDefinition['locks'] = {
   shirtSize: { reason: 'La scheda la tiene con i dati della persona.', types: ['select', 'dropdown'], free: true },
-  allergies: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['multiselect'] },
-  diet: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['select', 'dropdown'] },
+  ...FOOD_LOCKS,
   nonFoodAllergies: { reason: 'Sta tra i dati riservati della persona.', types: ['multiselect'], free: true },
   otherInfo: { reason: 'Sta tra i dati riservati della persona.', types: ['text', 'textarea'], free: true },
 }
@@ -241,15 +255,11 @@ const SHEET = {
   keptIn: 'nella pagina della persona, sotto «Domande non più nel modulo»',
   texts: SHEET_TEXTS,
   reserved: HEALTH_SECTION,
-  sources: [
-    { id: '@age', label: 'Età', type: 'number', min: 0 },
-    { id: '@region', label: 'Regione di residenza', type: 'dropdown', options: ITALIAN_REGIONS.map(optionOf) },
-  ],
+  sources: [AGE_SOURCE, REGION_SOURCE],
 } satisfies Partial<FormDefinition>
 
 const CANTEEN_LOCKS: FormDefinition['locks'] = {
-  allergies: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['multiselect'] },
-  diet: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['select', 'dropdown'] },
+  ...FOOD_LOCKS,
   infoNotes: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['text', 'textarea'] },
 }
 
@@ -263,7 +273,7 @@ function memberForm(
     key,
     people: FAMILY,
     where: 'Componenti',
-    intro: `La famiglia sceglie questo modulo all’inizio della scheda e vede queste sezioni dopo nome, data di nascita${guest ? '' : ', parentela'} e genere, solo se ha dato il consenso ai dati sulla salute.`,
+    intro: `La famiglia sceglie questo modulo all’inizio della scheda e vede queste sezioni dopo nome, data di nascita${guest ? '' : ', parentela'} e genere, solo se ha dato il consenso ai dati sulla salute. Dove scrivi {nome}, la famiglia legge il nome della persona.`,
     warning: {
       title: 'Le risposte sono dati riservati',
       description:
@@ -275,7 +285,7 @@ function memberForm(
     texts: memberTexts(key),
     locks: { ...definition.locks, ...CANTEEN_LOCKS },
     sources: [
-      { id: '@age', label: 'Età', type: 'number', min: 0 },
+      AGE_SOURCE,
       {
         id: '@gender',
         label: 'Genere',
@@ -328,13 +338,14 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
         required: true,
         always: true,
         options: PHOTO_USES,
+        closed: true,
       },
     },
     sources: [
       { id: '@adults', label: 'Adulti', type: 'number', min: 0 },
       { id: '@youngWithCondition', label: 'Ragazzi con patologia o disabilità', type: 'number', min: 0 },
       { id: '@youngWithoutCondition', label: 'Fratelli e sorelle', type: 'number', min: 0 },
-      { id: '@region', label: 'Regione di residenza', type: 'dropdown', options: ITALIAN_REGIONS.map(optionOf) },
+      REGION_SOURCE,
     ],
   },
   adults: memberForm('adults', {
@@ -373,6 +384,7 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
       icon: 'i-lucide-info',
     },
     keptIn: 'nella pagina Feedback',
+    once: true,
     content: content(FEEDBACK_FORM_SECTIONS),
     texts: FEEDBACK_TEXTS,
     locks: {},

@@ -185,6 +185,10 @@ describe('release and the question on photos', () => {
     await answer({ photoConsent: true, publicationConsent: false, photoUse: 'private' })
     expect(await familyRelease(db, input)).toHaveLength(1)
     expect(await inForce()).not.toEqual([release])
+    // An answer the release does not know is not the one of before.
+    await answer({ photoConsent: true, publicationConsent: false, photoUse: 'newspapers' })
+    expect(await familyRelease(db, input)).toEqual([])
+    expect(await inForce()).toEqual([])
     // Without any of them there is no release.
     await answer({})
     expect(await familyRelease(db, input)).toEqual([])

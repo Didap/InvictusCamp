@@ -26,6 +26,7 @@ import {
   optionOf,
   pruneConditions,
   renameSource,
+  restoreConditions,
   upgradeContent,
   visibleSections,
 } from '../../shared/utils/forms'
@@ -128,6 +129,59 @@ describe('conditions', () => {
   it('knows the age of a member', () => {
     expect(memberContext({ birthDate: '' })).not.toHaveProperty('@age')
     expect(memberContext({ birthDate: '2000-01-01' })['@age']).toBeGreaterThan(20)
+  })
+})
+
+describe('a question taken out and put back', () => {
+  it('finds again the conditions that read it, but those changed meanwhile', () => {
+    const reads: FormCondition = { match: 'all', rules: [{ question: 'dog', op: 'is', values: ['true'] }] }
+    const dog: FormQuestion = { id: 'dog', label: 'Cane', type: 'boolean' }
+    const before: FormSection[] = [
+      {
+        id: 'a',
+        title: 'A',
+        questions: [
+          dog,
+          { id: 'name', label: 'Nome', type: 'text', showIf: reads },
+          {
+            id: 'size',
+            label: 'Taglia',
+            type: 'select',
+            options: [optionOf('S'), { ...optionOf('L'), showIf: reads }],
+          },
+        ],
+      },
+      { id: 'b', title: 'B', showIf: reads, questions: [{ id: 'q', label: 'Q', type: 'text', showIf: reads }] },
+    ]
+    const without = before.map(section => ({ ...section, questions: section.questions.filter(q => q.id !== 'dog') }))
+    const { sections: after } = pruneConditions(without, [])
+    const back = [{ ...after[0]!, questions: [dog, ...after[0]!.questions] }, after[1]!]
+    expect(restoreConditions(back, before, after)).toEqual(before)
+
+    const own: FormCondition = { match: 'all', rules: [{ question: 'size', op: 'answered' }] }
+    const changed = [back[0]!, { ...back[1]!, questions: [{ ...back[1]!.questions[0]!, showIf: own }] }]
+    const restored = restoreConditions(changed, before, after)
+    expect(restored[1]!.showIf).toEqual(reads)
+    expect(restored[1]!.questions[0]!.showIf).toEqual(own)
+  })
+})
+
+describe('a multiple choice with a least', () => {
+  const choice: FormQuestion = {
+    id: 'c',
+    label: 'C',
+    type: 'multiselect',
+    min: 3,
+    options: [optionOf('a'), optionOf('b'), { ...optionOf('none'), alone: true }],
+  }
+
+  it('asks no more than what it shows, and what stands alone does not count', () => {
+    expect(answerProblem({ ...choice, options: [optionOf('a')] }, ['a'])).toBeNull()
+    expect(answerProblem(choice, ['a', 'b'])).toBeNull()
+    expect(answerProblem(choice, ['a'])).toBe('Scegline almeno 2')
+    expect(answerProblem(choice, ['none'])).toBeNull()
+    expect(formQuestionSchema.safeParse(choice).success).toBe(false)
+    expect(formQuestionSchema.safeParse({ ...choice, min: 2 }).success).toBe(true)
   })
 })
 

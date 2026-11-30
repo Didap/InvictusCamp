@@ -17,7 +17,7 @@ import {
 import type { ReleaseTextSaveValues } from '../../shared/schemas/releases'
 import type { ReleaseTextDto } from '../../shared/types/families'
 import { fullName, isCardToComplete } from '../../shared/utils/format'
-import { formQuestions } from '../../shared/utils/forms'
+import { formQuestions, isAnswered } from '../../shared/utils/forms'
 import { documents, families, releaseTexts, signatureRequests, users } from '../db/schema'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
@@ -88,7 +88,10 @@ async function getReleaseText(db: DbOrTx, lock = false): Promise<ReleaseTextStat
 function photosOf(family: Family): ReleasePhotos | null {
   if (family.formStatus !== 'submitted') return null
   const { photoUse, photoConsent, publicationConsent } = family.formAnswers
-  if (PHOTO_USES.includes(photoUse as PhotoUse)) return { photoUse: photoUse as PhotoUse }
+  // An answer the release does not know is not the one of before: the family answers again.
+  if (isAnswered(photoUse)) {
+    return PHOTO_USES.includes(photoUse as PhotoUse) ? { photoUse: photoUse as PhotoUse } : null
+  }
   return typeof photoConsent === 'boolean' && typeof publicationConsent === 'boolean'
     ? { photoConsent, publicationConsent }
     : null

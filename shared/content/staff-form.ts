@@ -3,16 +3,16 @@
 // (server/domain/questionnaires.ts). The last section is health data: behind the person's consent, never required,
 // never in the PDF of the sheet. Values are stored by key: a label can change, a key cannot.
 import type { NonFoodAllergies, UsefulInfo } from '../types/domain'
-import type { FormAnswers, FormOption, FormQuestion, FormSection } from '../types/forms'
+import type { FormAnswers, FormQuestion, FormSection } from '../types/forms'
 import { SHIRT_SIZES } from '../utils/constants'
 import { OTHER, isAnswered } from '../utils/forms'
-import { ALLERGIES, DIETS, HEALTH_LABELS, NON_FOOD_ALLERGIES, type Choice } from './member-form'
+import { ALLERGIES, DIETS, HEALTH_LABELS, NON_FOOD_ALLERGIES, formOptions } from './member-form'
 
 /** The section of the sheet behind the consent to health data: the last one, always there. */
 export const HEALTH_SECTION = 'health'
-
-const formOptions = (choices: readonly (Choice & { canteen?: string })[]): FormOption[] =>
-  choices.map(({ value, label, canteen }) => ({ id: value, label, ...(canteen ? { canteen } : {}) }))
+/** The others: what they ask goes in the PDF of the sheet. */
+export const openSections = (sections: readonly FormSection[]): FormSection[] =>
+  sections.filter(section => section.id !== HEALTH_SECTION)
 
 const SHIRT_SIZE: FormQuestion = {
   id: 'shirtSize',

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { formText, sheetContext } from '#shared/content/forms'
-import { HEALTH_SECTION } from '#shared/content/staff-form'
+import { formText, reservedIds, sheetContext } from '#shared/content/forms'
+import { HEALTH_SECTION, openSections } from '#shared/content/staff-form'
 import { residenceForm } from '#shared/schemas/common'
 import {
   HEALTH_CONSENT_NEEDED,
@@ -13,7 +13,8 @@ import type { StaffSheet, StaffSheetDto, StaffSheetSaved, StaffSheetSignature } 
 import type { FormAnswers } from '#shared/types/forms'
 import { ageOn, isIsoDay, todayIso } from '#shared/utils/dates'
 import { formatAge, formatDateTime } from '#shared/utils/format'
-import { fitAnswers, formQuestions, isAnswered, normalizeFormAnswers } from '#shared/utils/forms'
+import { formQuestions, isAnswered, keptAnswers } from '#shared/utils/forms'
+import { sameContent } from '#shared/utils/plain'
 import type { FormError } from '@nuxt/ui'
 import { focusFirstError } from '~/utils/errors'
 
@@ -51,14 +52,11 @@ const { fields, visible, typed, load, answers, problems } = useFormAnswers({
 })
 load(loaded.answers)
 
-const sections = computed(() => visible.value.filter(section => section.id !== HEALTH_SECTION))
+const sections = computed(() => openSections(visible.value))
 const healthSection = computed(() => visible.value.find(section => section.id === HEALTH_SECTION))
 const healthQuestions = computed(() => healthSection.value?.questions ?? [])
-/** The answers of some questions as they are kept. */
-const kept = (given: FormAnswers, questions = healthQuestions.value) =>
-  normalizeFormAnswers(fitAnswers(given, questions), questions).answers
-const health = computed(() => kept(typed.value))
-const storedHealth = computed(() => kept(data.value.health.answers))
+const health = computed(() => keptAnswers(typed.value, healthQuestions.value))
+const storedHealth = computed(() => keptAnswers(data.value.health.answers, healthQuestions.value))
 const consentAt = computed(() => data.value.health.consentAt)
 const needsConsent = computed(() => needsHealthConsent(health.value, storedHealth.value))
 
@@ -88,10 +86,10 @@ const account = computed(() => {
 })
 
 /** The sheet without the health data as the server keeps it, to tell a change from a different spelling. */
-const signed = (sheet: unknown, given: FormAnswers) =>
-  JSON.stringify([schema.value.safeParse(sheet).data, Object.entries(given).sort()])
-const own = (given: FormAnswers) =>
-  kept(given, formQuestions(form.value.sections.filter(section => section.id !== HEALTH_SECTION)))
+const signed = (sheet: unknown, given: FormAnswers) => [
+  schema.value.safeParse(sheet).data,
+  keptAnswers(given, formQuestions(openSections(form.value.sections))),
+]
 const confirm = useConfirm()
 const saving = ref(false)
 
@@ -108,7 +106,7 @@ async function showSignature(next: StaffSheetSignature | null, title: string) {
 async function save() {
   if (
     signature.value?.status === 'signed' &&
-    signed(state, own(answers())) !== signed(sheetForm(data.value.sheet), own(data.value.answers)) &&
+    !sameContent(signed(state, answers()), signed(sheetForm(data.value.sheet), data.value.answers)) &&
     !(await confirm({
       title: 'Dovrai firmare di nuovo la scheda',
       description:
@@ -208,10 +206,7 @@ async function withdraw() {
     withdrawing.value = false
   }
 }
-const isHealth = (id: string) =>
-  form.value.sections.some(
-    section => section.id === HEALTH_SECTION && section.questions.some(question => question.id === id),
-  )
+const isHealth = (id: string) => reservedIds(team, form.value.sections).has(id)
 
 /** A complete sheet with no PDF in force: saved before the PDFs came, or archived from the admin pages. */
 async function preparePdf() {

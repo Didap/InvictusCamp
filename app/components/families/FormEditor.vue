@@ -3,7 +3,6 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 import { FORMS, changedFields, changedTexts, fieldMode, formSources, formText, lockOf } from '#shared/content/forms'
 import { formSaveSchema, MAX_FORM_SECTIONS, type FormSaveInput } from '#shared/schemas/questionnaires'
 import {
-  isMemberForm,
   type FieldMode,
   type FormAnswers,
   type FormCondition,
@@ -17,12 +16,13 @@ import {
   conditionProblems,
   conditionText,
   dependantsOf,
+  firstRule,
   formQuestions,
   hasOptions,
   isAnswered,
-  opsFor,
   pruneConditions,
   renameSource,
+  restoreConditions,
   takesAnswer,
 } from '#shared/utils/forms'
 import { andList, plural } from '#shared/utils/format'
@@ -176,14 +176,14 @@ function consequences(): string[] {
     const starts =
       again.length === 1 ? 'ha un altro tipo di risposta e riparte' : 'hanno un altro tipo di risposta e ripartono'
     lines.push(
-      `${named(again)} ${starts} da capo: ${props.form.key === 'feedback' ? '' : `${people.value.many} rispondono di nuovo, `}${answersStay}.`,
+      `${named(again)} ${starts} da capo: ${definition.value.once ? '' : `${people.value.many} rispondono di nuovo, `}${answersStay}.`,
     )
   }
   if (toRead.length) {
     const become = toRead.length === 1 ? 'diventa un testo' : 'diventano testi'
     lines.push(`${named(toRead)} ${become} da leggere: ${people.value.many} non rispondono più, ${answersStay}.`)
   }
-  if (required.length && props.form.key !== 'feedback') {
+  if (required.length && !definition.value.once) {
     const are = required.length === 1 ? 'ora è obbligatoria' : 'ora sono obbligatorie'
     lines.push(`${named(required)} ${are}: chi ha già compilato vede un avviso e risponde la prossima volta che salva.`)
   }
@@ -357,13 +357,6 @@ function addFollowUp(sectionIndex: number, index: number, rule: FormRule) {
   newQuestion(sectionIndex, at, { match: 'all', rules: [rule] })
 }
 
-/** The rule a linked question starts with: «Sì», a number, an answer whatever it is. */
-function firstRule(question: FormQuestion): FormRule {
-  if (question.type === 'boolean') return { question: question.id, op: 'is', values: ['true'] }
-  const op = opsFor(question.type)[0]!
-  return op === 'is' ? { question: question.id, op, values: [] } : { question: question.id, op }
-}
-
 /** As the box of the question does; a question with conditions is required only when it shows. */
 function toggleRequired(sectionIndex: number, index: number) {
   const { questions } = draft.value[sectionIndex]!
@@ -403,9 +396,11 @@ async function removeQuestion(sectionIndex: number, index: number) {
   ) {
     return
   }
+  const before = copyOf(draft.value)
   section.questions.splice(index, 1)
   const sectionId = section.id
   if (dependants) prune()
+  const after = copyOf(draft.value)
   const undo = toast.add({
     title: `${named([question])} tolta dal modulo`,
     description: 'La modifica vale quando salvi.',
@@ -419,6 +414,7 @@ async function removeQuestion(sectionIndex: number, index: number) {
           const target = draft.value.find(item => item.id === sectionId)
           if (!target || formQuestions(draft.value).some(item => item.id === question.id)) return
           target.questions.splice(Math.min(index, target.questions.length), 0, question)
+          draft.value = restoreConditions(draft.value, before, after)
         },
       },
     ],
@@ -653,7 +649,6 @@ function tried() {
 
       <p class="max-w-prose text-sm text-muted">
         {{ definition.intro }}
-        <template v-if="isMemberForm(form.key)">Dove scrivi {nome}, la famiglia legge il nome della persona.</template>
       </p>
       <section
         v-for="(section, sectionIndex) in draft"

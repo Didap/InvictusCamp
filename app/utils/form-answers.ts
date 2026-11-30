@@ -1,6 +1,9 @@
 import type { FormAnswer, FormAnswers, FormQuestion } from '#shared/types/forms'
 import { OTHER, fitAnswers } from '#shared/utils/forms'
 
+/** What helps to answer a question comes before the answer, with the line breaks it was written with. */
+export const QUESTION_UI = { label: 'whitespace-pre-wrap', description: 'mb-2 max-w-prose whitespace-pre-wrap' }
+
 /** The inputs of a form, one record per kind of field: every input gets a value of its own type. */
 export interface AnswerFields {
   /** Texts, dates, times, and single choices (the id of the option, or OTHER). */
