@@ -151,6 +151,7 @@ const columns: TableColumn<FamilyListItem>[] = [
   { id: 'fragileAges', header: 'Ragazzi con fragilità' },
   { accessorKey: 'formStatus', header: 'Dati della famiglia' },
   { id: 'lastSession', header: 'Ultima sessione' },
+  { id: 'whatsapp', header: () => h('span', { class: 'sr-only' }, 'WhatsApp') },
 ]
 
 function place(family: FamilyListItem): string {
@@ -300,13 +301,18 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
           </template>
           <span v-else class="text-dimmed">Nessuna</span>
         </template>
+        <template #whatsapp-cell="{ row }">
+          <div class="-my-1.5 flex justify-end">
+            <IcWhatsAppButton :phone="row.original.phone" :name="row.original.name" />
+          </div>
+        </template>
       </UTable>
 
       <ul class="divide-y divide-default rounded-lg border border-default bg-elevated xl:hidden">
-        <li v-for="family in items" :key="family.id">
+        <li v-for="family in items" :key="family.id" class="flex items-start">
           <NuxtLink
             :to="`/admin/famiglie/${family.id}`"
-            class="flex items-start gap-3 p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+            class="flex min-w-0 flex-1 items-start gap-3 p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
           >
             <div class="min-w-0 flex-1 space-y-1">
               <p class="font-semibold text-primary">{{ family.name }}</p>
@@ -324,6 +330,7 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
             </div>
             <UIcon name="i-lucide-chevron-right" class="mt-1 size-5 shrink-0 text-dimmed" aria-hidden="true" />
           </NuxtLink>
+          <IcWhatsAppButton :phone="family.phone" :name="family.name" class="mt-2 mr-2" />
         </li>
       </ul>
 

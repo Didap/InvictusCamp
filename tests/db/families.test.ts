@@ -569,6 +569,13 @@ describe('administration', () => {
     expect(all.provinces).toEqual(['BA', 'TA'])
     const rossiItem = all.items.find(item => item.id === rossi.family.id)!
     expect(rossiItem.memberCount).toBe(2)
+    expect(rossiItem.phone).toBeNull()
+    // The account's phone when the family has none, then the family's.
+    const phoneOf = async () => (await listFamilies(db, query({ q: 'Rossi' }))).items[0]!.phone
+    await db.update(t.users).set({ phone: '333 1234567' }).where(eq(t.users.id, rossi.family.userId))
+    expect(await phoneOf()).toBe('333 1234567')
+    await db.update(t.families).set({ phone: '348 7654321' }).where(eq(t.families.id, rossi.family.id))
+    expect(await phoneOf()).toBe('348 7654321')
     expect(rossiItem.lastSession).toMatchObject({ title: 'Sessione di luglio', kind: 'reserve' })
     expect(JSON.stringify(all)).not.toMatch(/Descrizione riservata|hasDisability|disability/)
 
