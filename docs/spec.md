@@ -337,9 +337,10 @@ availability or receive convocations. The administration can move a person to th
   - **Invia a mano** (the session emails, to the families of a chosen session by kind and status, starting from
     those the event reaches): the saved texts, with the session's facts, leave now even when the email is off.
     The other emails need what their event creates (a link, a convocation, a document to sign).
-- **WhatsApp**: where the administration sees a family's phone (the family record; the families of a session,
-  as "Scrivi su WhatsApp" in a row's menu) or a staff member's (the staff record), a button opens the chat with
-  that number (`https://wa.me/…`) in a new tab, from the WhatsApp of the device in use. Only for numbers that
+- **WhatsApp**: for a family (the record; the list, an icon in each row; the families of a session, "Scrivi su
+  WhatsApp" in a row's menu) and for staff and v-team (the record; the lists, an icon in each row; the Staff and
+  V-team of a session, in a row's menu), the administration has a button that opens the chat with their number
+  (`https://wa.me/…`) in a new tab, from the WhatsApp of the device in use. Only for numbers that
   can have WhatsApp: an Italian mobile (3…, +39 added when missing) or a foreign number with its prefix;
   Italian landlines get no button (`whatsappUrl` in `app/utils/whatsapp.ts`). Nothing is sent or logged.
 
