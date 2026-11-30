@@ -482,6 +482,7 @@ describe('member cards form', () => {
     const card = own.members.find(item => item.id === member.id)!
     expect(card).toMatchObject({ toComplete: false, questionsToAnswer: 1 })
     expect(own.form.revision).toBe(revision + 1)
+    expect(JSON.stringify(own.form)).not.toContain('canteen')
     const home = await familyHome(db, { userId: user.id, firstName: 'Anna', familyId: family.id })
     expect(home.cardsToUpdate).toBe(2)
   })
