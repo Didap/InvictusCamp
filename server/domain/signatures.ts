@@ -1256,8 +1256,7 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
     session: row.sessionId && row.sessionTitle ? { id: row.sessionId, title: row.sessionTitle } : null,
     progress: { assigned: row.assigned, signed: row.signed },
     audiences: DOCUMENT_AUDIENCES.filter(
-      audience =>
-        row.audiences.includes(audience) || (row.visibility && VISIBLE_TO[row.visibility].includes(audience)),
+      audience => row.audiences.includes(audience) || (row.visibility && VISIBLE_TO[row.visibility].includes(audience)),
     ),
     generated: row.generated,
     visibility: row.visibility,

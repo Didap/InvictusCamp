@@ -20,7 +20,7 @@ const visibilityItems = [
   {
     value: NOBODY,
     label: 'Solo a chi la assegno',
-    description: 'Non sta nelle «Risorse» di nessuno: la riceve chi scegli con «Assegna», per esempio le famiglie.',
+    description: 'Non sta nelle «Risorse» di nessuno: la riceve chi scegli con «Assegna».',
   },
 ]
 const modeItems = options('staffResourceMode').map(({ value, label, description }) => ({ value, label, description }))
@@ -87,15 +87,19 @@ async function save() {
 async function confirmed({ asked, cancelled }: VisibilityResult): Promise<boolean> {
   if (!asked && !cancelled) return true
   const emails = asked?.created ?? 0
+  const families = next.value.visibility === 'family'
   const parts: string[] = []
   if (asked) {
+    const who = families
+      ? plural(emails, 'famiglia', 'famiglie')
+      : plural(emails, 'persona approvata', 'persone approvate')
     parts.push(
       emails
-        ? `La chiediamo a ${plural(emails, 'persona approvata', 'persone approvate')}: ${plural(emails, 'email', 'email')} in partenza.`
+        ? `La chiediamo a ${who}: ${plural(emails, 'email', 'email')} in partenza.`
         : asked.recipients
-          ? 'Le persone approvate l’hanno già: nessuna email.'
-          : 'Non c’è ancora nessuna persona approvata: nessuna email.',
-      'Chi viene approvato dopo la trova nelle sue risorse.',
+          ? `${families ? 'Le famiglie' : 'Le persone approvate'} l’hanno già: nessuna email.`
+          : `Non c’è ancora nessuna ${families ? 'famiglia' : 'persona approvata'}: nessuna email.`,
+      `Chi ${families ? 'si registra' : 'viene approvato'} dopo la trova nelle sue risorse.`,
     )
   }
   if (cancelled) {

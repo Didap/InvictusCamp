@@ -107,7 +107,8 @@ const typeItems = computed(() => {
     { value: 'users', label: 'Persone scelte', description: 'Famiglie o membri dello staff, uno per uno.' },
     { value: 'all_families', label: 'Tutte le famiglie', description: 'Ogni account famiglia attivo.' },
     ...staffItems.value,
-    ...session,
+    // Of a resource of the families there is no staff to choose.
+    ...session.filter(({ value }) => value !== 'session_staff' || staffItems.value.length),
   ]
 })
 
@@ -126,10 +127,9 @@ const staffItems = computed(() => {
     },
   ].filter(item => !teams || (item.team ? teams.includes(item.team) : teams.length > 1))
 })
-// Another resource may not offer the team chosen for the one before.
-watch(staffItems, items => {
-  const staff = state.type === 'all_staff' || state.type.startsWith('staff:')
-  if (staff && !items.some(item => item.value === state.type)) state.type = items[0]!.value as TargetChoice
+// Another resource may not offer what was chosen for the one before.
+watch(typeItems, items => {
+  if (!items.some(item => item.value === state.type)) state.type = items[0]!.value as TargetChoice
 })
 
 const documentItems = computed(() =>

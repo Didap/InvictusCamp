@@ -91,7 +91,7 @@ const visibilityItems = computed(() => [
   {
     value: NOBODY,
     label: 'Solo a chi la assegno',
-    description: 'Non sta nelle «Risorse» di nessuno, per esempio un documento per le famiglie.',
+    description: 'Non sta nelle «Risorse» di nessuno: la riceve chi scegli con «Assegna», per esempio una famiglia.',
   },
 ])
 const categoryItems = computed(() => enumOptions('documentCategory'))

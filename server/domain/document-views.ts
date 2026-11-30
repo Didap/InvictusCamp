@@ -4,7 +4,7 @@
 // twice. Whoever signed or confirmed the reading counts as having seen it, also without an opening on record (on a
 // phone the PDF opens by hand, and the log starts later than the signatures). Imports only the schema: the signing
 // and the resources read it. Explicit imports only, so the database tests can load it.
-import { and, desc, eq, gt, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import type { ResourcePerson, ResourceViews, ViewSummary } from '../../shared/types/documents'
 import { STAFF_STATUSES, VISIBLE_TEAMS, inStaffArea, type StaffTeam } from '../../shared/utils/constants'
 import { fullName } from '../../shared/utils/format'
@@ -54,22 +54,34 @@ type Seen = Pick<typeof documents.$inferSelect, 'id' | 'visibility' | 'archivedA
 const teamsOf = (document: Seen): readonly StaffTeam[] =>
   document.visibility && !document.archivedAt ? VISIBLE_TEAMS[document.visibility] : []
 
+/** Whether it is in the «Risorse» of the families. */
+const forFamilies = (document: Seen) => document.visibility === 'family' && !document.archivedAt
+
 /** The approved staff and v-team with an active account: who a visible team is made of. */
 const approvedStaff = and(eq(users.status, 'active'), eq(users.role, 'staff'), eq(staffProfiles.status, 'approved'))
+/** An account of a family, active. */
+const activeFamily = and(eq(users.status, 'active'), eq(users.role, 'family'))
 
 /**
- * Seen by N of M, for each document: M is the approved people of the teams that see it and whoever it is assigned
- * to, with an active account, each once; N those of them who opened it, signed it or confirmed the reading.
+ * Seen by N of M, for each document: M is the approved people of the teams that see it, or every family, and whoever it
+ * is assigned to, with an active account, each once; N those of them who opened it, signed it or confirmed the reading.
  */
 export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<string, ViewSummary>> {
   if (!list.length) return new Map()
   const ids = list.map(document => document.id)
-  const [staff, asked, opened] = await Promise.all([
+  const [staff, everyFamily, asked, opened] = await Promise.all([
     db
       .select({ userId: users.id, team: staffProfiles.team })
       .from(users)
       .innerJoin(staffProfiles, eq(staffProfiles.userId, users.id))
       .where(approvedStaff),
+    list.some(forFamilies)
+      ? db
+          .select({ userId: users.id })
+          .from(users)
+          .innerJoin(families, eq(families.userId, users.id))
+          .where(activeFamily)
+      : [],
     db
       .select({
         documentId: signatureRequests.documentId,
@@ -98,6 +110,7 @@ export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<strin
       const requests = askedOf.get(document.id) ?? []
       const audience = new Set([
         ...staff.filter(person => teams.includes(person.team)).map(person => person.userId),
+        ...(forFamilies(document) ? everyFamily.map(family => family.userId) : []),
         ...requests.map(request => request.userId),
       ])
       const seen = new Set([
@@ -121,13 +134,17 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
   if (!document) throw new DomainError(404, 'Risorsa non trovata')
   const teams = teamsOf(document)
   const ofTeam = teams.length ? inArray(staffProfiles.team, [...teams]) : sql`false`
-  const inVisibleTeam: SQL | undefined = and(approvedStaff, ofTeam)
+  const ofFamilies: SQL | undefined = forFamilies(document) ? and(activeFamily, isNotNull(families.id)) : undefined
+  const itsPeople: SQL | undefined = or(and(approvedStaff, ofTeam), ofFamilies)
   // Who is not active any more keeps the staff area, with its resources, but nobody waits for them.
-  const inArea: SQL | undefined = and(
-    eq(users.status, 'active'),
-    eq(users.role, 'staff'),
-    inArray(staffProfiles.status, STAFF_STATUSES.filter(inStaffArea)),
-    ofTeam,
+  const inArea: SQL | undefined = or(
+    and(
+      eq(users.status, 'active'),
+      eq(users.role, 'staff'),
+      inArray(staffProfiles.status, STAFF_STATUSES.filter(inStaffArea)),
+      ofTeam,
+    ),
+    ofFamilies,
   )
 
   const opened = db
@@ -148,7 +165,7 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
         familyName: families.name,
         request: signatureRequests.status,
         signedAt: signatureRequests.signedAt,
-        inTeam: sql<boolean>`coalesce(${inVisibleTeam}, false)`,
+        inTeam: sql<boolean>`coalesce(${itsPeople}, false)`,
         inArea: sql<boolean>`coalesce(${inArea}, false)`,
       })
       .from(users)
@@ -165,7 +182,7 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
       .where(
         and(
           ne(users.role, 'admin'),
-          or(inVisibleTeam, sql`${signatureRequests.id} is not null`, inArray(users.id, opened)),
+          or(itsPeople, sql`${signatureRequests.id} is not null`, inArray(users.id, opened)),
         ),
       )
       .orderBy(users.lastName, users.firstName),

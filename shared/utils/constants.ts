@@ -140,7 +140,10 @@ export const VISIBLE_TEAMS: Record<ResourceVisibility, readonly StaffTeam[]> = {
   family: [],
 }
 /** The groups of people each visibility is for. */
-export const VISIBLE_TO: Record<ResourceVisibility, readonly DocumentAudience[]> = { ...VISIBLE_TEAMS, family: ['family'] }
+export const VISIBLE_TO: Record<ResourceVisibility, readonly DocumentAudience[]> = {
+  ...VISIBLE_TEAMS,
+  family: ['family'],
+}
 
 /**
  * A resource in the «Risorse» of who sees it: to read and accept (or sign, as it says), each approved person of the
