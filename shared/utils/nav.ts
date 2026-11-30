@@ -8,8 +8,11 @@ export interface NavItem {
   exact?: boolean
 }
 
-/** The guide of every role (docs/spec.md 3.15), last in the menu. */
+/** The guide of every role (docs/spec.md 3.15), before the privacy notice at the end of the menu. */
 export const GUIDE_ITEM: NavItem = { label: 'Guida', icon: 'i-lucide-circle-help', to: '/guida' }
+
+/** The privacy notice (docs/spec.md 3.17), last in the menu of every role. */
+export const PRIVACY_ITEM: NavItem = { label: 'Privacy', icon: 'i-lucide-shield-check', to: '/privacy' }
 
 /** The account page, in the menu under the name for every role. */
 export const ACCOUNT_ITEM: NavItem = { label: 'Il mio account', icon: 'i-lucide-user-cog', to: '/account' }
@@ -21,7 +24,7 @@ export function guidePages(nav: NavItem[][]): NavItem[] {
 
 /**
  * The sections of the sidebar for a role. Every area page is listed here. Staff not approved yet
- * (`staffInArea` false) have the home alone (spec 3.4), and the guide.
+ * (`staffInArea` false) have the home alone (spec 3.4), with the guide and the privacy notice.
  */
 export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
   switch (role) {
@@ -41,7 +44,7 @@ export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
           { label: 'Anagrafica', icon: 'i-lucide-book-user', to: '/admin/anagrafica' },
           { label: 'Feedback', icon: 'i-lucide-message-square-heart', to: '/admin/feedback' },
         ],
-        [{ label: 'Utenti', icon: 'i-lucide-users-round', to: '/admin/utenti' }, GUIDE_ITEM],
+        [{ label: 'Utenti', icon: 'i-lucide-users-round', to: '/admin/utenti' }, GUIDE_ITEM, PRIVACY_ITEM],
       ]
     case 'family':
       return [
@@ -53,11 +56,11 @@ export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
           { label: 'Documenti', icon: 'i-lucide-folder-open', to: '/famiglia/documenti' },
           { label: 'Risorse', icon: 'i-lucide-library', to: '/famiglia/risorse' },
         ],
-        [GUIDE_ITEM],
+        [GUIDE_ITEM, PRIVACY_ITEM],
       ]
     case 'staff': {
       const home: NavItem = { label: 'Home', icon: 'i-lucide-house', to: '/staff', exact: true }
-      if (!staffInArea) return [[home], [GUIDE_ITEM]]
+      if (!staffInArea) return [[home], [GUIDE_ITEM, PRIVACY_ITEM]]
       return [
         [
           home,
@@ -69,7 +72,7 @@ export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
           { label: 'Formazione', icon: 'i-lucide-graduation-cap', to: '/staff/formazione' },
           { label: 'Risorse', icon: 'i-lucide-library', to: '/staff/risorse' },
         ],
-        [GUIDE_ITEM],
+        [GUIDE_ITEM, PRIVACY_ITEM],
       ]
     }
   }

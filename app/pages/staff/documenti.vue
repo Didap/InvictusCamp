@@ -129,7 +129,10 @@ async function remove(document: StaffDocumentDto) {
       <DocumentsPendingSignatures />
     </IcSection>
 
-    <IcSection title="I tuoi documenti" description="Titoli, attestati e certificati che vuoi condividere con noi.">
+    <IcSection
+      title="I tuoi documenti"
+      description="Titoli, attestati e certificati che vuoi condividere con noi. Se carichi un certificato medico, acconsenti a farci conservare i dati sulla salute che contiene: per ritirare il consenso, eliminalo."
+    >
       <p v-if="!others.length" class="text-muted">Non hai ancora caricato altri documenti.</p>
       <ul v-else class="divide-y divide-default rounded-lg border border-default bg-elevated">
         <li

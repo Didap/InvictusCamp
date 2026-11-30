@@ -95,10 +95,12 @@ export default defineNuxtConfig({
     ],
   },
 
+  // Every icon is in the bundle, the ones named in .ts files too (the default scan reads only .vue): a SPA would fetch
+  // a missing one from api.iconify.design, and the privacy notice says that nothing comes from other sites.
   icon: {
-    serverBundle: { collections: ['lucide'] },
-    clientBundle: { scan: true },
+    clientBundle: { scan: { globInclude: ['**/*.{vue,ts}'] } },
   },
+  $production: { icon: { provider: 'none' } },
 
   // scripts/lib holds TypeScript the scripts load with type stripping: typechecked with the Node config.
   typescript: { strict: true, nodeTsConfig: { include: ['../scripts/lib/**/*.ts'] } },
