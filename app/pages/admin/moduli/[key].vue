@@ -13,7 +13,7 @@ const { data: form, error } = await useApiFetch<FormDto>(`/api/admin/forms/${key
 </script>
 
 <template>
-  <IcPage :title="FORMS[key].title" :description="FORMS[key].description" back="/admin/famiglie/moduli">
+  <IcPage :title="FORMS[key].title" :description="FORMS[key].description" back="/admin/moduli">
     <UAlert
       v-if="error"
       color="error"

@@ -1,4 +1,4 @@
-// The forms as the administration builds them (/admin/famiglie/moduli, /admin/staff/modulo): one question (the
+// The forms as the administration builds them (/admin/moduli, /admin/staff/modulo): one question (the
 // screen of the editor) and the whole form (PUT /api/admin/forms/:key). The rules that need the form already
 // saved (questions the code reads, kinds of answer) are in server/domain/questionnaires.ts.
 import { z } from 'zod'

@@ -41,6 +41,7 @@ export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
           { label: 'Famiglie', icon: 'i-lucide-heart-handshake', to: '/admin/famiglie' },
           { label: 'Staff', icon: 'i-lucide-id-card', to: '/admin/staff' },
           { label: 'V-team', icon: 'i-lucide-hand-heart', to: '/admin/v-team' },
+          { label: 'Moduli', icon: 'i-lucide-clipboard-pen', to: '/admin/moduli' },
           { label: 'Formazione', icon: 'i-lucide-graduation-cap', to: '/admin/formazione' },
           { label: 'Risorse', icon: 'i-lucide-library', to: '/admin/risorse' },
           { label: 'Comunicazioni', icon: 'i-lucide-mail', to: '/admin/comunicazioni' },

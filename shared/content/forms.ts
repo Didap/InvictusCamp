@@ -1,7 +1,7 @@
 // The forms the administration builds, those of the families (docs/spec.md 3.8) and the personal sheet of each team
 // (3.4), with what the code needs of each: the starting form, the words of its fixed fields, the questions the code
 // reads, what conditions can read besides the questions. The administration's version is in `questionnaires`
-// (server/domain/questionnaires.ts), edited in /admin/famiglie/moduli, /admin/staff/modulo and /admin/v-team/modulo.
+// (server/domain/questionnaires.ts), edited in /admin/moduli, /admin/staff/modulo and /admin/v-team/modulo.
 import type { FamilyComposition } from '../schemas/families'
 import {
   isMemberForm,

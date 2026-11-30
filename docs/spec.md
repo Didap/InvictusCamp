@@ -40,7 +40,7 @@ Public: `/accedi`, `/registrati` (family), `/candidati` (staff), `/password-dime
 Administration: `/admin` (Panoramica), `/admin/sessioni`, `/admin/sessioni/nuova`, `/admin/sessioni/:id`
 (tabs Panoramica, Famiglie, Alloggi, Gruppi, Mensa, Staff, V-team, Programma, Risorse, Comunicazioni), `/admin/famiglie`,
 `/admin/famiglie/:id`, `/admin/staff`, `/admin/staff/:userId`, `/admin/v-team`, `/admin/v-team/:userId`,
-`/admin/formazione` (3.4),
+`/admin/moduli`, `/admin/moduli/:key` (3.8; the old `/admin/famiglie/moduli` addresses redirect), `/admin/formazione` (3.4),
 `/admin/risorse`, `/admin/risorse/:id` (the old `/admin/documenti` addresses redirect),
 `/admin/comunicazioni`, `/admin/comunicazioni/nuova`, `/admin/comunicazioni/:id`, `/admin/programma`,
 `/admin/programma/:year` (3.10), `/admin/alloggi` (3.11), `/admin/feedback` (3.13), `/admin/anagrafica` (3.16),
@@ -144,7 +144,7 @@ only (changed from `/account`). One page, one «Salva la scheda»: the personal 
 the person's team**. Staff and v-team have one each, separate and different, which the administration builds like the
 families' forms (3.8; same editor and engine, keys `staff` and `volunteer` of `questionnaires`): `/admin/staff/modulo`
 and `/admin/v-team/modulo`, from «Modulo della scheda» in each list, and among all the forms in
-`/admin/famiglie/moduli`, under «Staff e v-team». Audited `staff_form.update`.
+`/admin/moduli`, under «Staff e v-team». Audited `staff_form.update`.
 - **Personal data**, fixed: birth date (the age counts itself as it is typed), birthplace, codice fiscale (checked with
   its control letter, omocodia included), residence (street and number, city, CAP, region; the province never
   required). For each of the four the form of the team says how it is asked: required (as usual), optional or not at
@@ -382,7 +382,7 @@ availability or receive convocations. The administration can move a person to th
   kennels nearby are at the family's expense), and the preference on photos and videos: none, private use or
   promotional use, each with what it means (Nicola's words, 30/11/2026), with a link to the privacy page. Answers in
   `families.formAnswers` by question id, a choice as the id of its option. Every save needs the whole form.
-- **The forms** (`/admin/famiglie/moduli`, from the Famiglie list, with the sheets of staff and v-team of 3.4): the administration builds the five forms
+- **The forms** (`/admin/moduli`, «Moduli» in the menu, with the sheets of staff and v-team of 3.4): the administration builds the five forms
   the families fill in, with one editor (`FamiliesFormEditor`) and one engine (`shared/utils/forms.ts`): `family`
   (the questions of the family data), three cards of the members, behind the consent, one per group of the
   composition (`adults`, `youngWithCondition`, `youngWithoutCondition`), each edited on its own, and

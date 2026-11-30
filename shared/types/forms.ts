@@ -17,7 +17,7 @@ export const byMemberForm = <T>(of: (key: MemberFormKey) => T): Record<MemberFor
   youngWithCondition: of('youngWithCondition'),
   youngWithoutCondition: of('youngWithoutCondition'),
 })
-/** The forms of the families (/admin/famiglie/moduli). */
+/** The forms of the families (/admin/moduli). */
 export const FAMILY_FORMS = ['family', ...MEMBER_FORMS, 'feedback'] as const
 /** All of them: the families' and the sheets of the teams, by the id of the team. */
 /** Whether a form is of the families, not the sheet of a team. */

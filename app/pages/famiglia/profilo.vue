@@ -25,7 +25,7 @@ import { focusFirstError } from '~/utils/errors'
 const api = useApi()
 const [{ data: profile }, { data: form, error: formError, refresh: refreshForm }] = await Promise.all([
   useApiFetch<FamilyProfileDto>('/api/family/profile'),
-  // The questions and the words as the administration set them (/admin/famiglie/moduli), with their revision.
+  // The questions and the words as the administration set them (/admin/moduli), with their revision.
   useApiFetch<FormView>('/api/family/form'),
 ])
 const sections = computed(() => form.value?.sections ?? [])
