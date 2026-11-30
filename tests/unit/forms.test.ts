@@ -1,0 +1,236 @@
+// The rules of the forms the administration builds: conditions, kinds of answer, how answers read, what happens
+// to conditions and options when the form changes.
+import { describe, expect, it } from 'vitest'
+import { FORMS, changedTexts, formText, memberContext } from '../../shared/content/forms'
+import { formQuestionSchema, formSaveSchema } from '../../shared/schemas/questionnaires'
+import { FORM_KEYS, type FormCondition, type FormQuestion, type FormSection } from '../../shared/types/forms'
+import {
+  OTHER,
+  answerProblem,
+  conditionMet,
+  conditionProblems,
+  conditionText,
+  dependantsOf,
+  displayAnswer,
+  fitAnswer,
+  formQuestions,
+  keepsAnswers,
+  optionOf,
+  pruneConditions,
+  upgradeContent,
+  visibleSections,
+} from '../../shared/utils/forms'
+
+const when = (question: string, op: FormCondition['rules'][number]['op'], ...values: string[]): FormCondition => ({
+  match: 'all',
+  rules: [{ question, op, ...(values.length ? { values } : {}) }],
+})
+const section = (...questions: FormQuestion[]): FormSection[] => [{ id: 's', title: 'Sezione', questions }]
+const shown = (sections: FormSection[], answers: Parameters<typeof visibleSections>[1], context = {}) =>
+  formQuestions(visibleSections(sections, answers, context)).map(question => question.id)
+
+const car: FormQuestion = { id: 'car', label: 'Venite in auto?', type: 'boolean' }
+const seats: FormQuestion = { id: 'seats', label: 'Posti', type: 'number', showIf: when('car', 'is', 'true') }
+const trailer: FormQuestion = { id: 'trailer', label: 'Rimorchio', type: 'text', showIf: when('seats', 'atLeast', '5') }
+
+describe('conditions', () => {
+  it('compares every kind of answer', () => {
+    const known = { yes: true, pick: 'a', many: ['a', `${OTHER}x`], n: 4, blank: '' }
+    const met = (...args: Parameters<typeof when>) => conditionMet(when(...args), known)
+    expect(met('yes', 'is', 'true')).toBe(true)
+    expect(met('yes', 'is', 'false')).toBe(false)
+    expect(met('pick', 'is', 'b', 'a')).toBe(true)
+    expect(met('pick', 'not', 'b')).toBe(true)
+    expect(met('many', 'is', OTHER)).toBe(true)
+    expect(met('many', 'not', 'a')).toBe(false)
+    expect(met('n', 'is', '4')).toBe(true)
+    expect(met('n', 'atLeast', '4')).toBe(true)
+    expect(met('n', 'atMost', '3')).toBe(false)
+    expect(met('n', 'answered')).toBe(true)
+    expect(met('blank', 'empty')).toBe(true)
+    // Not answered is neither an answer nor another one.
+    expect(met('nothing', 'is', 'a')).toBe(false)
+    expect(met('nothing', 'not', 'a')).toBe(false)
+    expect(met('nothing', 'atMost', '3')).toBe(false)
+    expect(met('nothing', 'empty')).toBe(true)
+  })
+
+  it('takes all the rules, or at least one', () => {
+    const rules = [...when('a', 'is', '1').rules, ...when('b', 'is', '1').rules]
+    expect(conditionMet({ match: 'all', rules }, { a: 1 })).toBe(false)
+    expect(conditionMet({ match: 'any', rules }, { a: 1 })).toBe(true)
+    expect(conditionMet({ match: 'all', rules: [] }, {})).toBe(true)
+  })
+
+  it('hides in a chain: the answer to a hidden question counts as not given', () => {
+    const form = section(car, seats, trailer)
+    expect(shown(form, {})).toEqual(['car'])
+    expect(shown(form, { car: true, seats: 6 })).toEqual(['car', 'seats', 'trailer'])
+    expect(shown(form, { car: true, seats: 4 })).toEqual(['car', 'seats'])
+    expect(shown(form, { car: false, seats: 6 })).toEqual(['car'])
+  })
+
+  it('hides sections, options, and a choice left without options', () => {
+    const menu: FormQuestion = {
+      id: 'menu',
+      label: 'Menu',
+      type: 'select',
+      options: [{ id: 'kids', label: 'Bimbi', showIf: when('@kind', 'is', 'young') }],
+    }
+    const form: FormSection[] = [{ id: 's', title: 'S', showIf: when('@kind', 'answered'), questions: [car, menu] }]
+    expect(shown(form, {})).toEqual([])
+    expect(shown(form, {}, { '@kind': 'adult' })).toEqual(['car'])
+    expect(shown(form, {}, { '@kind': 'young' })).toEqual(['car', 'menu'])
+    expect(shown([{ ...form[0]!, questions: [{ ...menu, other: true }] }], {}, { '@kind': 'adult' })).toEqual(['menu'])
+  })
+
+  it('says what does not work, and takes out only the rules that cannot work any more', () => {
+    expect(conditionProblems(section(car, seats, trailer), [])).toEqual([])
+    expect(conditionProblems(section(seats, car), [])).toHaveLength(1)
+    expect(conditionProblems(section(car, { ...seats, showIf: when('car', 'is') }), [])).toHaveLength(1)
+    expect(conditionProblems(section(car, { ...seats, showIf: when('car', 'atLeast', '1') }), [])).toHaveLength(1)
+    expect(conditionProblems(section({ ...car, showIf: when('car', 'is', 'true') }), [])).toHaveLength(1)
+
+    // Moved before its question: it stays, moving it back fixes it.
+    expect(pruneConditions(section(seats, car), []).pruned).toBe(0)
+    // Its question gone, or one of its options.
+    const { sections, pruned } = pruneConditions(section(seats, trailer), [])
+    expect(pruned).toBe(1)
+    expect(formQuestions(sections)[0]!.showIf).toBeUndefined()
+    const pick: FormQuestion = { id: 'pick', label: 'Scelta', type: 'select', options: [optionOf('a'), optionOf('b')] }
+    const after = pruneConditions(
+      section(pick, { ...car, showIf: when('pick', 'is', 'a', 'c') }, { ...seats, showIf: when('pick', 'is', 'c') }),
+      [],
+    )
+    expect(formQuestions(after.sections)[1]!.showIf).toEqual(when('pick', 'is', 'a'))
+    expect(formQuestions(after.sections)[2]!.showIf).toBeUndefined()
+    expect(dependantsOf('car', section(car, seats, trailer))).toBe(1)
+  })
+
+  it('reads in words', () => {
+    const condition: FormCondition = {
+      match: 'any',
+      rules: [...when('car', 'is', 'true').rules, ...when('seats', 'atLeast', '5').rules],
+    }
+    const by = (id: string) => [car, seats].find(question => question.id === id)
+    expect(conditionText(condition, by)).toBe('«Venite in auto?» è «Sì» oppure «Posti» è almeno 5')
+  })
+
+  it('knows the age and the condition of a member', () => {
+    expect(memberContext({ kind: 'adult', hasDisability: true })).toMatchObject({ '@withCondition': false })
+    expect(memberContext({ kind: 'young', hasDisability: true, birthDate: '' })).not.toHaveProperty('@age')
+    expect(memberContext({ kind: 'young', hasDisability: true, birthDate: '2000-01-01' })['@age']).toBeGreaterThan(20)
+  })
+})
+
+describe('answers', () => {
+  const many: FormQuestion = {
+    id: 'many',
+    label: 'Cosa vi serve?',
+    type: 'multiselect',
+    options: [optionOf('a'), optionOf('b'), optionOf('c'), { id: 'none', label: 'Niente', alone: true }],
+    other: true,
+    min: 2,
+    max: 3,
+  }
+
+  it('checks multiple choices: how many, alone, «Altro»', () => {
+    expect(answerProblem(many, ['a'])).toBe('Scegline almeno 2')
+    expect(answerProblem(many, ['a', 'b'])).toBeNull()
+    expect(answerProblem(many, ['a', 'b', 'c', `${OTHER}x`])).toBe('Scegline al massimo 3')
+    expect(answerProblem(many, ['none'])).toBeNull()
+    expect(answerProblem(many, ['none', 'a'])).toBe('«Niente» va scelto da solo')
+    expect(answerProblem(many, ['a', OTHER])).toBe('Scrivi la risposta accanto a «Altro»')
+    expect(answerProblem(many, ['a', 'zzz'])).toBe('Risposta non valida')
+    expect(answerProblem({ ...many, other: false }, ['a', `${OTHER}x`])).toBe('Risposta non valida')
+  })
+
+  it('reads one choice as several and the other way round', () => {
+    expect(fitAnswer(many, 'b')).toEqual(['b'])
+    expect(fitAnswer({ ...many, type: 'dropdown' }, ['b'])).toBe('b')
+    expect(fitAnswer({ ...many, type: 'dropdown' }, ['a', 'b'])).toBeUndefined()
+    expect(fitAnswer(many, ['c', 'gone', 'a'])).toEqual(['a', 'c'])
+    expect(keepsAnswers({ type: 'select' }, { type: 'multiselect' })).toBe(true)
+    expect(keepsAnswers({ type: 'text' }, { type: 'date' })).toBe(false)
+    const scale = (max: number): FormQuestion => ({ id: 's', label: 'S', type: 'scale', scale: { min: 1, max } })
+    expect(keepsAnswers(scale(5), scale(5))).toBe(true)
+    expect(keepsAnswers(scale(5), scale(10))).toBe(false)
+  })
+
+  it('shows the labels, also of options taken out', () => {
+    const retired = { ...many, retiredOptions: [{ id: 'old', label: 'Vecchia' }] }
+    expect(displayAnswer(retired, ['old', `${OTHER}kiwi`])).toBe('Vecchia, Altro: kiwi')
+    expect(displayAnswer({ id: 'd', label: 'D', type: 'date' }, '2027-06-01')).toMatch(/2027/)
+    expect(displayAnswer({ id: 's', label: 'S', type: 'scale', scale: { min: 0, max: 10 } }, 0)).toBe('0 su 10')
+    expect(displayAnswer({ id: 'b', label: 'B', type: 'boolean' }, false)).toBe('No')
+    expect(displayAnswer(many, [])).toBeNull()
+  })
+})
+
+describe('the form', () => {
+  it('starts valid, in the three forms, with every lock among its questions', () => {
+    for (const key of FORM_KEYS) {
+      const { content, locks, gates } = FORMS[key]
+      const result = formSaveSchema.safeParse({ key, revision: 0, sections: content.sections })
+      expect(result.error?.issues ?? [], key).toEqual([])
+      // What is saved is what the code has: nothing of the starting form is lost on the way.
+      expect(result.data!.sections).toEqual(content.sections)
+      const ids = formQuestions(content.sections).map(question => question.id)
+      for (const id of [...Object.keys(locks), ...Object.keys(gates)]) expect(ids).toContain(id)
+    }
+  })
+
+  it('keeps only what the kind of answer uses', () => {
+    const parsed = formQuestionSchema.parse({
+      id: 'q',
+      label: ' Domanda ',
+      type: 'number',
+      help: '',
+      options: [optionOf('a'), optionOf('b')],
+      other: true,
+      min: 0,
+      scale: { min: 1, max: 5 },
+      showIf: { match: 'all', rules: [] },
+    })
+    expect(parsed).toEqual({ id: 'q', label: 'Domanda', type: 'number', min: 0 })
+    const twice = {
+      id: 'q',
+      label: 'D',
+      type: 'select',
+      options: [
+        { id: 'a', label: 'Sì' },
+        { id: 'b', label: ' sì ' },
+      ],
+    }
+    expect(formQuestionSchema.safeParse(twice).success).toBe(false)
+    const other = { id: 'q', label: 'D', type: 'select', options: [{ id: `${OTHER}x`, label: 'X' }, optionOf('b')] }
+    expect(formQuestionSchema.safeParse(other).success).toBe(false)
+    expect(formQuestionSchema.safeParse({ ...twice, options: [optionOf('a')] }).success).toBe(false)
+    expect(formQuestionSchema.safeParse({ ...twice, options: [optionOf('a')], other: true }).success).toBe(true)
+  })
+
+  it('reads a form saved when the options were texts', () => {
+    const old = {
+      sections: [
+        { id: 's', title: 'S', questions: [{ id: 'q', label: 'Q', type: 'select' as const, options: ['Sì'] }] },
+      ],
+      retired: [{ id: 'r', label: 'R', type: 'multiselect' as const, options: ['a'] }],
+    }
+    const content = upgradeContent(old)
+    expect(content.sections[0]!.questions[0]!.options).toEqual([{ id: 'Sì', label: 'Sì' }])
+    expect(content.retired[0]!.options).toEqual([{ id: 'a', label: 'a' }])
+    expect(content.texts).toEqual({})
+    // Once upgraded it stays as it is.
+    expect(upgradeContent(content)).toEqual(content)
+  })
+
+  it('keeps only the words that changed', () => {
+    const name = formText('family', undefined, 'name')
+    expect(changedTexts('family', { name: { ...name } })).toEqual({})
+    const texts = changedTexts('family', { name: { label: 'Cognome', help: '' }, phone: { label: 'Telefono' } })
+    expect(texts).toEqual({ name: { label: 'Cognome' } })
+    expect(formText('family', texts, 'name')).toEqual({ label: 'Cognome' })
+    const wrong = { key: 'family', revision: 0, sections: FORMS.family.content.sections, texts: { x: { label: 'X' } } }
+    expect(formSaveSchema.safeParse(wrong).success).toBe(false)
+  })
+})

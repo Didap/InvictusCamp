@@ -1,59 +1,79 @@
-// The questionnaire «Dati della famiglia» (docs/spec.md 3.8): the administration changes it from
-// /admin/famiglie/modulo; until the first save it is the form of the code (shared/content/family-form.ts).
-// Answers are stored by question id and a choice as the text of its option, so a save keeps them right:
-// renamed options rewrite the answers that chose them, a question taken out goes to `retired` (the
-// record of a family still shows what it answered), the kind of answer of a question only widens (short
-// text to long text), and the questions the code reads take id, type, options and requirement from the
-// code, always: only their text, help and place are the administration's.
-import { eq, or, sql } from 'drizzle-orm'
+// The forms of the families (docs/spec.md 3.8): the administration builds them from /admin/famiglie/moduli;
+// until the first save each is the form of the code (shared/content/forms.ts). Answers are stored by question
+// id and a choice as the id of its option, so texts change freely. A save keeps the rest right: a question
+// taken out goes to `retired` and an option taken out to its question's `retiredOptions` (the records still
+// show what was answered), the kind of answer changes only where the answers given still fit, and the
+// questions the code reads (locks) keep what the code needs of them.
+import { eq, sql } from 'drizzle-orm'
+import { FORMS, changedTexts, lockOf } from '../../shared/content/forms'
+import type { FormSaveValues } from '../../shared/schemas/questionnaires'
 import {
-  DEFAULT_FAMILY_FORM,
-  LOCKED_QUESTIONS,
-  formQuestions,
-  lockedReason,
-  type FamilyFormContent,
+  FORM_KEYS,
+  type FormContent,
+  type FormDto,
+  type FormKey,
+  type FormListItem,
   type FormQuestion,
   type FormSection,
-} from '../../shared/content/family-form'
-import { typesFor, type FamilyFormSaveValues, type OptionRename } from '../../shared/schemas/questionnaires'
-import type { FormAnswers } from '../../shared/types/domain'
-import type { FamilyFormDto, FamilyFormSaveResult } from '../../shared/types/families'
+  type FormView,
+} from '../../shared/types/forms'
+import { formQuestions, keepsAnswers, upgradeContent } from '../../shared/utils/forms'
 import { fullName } from '../../shared/utils/format'
 import { sameContent } from '../../shared/utils/plain'
-import { families, questionnaires, users } from '../db/schema'
+import { questionnaires, users } from '../db/schema'
 import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import type { Actor } from './families'
 
-const FAMILY_FORM = 'family'
-/** The key of the lock that keeps the administration's save and the families' saves apart. */
-const LOCK_KEY = sql`hashtext('questionnaire:family')`
+/** The key of the lock that keeps the administration's save and the families' saves of a form apart. */
+const lockKey = (key: FormKey) => sql`hashtext(${`questionnaire:${key}`})`
 
-const CODE_QUESTIONS = new Map(formQuestions(DEFAULT_FAMILY_FORM.sections).map(question => [question.id, question]))
+const CODE_QUESTIONS = Object.fromEntries(
+  FORM_KEYS.map(key => [key, new Map(formQuestions(FORMS[key].content.sections).map(q => [q.id, q]))]),
+) as Record<FormKey, Map<string, FormQuestion>>
 
-/**
- * The locked questions with type, options and requirement of the code, text and help as given: on reading
- * (a change in the code reaches a form saved before it) and on saving (the editor cannot change them).
- */
-function withCodeLocks(sections: FormSection[]): FormSection[] {
-  const lock = (question: FormQuestion): FormQuestion => {
-    if (!lockedReason(question.id)) return question
-    const { type, options, required } = CODE_QUESTIONS.get(question.id)!
-    const { options: _, required: __, ...text } = question
-    return { ...text, type, ...(options ? { options } : {}), ...(required ? { required } : {}) }
+/** Question `id` with what the code needs of it, whatever the administration sent or an older save holds. */
+function withLock(key: FormKey, question: FormQuestion): FormQuestion {
+  const lock = lockOf(key, question.id)
+  if (!lock) return question
+  const code = CODE_QUESTIONS[key].get(question.id)!
+  const { showIf, required, ...rest } = question
+  const type = lock.types.includes(question.type) ? question.type : code.type
+  const missing = (code.options ?? []).filter(
+    option => lock.options?.includes(option.id) && !question.options?.some(item => item.id === option.id),
+  )
+  const options = missing.length ? [...(question.options ?? []), ...missing] : question.options
+  return {
+    ...rest,
+    type,
+    ...(options ? { options } : {}),
+    ...((lock.required ?? required) ? { required: true } : {}),
+    ...(showIf && !lock.always ? { showIf } : {}),
   }
-  return sections.map(section => ({ ...section, questions: section.questions.map(lock) }))
+}
+
+/** On reading (a change in the code reaches a form saved before it) and on saving. */
+function withLocks(key: FormKey, sections: FormSection[]): FormSection[] {
+  return sections.map(section => {
+    const { showIf, ...rest } = section
+    const always = section.questions.some(question => lockOf(key, question.id)?.always)
+    return {
+      ...rest,
+      ...(showIf && !always ? { showIf } : {}),
+      questions: section.questions.map(question => withLock(key, question)),
+    }
+  })
 }
 
 /**
- * The questionnaire as it is now. Inside a transaction, `lock` holds it until the commit: 'share' for a
- * family's save (it validates against this version), 'update' for the administration's save, which waits
- * for those saves and makes them wait. A lock on a key, not on the row: there is no row before the first save.
+ * A form as it is now. Inside a transaction, `lock` holds it until the commit: 'share' for a family's save (it
+ * validates against this version), 'update' for the administration's save, which waits for those saves and
+ * makes them wait. A lock on a key, not on the row: there is no row before the first save.
  */
-export async function getFamilyForm(db: DbOrTx, lock?: 'share' | 'update'): Promise<FamilyFormDto> {
-  if (lock === 'share') await db.execute(sql`select pg_advisory_xact_lock_shared(${LOCK_KEY})`)
-  else if (lock === 'update') await db.execute(sql`select pg_advisory_xact_lock(${LOCK_KEY})`)
+export async function getForm(db: DbOrTx, key: FormKey, lock?: 'share' | 'update'): Promise<FormDto> {
+  if (lock === 'share') await db.execute(sql`select pg_advisory_xact_lock_shared(${lockKey(key)})`)
+  else if (lock === 'update') await db.execute(sql`select pg_advisory_xact_lock(${lockKey(key)})`)
   const [row] = await db
     .select({
       content: questionnaires.content,
@@ -64,153 +84,135 @@ export async function getFamilyForm(db: DbOrTx, lock?: 'share' | 'update'): Prom
     })
     .from(questionnaires)
     .leftJoin(users, eq(users.id, questionnaires.updatedBy))
-    .where(eq(questionnaires.key, FAMILY_FORM))
+    .where(eq(questionnaires.key, key))
     .limit(1)
-  if (!row) return { content: DEFAULT_FAMILY_FORM, revision: 0, updatedAt: null, updatedByName: null }
+  if (!row) return { key, content: FORMS[key].content, revision: 0, updatedAt: null, updatedByName: null }
+  const content = upgradeContent(row.content)
   return {
-    content: { ...row.content, sections: withCodeLocks(row.content.sections) },
+    key,
+    content: { ...content, sections: withLocks(key, content.sections) },
     revision: row.revision,
     updatedAt: row.updatedAt.toISOString(),
     updatedByName: fullName(row) || null,
   }
 }
 
+/** What the families fill in: no retired questions. */
+export function formView({ content, revision }: FormDto): FormView {
+  return { sections: content.sections, texts: content.texts, revision }
+}
+
+/** GET /api/admin/forms */
+export async function listForms(db: DbOrTx): Promise<FormListItem[]> {
+  const forms = await Promise.all(FORM_KEYS.map(key => getForm(db, key)))
+  return forms.map(({ key, content, updatedAt, updatedByName }) => {
+    const questions = formQuestions(content.sections)
+    const conditional = content.sections.flatMap(section =>
+      section.questions.filter(q => section.showIf || q.showIf || q.options?.some(option => option.showIf)),
+    )
+    return { key, questions: questions.length, conditional: conditional.length, updatedAt, updatedByName }
+  })
+}
+
+/** 409 when a family answered a form that changed meanwhile. */
+export function requireRevision(form: FormDto, revision: number | undefined): void {
+  if (revision === undefined || revision === form.revision) return
+  throw new DomainError(
+    409,
+    'Nel frattempo abbiamo cambiato qualche domanda: ricontrolla le risposte e salva di nuovo.',
+    { reason: 'form_changed' },
+  )
+}
+
 /** The questions the code reads stay in the form. */
-function checkLocked(next: Map<string, FormQuestion>, before: Map<string, FormQuestion>): void {
-  for (const [id, reason] of Object.entries(LOCKED_QUESTIONS)) {
+function checkLocked(key: FormKey, next: Map<string, FormQuestion>, before: Map<string, FormQuestion>): void {
+  for (const [id, { reason }] of Object.entries(FORMS[key].locks)) {
     if (next.has(id)) continue
-    const label = (before.get(id) ?? CODE_QUESTIONS.get(id)!).label
+    const label = (before.get(id) ?? CODE_QUESTIONS[key].get(id)!).label
     throw new DomainError(400, `La domanda «${label}» non si toglie: ${reason}`)
   }
 }
 
-/** The renames by question: old option → new option, checked against both versions of the question. */
-function renameMaps(
-  renames: OptionRename[],
-  next: Map<string, FormQuestion>,
-  before: Map<string, FormQuestion>,
-): Map<string, Map<string, string>> {
-  const maps = new Map<string, Map<string, string>>()
-  for (const { questionId, from, to } of renames) {
-    if (from === to) continue
-    const old = before.get(questionId)
-    const question = next.get(questionId)
-    if (!old?.options?.includes(from) || !question?.options?.includes(to)) {
-      throw new DomainError(400, 'Il modulo è cambiato mentre lo modificavi: ricarica la pagina e rifai le modifiche')
-    }
-    const map = maps.get(questionId) ?? new Map<string, string>()
-    map.set(from, to)
-    maps.set(questionId, map)
-  }
-  return maps
-}
-
-/** One answer with the renamed options; a multiple choice stays in the order of the options, each once. */
-function renamedAnswer(value: FormAnswers[string], map: Map<string, string>, options: string[]): FormAnswers[string] {
-  if (typeof value === 'string') return map.get(value) ?? value
-  if (!Array.isArray(value)) return value
-  const picked = new Set(value.map(option => map.get(option) ?? option))
-  return [...options.filter(option => picked.has(option)), ...[...picked].filter(option => !options.includes(option))]
-}
-
-/** Rewrites the answers that chose a renamed option; returns how many families changed. */
-async function renameAnswers(
-  db: DbOrTx,
-  maps: Map<string, Map<string, string>>,
-  next: Map<string, FormQuestion>,
-): Promise<number> {
-  if (!maps.size) return 0
-  const rows = await db
-    .select({ id: families.id, formAnswers: families.formAnswers })
-    .from(families)
-    .where(or(...[...maps.keys()].map(id => sql`${families.formAnswers} ? ${id}`)))
-    .for('update')
-  let changed = 0
-  for (const row of rows) {
-    const answers = { ...row.formAnswers }
-    for (const [id, map] of maps) {
-      if (Object.hasOwn(answers, id)) answers[id] = renamedAnswer(answers[id]!, map, next.get(id)!.options ?? [])
-    }
-    if (sameContent(answers, row.formAnswers)) continue
-    await db.update(families).set({ formAnswers: answers }).where(eq(families.id, row.id))
-    changed++
-  }
-  return changed
+/** The question with the options it lost since `before`: the answers that chose them still read right. */
+function withRetiredOptions(question: FormQuestion, before: FormQuestion | undefined): FormQuestion {
+  const { retiredOptions: _, ...rest } = question
+  const here = new Set(question.options?.map(option => option.id))
+  const gone = [...(before?.options ?? []), ...(before?.retiredOptions ?? [])].filter(option => !here.has(option.id))
+  const retiredOptions = gone.map(({ showIf: _, ...option }) => option)
+  return retiredOptions.length ? { ...rest, retiredOptions } : rest
 }
 
 /**
- * Saves the questionnaire: refused (409) when someone saved after it was loaded. The families see the new
- * form at once; those who had already confirmed their data stay confirmed, and a new required question
- * waits for their next save.
+ * Saves a form: refused (409) when someone saved after it was loaded. The families see the new form at once;
+ * those who had already filled it in stay so, and a new required question waits for their next save.
  */
-export async function saveFamilyForm(
-  db: DbOrTx,
-  input: { values: FamilyFormSaveValues; actor: Actor },
-): Promise<FamilyFormSaveResult> {
-  const current = await getFamilyForm(db, 'update')
+export async function saveForm(db: DbOrTx, input: { values: FormSaveValues; actor: Actor }): Promise<FormDto> {
+  const { key, revision, texts } = input.values
+  const current = await getForm(db, key, 'update')
   const conflict = () =>
     new DomainError(
       409,
       'Qualcun altro ha salvato il modulo mentre lo modificavi. Ricarica la pagina per vedere la sua versione.',
     )
-  if (input.values.revision !== current.revision) throw conflict()
+  if (revision !== current.revision) throw conflict()
 
   const was = formQuestions(current.content.sections)
   const previous = new Map(was.map(question => [question.id, question]))
   // A retired question that comes back keeps its kind of answer too: its answers are still there.
   const before = new Map([...current.content.retired.map(question => [question.id, question] as const), ...previous])
-  const sections = withCodeLocks(input.values.sections)
+  const sections = withLocks(key, input.values.sections).map(section => ({
+    ...section,
+    questions: section.questions.map(question => withRetiredOptions(question, before.get(question.id))),
+  }))
   const next = new Map(formQuestions(sections).map(question => [question.id, question]))
-  checkLocked(next, before)
+  checkLocked(key, next, before)
   for (const question of next.values()) {
     const old = before.get(question.id)
-    if (old && !typesFor(old.type).includes(question.type)) {
+    if (old && !keepsAnswers(old, question)) {
       throw new DomainError(
         400,
-        `Il tipo di risposta della domanda «${question.label}» non si cambia così: le famiglie hanno già risposto. Togli la domanda e creane una nuova.`,
+        `Le risposte già date a «${question.label}» non si leggono con il nuovo tipo di risposta o con la nuova scala: togli la domanda e creane una nuova.`,
       )
     }
   }
-  const maps = renameMaps(input.values.renames, next, before)
 
   const removed = was.filter(question => !next.has(question.id))
-  const content: FamilyFormContent = {
+  const content: FormContent = {
     sections,
     retired: [...current.content.retired.filter(question => !next.has(question.id)), ...removed],
+    texts: changedTexts(key, texts),
   }
   const [row] =
     current.revision === 0
       ? await db
           .insert(questionnaires)
-          .values({ key: FAMILY_FORM, content, updatedBy: input.actor.userId })
+          .values({ key, content, updatedBy: input.actor.userId })
           .onConflictDoNothing()
           .returning({ revision: questionnaires.revision })
       : await db
           .update(questionnaires)
           .set({ content, revision: sql`${questionnaires.revision} + 1`, updatedBy: input.actor.userId })
-          .where(sql`${questionnaires.key} = ${FAMILY_FORM} and ${questionnaires.revision} = ${current.revision}`)
+          .where(sql`${questionnaires.key} = ${key} and ${questionnaires.revision} = ${current.revision}`)
           .returning({ revision: questionnaires.revision })
   if (!row) throw conflict()
 
-  const answersUpdated = await renameAnswers(db, maps, next)
   await writeAudit(db, {
     actorUserId: input.actor.userId,
     action: 'family_form.update',
     entityType: 'questionnaire',
     data: {
-      key: FAMILY_FORM,
+      key,
       revision: row.revision,
       added: [...next.keys()].filter(id => !previous.has(id)),
       removed: removed.map(question => question.id),
       changed: [...next.values()]
         .filter(question => previous.has(question.id) && !sameContent(previous.get(question.id), question))
         .map(question => question.id),
-      renamedOptions: [...maps.values()].reduce((sum, map) => sum + map.size, 0),
-      answersUpdated,
       // The form before this save, sections and order included: the saved rows tell every version.
       previous: current.content.sections,
+      previousTexts: current.content.texts,
     },
     ip: input.actor.ip,
   })
-  return { form: await getFamilyForm(db), answersUpdated }
+  return getForm(db, key)
 }

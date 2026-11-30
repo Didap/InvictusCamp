@@ -1,8 +1,8 @@
 // DTOs of the families area (A3). Health details (MemberHealth) travel only in the family's own
 // endpoints and in the reserved endpoint of the administration, never in lists.
-import type { FamilyFormContent } from '../content/family-form'
 import type { FileDto, Paginated } from './api'
 import type { DisabilityInfo, FormAnswers, UsefulInfo } from './domain'
+import type { FormContent, FormView } from './forms'
 import type { FamilyComposition } from '../schemas/families'
 import type {
   FamilyFormStatus,
@@ -81,6 +81,8 @@ export interface MemberHealth {
   disability: DisabilityInfo | null
   /** Allergies, diet and notes: for every member. */
   info: UsefulInfo | null
+  /** The answers to the other questions of the cards, by question id. */
+  answers: FormAnswers
 }
 
 /** A member as the family itself sees it: health is null while the consent is not given. */
@@ -91,6 +93,8 @@ export interface OwnFamilyMember extends FamilyMemberDto {
 /** A member in the family's list: whether the card is still to complete, and whether its ID is uploaded. */
 export interface FamilyMemberCard extends OwnFamilyMember {
   toComplete: boolean
+  /** Required questions to answer after the form of the cards changed. */
+  questionsToAnswer: number
   hasIdDocument: boolean
 }
 
@@ -102,6 +106,8 @@ export interface FamilyMembersResponse {
   /** Certificates and diagnoses uploaded: withdrawing the consent deletes them. */
   healthDocuments: number
   members: FamilyMemberCard[]
+  /** The questions of the cards, as the administration set them. */
+  form: FormView
 }
 
 /** PUT /api/family/members/consent */
@@ -162,6 +168,8 @@ export interface FamilyHomeDto {
   memberCount: number
   /** Cards created from the family data and not filled in yet. */
   cardsToComplete: number
+  /** Cards filled in with required questions to answer, after the form of the cards changed. */
+  cardsToUpdate: number
   healthConsent: boolean
   /** Documents waiting for the family's signature. */
   pendingSignatures: number
@@ -206,28 +214,18 @@ export interface AdminFamilyDetail {
   /** Sessions where the family already holds a participation (selected, invited or confirmed). */
   activeSessionIds: string[]
   /** The questionnaire as it is now: the questions of `formAnswers`, and those taken out (`retired`). */
-  form: FamilyFormContent
+  form: FormContent
+  /** The questions the form does not ask this family, for what it answered (their conditions say no). */
+  hiddenQuestions: string[]
 }
 
 /** GET /api/admin/families/:id/health: the reserved section of the admin record. */
 export interface AdminFamilyHealth {
   healthDataConsentAt: string | null
-  members: (Pick<FamilyMemberDto, 'id' | 'firstName' | 'lastName' | 'kind'> & MemberHealth)[]
-}
-
-/** The questionnaire «Dati della famiglia» as it is now (GET /api/admin/family-form, /api/family/form). */
-export interface FamilyFormDto {
-  content: FamilyFormContent
-  /** 0 while the form is still the starting one of the code (shared/content/family-form.ts). */
-  revision: number
-  updatedAt: string | null
-  updatedByName: string | null
-}
-
-export interface FamilyFormSaveResult {
-  form: FamilyFormDto
-  /** Families whose answers changed because an option they chose was renamed. */
-  answersUpdated: number
+  members: (Pick<FamilyMemberDto, 'id' | 'firstName' | 'lastName' | 'kind'> &
+    MemberHealth & { hiddenQuestions: string[] })[]
+  /** The questions of the cards as they are now, and those taken out. */
+  form: FormContent
 }
 
 /** The text of the family release and the releases in force (GET /api/admin/release-text). */
@@ -248,6 +246,3 @@ export interface ReleaseRenewResult {
   renewed: number
   release: ReleaseTextDto
 }
-
-/** GET /api/family/form: the questions the family answers, with the revision they come from. */
-export type FamilyFormView = Pick<FamilyFormContent, 'sections'> & Pick<FamilyFormDto, 'revision'>

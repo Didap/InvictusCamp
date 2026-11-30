@@ -15,7 +15,7 @@ const isEmpty = (value: string | number | null | undefined) => value == null || 
     class="grid gap-x-8 gap-y-5"
     :class="{ 'sm:grid-cols-2': columns === 2, 'sm:grid-cols-2 lg:grid-cols-3': columns === 3 }"
   >
-    <div v-for="item in items" :key="item.label" class="min-w-0">
+    <div v-for="(item, index) in items" :key="index" class="min-w-0">
       <dt class="text-sm font-semibold text-muted">{{ item.label }}</dt>
       <dd
         class="mt-0.5 break-words"

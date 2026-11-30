@@ -26,7 +26,7 @@ import type {
   UsefulInfo,
 } from '../../shared/types/domain'
 import type { FeedbackArchive } from '../../shared/types/feedback'
-import type { FamilyFormContent } from '../../shared/content/family-form'
+import type { FormContent, FormKey } from '../../shared/types/forms'
 import type { EmailTexts } from '../../shared/utils/automatic-emails'
 import type {
   ContactKind,
@@ -177,13 +177,14 @@ export const families = pgTable(
 )
 
 /**
- * A questionnaire the administration edits, one row per key: 'family' is «Dati della famiglia»
- * (server/domain/questionnaires.ts). No row: the form of the code (shared/content/family-form.ts).
+ * A form of the families the administration builds, one row per key (FORM_KEYS): family data, member cards,
+ * end-of-session questionnaire (server/domain/questionnaires.ts). No row: the form of the code
+ * (shared/content/forms.ts).
  * `revision` grows at every save: a save carrying an older one is refused (two people editing).
  */
 export const questionnaires = pgTable('questionnaires', {
-  key: text().primaryKey(),
-  content: jsonb().$type<FamilyFormContent>().notNull(),
+  key: text().$type<FormKey>().primaryKey(),
+  content: jsonb().$type<FormContent>().notNull(),
   revision: integer().notNull().default(1),
   updatedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
@@ -228,6 +229,8 @@ export const familyMembers = pgTable(
     disability: jsonb().$type<DisabilityInfo>(),
     /** Allergies, diet, notes («Informazioni utili»): behind the same consent, read by the canteen summary. */
     usefulInfo: jsonb().$type<UsefulInfo>(),
+    /** The answers to the other questions of the card's form, by question id: health data like the two above. */
+    formAnswers: jsonb().$type<FormAnswers>().notNull().default({}),
     notes: text(),
     position: integer().notNull().default(0),
     /**
@@ -624,10 +627,10 @@ export const feedbackResponses = pgTable(
     familyId: uuid()
       .notNull()
       .references(() => families.id, { onDelete: 'cascade' }),
-    /** Votes from 1 to 5 by label: the activities of the session's programme, then FEEDBACK_OTHER_ITEMS. */
+    /** Votes from 1 to 5 by label: the activities of the session's programme (and, once, FEEDBACK_VOTES). */
     votes: jsonb().$type<Record<string, number>>().notNull(),
-    /** Written answers by question id (FEEDBACK_QUESTIONS), only the ones filled in. */
-    answers: jsonb().$type<Record<string, string>>().notNull(),
+    /** The answers to the questions of the form, by question id, only the ones filled in. */
+    answers: jsonb().$type<FormAnswers>().notNull(),
     createdAt: createdAt(),
   },
   t => [

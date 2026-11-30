@@ -1,29 +1,28 @@
-// The questionnaire «Dati della famiglia» as the administration edits it (/admin/famiglie/modulo): one
-// question (the modal of the editor) and the whole form (PUT /api/admin/family-form). The rules that need
-// the form already saved (questions the code reads, types, renamed options) are in
-// server/domain/questionnaires.ts.
+// The forms of the families as the administration builds them (/admin/famiglie/moduli): one question (the
+// modal of the editor) and the whole form (PUT /api/admin/forms/:key). The rules that need the form already
+// saved (questions the code reads, kinds of answer) are in server/domain/questionnaires.ts.
 import { z } from 'zod'
-import type { FormQuestion } from '../content/family-form'
-import { FORM_QUESTION_TYPES, type FormQuestionType } from '../utils/constants'
+import { FORMS } from '../content/forms'
+import { FORM_KEYS, type FormCondition, type FormKey, type FormOption, type FormQuestion } from '../types/forms'
+import { FORM_QUESTION_TYPES, FORM_RULE_OPS } from '../utils/constants'
+import { OTHER, conditionProblems, hasOptions, needsValues } from '../utils/forms'
 import { zRequiredText, zText } from './common'
 
-export const MAX_FORM_SECTIONS = 12
-export const MAX_FORM_QUESTIONS = 60
-export const MAX_QUESTION_OPTIONS = 30
-const OPTION_MAX = 120
+export const MAX_FORM_SECTIONS = 20
+export const MAX_FORM_QUESTIONS = 100
+export const MAX_QUESTION_OPTIONS = 50
+export const MAX_CONDITION_RULES = 8
+export const OPTION_MAX = 160
+/** A scale goes from 0 or 1 to at most this. */
+export const SCALE_MAX = 10
 
-export function hasOptions(type: FormQuestionType): boolean {
-  return type === 'select' || type === 'multiselect'
-}
+export const formKeySchema = z.enum(FORM_KEYS, { error: 'Modulo non trovato' })
 
-/**
- * The kinds of answer a question saved as `saved` can take (all, for a new one): its own, or long text for
- * short text. Any other change would leave the answers given wrong (long text holds more than short).
- */
-export function typesFor(saved: FormQuestionType | null): readonly FormQuestionType[] {
-  if (!saved) return FORM_QUESTION_TYPES
-  return saved === 'text' ? ['text', 'textarea'] : [saved]
-}
+/** The answers to a form, as they travel: which ones are right, the form says (shared/utils/forms.ts). */
+export const zFormAnswers = z.record(
+  z.string().max(80),
+  z.union([z.string().max(5000), z.array(z.string().max(300)).max(80), z.boolean(), z.number(), z.null()]),
+)
 
 /**
  * Ids of sections and questions: made by the editor, never shown; answers are stored under them, so never
@@ -34,74 +33,166 @@ const zFormId = z
   .regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/, { error: 'Identificativo non valido' })
   .refine(id => !(id in Object.prototype), { error: 'Identificativo non valido' })
 
-const sameOption = (a: string, b: string) => a.trim().toLocaleLowerCase('it') === b.trim().toLocaleLowerCase('it')
+/** Options keep the id they were born with, which for the first ones is their first label. */
+const zOptionId = z
+  .string()
+  .min(1)
+  .max(OPTION_MAX)
+  .refine(id => !id.startsWith(OTHER), { error: 'Identificativo non valido' })
+
+const ruleSchema = z
+  .object({
+    question: z.string().min(1).max(60),
+    op: z.enum(FORM_RULE_OPS),
+    values: z.array(z.string().max(OPTION_MAX)).max(MAX_QUESTION_OPTIONS).optional(),
+  })
+  .transform(({ values, ...rule }) => (needsValues(rule.op) ? { ...rule, values: values ?? [] } : rule))
+
+const conditionSchema = z
+  .object({ match: z.enum(['all', 'any']), rules: z.array(ruleSchema).max(MAX_CONDITION_RULES) })
+  // No rules is no condition.
+  .transform((condition): FormCondition | undefined => (condition.rules.length ? condition : undefined))
+  .optional()
+
+const optionSchema = z
+  .object({
+    id: zOptionId,
+    label: zRequiredText(OPTION_MAX),
+    alone: z.boolean().optional(),
+    canteen: zText(80).optional(),
+    showIf: conditionSchema,
+  })
+  .transform(({ alone, canteen, showIf, ...option }): FormOption => ({
+    ...option,
+    ...(alone ? { alone: true } : {}),
+    ...(canteen ? { canteen } : {}),
+    ...(showIf ? { showIf } : {}),
+  }))
+
+const sameLabel = (a: FormOption, b: FormOption) =>
+  a.label.trim().toLocaleLowerCase('it') === b.label.trim().toLocaleLowerCase('it')
+
+const zLimit = z.number({ error: 'Scrivi un numero' }).min(-1_000_000).max(1_000_000)
 
 export const formQuestionSchema = z
   .object({
     id: zFormId,
-    label: zRequiredText(300),
+    label: zRequiredText(500),
     type: z.enum(FORM_QUESTION_TYPES),
+    short: zText(120).optional(),
+    help: zText(1000).optional(),
+    required: z.boolean().optional(),
     options: z
-      .array(zRequiredText(OPTION_MAX))
+      .array(optionSchema)
       .max(MAX_QUESTION_OPTIONS, { error: `Al massimo ${MAX_QUESTION_OPTIONS} opzioni` })
       .optional(),
-    required: z.boolean().optional(),
-    help: zText(500).optional(),
+    other: z.boolean().optional(),
+    min: zLimit.optional(),
+    max: zLimit.optional(),
+    scale: z
+      .object({
+        min: z.number().int().min(0).max(1),
+        max: z.number().int().min(2).max(SCALE_MAX),
+        minLabel: zText(60).optional(),
+        maxLabel: zText(60).optional(),
+      })
+      .optional(),
+    showIf: conditionSchema,
   })
   .superRefine((question, ctx) => {
-    if (!hasOptions(question.type)) return
-    const options = question.options ?? []
-    if (options.length < 2) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['options'],
-        message: `«${question.label}» ha bisogno di almeno due opzioni`,
-      })
+    const { min, max } = question
+    if (hasOptions(question.type)) {
+      const options = question.options ?? []
+      if (!options.length || (options.length < 2 && !question.other)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['options'],
+          message: `«${question.label}» ha bisogno di almeno due opzioni`,
+        })
+      }
+      if (new Set(options.map(option => option.id)).size !== options.length) {
+        ctx.addIssue({ code: 'custom', path: ['options'], message: 'Due opzioni hanno lo stesso identificativo' })
+      }
+      const twice = options.find((option, i) => options.findIndex(other => sameLabel(other, option)) !== i)
+      if (twice) {
+        ctx.addIssue({ code: 'custom', path: ['options'], message: `L’opzione «${twice.label}» compare due volte` })
+      }
     }
-    const twice = options.find((option, i) => options.findIndex(other => sameOption(other, option)) !== i)
-    if (twice) {
-      ctx.addIssue({ code: 'custom', path: ['options'], message: `L’opzione «${twice}» compare due volte` })
+    const limited = question.type === 'number' || question.type === 'multiselect'
+    if (limited && min !== undefined && max !== undefined && min > max) {
+      ctx.addIssue({ code: 'custom', path: ['max'], message: 'Il massimo è più piccolo del minimo' })
+    }
+    if (question.type === 'multiselect' && [min, max].some(n => n !== undefined && (!Number.isInteger(n) || n < 1))) {
+      ctx.addIssue({ code: 'custom', path: ['min'], message: 'Il numero di scelte è intero, da 1 in su' })
+    }
+    if (question.type === 'multiselect' && min !== undefined) {
+      const most = (question.options?.length ?? 0) + (question.other ? 1 : 0)
+      if (min > most) ctx.addIssue({ code: 'custom', path: ['min'], message: `Le opzioni sono solo ${most}` })
     }
   })
-  // Stored without empty parts: no options outside a choice, no empty help, `required` only when true.
-  .transform(({ options, required, help, ...question }): FormQuestion => ({
-    ...question,
-    ...(hasOptions(question.type) ? { options } : {}),
-    ...(required ? { required: true } : {}),
-    ...(help ? { help } : {}),
-  }))
+  // Stored without empty parts, and only with what its kind of answer uses.
+  .transform((question): FormQuestion => {
+    const { id, label, type, short, help, required, options, other, min, max, scale, showIf } = question
+    const limited = type === 'number' || type === 'multiselect'
+    return {
+      id,
+      label,
+      type,
+      ...(short ? { short } : {}),
+      ...(help ? { help } : {}),
+      ...(required && type !== 'info' ? { required: true } : {}),
+      ...(hasOptions(type)
+        ? { options: type === 'multiselect' ? options : options?.map(({ alone: _, ...option }) => option) }
+        : {}),
+      ...(hasOptions(type) && other ? { other: true } : {}),
+      ...(limited && min !== undefined ? { min } : {}),
+      ...(limited && max !== undefined ? { max } : {}),
+      ...(type === 'scale'
+        ? {
+            scale: {
+              min: scale?.min ?? 1,
+              max: scale?.max ?? 5,
+              ...(scale?.minLabel ? { minLabel: scale.minLabel } : {}),
+              ...(scale?.maxLabel ? { maxLabel: scale.maxLabel } : {}),
+            },
+          }
+        : {}),
+      ...(showIf ? { showIf } : {}),
+    }
+  })
 
 const formSectionSchema = z
   .object({
     id: zFormId,
-    title: zRequiredText(120),
-    description: zText(500).optional(),
+    title: zRequiredText(160),
+    description: zText(1000).optional(),
+    showIf: conditionSchema,
     questions: z.array(formQuestionSchema).max(MAX_FORM_QUESTIONS),
   })
-  .transform(({ description, ...section }) => ({ ...section, ...(description ? { description } : {}) }))
+  .transform(({ description, showIf, ...section }) => ({
+    ...section,
+    ...(description ? { description } : {}),
+    ...(showIf ? { showIf } : {}),
+  }))
 
-/** An option the editor renamed: the answers that chose `from` now say `to`. */
-const renameSchema = z.object({
-  questionId: zFormId,
-  from: z.string().max(OPTION_MAX),
-  to: z.string().trim().max(OPTION_MAX),
-})
-export type OptionRename = z.output<typeof renameSchema>
+const textSchema = z
+  .object({ label: zRequiredText(1000), help: zText(1000).optional() })
+  .transform(({ label, help }) => (help ? { label, help } : { label }))
 
-/** PUT /api/admin/family-form: the whole form, with the revision it was loaded at. */
-export const familyFormSaveSchema = z
+/** PUT /api/admin/forms/:key: the whole form, with the revision it was loaded at. */
+export const formSaveSchema = z
   .object({
+    key: formKeySchema,
     revision: z.number().int().min(0),
     sections: z
       .array(formSectionSchema)
       .min(1, { error: 'Il modulo ha bisogno di almeno una sezione' })
       .max(MAX_FORM_SECTIONS, { error: `Al massimo ${MAX_FORM_SECTIONS} sezioni` }),
-    renames: z.array(renameSchema).max(500).default([]),
+    texts: z.record(z.string().max(40), textSchema).default({}),
   })
-  .superRefine(({ sections }, ctx) => {
+  .superRefine(({ key, sections, texts }, ctx) => {
     const sectionIds = new Set<string>()
     const questionIds = new Set<string>()
-    let total = 0
     for (const section of sections) {
       if (sectionIds.has(section.id)) {
         ctx.addIssue({ code: 'custom', message: 'Due sezioni hanno lo stesso identificativo' })
@@ -118,12 +209,17 @@ export const familyFormSaveSchema = z
           ctx.addIssue({ code: 'custom', message: `La domanda «${question.label}» compare due volte` })
         }
         questionIds.add(question.id)
-        total++
       }
     }
-    if (total > MAX_FORM_QUESTIONS) {
+    if (questionIds.size > MAX_FORM_QUESTIONS) {
       ctx.addIssue({ code: 'custom', message: `Al massimo ${MAX_FORM_QUESTIONS} domande in tutto il modulo` })
     }
+    for (const message of conditionProblems(sections, FORMS[key].sources)) ctx.addIssue({ code: 'custom', message })
+    if (Object.keys(texts).some(id => !FORMS[key].texts.some(text => text.id === id))) {
+      ctx.addIssue({ code: 'custom', message: 'Un testo non è di questo modulo' })
+    }
   })
-export type FamilyFormSaveInput = z.input<typeof familyFormSaveSchema>
-export type FamilyFormSaveValues = z.output<typeof familyFormSaveSchema>
+export type FormSaveInput = z.input<typeof formSaveSchema>
+export type FormSaveValues = z.output<typeof formSaveSchema>
+
+export type { FormKey }

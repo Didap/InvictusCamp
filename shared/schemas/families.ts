@@ -1,10 +1,10 @@
 // Schemas of the families area (A3), shared by the forms (UForm) and the API (parseBody, parseQuery),
-// plus the pure rules of the questionnaire and of the health details, used on both sides.
+// plus the pure rules of the health details, used on both sides. The questions are the administration's: which
+// answers are right, the form says (shared/utils/forms.ts).
 import { z } from 'zod'
-import type { FormQuestion } from '../content/family-form'
-import { ALLERGIES, DIETS, DISABILITY_CHOICES, type Choice, type DisabilityChoiceKey } from '../content/member-form'
+import { ALLERGIES, DIETS, type Choice } from '../content/member-form'
 import type { MemberHealth } from '../types/families'
-import type { DisabilityInfo, FormAnswers, UsefulInfo } from '../types/domain'
+import type { UsefulInfo } from '../types/domain'
 import {
   FAMILY_FORM_STATUSES,
   GUEST_AGE,
@@ -16,6 +16,7 @@ import {
   type PersonalDocumentCategory,
 } from '../utils/constants'
 import { missingRelationship } from '../utils/format'
+import { isAnswered } from '../utils/forms'
 import { changedKeys } from '../utils/plain'
 import {
   blankAsMissing,
@@ -32,6 +33,7 @@ import {
   zText,
   zUuid,
 } from './common'
+import { zFormAnswers } from './questionnaires'
 
 /** Family name, residence and phone, as the administration edits them on the family's behalf. */
 export const familyProfileSchema = z.object({
@@ -135,91 +137,13 @@ export const familyDataFieldsSchema = familyProfileSchema.extend({
   healthConsent: z.boolean().default(false),
 })
 
-const zAnswer = z.union([z.string().max(5000), z.array(z.string().max(300)).max(50), z.boolean(), z.null()])
-
 /** PUT /api/family/profile: the family data with the answers to the questions. */
 export const familyDataSchema = familyDataFieldsSchema.extend({
-  answers: z.record(z.string().max(80), zAnswer),
+  answers: zFormAnswers,
   /** The revision of the questionnaire the answers are for: another one means it changed meanwhile (409). */
   formRevision: z.number().int().min(0).optional(),
 })
 export type FamilyDataInput = z.output<typeof familyDataSchema>
-
-const TEXT_MAX = { text: 300, textarea: 4000 } as const
-
-/** True when a question has an answer (a ticked "no" counts, an empty text does not). */
-export function isAnswered(value: FormAnswers[string] | undefined): boolean {
-  if (value === undefined || value === null) return false
-  if (typeof value === 'string') return value.trim() !== ''
-  if (Array.isArray(value)) return value.length > 0
-  return true
-}
-
-/**
- * The answers worth keeping: questions of the current questionnaire (`questions`) only, values checked
- * against their type and options, empty answers dropped. `invalid` lists the questions with a wrong value.
- */
-export function normalizeFormAnswers(
-  answers: FormAnswers,
-  questions: readonly FormQuestion[],
-): { answers: FormAnswers; invalid: FormQuestion[] } {
-  const clean: FormAnswers = {}
-  const invalid: FormQuestion[] = []
-  for (const question of questions) {
-    const value = answers[question.id]
-    if (value === undefined || value === null) continue
-    if (question.type === 'text' || question.type === 'textarea') {
-      if (typeof value !== 'string' || value.trim().length > TEXT_MAX[question.type]) invalid.push(question)
-      else if (value.trim()) clean[question.id] = value.trim()
-    } else if (question.type === 'select') {
-      if (value === '') continue
-      if (typeof value !== 'string' || !question.options?.includes(value)) invalid.push(question)
-      else clean[question.id] = value
-    } else if (question.type === 'multiselect') {
-      if (!Array.isArray(value) || value.some(option => !question.options?.includes(option))) invalid.push(question)
-      else {
-        // In the order of the options, each once.
-        const picked = (question.options ?? []).filter(option => value.includes(option))
-        if (picked.length) clean[question.id] = picked
-      }
-    } else if (typeof value !== 'boolean') invalid.push(question)
-    else clean[question.id] = value
-  }
-  return { answers: clean, invalid }
-}
-
-/** Required questions still without an answer. */
-export function missingRequiredQuestions(answers: FormAnswers, questions: readonly FormQuestion[]): FormQuestion[] {
-  return questions.filter(question => question.required && !isAnswered(answers[question.id]))
-}
-
-/**
- * The stored answers that still fit the questions, as the family's form shows them: a choice taken out of
- * the options goes (from a multiple choice, the others stay), and so does an answer of another kind.
- */
-export function fitAnswers(answers: FormAnswers, questions: readonly FormQuestion[]): FormAnswers {
-  const fit: FormAnswers = {}
-  for (const question of questions) {
-    const value = Object.hasOwn(answers, question.id) ? answers[question.id] : undefined
-    const options = question.options ?? []
-    if (question.type === 'multiselect') {
-      if (Array.isArray(value)) fit[question.id] = value.filter(option => options.includes(option))
-    } else if (question.type === 'boolean') {
-      if (typeof value === 'boolean') fit[question.id] = value
-    } else if (typeof value === 'string' && (question.type !== 'select' || options.includes(value))) {
-      fit[question.id] = value
-    }
-  }
-  return fit
-}
-
-/**
- * The required questions a family that confirmed its data must still answer, after the administration
- * changed the form: new ones, ones made required, ones whose chosen option was taken out.
- */
-export function questionsToAnswer(answers: FormAnswers, questions: readonly FormQuestion[]): number {
-  return missingRequiredQuestions(fitAnswers(answers, questions), questions).length
-}
 
 // ─── Members and health details ─────────────────────────────────────────────────────────────────────
 
@@ -227,17 +151,14 @@ export function questionsToAnswer(answers: FormAnswers, questions: readonly Form
 const zChoice = (options: readonly Choice[]) =>
   z.string().refine(value => options.some(option => option.value === value), { error: 'Scelta non valida' })
 export const zChoices = (options: readonly Choice[]) => z.array(zChoice(options)).max(options.length)
-const zDetail = zText(2000).optional()
-
-export const disabilityInfoSchema = z.object({
-  ...(Object.fromEntries(DISABILITY_CHOICES.map(field => [field.key, zChoices(field.options).optional()])) as Record<
-    DisabilityChoiceKey,
-    z.ZodOptional<ReturnType<typeof zChoices>>
-  >),
-  foodSelectivity: zDetail,
-  notes: zDetail,
+/** «Informazioni utili» of a member: their keys, the values as the form of the cards has them. */
+const usefulInfoShape = z.object({
+  allergies: z.array(z.string().max(300)).max(80).optional(),
+  diet: z.string().max(300).optional(),
+  notes: z.string().max(5000).optional(),
 })
 
+/** «Informazioni utili» of the staff: the fixed lists. */
 export const usefulInfoSchema = z.object({
   allergies: zChoices(ALLERGIES).optional(),
   /** '' is no preference. */
@@ -245,24 +166,16 @@ export const usefulInfoSchema = z.object({
   notes: zText(1000).optional(),
 })
 
-export const memberHealthSchema = z
-  .object({
-    hasDisability: z.boolean(),
-    disability: disabilityInfoSchema.nullable().optional(),
-    info: usefulInfoSchema.nullable().optional(),
-  })
-  .superRefine((health, ctx) => {
-    if (!health.hasDisability) return
-    for (const { key, options } of DISABILITY_CHOICES) {
-      const chosen: string[] = health.disability?.[key] ?? []
-      const alone = options.find(option => 'exclusive' in option && chosen.includes(option.value))
-      if (!chosen.length) {
-        ctx.addIssue({ code: 'custom', path: ['disability', key], message: 'Scegli almeno una risposta' })
-      } else if (alone && chosen.length > 1) {
-        ctx.addIssue({ code: 'custom', path: ['disability', key], message: `«${alone.label}» va scelto da solo` })
-      }
-    }
-  })
+/**
+ * The health answers of a card, where they are stored (MemberAnswerColumns): checked against the form of the
+ * member cards by the domain, and by the modal with the same rules.
+ */
+export const memberHealthSchema = z.object({
+  hasDisability: z.boolean(),
+  disability: zFormAnswers.nullable().optional(),
+  info: usefulInfoShape.nullable().optional(),
+  answers: zFormAnswers.nullable().optional(),
+})
 
 /**
  * A member of the family; everyone's birth date is required. `health` is accepted only with the consent;
@@ -277,6 +190,8 @@ const memberFields = z.object({
   kind: z.enum(MEMBER_KINDS, { error: 'Indica se è un adulto o un ragazzo o ragazza' }),
   isReferent: z.boolean().default(false),
   health: memberHealthSchema.optional(),
+  /** The revision of the form of the cards the answers are for: another one means it changed meanwhile (409). */
+  formRevision: z.number().int().min(0).optional(),
 })
 const relationshipFields = memberFields.pick({ kind: true, relationship: true, health: true })
 
@@ -299,7 +214,7 @@ export const memberSchema = memberFields
   )
 export type MemberInput = z.output<typeof memberSchema>
 
-export const NO_HEALTH: MemberHealth = { hasDisability: false, disability: null, info: null }
+export const NO_HEALTH: MemberHealth = { hasDisability: false, disability: null, info: null, answers: {} }
 
 /** The keys picked, in the order of the options, each once. */
 export function picked(options: readonly Choice[], chosen: readonly string[] | undefined): string[] {
@@ -328,26 +243,10 @@ export function usefulInfoForm(info: UsefulInfo | null | undefined): UsefulInfoF
   return { allergies: [...(info?.allergies ?? [])], diet: info?.diet ?? '', notes: info?.notes ?? '' }
 }
 
-/**
- * Health data as it is stored: the disability details only for a person with a condition, choices in the
- * order of the options, empty values dropped.
- */
-export function normalizeHealth(
-  input: { hasDisability: boolean; disability?: DisabilityInfo | null; info?: UsefulInfo | null } | null | undefined,
-): MemberHealth {
-  const info = normalizeUsefulInfo(input?.info)
-  if (!input?.hasDisability) return { ...NO_HEALTH, info }
-  const details = input.disability
-  const disability = compact<DisabilityInfo>({
-    ...Object.fromEntries(DISABILITY_CHOICES.map(field => [field.key, picked(field.options, details?.[field.key])])),
-    foodSelectivity: details?.foodSelectivity?.trim(),
-    notes: details?.notes?.trim(),
-  })
-  return { hasDisability: true, disability, info }
-}
-
 export function hasHealthData(health: MemberHealth): boolean {
-  return health.hasDisability || Boolean(health.disability) || Boolean(health.info)
+  return (
+    health.hasDisability || Boolean(health.disability) || Boolean(health.info) || Object.keys(health.answers).length > 0
+  )
 }
 
 /** The names (never the values) of the health fields that differ: the data of `member.health_update`. */
@@ -356,6 +255,7 @@ export function healthChangedFields(before: MemberHealth, after: MemberHealth): 
     ...(before.hasDisability !== after.hasDisability ? ['hasDisability'] : []),
     ...changedKeys(before.disability, after.disability),
     ...changedKeys(before.info, after.info).map(key => `info.${key}`),
+    ...changedKeys(before.answers, after.answers).map(key => `answers.${key}`),
   ]
 }
 
@@ -412,9 +312,6 @@ export const GUEST_AGE_FILTERS = [
 /** The members filter stops here: the last choice is «6 o più». */
 export const MEMBERS_FILTER_MAX = 6
 
-/** The «Tipologia» choices: the filter by type of condition. */
-export const CONDITIONS = DISABILITY_CHOICES.find(field => field.key === 'conditions')!.options
-
 /** GET /api/admin/families (and its CSV export). */
 export const adminFamilyListQuerySchema = zListQuery.extend({
   formStatus: z.enum(FAMILY_FORM_STATUSES).optional(),
@@ -423,7 +320,7 @@ export const adminFamilyListQuerySchema = zListQuery.extend({
   /** How many young people with a condition (the list shows only their ages). */
   disability: z.enum(DISABILITY_COUNT_FILTERS.map(filter => filter.value)).optional(),
   /** A type of condition («Tipologia»): health data, so the filter is audited and the list never shows it. */
-  condition: zChoice(CONDITIONS).optional(),
+  condition: z.string().trim().min(1).max(160).optional(),
   ageRange: z.enum(GUEST_AGE_FILTERS.map(filter => filter.value)).optional(),
   /** Members of the family; MEMBERS_FILTER_MAX means that many or more. */
   members: z.coerce.number().int().min(1).max(MEMBERS_FILTER_MAX).optional(),

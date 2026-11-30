@@ -7,7 +7,7 @@ import { plural } from './format'
 
 const byName = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
 
-/** The features asked for in the answer "Esigenze per l'alloggio" (stored as labels). */
+/** The features asked for in the answer "Esigenze per l'alloggio" (option ids, ACCOMMODATION_NEED_LABELS). */
 export function accommodationNeeds(answer: FormAnswers[string] | undefined): LodgingFeature[] {
   const labels = Array.isArray(answer) ? answer : []
   return LODGING_FEATURES.filter(feature => labels.includes(ACCOMMODATION_NEED_LABELS[feature]))

@@ -17,7 +17,7 @@ const withHealth = computed(() => members.value.filter(member => member.health &
 const confirmed = computed(() => data.value?.formStatus === 'submitted')
 const toComplete = computed(() => members.value.filter(member => member.toComplete))
 /** The first card to fill in carries the one primary button of the page. */
-const nextCardId = computed(() => toComplete.value[0]?.id)
+const nextCardId = computed(() => toComplete.value[0]?.id ?? members.value.find(member => member.questionsToAnswer)?.id)
 
 const description = computed(() => {
   const people = plural(members.value.length, 'persona', 'persone')
@@ -136,6 +136,13 @@ async function remove(member: OwnFamilyMember) {
                 icon="i-lucide-file-pen-line"
                 label="Da compilare"
               />
+              <UBadge
+                v-else-if="member.questionsToAnswer"
+                color="warning"
+                variant="subtle"
+                icon="i-lucide-message-circle-question"
+                :label="plural(member.questionsToAnswer, 'domanda nuova', 'domande nuove')"
+              />
             </p>
             <p class="text-sm text-muted">{{ summary(member) }}</p>
             <p v-if="member.hasIdDocument" class="mt-1 flex items-center gap-1.5 text-sm text-muted">
@@ -201,11 +208,14 @@ async function remove(member: OwnFamilyMember) {
     </IcSection>
 
     <FamiliesMemberFormModal
+      v-if="data"
       v-model:open="formOpen"
       :member="editing"
       :consent="consent"
       :reference="reference"
+      :form="data.form"
       @saved="refresh"
+      @stale="refresh"
     />
     <UModal
       v-model:open="idOpen"

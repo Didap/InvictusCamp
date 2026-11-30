@@ -180,9 +180,25 @@ export const PROGRAMME_BLOCK_KINDS = [
 ] as const
 export type ProgrammeBlockKind = (typeof PROGRAMME_BLOCK_KINDS)[number]
 
-/** The kinds of question of the questionnaire «Dati della famiglia» (shared/content/family-form.ts). */
-export const FORM_QUESTION_TYPES = ['text', 'textarea', 'select', 'multiselect', 'boolean'] as const
+/** The kinds of question of the forms the administration builds (shared/types/forms.ts). */
+export const FORM_QUESTION_TYPES = [
+  'text',
+  'textarea',
+  'select',
+  'dropdown',
+  'multiselect',
+  'boolean',
+  'scale',
+  'number',
+  'date',
+  'time',
+  'info',
+] as const
 export type FormQuestionType = (typeof FORM_QUESTION_TYPES)[number]
+
+/** How a condition of a form compares an answer (shared/utils/forms.ts). */
+export const FORM_RULE_OPS = ['is', 'not', 'atLeast', 'atMost', 'answered', 'empty'] as const
+export type FormRuleOp = (typeof FORM_RULE_OPS)[number]
 
 /**
  * The activity groups: the families of a session are split among them (docs/spec.md 3.12) and they rotate
@@ -462,7 +478,13 @@ const formQuestionType: Record<FormQuestionType, EnumMeta> = {
     label: 'Scelta singola',
     icon: 'i-lucide-circle-dot',
     color: 'neutral',
-    description: 'Una sola opzione tra quelle che scrivi.',
+    description: 'Una sola opzione, tutte in vista.',
+  },
+  dropdown: {
+    label: 'Menu a tendina',
+    icon: 'i-lucide-chevron-down',
+    color: 'neutral',
+    description: 'Una sola opzione, scelta da un menu: comodo quando sono tante.',
   },
   multiselect: {
     label: 'Scelta multipla',
@@ -471,6 +493,30 @@ const formQuestionType: Record<FormQuestionType, EnumMeta> = {
     description: 'Una o più opzioni tra quelle che scrivi.',
   },
   boolean: { label: 'Sì o no', icon: 'i-lucide-toggle-left', color: 'neutral', description: 'Due risposte: Sì, No.' },
+  scale: {
+    label: 'Scala',
+    icon: 'i-lucide-gauge',
+    color: 'neutral',
+    description: 'Un voto, per esempio da 1 a 5.',
+  },
+  number: { label: 'Numero', icon: 'i-lucide-hash', color: 'neutral', description: 'Solo un numero.' },
+  date: { label: 'Data', icon: 'i-lucide-calendar', color: 'neutral', description: 'Un giorno dal calendario.' },
+  time: { label: 'Orario', icon: 'i-lucide-clock', color: 'neutral', description: 'Un’ora del giorno.' },
+  info: {
+    label: 'Testo da leggere',
+    icon: 'i-lucide-info',
+    color: 'neutral',
+    description: 'Un avviso o una spiegazione: la famiglia non risponde.',
+  },
+}
+
+const formRuleOp: Record<FormRuleOp, EnumMeta> = {
+  is: { label: 'è', icon: 'i-lucide-equal', color: 'neutral' },
+  not: { label: 'non è', icon: 'i-lucide-equal-not', color: 'neutral' },
+  atLeast: { label: 'è almeno', icon: 'i-lucide-chevron-right', color: 'neutral' },
+  atMost: { label: 'è al massimo', icon: 'i-lucide-chevron-left', color: 'neutral' },
+  answered: { label: 'ha una risposta', icon: 'i-lucide-check', color: 'neutral' },
+  empty: { label: 'non ha risposta', icon: 'i-lucide-circle', color: 'neutral' },
 }
 
 const lodgingLocation: Record<LodgingLocation, EnumMeta> = {
@@ -517,6 +563,7 @@ const lodgingFeature: Record<LodgingFeature, EnumMeta> = {
 export const ENUM_META = {
   programmeBlockKind,
   formQuestionType,
+  formRuleOp,
   userRole,
   userStatus,
   sessionStatus,

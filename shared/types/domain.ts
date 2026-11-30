@@ -1,3 +1,4 @@
+import type { FormAnswers } from './forms'
 import type {
   ConvocationStatus,
   ParticipationKind,
@@ -7,25 +8,17 @@ import type {
   StaffTeam,
 } from '../utils/constants'
 
-/**
- * Answers to the questions of the family data (shared/content/family-form.ts), keyed by question id.
- */
-export type FormAnswers = Record<string, string | string[] | boolean | null>
+export type { FormAnswers } from './forms'
 
 /**
  * Health details of a young person with a condition (special category data: visible to the family itself
- * and to the administration only). The choices are keys of shared/content/member-form.ts, DISABILITY_CHOICES.
+ * and to the administration only): the answers to the questions of DISABILITY_IDS
+ * (shared/content/member-form.ts), a choice as the id of its option. The code reads the two named here.
  */
-export interface DisabilityInfo {
+export type DisabilityInfo = FormAnswers & {
   conditions?: string[]
-  support?: string[]
-  mobility?: string[]
-  communication?: string[]
-  care?: string[]
-  /** Selettività alimentare: the one text the camp asks. */
+  /** Selettività alimentare: the canteen reads it. */
   foodSelectivity?: string
-  /** Anything else; also where the free texts written before the choices were kept. */
-  notes?: string
 }
 
 /**

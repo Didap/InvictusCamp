@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import type { FormError } from '@nuxt/ui'
-import { formQuestions } from '#shared/content/family-form'
+import { familyContext, formText } from '#shared/content/forms'
 import {
   COMPOSITION_GROUPS,
   familyDataFieldsSchema,
   GUEST_MISSING_MESSAGE,
   guestsMin,
   MAX_MEMBERS_OF_A_KIND,
-  missingRequiredQuestions,
-  questionsToAnswer,
   type FamilyComposition,
 } from '#shared/schemas/families'
-import type { FamilyDataResult, FamilyFormView, FamilyProfileDto } from '#shared/types/families'
+import type { FamilyDataResult, FamilyProfileDto } from '#shared/types/families'
+import type { FormView } from '#shared/types/forms'
 import { residenceForm } from '#shared/schemas/common'
+import { questionsToAnswer } from '#shared/utils/forms'
 import { formatDateTime, plural, surnameOf } from '#shared/utils/format'
-import { answerFields, fieldAnswers, type AnswerFields } from '~/utils/family-form'
 import { focusFirstError } from '~/utils/errors'
 
 // The family data (docs/spec.md, 3.8): the first form of the family, editable afterwards. Confirming it
@@ -24,11 +23,19 @@ import { focusFirstError } from '~/utils/errors'
 const api = useApi()
 const [{ data: profile }, { data: form, error: formError, refresh: refreshForm }] = await Promise.all([
   useApiFetch<FamilyProfileDto>('/api/family/profile'),
-  // The questions as the administration set them (/admin/famiglie/modulo), with their revision.
-  useApiFetch<FamilyFormView>('/api/family/form'),
+  // The questions and the words as the administration set them (/admin/famiglie/moduli), with their revision.
+  useApiFetch<FormView>('/api/family/form'),
 ])
 const sections = computed(() => form.value?.sections ?? [])
-const questions = computed(() => formQuestions(sections.value))
+/** The words of a fixed field. */
+const words = (id: string) => formText('family', form.value?.texts, id)
+const residenceWords = computed(() => ({
+  address: words('address'),
+  city: words('city'),
+  postalCode: words('postalCode'),
+  region: words('region'),
+  province: words('province'),
+}))
 
 const submitted = computed(() => profile.value?.formStatus === 'submitted')
 const filledCards = computed<FamilyComposition>(
@@ -55,13 +62,23 @@ const newGuests = computed(() =>
   Math.max(0, (state.composition.youngWithCondition ?? 0) - (profile.value?.cards.youngWithCondition ?? 0)),
 )
 const guestLabel = (i: number) =>
-  newGuests.value > 1 ? `Nome del ragazzo o della ragazza ${i + 1}` : 'Nome del ragazzo o della ragazza'
+  newGuests.value > 1 ? `${words('guestName').label} ${i + 1}` : words('guestName').label
 
-// The answers to the questions (app/utils/family-form.ts).
-const fields = reactive<AnswerFields>(answerFields(questions.value, profile.value?.formAnswers))
+const { fields, typed, visible, load, answers, problems } = useFormAnswers({
+  key: 'family',
+  sections: () => sections.value,
+  context: () => familyContext(state),
+})
+load(profile.value?.formAnswers)
 /** Required questions to answer because the form changed after the family confirmed its data. */
 const toAnswer = computed(() =>
-  submitted.value ? questionsToAnswer(profile.value?.formAnswers ?? {}, questions.value) : 0,
+  submitted.value && profile.value
+    ? questionsToAnswer(
+        profile.value.formAnswers,
+        sections.value,
+        familyContext({ composition: profile.value.cards, region: profile.value.region }),
+      )
+    : 0,
 )
 
 // Loaded once: a save updates `profile` without overwriting what is being typed.
@@ -76,18 +93,16 @@ if (profile.value) {
   })
 }
 
-const answers = () => fieldAnswers(questions.value, fields)
-
 /** The administration changed the form meanwhile: the new questions, keeping what was typed where it fits. */
 async function reloadQuestions() {
-  const typed = answers()
+  const before = typed.value
   await refreshForm()
-  Object.assign(fields, answerFields(questions.value, typed))
+  load(before)
 }
 
 /** Under a number that cannot go lower: a person whose card is filled in leaves from the Componenti page. */
 function fieldHelp(field: (typeof COMPOSITION_GROUPS)[number]): string | undefined {
-  const help = 'help' in field ? field.help : undefined
+  const { help } = words(field.key)
   const filled = filledCards.value[field.key]
   if (!submitted.value || !filled) return help
   const note = `${plural(filled, 'scheda compilata', 'schede compilate')}: per toglierle usa la pagina Componenti.`
@@ -100,10 +115,7 @@ const needsConsent = computed(
 )
 
 function validate(): FormError[] {
-  const errors: FormError[] = missingRequiredQuestions(answers(), questions.value).map(question => ({
-    name: question.id,
-    message: 'Rispondi a questa domanda',
-  }))
+  const errors: FormError[] = problems()
   if ((state.composition.youngWithCondition ?? 0) < guestsAtLeast.value) {
     errors.push({ name: 'composition.youngWithCondition', message: GUEST_MISSING_MESSAGE })
   }
@@ -162,8 +174,8 @@ async function save() {
       color="info"
       variant="subtle"
       icon="i-lucide-info"
-      title="Il primo passo per partecipare al camp"
-      description="Quando confermi questi dati, creiamo una scheda per ogni persona della tua famiglia: poi la completi con il nome e la data di nascita."
+      :title="words('intro').label"
+      :description="words('intro').help"
     />
     <UAlert
       v-else-if="toAnswer"
@@ -200,33 +212,30 @@ async function save() {
       @submit="save"
       @error="focusFirstError"
     >
-      <IcSection title="La famiglia">
+      <IcSection :title="words('family').label" :description="words('family').help">
         <div class="space-y-5">
-          <UFormField
-            label="Cognome della famiglia"
-            name="name"
-            required
-            help="Per esempio «Rossi»: negli elenchi del camp appare come «Famiglia Rossi»."
-          >
+          <UFormField :label="words('name').label" name="name" required :help="words('name').help">
             <UInput v-model="state.name" class="w-full" />
           </UFormField>
-          <UFormField label="Telefono" name="phone" required>
+          <UFormField :label="words('phone').label" name="phone" required :help="words('phone').help">
             <UInput v-model="state.phone" type="tel" autocomplete="tel" class="w-full" />
           </UFormField>
         </div>
       </IcSection>
 
-      <IcSection title="Residenza">
-        <IcResidenceFields v-model="state" required />
+      <IcSection :title="words('residence').label" :description="words('residence').help">
+        <IcResidenceFields v-model="state" required :texts="residenceWords" />
       </IcSection>
 
-      <IcSection
-        title="Il nucleo familiare"
-        description="Per aggiungere una persona premi sul tasto «+». Per ogni persona del nucleo familiare è prevista una scheda personale. Per rimuovere una persona dal nucleo familiare premi sul tasto «-»."
-      >
+      <IcSection :title="words('composition').label" :description="words('composition').help">
         <div class="space-y-5">
           <template v-for="field in COMPOSITION_GROUPS" :key="field.key">
-            <UFormField :label="field.label" :help="fieldHelp(field)" :name="`composition.${field.key}`" required>
+            <UFormField
+              :label="words(field.key).label"
+              :help="fieldHelp(field)"
+              :name="`composition.${field.key}`"
+              required
+            >
               <UInputNumber
                 v-model="state.composition[field.key]"
                 :min="minOf(field.key)"
@@ -264,7 +273,7 @@ async function save() {
         </div>
       </IcSection>
 
-      <FamiliesFormQuestions :sections="sections" :fields="fields" />
+      <FamiliesFormQuestions :sections="visible" :fields="fields" />
 
       <div class="flex justify-end pt-6">
         <UButton

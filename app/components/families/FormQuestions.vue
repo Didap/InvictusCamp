@@ -1,58 +1,50 @@
 <script setup lang="ts">
-import type { FormSection } from '#shared/content/family-form'
-import { YES_NO_ITEMS } from '#shared/utils/constants'
-import type { AnswerFields } from '~/utils/family-form'
+import type { FormSection } from '#shared/types/forms'
+import type { AnswerFields } from '~/utils/form-answers'
 
-// The sections of the questionnaire «Dati della famiglia», one IcSection each: in the family's form
-// (/famiglia/profilo, inside its UForm, which shows the errors by question id) and in the preview of the
-// editor (/admin/famiglie/modulo). `fields` is filled in place.
-defineProps<{ sections: FormSection[]; fields: AnswerFields }>()
+// The sections of a form the administration builds, as they show for what is typed so far (useFormAnswers):
+// one IcSection each, or one bordered group each in a modal. Inside a UForm, which shows the errors by question
+// id; `fields` is filled in place. `text` fills in the placeholders of the words ({nome}).
+withDefaults(
+  defineProps<{
+    sections: readonly FormSection[]
+    fields: AnswerFields
+    layout?: 'sections' | 'groups'
+    text?: (value: string) => string
+  }>(),
+  { layout: 'sections', text: undefined },
+)
 </script>
 
 <template>
-  <IcSection v-for="section in sections" :key="section.id" :title="section.title" :description="section.description">
-    <div class="space-y-6">
-      <UFormField
+  <template v-for="section in sections" :key="section.id">
+    <fieldset v-if="layout === 'groups'" class="space-y-5 rounded-lg border border-default p-4">
+      <legend class="px-1 font-semibold text-highlighted">{{ text ? text(section.title) : section.title }}</legend>
+      <p v-if="section.description" class="max-w-prose text-sm whitespace-pre-line text-muted">
+        {{ text ? text(section.description) : section.description }}
+      </p>
+      <FamiliesFormQuestionField
         v-for="question in section.questions"
         :key="question.id"
-        :name="question.id"
-        :label="question.label"
-        :help="question.help"
-        :required="question.required"
-        :hint="question.required ? undefined : 'Facoltativo'"
-      >
-        <UInput v-if="question.type === 'text'" v-model="fields.texts[question.id]" class="w-full" />
-        <UTextarea
-          v-else-if="question.type === 'textarea'"
-          v-model="fields.texts[question.id]"
-          autoresize
-          :rows="3"
-          class="w-full"
+        :question="question"
+        :fields="fields"
+        :text="text"
+      />
+    </fieldset>
+    <IcSection
+      v-else
+      :title="text ? text(section.title) : section.title"
+      :description="section.description && text ? text(section.description) : section.description"
+    >
+      <div class="space-y-6">
+        <FamiliesFormQuestionField
+          v-for="question in section.questions"
+          :key="question.id"
+          :question="question"
+          :fields="fields"
+          :text="text"
         />
-        <!-- A group is named by its legend: the label above does not reach the options. -->
-        <URadioGroup
-          v-else-if="question.type === 'select'"
-          v-model="fields.texts[question.id]"
-          :items="question.options"
-          :legend="question.label"
-          :ui="{ legend: 'sr-only' }"
-        />
-        <UCheckboxGroup
-          v-else-if="question.type === 'multiselect'"
-          v-model="fields.choices[question.id]"
-          :items="question.options"
-          :legend="question.label"
-          :ui="{ legend: 'sr-only' }"
-        />
-        <URadioGroup
-          v-else
-          v-model="fields.yesNo[question.id]"
-          :items="YES_NO_ITEMS"
-          orientation="horizontal"
-          :legend="question.label"
-          :ui="{ legend: 'sr-only' }"
-        />
-      </UFormField>
-    </div>
-  </IcSection>
+      </div>
+    </IcSection>
+  </template>
 </template>

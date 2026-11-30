@@ -1,31 +1,28 @@
 <script setup lang="ts">
-import {
-  CHOICES_UI,
-  DISABILITY_CHOICES,
-  HEALTH_LABELS,
-  type Choice,
-  type DisabilityChoiceKey,
-} from '#shared/content/member-form'
-import { memberSchema, usefulInfoForm, type UsefulInfoForm } from '#shared/schemas/families'
+import { formText, memberContext } from '#shared/content/forms'
+import { joinMemberAnswers, splitMemberAnswers } from '#shared/content/member-form'
+import { memberSchema } from '#shared/schemas/families'
 import type { OwnFamilyMember } from '#shared/types/families'
+import type { FormView } from '#shared/types/forms'
 import { YES_NO_ITEMS, type MemberKind, type MemberRelationship } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { fullName, isEmptyCard, isYoungWithCondition } from '#shared/utils/format'
+import { focusFirstError } from '~/utils/errors'
 
-// Adds or edits a member of the signed-in family. The health fields appear only with the consent
-// (docs/spec.md, 3.8); without it the request carries no health data at all.
-// The options as plain strings, once: the form holds the keys before the schema checks them.
-const DISABILITY_FIELDS = DISABILITY_CHOICES.map(field => ({ ...field, items: [...field.options] as Choice[] }))
-/** Lists of choices in two columns from the tablet up. */
-
+// Adds or edits a member of the signed-in family. The questions after the fixed fields are the form of the
+// cards, as the administration built it (docs/spec.md, 3.8): health data, so they appear only with the consent;
+// without it the request carries no health data at all.
 const props = defineProps<{
   member: OwnFamilyMember | null
   consent: boolean
   /** The first names of the young people with a condition, «Luca e Sara»: the relationship is to them. */
   reference: string
+  /** The form of the cards, with its revision. */
+  form: FormView
 }>()
 const open = defineModel<boolean>('open', { default: false })
-const emit = defineEmits<{ saved: [] }>()
+/** `stale`: the form changed meanwhile, the page loads the new one. */
+const emit = defineEmits<{ saved: []; stale: [] }>()
 
 interface State {
   firstName: string
@@ -34,15 +31,10 @@ interface State {
   relationship: MemberRelationship | undefined
   kind: MemberKind | undefined
   isReferent: boolean
-  health: {
-    hasDisability: boolean
-    disability: Record<DisabilityChoiceKey, string[]> & { foodSelectivity: string; notes: string }
-    info: UsefulInfoForm
-  }
+  health: { hasDisability: boolean }
 }
 
 function initialState(member: OwnFamilyMember | null): State {
-  const disability = member?.health?.disability ?? {}
   return {
     firstName: member?.firstName ?? '',
     lastName: member?.lastName ?? '',
@@ -50,29 +42,33 @@ function initialState(member: OwnFamilyMember | null): State {
     relationship: member?.relationship ?? undefined,
     kind: member?.kind,
     isReferent: member?.isReferent ?? false,
-    health: {
-      hasDisability: member?.health?.hasDisability ?? false,
-      disability: {
-        ...(Object.fromEntries(
-          DISABILITY_CHOICES.map(field => [field.key, [...(disability[field.key] ?? [])]]),
-        ) as Record<DisabilityChoiceKey, string[]>),
-        foodSelectivity: disability.foodSelectivity ?? '',
-        notes: disability.notes ?? '',
-      },
-      info: usefulInfoForm(member?.health?.info),
-    },
+    health: { hasDisability: member?.health?.hasDisability ?? false },
   }
 }
 
 const state = reactive<State>(initialState(null))
+const { fields, typed, visible, load, answers, problems } = useFormAnswers({
+  key: 'member',
+  sections: () => props.form.sections,
+  context: () =>
+    memberContext({
+      kind: state.kind,
+      hasDisability: state.health.hasDisability,
+      birthDate: state.birthDate,
+      relationship: withCondition.value ? null : state.relationship,
+      isReferent: state.isReferent,
+    }),
+})
 // What the form held when it opened: health details take time to write, so closing with changes asks first.
 const opened = ref('')
+const held = () => JSON.stringify([state, typed.value])
 watch(open, value => {
   if (!value) return
   Object.assign(state, initialState(props.member))
-  opened.value = JSON.stringify(state)
+  load(joinMemberAnswers(props.member?.health ?? {}))
+  opened.value = held()
 })
-const dirty = computed(() => open.value && JSON.stringify(state) !== opened.value)
+const dirty = computed(() => open.value && held() !== opened.value)
 const confirm = useConfirm()
 
 async function close() {
@@ -100,10 +96,20 @@ const today = todayIso()
 const withCondition = computed(() =>
   isYoungWithCondition({ kind: state.kind ?? 'adult', hasDisability: state.health.hasDisability }),
 )
-const relationshipLabel = computed(
-  () =>
-    `Legame di parentela rispetto ${props.reference ? `a ${props.reference}` : 'al ragazzo o alla ragazza con patologia o disabilità'}`,
-)
+/** The words of a fixed field. */
+const words = (id: string) => formText('member', props.form.texts, id)
+const relationshipLabel = computed(() => {
+  const { label } = words('relationship')
+  return props.reference
+    ? label.replaceAll('{nome}', props.reference)
+    : label
+        .replaceAll('a {nome}', 'al ragazzo o alla ragazza con patologia o disabilità')
+        .replaceAll('{nome}', 'il ragazzo o la ragazza con patologia o disabilità')
+})
+/** {nome} in the questions is who the card is about. */
+const personal = (value: string) => value.replaceAll('{nome}', state.firstName.trim() || 'questa persona')
+/** The young person's question comes before the form, which can depend on it. */
+const asksCondition = computed(() => state.kind === 'young')
 const api = useApi()
 const saving = ref(false)
 
@@ -125,11 +131,8 @@ async function save() {
     isReferent: state.isReferent,
     ...(props.consent
       ? {
-          health: {
-            hasDisability: withCondition.value,
-            disability: withCondition.value ? state.health.disability : null,
-            info: state.health.info,
-          },
+          health: { hasDisability: withCondition.value, ...splitMemberAnswers(answers()) },
+          formRevision: props.form.revision,
         }
       : {}),
   }
@@ -145,6 +148,15 @@ async function save() {
     emit('saved')
   } catch (error) {
     notifyError(error, 'Dati non salvati')
+    if (apiErrorData(error)?.reason === 'form_changed') {
+      const before = typed.value
+      watch(
+        () => props.form.revision,
+        () => load(before),
+        { once: true },
+      )
+      emit('stale')
+    }
   } finally {
     saving.value = false
   }
@@ -172,15 +184,22 @@ async function save() {
       />
     </template>
     <template #body>
-      <UForm :schema="memberSchema" :state="state" class="space-y-5" @submit="save">
+      <UForm
+        :schema="memberSchema"
+        :state="state"
+        :validate="() => (consent ? problems() : [])"
+        class="space-y-5"
+        @submit="save"
+        @error="focusFirstError"
+      >
         <div class="grid gap-5 sm:grid-cols-2">
-          <UFormField label="Nome" name="firstName" required>
+          <UFormField :label="words('firstName').label" name="firstName" required>
             <UInput v-model="state.firstName" autocomplete="off" class="w-full" />
           </UFormField>
-          <UFormField label="Cognome" name="lastName" required>
+          <UFormField :label="words('lastName').label" name="lastName" required>
             <UInput v-model="state.lastName" autocomplete="off" class="w-full" />
           </UFormField>
-          <UFormField label="Data di nascita" name="birthDate" required>
+          <UFormField :label="words('birthDate').label" name="birthDate" required>
             <UInput v-model="state.birthDate" type="date" :max="today" min="1900-01-01" class="w-full" />
           </UFormField>
           <UFormField v-if="!withCondition" :label="relationshipLabel" name="relationship" required>
@@ -198,73 +217,32 @@ async function save() {
             v-model="state.kind"
             :items="kinds"
             value-key="value"
-            legend="Nel nucleo familiare è"
+            :legend="words('kind').label"
             orientation="horizontal"
           />
         </UFormField>
         <UFormField name="isReferent">
           <UCheckbox
             v-model="state.isReferent"
-            label="Persona di riferimento"
-            description="Chi parla con il camp per organizzare il soggiorno. Può essercene più di una."
+            :label="words('isReferent').label"
+            :description="words('isReferent').help"
           />
         </UFormField>
 
         <template v-if="consent">
-          <!-- Only a young person can be the one with a condition: adults and siblings get «Informazioni utili». -->
-          <fieldset v-if="state.kind === 'young'" class="space-y-5 rounded-lg border border-default p-4">
-            <legend class="flex items-center gap-2 px-1 font-semibold text-highlighted">
-              <UIcon name="i-lucide-lock" class="size-4 text-muted" aria-hidden="true" />
-              Patologie e disabilità
-            </legend>
+          <!-- Only a young person can be the one with a condition: adults and siblings are not asked. -->
+          <div v-if="asksCondition" class="space-y-2 rounded-lg border border-default p-4">
             <URadioGroup
               v-model="state.health.hasDisability"
               :items="YES_NO_ITEMS"
               value-key="value"
               orientation="horizontal"
-              legend="Ha una patologia grave o cronica, un disturbo del neurosviluppo o una disabilità, anche genetica?"
-              :ui="{ legend: 'font-normal text-default' }"
+              :legend="words('hasDisability').label"
+              :ui="{ legend: 'font-semibold text-highlighted' }"
             />
-            <template v-if="withCondition">
-              <p class="max-w-prose text-sm text-muted">
-                Scegli tutte le risposte che valgono: servono al camp per organizzare il soggiorno. Le vedete solo voi e
-                chi organizza il camp, e non finiscono mai nelle email.
-              </p>
-              <UFormField
-                v-for="field in DISABILITY_FIELDS"
-                :key="field.key"
-                :label="field.label"
-                :name="`health.disability.${field.key}`"
-                required
-              >
-                <UCheckboxGroup
-                  v-model="state.health.disability[field.key]"
-                  :items="field.items"
-                  :legend="field.label"
-                  :ui="CHOICES_UI"
-                />
-              </UFormField>
-              <UFormField
-                :label="HEALTH_LABELS.foodSelectivity"
-                name="health.disability.foodSelectivity"
-                help="Cosa mangia volentieri e cosa rifiuta, consistenze, temperature, abitudini a tavola."
-                hint="Facoltativo"
-              >
-                <UTextarea v-model="state.health.disability.foodSelectivity" autoresize :rows="3" class="w-full" />
-              </UFormField>
-              <UFormField :label="HEALTH_LABELS.notes" name="health.disability.notes" hint="Facoltativo">
-                <UTextarea v-model="state.health.disability.notes" autoresize :rows="2" class="w-full" />
-              </UFormField>
-            </template>
-          </fieldset>
-
-          <fieldset class="space-y-5 rounded-lg border border-default p-4">
-            <legend class="flex items-center gap-2 px-1 font-semibold text-highlighted">
-              <UIcon name="i-lucide-utensils" class="size-4 text-muted" aria-hidden="true" />
-              Informazioni utili su {{ state.firstName.trim() || 'questa persona' }}
-            </legend>
-            <IcUsefulInfoFields v-model="state.health.info" name="health.info" />
-          </fieldset>
+            <p v-if="words('hasDisability').help" class="text-sm text-muted">{{ words('hasDisability').help }}</p>
+          </div>
+          <FamiliesFormQuestions layout="groups" :sections="visible" :fields="fields" :text="personal" />
         </template>
         <UAlert
           v-else

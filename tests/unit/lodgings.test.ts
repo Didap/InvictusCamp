@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_FAMILY_FORM, formQuestions } from '../../shared/content/family-form'
+import { FAMILY_FORM_SECTIONS } from '../../shared/content/family-form'
+import { formQuestions } from '../../shared/utils/forms'
 import {
   accommodationNeeds,
   groupByLocation,
@@ -9,9 +10,13 @@ import {
 } from '../../shared/utils/lodgings'
 
 describe('accommodation needs', () => {
-  it('keeps the options the families answered with: answers are stored as labels', () => {
-    const question = formQuestions(DEFAULT_FAMILY_FORM.sections).find(item => item.id === 'accommodationNeeds')
-    expect(question?.options).toEqual(['Cucina', 'Bagno senza barriere architettoniche', 'Microonde'])
+  it('keeps the options the families answered with: their ids are the first labels', () => {
+    const question = formQuestions(FAMILY_FORM_SECTIONS).find(item => item.id === 'accommodationNeeds')
+    expect(question?.options?.map(option => option.id)).toEqual([
+      'Cucina',
+      'Bagno senza barriere architettoniche',
+      'Microonde',
+    ])
   })
 
   it('reads the answer in the order of the features, ignoring what it does not know', () => {

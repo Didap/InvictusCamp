@@ -1,0 +1,172 @@
+<script setup lang="ts">
+import type { FormQuestion } from '#shared/types/forms'
+import { YES_NO_ITEMS } from '#shared/utils/constants'
+import { OTHER, OTHER_LABEL, TEXT_MAX, scaleOf } from '#shared/utils/forms'
+import type { AnswerFields } from '~/utils/form-answers'
+
+// One question of a form the administration builds, inside a UForm that shows its error by question id.
+// `fields` is filled in place.
+const props = defineProps<{ question: FormQuestion; fields: AnswerFields; text?: (value: string) => string }>()
+
+const say = (value: string | undefined) => (value && props.text ? props.text(value) : value)
+const label = computed(() => say(props.question.label) ?? '')
+const items = computed(() => [
+  ...(props.question.options ?? []).map(option => ({ label: option.label, value: option.id })),
+  ...(props.question.other ? [{ label: OTHER_LABEL, value: OTHER }] : []),
+])
+
+// An option that stands alone («Nessuno») takes the others out, and goes when another is picked.
+const alone = computed(() => new Set(props.question.options?.filter(option => option.alone).map(option => option.id)))
+const choices = computed({
+  get: () => props.fields.choices[props.question.id] ?? [],
+  set: (next: string[]) => {
+    const before = props.fields.choices[props.question.id] ?? []
+    const added = next.find(id => !before.includes(id))
+    if (added && alone.value.has(added)) props.fields.choices[props.question.id] = [added]
+    else props.fields.choices[props.question.id] = added ? next.filter(id => !alone.value.has(id)) : next
+  },
+})
+
+const withOther = computed(() =>
+  props.question.type === 'multiselect'
+    ? choices.value.includes(OTHER)
+    : props.fields.texts[props.question.id] === OTHER,
+)
+
+const scale = computed(() => {
+  const { min, max } = scaleOf(props.question)
+  return Array.from({ length: max - min + 1 }, (_, i) => ({ label: String(min + i), value: min + i }))
+})
+const scaleHint = computed(() => {
+  const { min, max, minLabel, maxLabel } = { minLabel: '', maxLabel: '', ...scaleOf(props.question) }
+  return [minLabel && `${min} = ${minLabel}`, maxLabel && `${max} = ${maxLabel}`].filter(Boolean).join(', ')
+})
+
+/** How many options a multiple choice takes, under the question. */
+const limits = computed(() => {
+  const { type, min, max } = props.question
+  if (type !== 'multiselect') return ''
+  if (min !== undefined && max !== undefined) return min === max ? `Scegline ${min}.` : `Scegline da ${min} a ${max}.`
+  if (min !== undefined) return `Scegline almeno ${min}.`
+  return max === undefined ? '' : `Scegline al massimo ${max}.`
+})
+const help = computed(() => [say(props.question.help), limits.value].filter(Boolean).join(' ') || undefined)
+
+/** A single choice cannot be unticked by clicking it again: an optional one has a way back. */
+const clearable = computed(() => {
+  const { id, type, required } = props.question
+  if (required) return false
+  if (type === 'select' || type === 'dropdown') return !!props.fields.texts[id]
+  if (type === 'boolean') return props.fields.yesNo[id] !== undefined
+  return type === 'scale' && props.fields.numbers[id] != null
+})
+function clear() {
+  const { id, type } = props.question
+  if (type === 'boolean') props.fields.yesNo[id] = undefined
+  else if (type === 'scale') props.fields.numbers[id] = undefined
+  else props.fields.texts[id] = ''
+}
+// A group is named by its legend: the label above does not reach the options.
+const GROUP_UI = { legend: 'sr-only' }
+const columns = computed(() => (items.value.length > 5 ? 'grid gap-2 sm:grid-cols-2' : ''))
+</script>
+
+<template>
+  <div v-if="question.type === 'info'" class="rounded-lg border border-default bg-elevated p-4">
+    <p class="font-semibold text-highlighted">{{ label }}</p>
+    <p v-if="help" class="mt-1 max-w-prose text-sm whitespace-pre-line">{{ help }}</p>
+  </div>
+  <UFormField
+    v-else
+    :name="question.id"
+    :label="label"
+    :help="help"
+    :required="question.required"
+    :hint="question.required ? undefined : 'Facoltativo'"
+  >
+    <UInput
+      v-if="question.type === 'text'"
+      v-model="fields.texts[question.id]"
+      :maxlength="TEXT_MAX.text"
+      class="w-full"
+    />
+    <UTextarea
+      v-else-if="question.type === 'textarea'"
+      v-model="fields.texts[question.id]"
+      autoresize
+      :rows="3"
+      :maxlength="TEXT_MAX.textarea"
+      class="w-full"
+    />
+    <UInput v-else-if="question.type === 'date'" v-model="fields.texts[question.id]" type="date" class="w-48" />
+    <UInput v-else-if="question.type === 'time'" v-model="fields.texts[question.id]" type="time" class="w-36" />
+    <UInputNumber
+      v-else-if="question.type === 'number'"
+      v-model="fields.numbers[question.id]"
+      :min="question.min"
+      :max="question.max"
+      class="w-40"
+    />
+    <URadioGroup
+      v-else-if="question.type === 'select'"
+      v-model="fields.texts[question.id]"
+      :items="items"
+      :legend="label"
+      :ui="{ ...GROUP_UI, fieldset: columns }"
+    />
+    <USelect
+      v-else-if="question.type === 'dropdown'"
+      :model-value="fields.texts[question.id] || undefined"
+      :items="items"
+      placeholder="Scegli"
+      class="w-full sm:w-96"
+      @update:model-value="fields.texts[question.id] = String($event)"
+    />
+    <UCheckboxGroup
+      v-else-if="question.type === 'multiselect'"
+      v-model="choices"
+      :items="items"
+      :legend="label"
+      :ui="{ ...GROUP_UI, fieldset: columns }"
+    />
+    <template v-else-if="question.type === 'scale'">
+      <URadioGroup
+        :model-value="fields.numbers[question.id] ?? undefined"
+        :items="scale"
+        orientation="horizontal"
+        :legend="label"
+        :ui="{ ...GROUP_UI, fieldset: 'flex-wrap gap-x-4 gap-y-2' }"
+        @update:model-value="fields.numbers[question.id] = Number($event)"
+      />
+      <p v-if="scaleHint" class="mt-2 text-sm text-muted">{{ scaleHint }}</p>
+    </template>
+    <URadioGroup
+      v-else
+      v-model="fields.yesNo[question.id]"
+      :items="YES_NO_ITEMS"
+      orientation="horizontal"
+      :legend="label"
+      :ui="GROUP_UI"
+    />
+
+    <!-- A field of its own, or the input would share the id of the choice above. -->
+    <UFormField v-if="withOther" class="mt-3">
+      <UInput
+        v-model="fields.others[question.id]"
+        :maxlength="TEXT_MAX.other"
+        placeholder="Scrivi qui"
+        :aria-label="`${OTHER_LABEL}: scrivi la risposta`"
+        class="w-full"
+      />
+    </UFormField>
+    <UButton
+      v-if="clearable"
+      variant="link"
+      color="neutral"
+      size="sm"
+      label="Cancella la scelta"
+      class="mt-1 px-0 pointer-coarse:min-h-11"
+      @click="clear"
+    />
+  </UFormField>
+</template>
