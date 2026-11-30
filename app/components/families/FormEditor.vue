@@ -45,7 +45,11 @@ const savedOf = (id: string) => saved.value.get(restarted.get(id) ?? id) ?? null
 
 const draft = ref<FormSection[]>([])
 const texts = ref<Record<string, { label: string; help: string }>>({})
+/** The «Rimetti» on screen: they act on the form they came from, not on one loaded again. */
+let undoToasts: (string | number)[] = []
 function reset() {
+  for (const id of undoToasts) toast.remove(id)
+  undoToasts = []
   restarted.clear()
   draft.value = copyOf(props.form.content.sections)
   texts.value = Object.fromEntries(
@@ -126,8 +130,10 @@ function named(questions: FormQuestion[]): string {
 function consequences(): string[] {
   const next = formQuestions(draft.value)
   const ids = new Set(next.map(question => question.id))
-  const again = next.filter(question => restarted.has(question.id))
-  const kept = new Set(again.map(question => restarted.get(question.id)))
+  const changed = next.filter(question => restarted.has(question.id))
+  const kept = new Set(changed.map(question => restarted.get(question.id)))
+  const again = changed.filter(takesAnswer)
+  const toRead = changed.filter(question => !takesAnswer(question))
   const removed = [...saved.value.values()].filter(question => !ids.has(question.id) && !kept.has(question.id))
   const required = next.filter(question => question.required && !savedOf(question.id)?.required)
   const answersStay = `le risposte già date restano ${definition.value.keptIn}`
@@ -142,6 +148,10 @@ function consequences(): string[] {
     lines.push(
       `${named(again)} ${starts} da capo: ${props.form.key === 'feedback' ? '' : 'le famiglie rispondono di nuovo, '}${answersStay}.`,
     )
+  }
+  if (toRead.length) {
+    const become = toRead.length === 1 ? 'diventa un testo' : 'diventano testi'
+    lines.push(`${named(toRead)} ${become} da leggere: le famiglie non rispondono più, ${answersStay}.`)
   }
   if (required.length && props.form.key !== 'feedback') {
     const are = required.length === 1 ? 'ora è obbligatoria' : 'ora sono obbligatorie'
@@ -350,8 +360,8 @@ async function removeQuestion(sectionIndex: number, index: number) {
   section.questions.splice(index, 1)
   const sectionId = section.id
   if (dependants) prune()
-  toast.add({
-    title: `«${question.label}» tolta dal modulo`,
+  const undo = toast.add({
+    title: `${named([question])} tolta dal modulo`,
     description: 'La modifica vale quando salvi.',
     color: 'neutral',
     actions: [
@@ -367,6 +377,7 @@ async function removeQuestion(sectionIndex: number, index: number) {
       },
     ],
   })
+  undoToasts.push(undo.id)
 }
 
 function questionItems(sectionIndex: number, index: number): DropdownMenuItem[][] {

@@ -9,7 +9,7 @@ const emit = defineEmits<{ close: [boolean] }>()
     :title="title"
     :description="description"
     :close="false"
-    :ui="{ description: 'whitespace-pre-line' }"
+    :ui="{ description: 'wrap-anywhere whitespace-pre-line' }"
     @update:open="open => !open && emit('close', false)"
   >
     <template #footer>

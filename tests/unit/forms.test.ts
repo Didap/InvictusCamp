@@ -173,6 +173,9 @@ describe('answers', () => {
     expect(answerProblem(many, ['a', OTHER])).toBe('Scrivi la risposta accanto a «Altro»')
     expect(answerProblem(many, ['a', 'zzz'])).toBe('Risposta non valida')
     expect(answerProblem({ ...many, other: false }, ['a', `${OTHER}x`])).toBe('Risposta non valida')
+    // As it is kept: one «Altro», each option once.
+    expect(answerProblem(many, [`${OTHER}x`, `${OTHER}y`])).toBe('Scegline almeno 2')
+    expect(answerProblem(many, ['a', 'a'])).toBe('Scegline almeno 2')
   })
 
   it('takes several answers in a menu, as a multiple choice', () => {
@@ -195,6 +198,9 @@ describe('answers', () => {
     expect(fitAnswer(many, ['c', 'gone', 'a'])).toEqual(['a', 'c'])
     expect(keepsAnswers({ type: 'select' }, { type: 'multiselect' })).toBe(true)
     expect(keepsAnswers({ type: 'text' }, { type: 'date' })).toBe(false)
+    // A text to read has no answers; a question that becomes one leaves its own.
+    expect(keepsAnswers({ type: 'info' }, { type: 'text' })).toBe(true)
+    expect(keepsAnswers({ type: 'text' }, { type: 'info' })).toBe(false)
     const scale = (max: number): FormQuestion => ({ id: 's', label: 'S', type: 'scale', scale: { min: 1, max } })
     expect(keepsAnswers(scale(5), scale(5))).toBe(true)
     expect(keepsAnswers(scale(5), scale(10))).toBe(false)

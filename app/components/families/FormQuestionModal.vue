@@ -51,8 +51,11 @@ const state = reactive({
   required: false,
   options: [] as OptionRow[],
   other: false,
-  min: undefined as number | null | undefined,
-  max: undefined as number | null | undefined,
+  // How many options, and which numbers: two pairs, or one would become the other when the kind changes.
+  fewest: undefined as number | null | undefined,
+  most: undefined as number | null | undefined,
+  lowest: undefined as number | null | undefined,
+  highest: undefined as number | null | undefined,
   scaleMin: 1,
   scaleMax: 5,
   minLabel: '',
@@ -69,6 +72,9 @@ watch(open, value => {
   if (!value) return
   const question = props.question
   const menu = question?.type === 'multiselect' && !!question.menu
+  // A choice that became something else keeps its options here, for when it goes back to what it was saved as.
+  const choice = [question, props.saved].find(item => item && hasOptions(item.type))
+  const limits = (kind: FormQuestionType) => [question, props.saved].find(item => item?.type === kind)
   Object.assign(state, {
     id: question?.id ?? newId('q'),
     label: question?.label ?? '',
@@ -77,12 +83,14 @@ watch(open, value => {
     linkLabel: question?.link?.label ?? '',
     linkUrl: question?.link?.url ?? '',
     type: menu ? 'dropdown' : (question?.type ?? 'select'),
-    many: menu,
+    many: choice?.type === 'multiselect' && !!choice.menu,
     required: question?.required ?? false,
-    options: question?.options?.map(option => row(option)) ?? [row(), row()],
-    other: question?.other ?? false,
-    min: question?.min,
-    max: question?.max,
+    options: choice?.options?.map(option => row(option)) ?? [row(), row()],
+    other: choice?.other ?? false,
+    fewest: limits('multiselect')?.min,
+    most: limits('multiselect')?.max,
+    lowest: limits('number')?.min,
+    highest: limits('number')?.max,
     scaleMin: question?.scale?.min ?? 1,
     scaleMax: question?.scale?.max ?? 5,
     minLabel: question?.scale?.minLabel ?? '',
@@ -113,10 +121,13 @@ const typeHelp = computed(() => {
   const fewer = props.saved?.type === 'multiselect' && withOptions.value && !several.value
   return fewer ? `${help} Chi aveva scelto più risposte risponde di nuovo.` : help
 })
-/** A multiple choice put in a menu goes on taking several answers. */
+/** A multiple choice put in a menu goes on taking several answers, a single one one; a menu left and back as it was. */
 function setType(next: FormQuestionType) {
   if (next === 'dropdown') {
-    state.many = kinds.value.includes('multiselect') && (several.value || !kinds.value.includes('dropdown'))
+    if (state.type === 'multiselect') state.many = true
+    else if (state.type === 'select') state.many = false
+    if (!kinds.value.includes('dropdown')) state.many = true
+    else if (!kinds.value.includes('multiselect')) state.many = false
   }
   state.type = next
 }
@@ -142,8 +153,8 @@ const startsAgain = computed(
 const withCanteen = computed(() => props.formKey === 'member' && ['allergies', 'diet'].includes(state.id))
 /** The two limits in words: how many options a family can pick, or which numbers it can write. */
 const limitsHelp = computed(() => {
-  const min = state.min ?? null
-  const max = state.max ?? null
+  const min = (several.value ? state.fewest : state.lowest) ?? null
+  const max = (several.value ? state.most : state.highest) ?? null
   if (state.type === 'number') {
     if (min !== null && max !== null) return `Accetta i numeri da ${min} a ${max}.`
     if (min !== null) return `Accetta i numeri da ${min} in su.`
@@ -265,6 +276,7 @@ function optionItems(option: OptionRow, index: number): DropdownMenuItem[][] {
 // ─── Submit ────────────────────────────────────────────────────────────────────────────────────────
 
 function draft() {
+  const [min, max] = several.value ? [state.fewest, state.most] : [state.lowest, state.highest]
   const limited = state.type === 'number' || several.value
   return {
     id: state.id,
@@ -277,8 +289,8 @@ function draft() {
     required: state.required,
     options: withOptions.value ? state.options.map(({ key: _, ...option }) => option) : undefined,
     other: state.other,
-    min: limited ? (state.min ?? undefined) : undefined,
-    max: limited ? (state.max ?? undefined) : undefined,
+    min: limited ? (min ?? undefined) : undefined,
+    max: limited ? (max ?? undefined) : undefined,
     scale:
       state.type === 'scale'
         ? { min: state.scaleMin, max: state.scaleMax, minLabel: state.minLabel, maxLabel: state.maxLabel }
@@ -410,13 +422,13 @@ function answersId(): string {
             @update:model-value="value => setType(value as FormQuestionType)"
           />
         </UFormField>
-        <UFormField v-if="state.type === 'dropdown'" label="Quante risposte" name="menu">
+        <UFormField v-if="state.type === 'dropdown'" name="menu">
           <URadioGroup
             v-model="many"
             :items="manyItems"
             orientation="horizontal"
             legend="Quante risposte"
-            :ui="{ legend: 'sr-only', fieldset: 'flex-wrap gap-x-4 gap-y-2' }"
+            :ui="{ legend: 'mb-1 font-semibold', fieldset: 'flex-wrap gap-x-4 gap-y-2' }"
           />
         </UFormField>
         <UAlert
@@ -543,10 +555,12 @@ function answersId(): string {
           </legend>
           <div class="grid gap-4 sm:grid-cols-2">
             <UFormField label="Minimo" name="min" hint="Facoltativo">
-              <UInputNumber v-model="state.min" :min="several ? 1 : undefined" class="w-40" />
+              <UInputNumber v-if="several" v-model="state.fewest" :min="1" class="w-40" />
+              <UInputNumber v-else v-model="state.lowest" class="w-40" />
             </UFormField>
             <UFormField label="Massimo" name="max" hint="Facoltativo">
-              <UInputNumber v-model="state.max" :min="several ? 1 : undefined" class="w-40" />
+              <UInputNumber v-if="several" v-model="state.most" :min="1" class="w-40" />
+              <UInputNumber v-else v-model="state.highest" class="w-40" />
             </UFormField>
           </div>
           <p class="max-w-prose text-sm text-muted" aria-live="polite">{{ limitsHelp }}</p>

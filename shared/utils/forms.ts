@@ -43,6 +43,8 @@ export function keepsAnswers(
   from: Pick<FormQuestion, 'type' | 'scale'>,
   to: Pick<FormQuestion, 'type' | 'scale'>,
 ): boolean {
+  // A text to read was never answered.
+  if (from.type === 'info') return true
   if (from.type === 'scale' && to.type === 'scale') {
     const [a, b] = [scaleOf(from), scaleOf(to)]
     return a.min === b.min && a.max === b.max
@@ -362,7 +364,8 @@ export function answerProblem(question: FormQuestion, value: FormAnswer): string
       if (value.some(item => fitAnswer({ ...question, type: 'select' }, item) === undefined)) return INVALID
       const other = value.map(otherProblem).find(Boolean)
       if (other) return other
-      const picked = new Set(value).size
+      // As they are kept: each once, one «Altro» at most.
+      const picked = (fitAnswer(question, value) as string[]).length
       const alone = question.options?.find(option => option.alone && value.includes(option.id))
       if (alone && picked > 1) return `«${alone.label}» va scelto da solo`
       if (!alone && question.min !== undefined && picked < question.min) return `Scegline almeno ${question.min}`
