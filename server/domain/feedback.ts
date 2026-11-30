@@ -17,8 +17,6 @@ import {
   displayAnswer,
   formQuestions,
   isAnswered,
-  missingRequiredQuestions,
-  normalizeFormAnswers,
   scaleOf,
   takesAnswer,
   visibleSections,
@@ -36,7 +34,7 @@ import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import type { Actor } from './families'
-import { formView, getForm, requireRevision } from './questionnaires'
+import { checkedAnswers, formView, getForm, requireRevision } from './questionnaires'
 
 const NOT_AVAILABLE = 'Questionario non disponibile'
 const ALREADY_SENT = 'Hai già inviato il questionario di questa sessione'
@@ -156,15 +154,7 @@ export async function submitFeedback(
     throw new DomainError(400, 'Una risposta non è tra le domande del questionario')
   }
   const questions = formQuestions(visibleSections(sections, input.values.answers))
-  const { answers, invalid } = normalizeFormAnswers(input.values.answers, questions)
-  if (invalid.length) throw new DomainError(400, `«${invalid[0]!.question.label}»: ${invalid[0]!.message}`)
-  const missing = missingRequiredQuestions(answers, questions)
-  if (missing.length) {
-    throw new DomainError(
-      400,
-      `Rispondi alle domande obbligatorie: ${missing.map(question => `«${question.label}»`).join(', ')}`,
-    )
-  }
+  const answers = checkedAnswers(input.values.answers, questions)
   if (!Object.keys(votes).length && !Object.keys(answers).length) {
     throw new DomainError(400, 'Dai almeno un voto o scrivi una risposta')
   }
@@ -343,19 +333,41 @@ export function summariseQuestionnaire(input: {
     items.push(item)
     voteOf.push(vote)
   }
+  /** A name of its own: two questions can have the same words, one of them taken out of the form. */
+  const naming = () => {
+    const names = new Set<string>()
+    return (label: string, retired = false) => {
+      const base = retired && names.has(label) ? `${label} (domanda di prima)` : label
+      let name = base
+      for (let n = 2; names.has(name); n++) name = `${base} (${n})`
+      names.add(name)
+      return name
+    }
+  }
+  const retired = new Set(form.retired.map(question => question.id))
+  const [itemName, questionName] = [naming(), naming()]
   const activities = [...new Set(input.sessions.flatMap(s => s.content?.activities ?? []))]
+  /** The questions of the form whose votes were stored by label, like those of the activities. */
+  const byLabel = new Set(asked.filter(isVote).map(question => FEEDBACK_VOTES[question.id]))
   for (const label of activities) {
-    if (voted.has(label)) addItem({ label, kind: 'activity' }, response => response.votes[label] ?? null)
+    if (!voted.has(label)) continue
+    addItem({ label: itemName(label), kind: 'activity' }, response => {
+      // Where the programme has no such activity, the vote is to the question of that name.
+      const ofQuestion = byLabel.has(label) && !activitiesOf.get(response.sessionId)?.includes(label)
+      return ofQuestion ? null : (response.votes[label] ?? null)
+    })
   }
   for (const question of asked.filter(isVote)) {
     const vote = (response: QuestionnaireResponse) =>
       formVote(question, response, activitiesOf.get(response.sessionId) ?? [])
-    if (input.responses.some(vote)) addItem({ label: question.short ?? question.label, kind: 'other' }, vote)
+    if (input.responses.some(vote)) {
+      addItem({ label: itemName(question.short ?? question.label, retired.has(question.id)), kind: 'other' }, vote)
+    }
   }
   // Votes to something the programme and the form no longer have.
   const known = new Set([...activities, ...asked.map(q => FEEDBACK_VOTES[q.id])])
   for (const label of voted) {
-    if (!known.has(label)) addItem({ label, kind: 'other' }, response => response.votes[label] ?? null)
+    if (!known.has(label)) addItem({ label: itemName(label), kind: 'other' }, response => response.votes[label] ?? null)
   }
   const written = asked.filter(question => !isVote(question))
 
@@ -403,7 +415,10 @@ export function summariseQuestionnaire(input: {
     items,
     votes,
     themes: [],
-    comments: { questions: written.map(question => question.short ?? question.label), items: comments },
+    comments: {
+      questions: written.map(question => questionName(question.short ?? question.label, retired.has(question.id))),
+      items: comments,
+    },
     staff: {
       note: null,
       people: [...people].map(([name, sessions]) => ({ name, sessions: [...sessions].sort((a, b) => a - b) })),

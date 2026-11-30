@@ -53,7 +53,7 @@ export function canteenLists(sections: readonly FormSection[] = []): CanteenList
   const questions = formQuestions(sections)
   const ofForm = (id: string): CanteenNeed[] => {
     const question = questions.find(item => item.id === id)
-    return [...(question?.options ?? []), ...(question?.retiredOptions ?? [])].map(need)
+    return [...(question?.options ?? []), ...(question?.retiredOptions ?? [])].filter(option => !option.alone).map(need)
   }
   return {
     allergies: merged(ofForm('allergies'), ALLERGIES),

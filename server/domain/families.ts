@@ -71,15 +71,7 @@ import {
   plural,
   surnameOf,
 } from '../../shared/utils/format'
-import {
-  formQuestions,
-  isAnswered,
-  missingRequiredQuestions,
-  normalizeFormAnswers,
-  questionsToAnswer,
-  retiredAnswers,
-  visibleSections,
-} from '../../shared/utils/forms'
+import { formQuestions, isAnswered, questionsToAnswer, retiredAnswers, visibleSections } from '../../shared/utils/forms'
 import { ACTIVE_STATUSES } from '../../shared/utils/slots'
 import {
   campSessions,
@@ -98,7 +90,7 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { FEEDBACK_REMINDER_DAYS, ownResponse, questionnaireOpen } from './feedback'
-import { formView, getForm, getMemberForms, requireRevision } from './questionnaires'
+import { checkedAnswers, formView, getForm, getMemberForms, requireRevision } from './questionnaires'
 import { deleteStoredFile } from './storage'
 import { createError } from './errors'
 
@@ -250,26 +242,16 @@ export async function updateFamilyDataByAdmin(
  * The answers to a form as they are stored: those to the questions shown for them, checked (400 with the first
  * wrong one, or with the required ones missing), and the stored ones to the questions taken out of the form.
  */
-function checkedAnswers(
+function answersToStore(
   form: FormDto,
-  input: { answers: FormAnswers; stored: FormAnswers; context: FormContext },
+  input: { answers: FormAnswers; stored: FormAnswers; context: FormContext; text?: (value: string) => string },
 ): FormAnswers {
   const { sections, retired } = form.content
   const questions = formQuestions(visibleSections(sections, input.answers, input.context))
-  const { answers, invalid } = normalizeFormAnswers(input.answers, questions)
-  if (invalid.length) {
-    const { question, message } = invalid[0]!
-    throw createError({ statusCode: 400, message: `«${question.label}»: ${message}` })
+  return {
+    ...retiredAnswers(input.stored, retired),
+    ...checkedAnswers(input.answers, questions, input.text),
   }
-  const missing = missingRequiredQuestions(answers, questions)
-  if (missing.length) {
-    throw createError({
-      statusCode: 400,
-      message: `Rispondi alle domande obbligatorie: ${missing.map(question => `«${question.label}»`).join(', ')}`,
-      data: { missing: missing.map(question => question.id) },
-    })
-  }
-  return { ...retiredAnswers(input.stored, retired), ...answers }
 }
 
 /** The questions a form does not ask for these answers and what the app knows: their conditions say no. */
@@ -303,7 +285,7 @@ export async function saveFamilyData(
   requireRevision(form, input.data.formRevision)
   // Locked: two saves at once (two tabs, a retry) would both count the same cards and both add the missing ones.
   const family = await requireFamilyRow(db, input.familyId, true)
-  const formAnswers = checkedAnswers(form, {
+  const formAnswers = answersToStore(form, {
     answers: input.data.answers,
     stored: family.formAnswers,
     context: familyContext(input.data),
@@ -484,10 +466,11 @@ async function cardForm(db: DbOrTx, member: MemberInput): Promise<FormDto> {
  */
 function checkedHealth(form: FormDto, member: MemberInput, before: MemberHealth): MemberHealth {
   const hasDisability = Boolean(member.health?.hasDisability)
-  const answers = checkedAnswers(form, {
+  const answers = answersToStore(form, {
     answers: joinMemberAnswers(member.health ?? {}),
     stored: joinMemberAnswers(before),
     context: memberContext(member),
+    text: value => value.replaceAll('{nome}', member.firstName),
   })
   const { disability, ...columns } = splitMemberAnswers(answers)
   return { hasDisability, disability: hasDisability ? disability : null, ...columns }

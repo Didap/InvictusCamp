@@ -23,6 +23,7 @@ import {
   opsFor,
   pruneConditions,
   renameSource,
+  restoreConditions,
   takesAnswer,
 } from '#shared/utils/forms'
 import { andList, plural } from '#shared/utils/format'
@@ -403,9 +404,11 @@ async function removeQuestion(sectionIndex: number, index: number) {
   ) {
     return
   }
+  const before = copyOf(draft.value)
   section.questions.splice(index, 1)
   const sectionId = section.id
   if (dependants) prune()
+  const after = copyOf(draft.value)
   const undo = toast.add({
     title: `${named([question])} tolta dal modulo`,
     description: 'La modifica vale quando salvi.',
@@ -419,6 +422,7 @@ async function removeQuestion(sectionIndex: number, index: number) {
           const target = draft.value.find(item => item.id === sectionId)
           if (!target || formQuestions(draft.value).some(item => item.id === question.id)) return
           target.questions.splice(Math.min(index, target.questions.length), 0, question)
+          draft.value = restoreConditions(draft.value, before, after)
         },
       },
     ],

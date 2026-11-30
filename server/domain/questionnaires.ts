@@ -12,6 +12,7 @@ import {
   FORM_KEYS,
   MEMBER_FORMS,
   byMemberForm,
+  type FormAnswers,
   type FormContent,
   type FormDto,
   type FormKey,
@@ -21,7 +22,14 @@ import {
   type FormView,
   type MemberFormKey,
 } from '../../shared/types/forms'
-import { formQuestions, hasOptions, keepsAnswers, upgradeContent } from '../../shared/utils/forms'
+import {
+  formQuestions,
+  hasOptions,
+  keepsAnswers,
+  missingRequiredQuestions,
+  normalizeFormAnswers,
+  upgradeContent,
+} from '../../shared/utils/forms'
 import { fullName } from '../../shared/utils/format'
 import { sameContent } from '../../shared/utils/plain'
 import { questionnaires, users } from '../db/schema'
@@ -44,18 +52,24 @@ function withLock(key: FormKey, question: FormQuestion): FormQuestion {
   const lock = lockOf(key, question.id)
   if (!lock) return question
   const code = CODE_QUESTIONS[key].get(question.id)!
-  const { showIf, required, menu, ...rest } = question
+  const { showIf, required, menu, other, retiredOptions, ...rest } = question
   const type = lock.types.includes(question.type) ? question.type : code.type
   // A kind put back finds its options gone with the one that was refused.
   const given = question.options ?? (hasOptions(type) ? code.options : undefined)
   const missing = (code.options ?? []).filter(
     option => lock.options?.includes(option.id) && !given?.some(item => item.id === option.id),
   )
-  const options = missing.length ? [...(given ?? []), ...missing] : given
+  const all = missing.length ? [...(given ?? []), ...missing] : given
+  // One the code does not read goes with those taken out: the records of who chose it still read right.
+  const extra = lock.closed ? (all ?? []).filter(option => !lock.options?.includes(option.id)) : []
+  const options = extra.length ? all?.filter(option => !extra.includes(option)) : all
+  const retired = [...(retiredOptions ?? []), ...extra.map(({ showIf: _, ...option }) => option)]
   return {
     ...rest,
     type,
     ...(options ? { options } : {}),
+    ...(retired.length ? { retiredOptions: retired } : {}),
+    ...(other && !lock.closed ? { other } : {}),
     ...(menu && type === 'multiselect' ? { menu } : {}),
     ...((lock.required ?? required) ? { required: true } : {}),
     ...(showIf && !lock.always ? { showIf } : {}),
@@ -137,6 +151,27 @@ export async function listForms(db: DbOrTx): Promise<FormListItem[]> {
     )
     return { key, questions: questions.length, conditional: conditional.length, updatedAt, updatedByName }
   })
+}
+
+/**
+ * The answers to the questions shown, as they are stored: 400 with the first wrong one, or with the required ones
+ * missing. `text` fills in what the family reads in the questions ({nome}).
+ */
+export function checkedAnswers(
+  given: FormAnswers,
+  questions: readonly FormQuestion[],
+  text: (value: string) => string = value => value,
+): FormAnswers {
+  const named = ({ label }: FormQuestion) => `«${text(label)}»`
+  const { answers, invalid } = normalizeFormAnswers(given, questions)
+  if (invalid.length) throw new DomainError(400, `${named(invalid[0]!.question)}: ${invalid[0]!.message}`)
+  const missing = missingRequiredQuestions(answers, questions)
+  if (missing.length) {
+    throw new DomainError(400, `Rispondi alle domande obbligatorie: ${missing.map(named).join(', ')}`, {
+      missing: missing.map(question => question.id),
+    })
+  }
+  return answers
 }
 
 /** 409 when a family answered a form that changed meanwhile. */

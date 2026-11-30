@@ -35,6 +35,8 @@ export interface QuestionLock {
   free?: boolean
   /** The options that cannot go (their label and place can change). */
   options?: readonly string[]
+  /** Those options and no other, nor «Altro»: the code reads each of them. */
+  closed?: boolean
 }
 
 /** A field of the app inside a form: the administration changes its words, not what it is. */
@@ -328,6 +330,7 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
         required: true,
         always: true,
         options: PHOTO_USES,
+        closed: true,
       },
     },
     sources: [

@@ -160,7 +160,15 @@ function outcome({ asked, cancelled }: VisibilityResult): string | undefined {
       />
     </div>
     <div v-if="dirty" class="mt-6 flex flex-wrap items-center gap-3">
-      <UButton icon="i-lucide-check" label="Salva" :loading="saving" class="pointer-coarse:min-h-11" @click="save" />
+      <!-- Not primary: the action of the page is «Assegna». -->
+      <UButton
+        icon="i-lucide-check"
+        color="neutral"
+        label="Salva"
+        :loading="saving"
+        class="pointer-coarse:min-h-11"
+        @click="save"
+      />
       <UButton
         color="neutral"
         variant="outline"

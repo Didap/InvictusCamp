@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { FormQuestion } from '#shared/types/forms'
 import { YES_NO_ITEMS } from '#shared/utils/constants'
-import { OTHER, OTHER_LABEL, TEXT_MAX, scaleOf } from '#shared/utils/forms'
+import { OTHER, OTHER_LABEL, TEXT_MAX, pickLimits, scaleOf } from '#shared/utils/forms'
 import type { AnswerFields } from '~/utils/form-answers'
 
 // One question of a form the administration builds, inside a UForm that shows its error by question id.
@@ -10,9 +10,13 @@ const props = defineProps<{ question: FormQuestion; fields: AnswerFields; text?:
 
 const say = (value: string | undefined) => (value && props.text ? props.text(value) : value)
 const label = computed(() => say(props.question.label) ?? '')
+const link = computed(() => {
+  const { link: given } = props.question
+  return given && { ...given, label: say(given.label) ?? '' }
+})
 const items = computed(() => [
   ...(props.question.options ?? []).map(({ id, label, description }) => ({
-    label,
+    label: say(label) ?? '',
     value: id,
     description: say(description),
   })),
@@ -62,8 +66,8 @@ const scaleHint = computed(() => {
 
 /** How many options a multiple choice takes, under the question. */
 const limits = computed(() => {
-  const { type, min, max } = props.question
-  if (type !== 'multiselect') return ''
+  if (props.question.type !== 'multiselect') return ''
+  const { min, max } = pickLimits(props.question)
   if (min !== undefined && max !== undefined) return min === max ? `Scegline ${min}.` : `Scegline da ${min} a ${max}.`
   if (min !== undefined) return `Scegline almeno ${min}.`
   return max === undefined ? '' : `Scegline al massimo ${max}.`
@@ -107,7 +111,7 @@ const columns = computed(() =>
   <div v-if="question.type === 'info'" class="rounded-lg border border-default bg-elevated p-4">
     <p class="font-semibold whitespace-pre-wrap text-highlighted">{{ label }}</p>
     <p v-if="help" class="mt-1 max-w-prose text-sm whitespace-pre-wrap">{{ help }}</p>
-    <FamiliesFormLink v-if="question.link" :link="question.link" class="mt-2" />
+    <FamiliesFormLink v-if="link" :link="link" class="mt-2" />
   </div>
   <!--
     What helps to answer comes before the answer: under the question, with the line breaks it was written with. A text
@@ -123,7 +127,7 @@ const columns = computed(() =>
     :eager-validation="question.type === 'text' || question.type === 'textarea'"
     :ui="TEXT_UI"
   >
-    <FamiliesFormLink v-if="question.link" :link="question.link" class="mb-3" />
+    <FamiliesFormLink v-if="link" :link="link" class="mb-3" />
     <UInput
       v-if="question.type === 'text'"
       v-model="fields.texts[question.id]"

@@ -12,7 +12,7 @@ import {
   type FormQuestion,
 } from '../types/forms'
 import { FORM_QUESTION_TYPES, FORM_RULE_OPS } from '../utils/constants'
-import { OTHER, conditionProblems, hasOptions, needsValues } from '../utils/forms'
+import { OTHER, conditionProblems, hasOptions, needsValues, pickable } from '../utils/forms'
 import { zRequiredText, zText, zWebAddress } from './common'
 
 export const MAX_FORM_SECTIONS = 20
@@ -152,8 +152,9 @@ export const formQuestionSchema = z
       ctx.addIssue({ code: 'custom', path: ['min'], message: 'Il numero di scelte è intero, da 1 in su' })
     }
     if (question.type === 'multiselect' && min !== undefined) {
-      const most = (question.options?.length ?? 0) + (question.other ? 1 : 0)
-      if (min > most) ctx.addIssue({ code: 'custom', path: ['min'], message: `Le opzioni sono solo ${most}` })
+      const most = pickable(question)
+      if (min > most)
+        ctx.addIssue({ code: 'custom', path: ['min'], message: `Le opzioni da scegliere insieme sono solo ${most}` })
     }
   })
   // Stored without empty parts, and only with what its kind of answer uses.

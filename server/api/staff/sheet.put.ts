@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { getForm } from '#server/domain/questionnaires'
+import { getForm, requireRevision } from '#server/domain/questionnaires'
 import { sheetModes, staffSheetFormSchema } from '#shared/schemas/staff'
 import type { StaffSheetSaved } from '#shared/types/staff'
 import { savedSheet } from '../../domain/staff'
@@ -12,9 +12,12 @@ import { requireSheetVersion, saveStaffSheet } from '../../domain/staff-form'
  */
 export default defineEventHandler(async (event): Promise<StaffSheetSaved> => {
   const { user, profile } = await requireStaff(event)
-  // Before the rest: a page of the other team's form would be told of questions it does not show.
-  requireSheetVersion(profile, (await readBody<{ version?: unknown } | undefined>(event))?.version)
+  // Before the rest: a page of the other team's form, or of the form before a change, would be told of questions and
+  // fields it does not show.
+  const body = await readBody<{ version?: unknown; formRevision?: unknown } | undefined>(event)
+  requireSheetVersion(profile, body?.version)
   const form = await getForm(useDb(), profile.team)
+  if (typeof body?.formRevision === 'number') requireRevision(form, body.formRevision)
   const { answers, consent, formRevision, version, ...sheet } = await parseBody(
     event,
     staffSheetFormSchema(sheetModes(profile.team, form.content)),

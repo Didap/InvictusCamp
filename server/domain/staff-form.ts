@@ -29,13 +29,13 @@ import {
   normalizeFormAnswers,
   visibleSections,
 } from '../../shared/utils/forms'
-import { changedKeys } from '../../shared/utils/plain'
+import { changedKeys, sameContent } from '../../shared/utils/plain'
 import { staffProfiles } from '../db/schema'
 import { writeAudit } from './audit'
 import { sha256 } from './crypto'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
-import { getForm, requireRevision } from './questionnaires'
+import { checkedAnswers, getForm, requireRevision } from './questionnaires'
 import type { Actor } from './users'
 
 export type SheetProfile = typeof staffProfiles.$inferSelect
@@ -148,10 +148,14 @@ export async function saveStaffSheet(
   const questions = formQuestions(sections)
   const answers = checkedAnswers(values.answers, questions)
   const reserved = reservedIds(form.key, form.content.sections)
-  const own = pick(answers, id => !reserved.has(id))
+  const stored = joinSheetAnswers(before)
+  const own = untouched(
+    stored,
+    pick(answers, id => !reserved.has(id)),
+    questions.filter(question => !reserved.has(question.id)),
+  )
   const health = pick(answers, id => reserved.has(id))
 
-  const stored = joinSheetAnswers(before)
   const nextAnswers = { ...outside(form, stored), ...own }
   const fields = [...changedKeys(staffSheetOf(before), sheet), ...changedKeys(stored, nextAnswers)]
   if (fields.length) {
@@ -179,19 +183,14 @@ export async function saveStaffSheet(
   })
 }
 
-/** The answers to the questions shown, checked: 400 with the first wrong one, or with the required ones missing. */
-function checkedAnswers(given: FormAnswers, questions: FormQuestion[]): FormAnswers {
-  const { answers, invalid } = normalizeFormAnswers(given, questions)
-  if (invalid.length) throw new DomainError(400, `«${invalid[0]!.question.label}»: ${invalid[0]!.message}`)
-  const missing = missingRequiredQuestions(answers, questions)
-  if (missing.length) {
-    throw new DomainError(
-      400,
-      `Rispondi alle domande obbligatorie: ${missing.map(question => `«${question.label}»`).join(', ')}`,
-      { missing: missing.map(question => question.id) },
-    )
-  }
-  return answers
+/**
+ * The answers given, those the person did not change as they were stored: a form that changed (a choice that takes
+ * several answers, an option taken out) does not make the sheet another one to sign.
+ */
+function untouched(stored: FormAnswers, given: FormAnswers, questions: FormQuestion[]): FormAnswers {
+  const before = normalizeFormAnswers(fitAnswers(stored, questions), questions).answers
+  const same = questions.filter(({ id }) => Object.hasOwn(stored, id) && sameContent(before[id], given[id]))
+  return { ...given, ...Object.fromEntries(same.map(({ id }) => [id, stored[id]!])) }
 }
 
 /**

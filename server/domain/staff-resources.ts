@@ -109,6 +109,7 @@ export async function setStaffResource(
     ? await assignDocument(db, input.ctx, {
         documentId: document.id,
         target: { type: 'all_staff', teams: gained },
+        ...(input.visibility ? { visibility: input.visibility } : {}),
         dryRun,
         actor: input.actor,
       })

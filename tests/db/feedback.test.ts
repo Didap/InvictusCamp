@@ -15,7 +15,7 @@ import {
 import { familySessions, transitionSession } from '../../server/domain/sessions'
 import type { EmailContext } from '../../server/emails/types'
 import { FEEDBACK_FORM_SECTIONS } from '../../shared/content/feedback-form'
-import type { FormAnswers } from '../../shared/types/forms'
+import type { FormAnswers, FormQuestion } from '../../shared/types/forms'
 import { formQuestions } from '../../shared/utils/forms'
 import type { ProgrammeContent } from '../../shared/types/domain'
 import type { FeedbackArchive } from '../../shared/types/feedback'
@@ -292,6 +292,53 @@ describe('who led an activity', () => {
       [['Chiara Rossi'], { five: 1, four: 1, low: 0 }],
       [['Marco Bianchi'], { five: 0, four: 0, low: 1 }],
     ])
+  })
+})
+
+describe('the votes of a year', () => {
+  const session = (id: string, number: number, activities: string[]) => ({
+    id,
+    number,
+    content: { ...structuredClone(WEEK), activities },
+    staff: [],
+  })
+  const response = (sessionId: string, votes: Record<string, number>, answers: FormAnswers = {}) => ({
+    sessionId,
+    group: null,
+    votes,
+    answers,
+  })
+
+  it('counts once a vote stored by a name that is an activity elsewhere', () => {
+    const year = summariseQuestionnaire({
+      sessions: [session('a', 1, ['Stanza sensoriale']), session('b', 2, ['Spiaggia'])],
+      responses: [response('a', { 'Stanza sensoriale': 5 }), response('b', { 'Stanza sensoriale': 4 })],
+    })
+    expect(year.items.map(item => item.kind)).toEqual(['activity', 'other'])
+    expect(year.votes).toEqual([
+      [1, 0, 5],
+      [2, 1, 4],
+    ])
+  })
+
+  it('names apart two questions with the same words, one taken out of the form', () => {
+    const vote = (id: string): FormQuestion => ({ id, label: 'Il cibo', type: 'scale', scale: { min: 1, max: 5 } })
+    const words = (id: string): FormQuestion => ({ id, label: 'Idee', type: 'textarea' })
+    const year = summariseQuestionnaire({
+      form: {
+        sections: [{ id: 's', title: 'S', questions: [vote('food2'), words('ideas2')] }],
+        retired: [vote('food1'), words('ideas1')],
+        texts: {},
+        fields: {},
+      },
+      sessions: [session('a', 1, ['Il cibo'])],
+      responses: [
+        response('a', { 'Il cibo': 3 }, { food1: 4, ideas1: 'Prima' }),
+        response('a', {}, { food2: 5, ideas2: 'Dopo' }),
+      ],
+    })
+    expect(year.items.map(item => item.label)).toEqual(['Il cibo', 'Il cibo (2)', 'Il cibo (domanda di prima)'])
+    expect(year.comments.questions).toEqual(['Idee', 'Idee (domanda di prima)'])
   })
 })
 

@@ -484,12 +484,20 @@ export async function resolveAssignees(
 /**
  * Assigns a document to a target: one request per person (idempotent, cancelled ones reopen) and one
  * email per new request. `dryRun` only counts, for the confirmation ("Partiranno N email"). The staff, or the staff of
- * a session, of a resource one team sees are the people of that team; chosen people are always the administration's.
+ * a session, of a resource one team sees are the people of that team, whatever teams are named; chosen people are always
+ * the administration's. `visibility` is the one the resource is about to take, when it is changing.
  */
 export async function assignDocument(
   db: DbOrTx,
   ctx: EmailContext,
-  input: { documentId: string; target: AssignTarget; dueDate?: string | null; dryRun?: boolean; actor: Actor },
+  input: {
+    documentId: string
+    target: AssignTarget
+    visibility?: ResourceVisibility
+    dueDate?: string | null
+    dryRun?: boolean
+    actor: Actor
+  },
 ): Promise<{ result: AssignResult; messages: EmailMessage[] }> {
   if (input.target.type === 'all_staff' && !input.dryRun) await lockTeams(db)
   const document = await requireDocument(db, input.documentId, 'share')
@@ -497,7 +505,9 @@ export async function assignDocument(
   assertNotGenerated(document)
   if (input.dueDate && input.dueDate < todayIso()) throw fail(400, 'La scadenza non può essere nel passato')
   const named = input.target.type === 'all_staff' ? input.target.teams : undefined
-  const teams = named ?? (document.visibility ? VISIBLE_TEAMS[document.visibility] : undefined)
+  const visibility = input.visibility ?? document.visibility
+  const seeing: readonly StaffTeam[] | undefined = visibility ? VISIBLE_TEAMS[visibility] : undefined
+  const teams = named && seeing ? named.filter(team => seeing.includes(team)) : (named ?? seeing)
   const userIds = await resolveAssignees(db, input.target, teams)
   const existing = userIds.length
     ? await db

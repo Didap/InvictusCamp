@@ -247,6 +247,18 @@ describe('to accept', () => {
     expect(await titles(signer.id)).toEqual([])
   })
 
+  it('asks only the team that sees it, whatever teams are named', async () => {
+    const { set, pdf, actor } = await setup()
+    const staff = await person('staff')
+    await person('volunteer')
+    const rules = await pdf()
+    await set(rules.id, 'staff', 'consult')
+    const assign = (teams: StaffTeam[]) =>
+      assignDocument(db, ctx, { documentId: rules.id, target: { type: 'all_staff', teams }, actor })
+    expect((await assign(['volunteer'])).messages).toEqual([])
+    expect((await assign(['staff', 'volunteer'])).messages.map(m => m.to)).toEqual([staff.email])
+  })
+
   it('does not cancel the contract of a session the person accepted', async () => {
     const { set, pdf } = await setup()
     const volunteer = await person('volunteer')

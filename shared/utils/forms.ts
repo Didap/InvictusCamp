@@ -14,6 +14,7 @@ import type {
 import type { FormQuestionType, FormRuleOp } from './constants'
 import { isIsoDay } from './dates'
 import { formatDay } from './format'
+import { sameContent } from './plain'
 import { storable } from './plain'
 
 /** The answer «Altro» of a choice: this, then what was written. */
@@ -318,6 +319,45 @@ export function settleConditions(
   })
 }
 
+/** The conditions of a form, by what they show: a section, a question, an option. */
+function conditionsOf(sections: readonly FormSection[]): Map<string, FormCondition | undefined> {
+  return new Map(
+    sections.flatMap(section => [
+      [`section ${section.id}`, section.showIf] as const,
+      ...section.questions.flatMap(question => [
+        [`question ${question.id}`, question.showIf] as const,
+        ...(question.options ?? []).map(option => [`option ${question.id} ${option.id}`, option.showIf] as const),
+      ]),
+    ]),
+  )
+}
+
+/**
+ * The form with the conditions `after` lost or changed since `before` as they were, where nobody changed them
+ * meanwhile: a question put back finds again what depended on it.
+ */
+export function restoreConditions(
+  sections: readonly FormSection[],
+  before: readonly FormSection[],
+  after: readonly FormSection[],
+): FormSection[] {
+  const [was, left] = [conditionsOf(before), conditionsOf(after)]
+  const apply = <T extends { showIf?: FormCondition }>(item: T, key: string): T => {
+    const { showIf, ...rest } = item
+    if (!was.get(key) || sameContent(was.get(key), left.get(key)) || !sameContent(showIf, left.get(key))) return item
+    return { ...rest, showIf: was.get(key) } as T
+  }
+  return sections.map(section => ({
+    ...apply(section, `section ${section.id}`),
+    questions: section.questions.map(question => {
+      const next = apply(question, `question ${question.id}`)
+      if (!next.options) return next
+      const options = next.options.map(option => apply(option, `option ${question.id} ${option.id}`))
+      return { ...next, options }
+    }),
+  }))
+}
+
 /** The form with the conditions that read question `from` reading `to` in its place. */
 export function renameSource(sections: readonly FormSection[], from: string, to: string): FormSection[] {
   return mapConditions(sections, [], condition => ({
@@ -367,6 +407,19 @@ export function conditionText(condition: FormCondition, sourceOf: (id: string) =
 
 // ─── Answers ───────────────────────────────────────────────────────────────────────────────────────
 
+/** How many options go together: those that stand alone do not, «Altro» does. */
+export const pickable = ({ options, other }: Pick<FormQuestion, 'options' | 'other'>): number =>
+  (options ?? []).filter(option => !option.alone).length + (other ? 1 : 0)
+
+/** The least and the most to pick: the least is never more than the options shown, conditions hide some. */
+export function pickLimits(question: FormQuestion): { min?: number; max?: number } {
+  const { min, max } = question
+  return {
+    ...(min !== undefined ? { min: Math.min(min, pickable(question)) } : {}),
+    ...(max !== undefined ? { max } : {}),
+  }
+}
+
 /** Why an answer is wrong (null when it is right): the message under the question. */
 export function answerProblem(question: FormQuestion, value: FormAnswer): string | null {
   const INVALID = 'Risposta non valida'
@@ -406,7 +459,8 @@ export function answerProblem(question: FormQuestion, value: FormAnswer): string
       const picked = (fitAnswer(question, value) as string[]).length
       const alone = question.options?.find(option => option.alone && value.includes(option.id))
       if (alone && picked > 1) return `«${alone.label}» va scelto da solo`
-      if (!alone && question.min !== undefined && picked < question.min) return `Scegline almeno ${question.min}`
+      const { min } = pickLimits(question)
+      if (!alone && min !== undefined && picked < min) return `Scegline almeno ${min}`
       if (question.max !== undefined && picked > question.max) return `Scegline al massimo ${question.max}`
       return null
     }
