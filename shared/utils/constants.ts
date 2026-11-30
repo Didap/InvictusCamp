@@ -553,7 +553,7 @@ const formQuestionType: Record<FormQuestionType, EnumMeta> = {
     label: 'Menu a tendina',
     icon: 'i-lucide-chevron-down',
     color: 'neutral',
-    description: 'Una sola opzione, scelta da un menu: comodo quando sono tante.',
+    description: 'Le opzioni in un menu, comodo quando sono tante: una risposta o più d’una.',
   },
   multiselect: {
     label: 'Scelta multipla',
