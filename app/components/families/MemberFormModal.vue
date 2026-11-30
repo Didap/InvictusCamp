@@ -226,21 +226,30 @@ async function save() {
             v-model="state.isReferent"
             :label="words('isReferent').label"
             :description="words('isReferent').help"
+            :ui="{ description: 'whitespace-pre-wrap' }"
           />
         </UFormField>
 
         <template v-if="consent">
           <!-- Only a young person can be the one with a condition: adults and siblings are not asked. -->
-          <div v-if="asksCondition" class="space-y-2 rounded-lg border border-default p-4">
+          <div v-if="asksCondition" class="rounded-lg border border-default p-4">
             <URadioGroup
               v-model="state.health.hasDisability"
               :items="YES_NO_ITEMS"
               value-key="value"
               orientation="horizontal"
-              :legend="words('hasDisability').label"
-              :ui="{ legend: 'font-semibold text-highlighted' }"
-            />
-            <p v-if="words('hasDisability').help" class="text-sm text-muted">{{ words('hasDisability').help }}</p>
+            >
+              <template #legend>
+                <span class="block font-semibold whitespace-pre-wrap text-highlighted">{{
+                  words('hasDisability').label
+                }}</span>
+                <span
+                  v-if="words('hasDisability').help"
+                  class="mt-1 block max-w-prose font-normal whitespace-pre-wrap text-muted"
+                  >{{ words('hasDisability').help }}</span
+                >
+              </template>
+            </URadioGroup>
           </div>
           <FamiliesFormQuestions layout="groups" :sections="visible" :fields="fields" :text="personal" />
         </template>

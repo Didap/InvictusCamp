@@ -335,7 +335,8 @@ availability or receive convocations. The administration can move a person to th
   multiple choice (with the least and the most options, and options that go alone), yes/no, scale (0 or 1 to 10,
   with the words of its ends), number (with limits), date, time, or a text to read. A choice can have «Altro»
   with a text of one's own (stored as `other:` and the text), and an option what it means, under its label. A
-  question can have a link («Per maggiori info, clicca qui») to a page of the gestionale or of the web, in a new tab. The words of the fields the app needs (name, phone,
+  question can have a link («Per maggiori info, clicca qui») to a page of the gestionale or of the web, in a new tab. The
+  help and the link come under the question, before the answers, and every text keeps its line breaks. The words of the fields the app needs (name, phone,
   residence, composition, name and birth date of a member…) are edited too; what those fields are is not.
   A preview shows the form as the family sees it, conditions included.
 - **Conditions** (`showIf`): a section, a question or a single option shows only when the answers before it say

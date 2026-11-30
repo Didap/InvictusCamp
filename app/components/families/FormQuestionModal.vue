@@ -330,7 +330,7 @@ function onSubmit() {
           name="help"
           hint="Facoltativo"
           :help="
-            takesAnswers ? 'Una frase sotto la domanda, per spiegare cosa serve o perché lo chiediamo.' : undefined
+            takesAnswers ? 'Si legge sotto la domanda, prima delle risposte. Vanno bene anche più righe.' : undefined
           "
         >
           <UTextarea v-model="state.help" :rows="2" :maxlength="1000" autoresize class="w-full" />
