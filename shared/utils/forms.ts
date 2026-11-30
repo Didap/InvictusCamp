@@ -68,18 +68,21 @@ export const sameLabel = (a: Pick<FormOption, 'label'>, b: Pick<FormOption, 'lab
   a.label.trim().toLocaleLowerCase('it') === b.label.trim().toLocaleLowerCase('it')
 
 /**
- * The option of `options` renamed, since `before`, with the name another one has in `names`. An answer keeps the id of
- * its option: with the names exchanged it would say something else, to the families and to what the code reads of it.
+ * The option renamed, since `before`, with the name another one still there had then, or has in `known` (the code's). An
+ * answer keeps the id of its option: with the names exchanged it would say something else, to the families and to what
+ * the code reads of it. Taking back the name the code gives it is how exchanged names are put right.
  */
 export function renamedAsAnother(
   options: readonly FormOption[],
   before: readonly FormOption[],
-  names: readonly FormOption[],
+  known: readonly FormOption[] = [],
 ): FormOption | undefined {
+  const here = new Set(options.map(option => option.id))
+  const names = [...before, ...known].filter(name => here.has(name.id))
   return options.find(option => {
-    const was = before.find(old => old.id === option.id)
-    if (!was || sameLabel(was, option)) return false
-    return names.some(name => name.id !== option.id && sameLabel(name, option))
+    const isNamed = (name: FormOption) => name.id === option.id && sameLabel(name, option)
+    if (!before.some(old => old.id === option.id) || before.some(isNamed) || known.some(isNamed)) return false
+    return names.some(name => sameLabel(name, option))
   })
 }
 

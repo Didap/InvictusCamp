@@ -419,8 +419,8 @@ availability or receive convocations. The administration can move a person to th
     of their form) stay in the form with the kinds of answer the code understands; texts, place and options are
     the administration's (the accommodation needs keep their three options, the preference on photos its three, and stays required and
     unconditional).
-  - an option keeps its id: renaming it changes no answer. It never takes the name another option of the question had, or
-    has for the code (400): the answers would change meaning; the order is changed with «Sposta su» and «Sposta giù».
+  - an option keeps its id: renaming it changes no answer. It never takes the name another option still there has,
+    or has for the code (400): the answers would change meaning; the order is changed with «Sposta su» and «Sposta giù».
     One taken out goes to the question's `retiredOptions` (the records still read it), and who chose it answers again;
   - the kind of answer changes freely among texts and among choices; any other change (also of the ends of a
     scale) makes it a new question, the old one with its answers goes to `retired` (changed back before saving, it is

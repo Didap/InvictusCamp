@@ -81,13 +81,43 @@ describe('the names of the options', () => {
     await expect(save(cards, 0, 'youngWithCondition')).rejects.toMatchObject({ statusCode: 400 })
   })
 
-  it('can be a new option’s, when the one that had it goes', async () => {
+  it('can be the one of an option that goes: a new one takes it, or another, put together with it', async () => {
     const form = sections()
     const heard = optionsOf(form, 'howDidYouHear')
     const gone = heard.shift()!
     heard.push({ id: 'new-option', label: gone.label })
     const saved = await save(form, 0)
     expect(optionsOf(saved.content.sections, 'howDidYouHear').at(-1)).toEqual({ id: 'new-option', label: gone.label })
+
+    const together = structuredClone(saved.content.sections)
+    const [first, second] = optionsOf(together, 'howDidYouHear')
+    optionsOf(together, 'howDidYouHear').splice(1, 1)
+    labelled(optionsOf(together, 'howDidYouHear'), first!.id, second!.label)
+    expect((await save(together, 1)).revision).toBe(2)
+
+    // Nor does an option of the code that is no longer in the form keep its name.
+    const cards = sections('youngWithCondition')
+    const allergies = optionsOf(cards, 'allergies')
+    allergies.splice(
+      allergies.findIndex(option => option.id === 'eggs'),
+      1,
+      { id: 'own-eggs', label: 'Uovo' },
+    )
+    const without = await save(cards, 0, 'youngWithCondition')
+    const back = structuredClone(without.content.sections)
+    labelled(optionsOf(back, 'allergies'), 'own-eggs', 'Uova')
+    expect((await save(back, 1, 'youngWithCondition')).revision).toBe(2)
+  })
+
+  it('are put right, when they were exchanged before, with the ones the code gives', async () => {
+    const form = sections()
+    const needs = optionsOf(form, 'accommodationNeeds')
+    labelled(needs, KITCHEN, MICROWAVE)
+    labelled(needs, MICROWAVE, KITCHEN)
+    await db
+      .insert(t.questionnaires)
+      .values({ key: 'family', content: { sections: form, retired: [], texts: {}, fields: {} }, revision: 1 })
+    expect((await save(sections(), 1)).revision).toBe(2)
   })
 })
 

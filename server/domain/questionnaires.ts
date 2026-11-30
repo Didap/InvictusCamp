@@ -262,9 +262,8 @@ export async function saveForm(db: DbOrTx, input: { values: FormSaveValues; acto
       )
     }
     // Moved by hand, rewriting the labels: each id would be left with the name of another.
-    const was = old?.options ?? []
     const known = lockOf(key, question.id) ? CODE_QUESTIONS[key].get(question.id)?.options : undefined
-    const renamed = renamedAsAnother(question.options ?? [], was, [...was, ...(known ?? [])])
+    const renamed = renamedAsAnother(question.options ?? [], old?.options ?? [], known)
     if (renamed) {
       throw new DomainError(
         400,
