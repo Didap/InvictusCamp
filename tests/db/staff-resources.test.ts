@@ -18,7 +18,7 @@ import {
   updateDocument,
 } from '../../server/domain/signatures'
 import type { Tx } from '../../server/domain/db'
-import { documentOfFile, documentViewLog, recordView } from '../../server/domain/document-views'
+import { documentOfFile, documentViewLog, recordView, viewSummaries } from '../../server/domain/document-views'
 import { changeStaffStatus, setStaffTeam } from '../../server/domain/staff'
 import {
   isResourceFile,
@@ -372,6 +372,53 @@ describe('the families', () => {
     const forStaff = await pdf()
     await set(forStaff.id, 'staff', 'accept')
     await expect(openResource(db, { viewer: anna, documentId: forStaff.id })).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it('are written nothing, nor counted, while they have not confirmed their address', async () => {
+    const { set, pdf } = await setup()
+    const { user: anna } = await makeFamily(db)
+    const { user: mistyped } = await makeFamily(db)
+    await db.update(t.users).set({ emailVerifiedAt: null }).where(eq(t.users.id, mistyped.id))
+    const rules = await pdf()
+    const { messages } = await set(rules.id, 'family', 'accept')
+    expect(messages.map(m => m.to)).toEqual([anna.email])
+    expect(await statusOf(rules.id, mistyped.id)).toBeUndefined()
+    const seen = await viewSummaries(db, [{ id: rules.id, visibility: 'family', archivedAt: null }])
+    expect(seen.get(rules.id)).toEqual({ seen: 0, audience: 1 })
+    // Confirmed later, it is theirs like the others'.
+    await db.update(t.users).set({ emailVerifiedAt: new Date() }).where(eq(t.users.id, mistyped.id))
+    expect((await myResources(db, mistyped))[0]).toMatchObject({ mode: 'accept', request: null })
+  })
+
+  it('are not written any more by the emails still in the queue when it is no longer asked', async () => {
+    const { set, pdf } = await setup()
+    const { user: queued } = await makeFamily(db)
+    const { user: signer } = await makeFamily(db)
+    const rules = await pdf()
+    const { messages } = await set(rules.id, 'family', 'accept')
+    await db
+      .update(t.signatureRequests)
+      .set({ status: 'signed', signedAt: new Date() })
+      .where(and(eq(t.signatureRequests.documentId, rules.id), eq(t.signatureRequests.userId, signer.id)))
+    const other = { toEmail: queued.email, toUserId: queued.id, subject: 'Altro', template: 'communication' }
+    await db.insert(t.emailLog).values([
+      ...messages.map(message => ({
+        toEmail: message.to,
+        toUserId: message.toUserId,
+        subject: message.subject,
+        template: message.template,
+        textBody: message.text,
+        status: 'queued' as const,
+      })),
+      { ...other, textBody: 'Ciao', status: 'queued' as const },
+    ])
+    await set(rules.id, 'family', 'consult')
+    const log = await db
+      .select({ to: t.emailLog.toUserId, template: t.emailLog.template, status: t.emailLog.status })
+      .from(t.emailLog)
+    expect(log).toContainEqual({ to: queued.id, template: messages[0]!.template, status: 'withdrawn' })
+    expect(log).toContainEqual({ to: queued.id, template: 'communication', status: 'queued' })
+    expect(log.find(row => row.to === signer.id)!.status).toBe('queued')
   })
 
   it('have nothing to answer any more when it is no longer for them', async () => {

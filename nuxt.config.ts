@@ -57,8 +57,10 @@ export default defineNuxtConfig({
         email: 'info@fondazionevannilongo.it',
         /** Where families write (registration, sessions). */
         familiesEmail: 'famiglie@fondazionevannilongo.it',
-        /** Where staff and v-team write, candidates included. */
+        /** Where the staff writes, candidates included. */
         staffEmail: 'staff@fondazionevannilongo.it',
+        /** Where the v-team writes, candidates included. */
+        volunteersEmail: 'volontari@fondazionevannilongo.it',
         phone: '',
         hours: '',
       },

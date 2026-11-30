@@ -14,6 +14,9 @@ export const GUIDE_ITEM: NavItem = { label: 'Guida', icon: 'i-lucide-circle-help
 /** The privacy notice (docs/spec.md 3.17), last in the menu of every role. */
 export const PRIVACY_ITEM: NavItem = { label: 'Privacy', icon: 'i-lucide-shield-check', to: '/privacy' }
 
+/** The end of the menu of every role. */
+const COMMON_ITEMS: NavItem[] = [GUIDE_ITEM, PRIVACY_ITEM]
+
 /** The account page, in the menu under the name for every role. */
 export const ACCOUNT_ITEM: NavItem = { label: 'Il mio account', icon: 'i-lucide-user-cog', to: '/account' }
 
@@ -44,7 +47,7 @@ export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
           { label: 'Anagrafica', icon: 'i-lucide-book-user', to: '/admin/anagrafica' },
           { label: 'Feedback', icon: 'i-lucide-message-square-heart', to: '/admin/feedback' },
         ],
-        [{ label: 'Utenti', icon: 'i-lucide-users-round', to: '/admin/utenti' }, GUIDE_ITEM, PRIVACY_ITEM],
+        [{ label: 'Utenti', icon: 'i-lucide-users-round', to: '/admin/utenti' }, ...COMMON_ITEMS],
       ]
     case 'family':
       return [
@@ -56,11 +59,11 @@ export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
           { label: 'Documenti', icon: 'i-lucide-folder-open', to: '/famiglia/documenti' },
           { label: 'Risorse', icon: 'i-lucide-library', to: '/famiglia/risorse' },
         ],
-        [GUIDE_ITEM, PRIVACY_ITEM],
+        COMMON_ITEMS,
       ]
     case 'staff': {
       const home: NavItem = { label: 'Home', icon: 'i-lucide-house', to: '/staff', exact: true }
-      if (!staffInArea) return [[home], [GUIDE_ITEM, PRIVACY_ITEM]]
+      if (!staffInArea) return [[home], COMMON_ITEMS]
       return [
         [
           home,
@@ -72,7 +75,7 @@ export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
           { label: 'Formazione', icon: 'i-lucide-graduation-cap', to: '/staff/formazione' },
           { label: 'Risorse', icon: 'i-lucide-library', to: '/staff/risorse' },
         ],
-        [GUIDE_ITEM, PRIVACY_ITEM],
+        COMMON_ITEMS,
       ]
     }
   }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { requiredDocumentsText, sheetMissingText } from '#shared/schemas/staff'
 import type { StaffHome } from '#shared/types/staff'
+import { IN_TEAM } from '#shared/utils/constants'
 import { formatDayRange, plural } from '#shared/utils/format'
 
 // The staff home: it follows the application (spec 3.4). Until the approval it is the whole area:
@@ -15,12 +16,15 @@ const documentsAlert = computed(() => {
   return `${missing.length === 1 ? 'Ci serve' : 'Ci servono'} ${requiredDocumentsText(missing)}, in PDF.`
 })
 
-// The approval may come while the tab is open: the session, and with it the menu, catches up.
+// The approval, or a move to the other team, may come while the tab is open: the session, and with it the menu and
+// the address to write to, catches up.
 watch(
-  () => home.value?.status,
-  status => {
-    if (status && status !== session.value?.staffStatus) fetchSession()
+  home,
+  next => {
+    if (next && (next.status !== session.value?.staffStatus || next.team !== session.value?.staffTeam)) fetchSession()
   },
+  // Also when coming back to the home: its data is already the new one when the page starts.
+  { immediate: true },
 )
 </script>
 
@@ -59,8 +63,8 @@ watch(
         <div class="max-w-prose space-y-3">
           <p>Abbiamo letto con attenzione quello che ci hai scritto.</p>
           <p>
-            Per questa stagione non possiamo inserirti nello staff di Invictus Camp. Ti ringraziamo per il tempo che ci
-            hai dedicato e per l’interesse verso il camp.
+            Per questa stagione non possiamo inserirti {{ IN_TEAM[home.team] }} di Invictus Camp. Ti ringraziamo per il
+            tempo che ci hai dedicato e per l’interesse verso il camp.
           </p>
           <IcContactLine lead="Se hai domande" class="text-muted" />
         </div>

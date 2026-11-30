@@ -4,7 +4,7 @@
 // registered later, re-enabled, moved to the team, after a restore) gets it when they open the resource. Who no longer
 // sees it, because its visibility or their team changed, loses the request still to answer. Explicit imports only, so
 // the database tests can load it.
-import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, not, notInArray, or, type SQL } from 'drizzle-orm'
+import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, not, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import type { MyResource, VisibilityResult } from '../../shared/types/documents'
 import {
   STAFF_STATUSES,
@@ -21,7 +21,7 @@ import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { lockTeams, neededContract, requestSignatures } from './signature-requests'
-import { CANCELLED_REQUEST, assertNotGenerated, assignDocument, requireDocument, sourceOf } from './signatures'
+import { assertNotGenerated, assignDocument, cancelRequests, requireDocument, sourceOf } from './signatures'
 import type { Actor } from './users'
 
 const NOT_FOUND = 'Risorsa non trovata'
@@ -64,11 +64,8 @@ function visibleTo(db: DbOrTx, viewer: Viewer): SQL | undefined {
   return viewer.role === 'family' ? forFamilies() : undefined
 }
 
-const pendingOf = (db: DbOrTx, role: 'staff' | 'family'): SQL | undefined =>
-  and(
-    eq(signatureRequests.status, 'pending'),
-    inArray(signatureRequests.userId, db.select({ id: users.id }).from(users).where(eq(users.role, role))),
-  )
+const requestsOf = (db: DbOrTx, role: 'staff' | 'family'): SQL =>
+  inArray(signatureRequests.userId, db.select({ id: users.id }).from(users).where(eq(users.role, role)))
 
 /**
  * The requests that go when the `left` groups are no longer asked to accept the document, and only `asked` are: of the
@@ -79,15 +76,18 @@ function pendingOutside(
   documentId: string,
   left: readonly DocumentAudience[],
   asked: readonly DocumentAudience[],
-): SQL | undefined {
+): SQL {
   const isTeam = (group: DocumentAudience): group is StaffTeam => group !== 'family'
   const teams = asked.filter(isTeam)
   return and(
     eq(signatureRequests.documentId, documentId),
+    eq(signatureRequests.status, 'pending'),
+    // Nobody left out: nothing to cancel.
     or(
+      sql`false`,
       left.some(isTeam)
         ? and(
-            pendingOf(db, 'staff'),
+            requestsOf(db, 'staff'),
             not(neededContract(db)),
             teams.length
               ? notInArray(
@@ -97,9 +97,9 @@ function pendingOutside(
               : undefined,
           )
         : undefined,
-      left.includes('family') ? pendingOf(db, 'family') : undefined,
+      left.includes('family') ? requestsOf(db, 'family') : undefined,
     ),
-  )
+  )!
 }
 
 // ─── The administration ─────────────────────────────────────────────────────────────────────────────
@@ -148,16 +148,7 @@ export async function setStaffResource(
   // Asking first is safe: whoever was just asked is of a group that stays.
   const left = before.filter(group => !after.includes(group))
   const outside = pendingOutside(db, document.id, left, after)
-  let cancelled = 0
-  if (left.length && dryRun) cancelled = await db.$count(signatureRequests, outside)
-  else if (left.length) {
-    const rows = await db
-      .update(signatureRequests)
-      .set(CANCELLED_REQUEST)
-      .where(outside)
-      .returning({ id: signatureRequests.id })
-    cancelled = rows.length
-  }
+  const cancelled = dryRun ? await db.$count(signatureRequests, outside) : (await cancelRequests(db, outside)).length
   const result = { asked: asked?.result ?? null, cancelled, dryRun }
   if (dryRun) return { result, messages: [] }
 

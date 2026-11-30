@@ -1,11 +1,11 @@
-import { PHOTO_USE, type PhotoUse } from '#shared/content/family-form'
+import type { PhotoUse } from '#shared/content/family-form'
 
 // The privacy notice (/privacy, docs/spec.md 3.17): the information of articles 13 and 14 of the GDPR, in plain words.
 // It tells what the gestionale really keeps (server/db/schema.ts), who reads it, where it goes: when one of these
 // changes, change its text here and PRIVACY_UPDATED. Pages are named in «» as the menu shows them.
 
 /** A point of a section: what it is, then its words. */
-export interface PrivacyDetail {
+interface PrivacyDetail {
   label: string
   text: string
   /** The legal basis of a purpose, under its text. */
@@ -14,9 +14,9 @@ export interface PrivacyDetail {
   href?: string
 }
 
-export type PrivacyBlock = { heading: string } | { text: string } | { list: string[] } | { details: PrivacyDetail[] }
+type PrivacyBlock = { heading: string } | { text: string } | { list: string[] } | { details: PrivacyDetail[] }
 
-export interface PrivacySection {
+interface PrivacySection {
   /** The anchor of the section: /privacy#foto is linked by the question on photos (shared/content/family-form.ts). */
   id: string
   title: string
@@ -41,12 +41,20 @@ const CONTACTS: PrivacyDetail[] = [
   { label: 'Telefono', text: CONTROLLER.phone, href: `tel:${CONTROLLER.phone.replaceAll(' ', '')}` },
 ]
 
-/** What each choice on photos means, in short: the full words are the form's. */
-const PHOTO_WORDS: Record<PhotoUse, string> = {
-  none: 'Eliminiamo le foto in cui compare una persona della famiglia, tranne quelle di gruppo. Chi non vuole comparire nemmeno in quelle ce lo può scrivere.',
-  private:
-    'Mandiamo le foto alla famiglia e alle altre famiglie della stessa sessione. Non le usiamo per promuovere il camp.',
-  promotional: 'Oltre a mandare le foto alla famiglia, possiamo pubblicarle sui canali del camp.',
+/** Each choice on photos and what it means, in short: the full words are the form's. */
+const PHOTO_CHOICES: Record<PhotoUse, PrivacyDetail> = {
+  none: {
+    label: 'Nessuna foto',
+    text: 'Eliminiamo le foto in cui compare una persona della famiglia, tranne quelle di gruppo. Chi non vuole comparire nemmeno in quelle ce lo può scrivere.',
+  },
+  private: {
+    label: 'Uso privato',
+    text: 'Mandiamo le foto alla famiglia e alle altre famiglie della stessa sessione. Non le usiamo per promuovere il camp.',
+  },
+  promotional: {
+    label: 'Uso promozionale',
+    text: 'Oltre a mandare le foto alla famiglia, possiamo pubblicarle sui canali del camp.',
+  },
 }
 
 export const PRIVACY_INTRO =
@@ -127,11 +135,11 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Soggiorno e preferenze',
-            text: 'Come la famiglia ha conosciuto il camp, associazione di appartenenza, sessioni preferite, esigenze per l’alloggio, cane al seguito, scelta su foto e video e le altre risposte del modulo «Dati della famiglia». Un’esigenza per l’alloggio, come il bagno senza barriere architettoniche, può dire qualcosa sulla salute: la indica chi vuole, la legge chi organizza il camp e compare negli elenchi degli alloggi.',
+            text: 'Come la famiglia ha conosciuto il camp, associazione di appartenenza o con cui ha concordato l’iscrizione, sessioni preferite, esigenze per l’alloggio, animali che viaggiano con la famiglia, scelta su foto e video e le altre risposte del modulo «Dati della famiglia». Un’esigenza per l’alloggio, come il bagno senza barriere architettoniche, può dire qualcosa sulla salute: la indica chi vuole e la legge chi organizza il camp, anche nell’elenco degli alloggi.',
           },
           {
             label: 'Salute, solo con il consenso',
-            text: 'Patologia o disabilità (tipologia, bisogni di supporto, mobilità e ausili, comunicazione, terapie e attenzioni), selettività alimentare, allergie e intolleranze, preferenze alimentari, altre cose utili da sapere, le altre risposte delle schede dei componenti e la data del consenso.',
+            text: 'Patologia o disabilità: tipologia e caratteristiche, bisogni di supporto, mobilità, ausili e dispositivi, comunicazione, terapie, farmaci e crisi, comportamento. Interessi, cose da evitare e contesti frequentati. Selettività alimentare, allergie e intolleranze, preferenze alimentari. Altre note, le altre risposte delle schede dei componenti e la data del consenso.',
           },
           {
             label: 'Documenti caricati',
@@ -226,7 +234,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         list: [
           'per i componenti di una famiglia, da chi ha aperto l’account;',
           'da chi organizza il camp, per esempio quando crea un account con un invito, corregge un dato, registra una risposta data al telefono, assegna un ruolo, un alloggio o un gruppo, o scrive una nota;',
-          'per i voti alle attività, dalle famiglie che rispondono al questionario, anche quello del 2026, raccolto prima del gestionale;',
+          'per i voti alle attività, dalle famiglie che rispondono al questionario;',
           'per i contatti, dagli elenchi raccolti agli eventi e negli anni passati.',
         ],
       },
@@ -347,7 +355,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Chi prepara i pasti',
-            text: 'Riceve, con il nome, allergie e intolleranze alimentari e preferenze alimentari. Delle famiglie riceve anche la selettività alimentare e tutto quello che è scritto nelle altre note da segnalare; dello staff e del v-team non riceve le allergie non alimentari e le altre informazioni.',
+            text: 'Riceve, con il nome, le risposte alla domanda sulle allergie e intolleranze alimentari e a quella sulle preferenze alimentari. Delle famiglie riceve anche la selettività alimentare e tutto quello che è scritto nelle altre note da segnalare, ma non le altre risposte delle schede (per esempio a domande su altre allergie); dello staff e del v-team non riceve le allergie non alimentari e le altre informazioni.',
           },
           {
             label: 'Dove non compaiono',
@@ -369,7 +377,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         text: 'Durante le sessioni realizziamo foto e video. In «Dati della famiglia» si sceglie come possiamo usarli, per tutto il nucleo: autorizzarli è facoltativo e dire di no non cambia nulla nella partecipazione. In breve:',
       },
       {
-        details: PHOTO_USE.options!.map(({ id, label }) => ({ label, text: PHOTO_WORDS[id as PhotoUse] })),
+        details: Object.values(PHOTO_CHOICES),
       },
       {
         text: 'Il testo completo di ogni scelta è accanto alla domanda, e vale quello. La scelta fatta compare nella liberatoria da firmare, che raccoglie il consenso all’uso dell’immagine (art. 6, par. 1, lett. a, e art. 96 della legge 633/1941).',
@@ -484,7 +492,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Questionari',
-            text: 'Finché esiste l’account della famiglia: con l’account si cancellano anche le risposte. I risultati del 2026, raccolti prima del gestionale, non sono legati a un account: i commenti sono senza nome, le presenze e i voti alle attività portano il nome di chi le ha condotte.',
+            text: 'Finché esiste l’account della famiglia: con l’account si cancellano anche le risposte.',
           },
           {
             label: 'Contatti',

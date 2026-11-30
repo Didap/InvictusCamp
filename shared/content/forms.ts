@@ -277,7 +277,7 @@ function memberForm(
     warning: {
       title: 'Le risposte sono dati riservati',
       description:
-        'Tutto quello che chiedi qui è dietro il consenso ai dati sulla salute: lo vedono solo la famiglia e l’amministrazione, ogni lettura è registrata, e se la famiglia ritira il consenso si cancella.',
+        'Tutto quello che chiedi qui è dietro il consenso ai dati sulla salute: nel gestionale lo leggono la famiglia e l’amministrazione, e ogni lettura dell’amministrazione è registrata. Allergie, preferenze alimentari, selettività e note arrivano con il nome anche a chi prepara i pasti. Se la famiglia ritira il consenso si cancella.',
       icon: 'i-lucide-lock',
     },
     keptIn: 'nella scheda di ogni famiglia, tra i dati sulla salute',
@@ -333,7 +333,8 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
         options: Object.values(ACCOMMODATION_NEED_LABELS),
       },
       photoUse: {
-        reason: 'La legge la liberatoria da firmare, che riporta le parole dell’opzione scelta.',
+        reason:
+          'La legge la liberatoria da firmare, che riporta le parole dell’opzione scelta; l’informativa privacy ne dice il significato in breve.',
         types: ['select', 'dropdown'],
         required: true,
         always: true,
