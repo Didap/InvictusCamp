@@ -4,7 +4,7 @@
 // SHA-256 of the original, then stores the signed copy: the original with a certificate page appended.
 // A document "to read" (requiresSignature false) is confirmed with a tick, without a code or a copy; a link is
 // always to read, and has neither file nor SHA-256. Who sees a resource in «Risorse» is staff-resources.ts.
-import { and, asc, desc, eq, inArray, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import type {
   AssignablePerson,
@@ -50,6 +50,7 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import { otpCode, safeEqualHex, sha256 } from './crypto'
 import type { DbOrTx } from './db'
+import { withdrawRequestEmails } from './email-quota'
 import { viewSummaries } from './document-views'
 import { lockTeams, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { cleanName, deleteStoredFile, readStoredFile, storeFile, type FileRow } from './storage'
@@ -117,7 +118,31 @@ const NOT_GENERATED = and(isNull(documents.familyId), isNull(documents.staffUser
 const GENERATED = sql<boolean>`not ${NOT_GENERATED}`
 
 /** A request no longer to answer: its code goes too. */
-export const CANCELLED_REQUEST = { status: 'cancelled', otpHash: null, otpExpiresAt: null, otpAttempts: 0 } as const
+const CANCELLED_REQUEST = { status: 'cancelled', otpHash: null, otpExpiresAt: null, otpAttempts: 0 } as const
+
+/**
+ * Cancels the requests still to answer among these: what was signed stays. No email leaves, and those still in the
+ * queue that ask for them are taken back.
+ */
+export async function cancelRequests(
+  db: DbOrTx,
+  which: SQL,
+): Promise<{ id: string; documentId: string; userId: string }[]> {
+  const rows = await db
+    .update(signatureRequests)
+    .set(CANCELLED_REQUEST)
+    .where(and(eq(signatureRequests.status, 'pending'), which))
+    .returning({
+      id: signatureRequests.id,
+      documentId: signatureRequests.documentId,
+      userId: signatureRequests.userId,
+    })
+  await withdrawRequestEmails(
+    db,
+    rows.map(row => row.id),
+  )
+  return rows
+}
 
 export function assertNotGenerated(document: { familyId: string | null; staffUserId: string | null }) {
   if (document.familyId) throw fail(409, 'È la liberatoria di una famiglia: la prepara e la aggiorna il gestionale')
@@ -398,12 +423,7 @@ export async function setDocumentArchived(
     .where(eq(documents.id, document.id))
   let cancelled = 0
   if (input.archived) {
-    const rows = await db
-      .update(signatureRequests)
-      .set(CANCELLED_REQUEST)
-      .where(and(eq(signatureRequests.documentId, document.id), eq(signatureRequests.status, 'pending')))
-      .returning({ id: signatureRequests.id })
-    cancelled = rows.length
+    cancelled = (await cancelRequests(db, eq(signatureRequests.documentId, document.id))).length
   }
   await writeAudit(db, {
     actorUserId: input.actor.userId,
@@ -444,7 +464,8 @@ export async function resolveAssignees(
         .select({ id: users.id })
         .from(users)
         .innerJoin(families, eq(families.userId, users.id))
-        .where(and(active, eq(users.role, 'family')))
+        // Who registered and never confirmed the address is written nothing, as in the communications.
+        .where(and(active, eq(users.role, 'family'), isNotNull(users.emailVerifiedAt)))
       break
     case 'all_staff':
       rows = await db
@@ -603,11 +624,7 @@ export async function cancelRequest(db: DbOrTx, input: { requestId: string; acto
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
     .where(eq(signatureRequests.id, input.requestId))
   if (target) assertNotGenerated(target)
-  const [row] = await db
-    .update(signatureRequests)
-    .set(CANCELLED_REQUEST)
-    .where(and(eq(signatureRequests.id, input.requestId), eq(signatureRequests.status, 'pending')))
-    .returning({ documentId: signatureRequests.documentId, userId: signatureRequests.userId })
+  const [row] = await cancelRequests(db, eq(signatureRequests.id, input.requestId))
   if (!row) {
     const [exists] = await db
       .select({ id: signatureRequests.id })

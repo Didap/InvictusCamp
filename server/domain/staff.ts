@@ -80,7 +80,7 @@ import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
-import { CANCELLED_REQUEST } from './signatures'
+import { cancelRequests } from './signatures'
 import { getForm, formView } from './questionnaires'
 import { profileOf, readSheet, sheetMissingOf, sheetVersion } from './staff-form'
 import { checkLabels, checkRoles } from './staff-labels'
@@ -413,20 +413,17 @@ async function cancelUnseenResources(db: DbOrTx, input: { userId: string; team: 
     ({ visibility }) => visibility && visibility !== 'family' && !VISIBLE_TEAMS[visibility].includes(input.team),
   )
   if (!unseen.length) return 0
-  const rows = await db
-    .update(signatureRequests)
-    .set(CANCELLED_REQUEST)
-    .where(
-      and(
-        pending,
-        inArray(
-          signatureRequests.documentId,
-          unseen.map(document => document.id),
-        ),
-        not(neededContract(db)),
+  const rows = await cancelRequests(
+    db,
+    and(
+      pending,
+      inArray(
+        signatureRequests.documentId,
+        unseen.map(document => document.id),
       ),
-    )
-    .returning({ id: signatureRequests.id })
+      not(neededContract(db)),
+    )!,
+  )
   return rows.length
 }
 

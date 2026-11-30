@@ -59,8 +59,8 @@ const forFamilies = (document: Seen) => document.visibility === 'family' && !doc
 
 /** The approved staff and v-team with an active account: who a visible team is made of. */
 const approvedStaff = and(eq(users.status, 'active'), eq(users.role, 'staff'), eq(staffProfiles.status, 'approved'))
-/** An account of a family, active. */
-const activeFamily = and(eq(users.status, 'active'), eq(users.role, 'family'))
+/** An account of a family, active and with a confirmed address: who «Solo famiglie» is made of. */
+const activeFamily = and(eq(users.status, 'active'), eq(users.role, 'family'), isNotNull(users.emailVerifiedAt))
 
 /**
  * Seen by N of M, for each document: M is the approved people of the teams that see it, or every family, and whoever it

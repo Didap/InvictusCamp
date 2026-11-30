@@ -805,5 +805,7 @@ Emails never contain health details. Without `NUXT_RESEND_API_KEY` every email i
 
 The details of each card beyond name, birth date and relationship (sprint 2, still to define with the
 camp), automatic reserve promotion, Resend delivery
-webhooks, a qualified e-signature provider, Supabase (decided together: the app uses plain Postgres, so
-moving there is a change of `DATABASE_URL` and of the file storage), multilingual interface, dark mode.
+webhooks, a qualified e-signature provider, multilingual interface, dark mode.
+
+Production runs on Hetzner (server and files, Germany), Supabase (database, London) and Resend (emails): the privacy
+notice names them and where they are, so a change of supplier or region changes its text.
