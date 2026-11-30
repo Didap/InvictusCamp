@@ -350,12 +350,12 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
     ],
   },
   adults: memberForm('adults', {
-    title: 'Scheda adulto',
+    title: 'Scheda persona adulta',
     description: 'Le domande su ogni adulto della famiglia: allergie, alimentazione, informazioni utili.',
     icon: 'i-lucide-user-round',
   }),
   youngWithCondition: memberForm('youngWithCondition', {
-    title: 'Scheda ragazzo o ragazza (con patologie)',
+    title: 'Scheda ragazzi/e con esigenze specifiche (disabilità, patologie, disturbi del neurosviluppo ecc.)',
     description:
       'Le domande sui ragazzi e le ragazze con patologie o disabilità: salute, bisogni, allergie, informazioni utili.',
     icon: 'i-lucide-accessibility',
@@ -365,7 +365,7 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
     },
   }),
   youngWithoutCondition: memberForm('youngWithoutCondition', {
-    title: 'Scheda ragazzo o ragazza (senza patologie)',
+    title: 'Scheda fratelli/sorelle',
     description:
       'Le domande su fratelli, sorelle e altri ragazzi senza patologie o disabilità: allergie, alimentazione, informazioni utili.',
     icon: 'i-lucide-smile',

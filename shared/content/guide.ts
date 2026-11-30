@@ -420,7 +420,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Come cambio le domande che le famiglie compilano?',
         answer:
-          'Da «Famiglie» apri «Moduli» e scegli: dati della famiglia, una delle tre schede dei componenti (adulto, ragazzo o ragazza con patologie, ragazzo o ragazza senza patologie) o questionario di fine sessione. Ogni scheda ha le sue domande: cambiarne una non cambia le altre, e la famiglia sceglie quale compilare all’inizio. Aggiungi, togli e riordini domande e sezioni, cambi testi, opzioni e tipo di risposta, e nell’anteprima provi a rispondere come una famiglia. I dati sulla salute vanno solo nelle schede dei componenti, che chiedono il consenso.',
+          'Da «Famiglie» apri «Moduli» e scegli: dati della famiglia, una delle tre schede dei componenti (persona adulta, ragazzi/e con esigenze specifiche, fratelli/sorelle) o questionario di fine sessione. Ogni scheda ha le sue domande: cambiarne una non cambia le altre, e la famiglia sceglie quale compilare all’inizio. Aggiungi, togli e riordini domande e sezioni, cambi testi, opzioni e tipo di risposta, e nell’anteprima provi a rispondere come una famiglia. I dati sulla salute vanno solo nelle schede dei componenti, che chiedono il consenso.',
       },
       {
         question: 'Come spiego meglio le opzioni di una domanda?',
