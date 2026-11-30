@@ -362,10 +362,15 @@ availability or receive convocations. The administration can move a person to th
   kennels nearby are at the family's expense), and the preference on photos and videos: none, private use or
   promotional use, each with what it means (Nicola's words, 30/11/2026), with a link to the privacy page. Answers in
   `families.formAnswers` by question id, a choice as the id of its option. Every save needs the whole form.
-- **The forms** (`/admin/famiglie/moduli`, from the Famiglie list): the administration builds the three forms
+- **The forms** (`/admin/famiglie/moduli`, from the Famiglie list): the administration builds the five forms
   the families fill in, with one editor (`FamiliesFormEditor`) and one engine (`shared/utils/forms.ts`): `family`
-  (the questions of the family data), `member` (the questions of the member cards, behind the consent) and
-  `feedback` (the end-of-session questionnaire, 3.13). Sections and questions are added, removed, ordered,
+  (the questions of the family data), three cards of the members, behind the consent, one per group of the
+  composition (`adults`, `youngWithCondition`, `youngWithoutCondition`), each edited on its own, and
+  `feedback` (the end-of-session questionnaire, 3.13). A card starts from «Di chi è questa scheda?», which picks its
+  form (set already on the cards made from the composition; without the consent the young person with a condition
+  cannot be picked); the name and the help of each choice are among the fixed texts of its form. A card that changes
+  group is checked against the new group's form, and answers only that. Until 30/11/2026 the cards had one form: each
+  of the three starts from it, with only what its group saw (`upgradeForm`, migration 0039). Sections and questions are added, removed, ordered,
   duplicated and edited; a question has its text, help, an optional short name for the administration, whether it
   is required, and one of eleven kinds of answer: short or long text, single choice (all in view or as a menu),
   multiple choice (all in view or as a menu: «Menu a tendina», «Più risposte», stored as a multiple choice with
@@ -378,8 +383,8 @@ availability or receive convocations. The administration can move a person to th
   A preview shows the form as the family sees it, conditions included; «Prova a salvare» says what is missing.
 - **Conditions** (`showIf`): a section, a question or a single option shows only when the answers before it say
   so: all the rules or at least one, each comparing a question (is, is not, at least, at most, has an answer,
-  has none) or something the app knows (`FORMS[key].sources`: the composition and the region; the kind, age,
-  relationship and condition of a member). A hidden question is not asked, is not required and its answer is
+  has none) or something the app knows (`FORMS[key].sources`: the composition and the region; the age,
+  gender and relationship of a member). A hidden question is not asked, is not required and its answer is
   not kept; a question that depends on it counts it as not answered. One made required («Rendi obbligatoria», in its
   menu or in the question) is so when it shows. A condition reads only what comes before
   it: the editor and the save say what does not work, and taking out a question or an option takes out the rules
@@ -389,10 +394,11 @@ availability or receive convocations. The administration can move a person to th
   the form before the save. A form saved when options were texts reads with each text as the option's id, so the
   answers given stay right. The rules that keep the answers:
   - the questions the code reads (`locks`: accommodation needs, read by the lodgings; the preference on photos, read
-    by the release; type of condition, allergies, diet, food selectivity and notes, read by the Famiglie filter and
-    by the canteen) stay in the form with the kinds of answer the code understands; texts, place and options are
+    by the release; allergies, diet and notes in the three cards, type of condition and food selectivity in that of the
+    young person with one, read by the Famiglie filter and by the canteen, which names each person's needs in the words
+    of their form) stay in the form with the kinds of answer the code understands; texts, place and options are
     the administration's (the accommodation needs keep their three options, the preference on photos its three, and stays required and
-    unconditional). The details of a condition are asked only to a young person with one (`gates`);
+    unconditional).
   - an option keeps its id: renaming it changes no answer. One taken out goes to the question's `retiredOptions`
     (the records still read it), and who chose it answers again;
   - the kind of answer changes freely among texts and among choices; any other change (also of the ends of a

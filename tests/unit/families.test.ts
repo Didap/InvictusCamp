@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { registerFamilySchema, registerStaffSchema } from '#shared/schemas/auth'
 import { DISABILITY_CHOICES, joinMemberAnswers, splitMemberAnswers } from '#shared/content/member-form'
 import { FORMS, memberContext } from '#shared/content/forms'
-import { adminFamilyListQuerySchema, guestsMin, memberSchema } from '#shared/schemas/families'
+import { adminFamilyListQuerySchema, compositionGroupOf, guestsMin, memberSchema } from '#shared/schemas/families'
 import type { FormAnswers } from '#shared/types/forms'
 import { fitAnswers, formProblems, formQuestions, visibleSections } from '#shared/utils/forms'
 import { familyNameOf, guestAgeStatus, isCardToComplete, surnameOf } from '#shared/utils/format'
@@ -165,8 +165,7 @@ describe('family member', () => {
 
 /** The questions of a young person's card with something wrong, for these answers. */
 function problems(member: { hasDisability: boolean }, answers: FormAnswers): string[] {
-  const { content, gates } = FORMS.member
-  const context = memberContext({ kind: 'young', ...member })
-  const questions = formQuestions(visibleSections(content.sections, answers, context, gates))
+  const { content } = FORMS[compositionGroupOf({ kind: 'young', ...member })]
+  const questions = formQuestions(visibleSections(content.sections, answers, memberContext({})))
   return formProblems(fitAnswers(answers, questions), questions).map(problem => problem.question.id)
 }

@@ -274,6 +274,13 @@
       "when": 1796055250648,
       "tag": "0038_staff_roles_team",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796056270696,
+      "tag": "0039_member_forms",
+      "breakpoints": true
     }
   ]
 }

@@ -62,7 +62,8 @@ shared/
                   session-status, slots, routes
   schemas/        zod schemas shared by UForm and parseBody
   types/          DTOs of the API, jsonb shapes, the session user
-  content/        forms.ts (the three forms the admin builds, table questionnaires: family, member, feedback),
+  content/        forms.ts (the forms the admin builds, table questionnaires: family, feedback and the members' cards,
+                  one per group: adults, youngWithCondition, youngWithoutCondition),
                   family-form.ts, member-form.ts, feedback-form.ts (the starting questions of each)
                   programme-template.ts (the model week: Nicola's 2027 draft)
                   privacy.ts (the privacy notice, /privacy)

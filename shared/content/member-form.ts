@@ -1,10 +1,10 @@
-// The starting form of a member's card (/famiglia/membri), behind the consent to health data (docs/spec.md,
-// 3.8): «Informazioni utili» for everyone (allergies, diet, notes: the canteen reads them) and, for the young
-// person with a condition, the details as multiple choices, with the food selectivity as a text. The
-// administration changes it from /admin/famiglie/moduli/member (server/domain/questionnaires.ts). Values are
+// The starting forms of the members' cards (/famiglia/membri), behind the consent to health data (docs/spec.md,
+// 3.8), one per group: «Informazioni utili» in all three (allergies, diet, notes: the canteen reads them) and, for
+// the young person with a condition, the details as multiple choices, with the food selectivity as a text. The
+// administration changes each from /admin/famiglie/moduli (server/domain/questionnaires.ts). Values are
 // stored by key: a label can change, a key cannot. The lists of allergies and diets are also the staff's.
 import type { DisabilityInfo, UsefulInfo } from '../types/domain'
-import type { FormAnswers, FormOption, FormSection } from '../types/forms'
+import type { FormAnswers, FormOption, FormSection, MemberFormKey } from '../types/forms'
 
 export interface Choice<K extends string = string> {
   value: K
@@ -180,7 +180,7 @@ export function choiceLabel(options: readonly Choice[], value: string): string {
   return options.find(option => option.value === value)?.label ?? value
 }
 
-// ─── The form of the card ──────────────────────────────────────────────────────────────────────────
+// ─── The forms of the cards ────────────────────────────────────────────────────────────────────────
 
 /** The questions whose answers are in family_members.disability: only for a young person with a condition. */
 export const DISABILITY_IDS: readonly string[] = [
@@ -200,40 +200,44 @@ const formOptions = (choices: readonly (Choice & { canteen?: string })[]): FormO
     ...(canteen ? { canteen } : {}),
   }))
 
-export const MEMBER_FORM_SECTIONS: FormSection[] = [
-  {
-    id: 'disability',
-    title: 'Patologie e disabilità',
-    description:
-      'Scegli tutte le risposte che valgono: servono al camp per organizzare il soggiorno. Le vedete solo voi e chi organizza il camp, e non finiscono mai nelle email.',
-    showIf: { match: 'all', rules: [{ question: '@withCondition', op: 'is', values: ['true'] }] },
-    questions: [
-      ...DISABILITY_CHOICES.map(field => ({
-        id: field.key,
-        label: field.label,
-        type: 'multiselect' as const,
-        options: formOptions(field.options),
-        required: true,
-      })),
-      {
-        id: 'foodSelectivity',
-        label: HEALTH_LABELS.foodSelectivity,
-        type: 'textarea',
-        help: 'Cosa mangia volentieri e cosa rifiuta, consistenze, temperature, abitudini a tavola.',
-      },
-      { id: 'notes', label: HEALTH_LABELS.notes, type: 'textarea' },
-    ],
-  },
-  {
-    id: 'info',
-    title: 'Informazioni utili su {nome}',
-    questions: [
-      { id: 'allergies', label: HEALTH_LABELS.allergies, type: 'multiselect', options: formOptions(ALLERGIES) },
-      { id: 'diet', label: HEALTH_LABELS.diet, type: 'select', options: formOptions(DIETS) },
-      { id: 'infoNotes', label: HEALTH_LABELS.infoNotes, type: 'textarea' },
-    ],
-  },
-]
+const DISABILITY_SECTION: FormSection = {
+  id: 'disability',
+  title: 'Patologie e disabilità',
+  description:
+    'Scegli tutte le risposte che valgono: servono al camp per organizzare il soggiorno. Le vedete solo voi e chi organizza il camp, e non finiscono mai nelle email.',
+  questions: [
+    ...DISABILITY_CHOICES.map(field => ({
+      id: field.key,
+      label: field.label,
+      type: 'multiselect' as const,
+      options: formOptions(field.options),
+      required: true,
+    })),
+    {
+      id: 'foodSelectivity',
+      label: HEALTH_LABELS.foodSelectivity,
+      type: 'textarea',
+      help: 'Cosa mangia volentieri e cosa rifiuta, consistenze, temperature, abitudini a tavola.',
+    },
+    { id: 'notes', label: HEALTH_LABELS.notes, type: 'textarea' },
+  ],
+}
+
+const INFO_SECTION: FormSection = {
+  id: 'info',
+  title: 'Informazioni utili su {nome}',
+  questions: [
+    { id: 'allergies', label: HEALTH_LABELS.allergies, type: 'multiselect', options: formOptions(ALLERGIES) },
+    { id: 'diet', label: HEALTH_LABELS.diet, type: 'select', options: formOptions(DIETS) },
+    { id: 'infoNotes', label: HEALTH_LABELS.infoNotes, type: 'textarea' },
+  ],
+}
+
+export const MEMBER_FORM_SECTIONS: Readonly<Record<MemberFormKey, FormSection[]>> = {
+  adults: [INFO_SECTION],
+  youngWithCondition: [DISABILITY_SECTION, INFO_SECTION],
+  youngWithoutCondition: [INFO_SECTION],
+}
 
 /** The health answers of a card where they are stored: two columns the app reads, one for the rest. */
 export interface MemberAnswerColumns {

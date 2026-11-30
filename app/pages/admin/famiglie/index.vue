@@ -96,10 +96,10 @@ const asItems = (values: string[] = []) => values.map(value => ({ value, label: 
 const provinceItems = computed(() => allOf(asItems(data.value?.provinces)))
 const regionItems = computed(() => allOf(asItems(data.value?.regions)))
 const disabilityItems = allOf(DISABILITY_COUNT_FILTERS, 'Tutti/e')
-/** The types of condition, as the form of the member cards has them now (and once had). */
-const { data: memberForm } = await useApiFetch<FormDto>('/api/admin/forms/member')
+/** The types of condition, as the card of the young people with one has them now (and once had). */
+const { data: guestForm } = await useApiFetch<FormDto>('/api/admin/forms/youngWithCondition')
 const conditionItems = computed(() => {
-  const question = formQuestions(memberForm.value?.content.sections ?? []).find(item => item.id === 'conditions')
+  const question = formQuestions(guestForm.value?.content.sections ?? []).find(item => item.id === 'conditions')
   const options = [...(question?.options ?? []), ...(question?.retiredOptions ?? [])]
   return allOf(options.map(({ id, label }) => ({ value: id, label })))
 })

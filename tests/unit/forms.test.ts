@@ -1,9 +1,17 @@
 // The rules of the forms the administration builds: conditions, kinds of answer, how answers read, what happens
 // to conditions and options when the form changes.
 import { describe, expect, it } from 'vitest'
-import { FORMS, changedTexts, formText, memberContext } from '../../shared/content/forms'
+import { FORMS, changedTexts, formText, memberContext, upgradeForm } from '../../shared/content/forms'
 import { formQuestionSchema, formSaveSchema } from '../../shared/schemas/questionnaires'
-import { FORM_KEYS, type FormCondition, type FormQuestion, type FormSection } from '../../shared/types/forms'
+import {
+  FORM_KEYS,
+  MEMBER_FORMS,
+  type FormCondition,
+  type FormContent,
+  type FormQuestion,
+  type FormSection,
+  type MemberFormKey,
+} from '../../shared/types/forms'
 import {
   OTHER,
   answerProblem,
@@ -117,10 +125,9 @@ describe('conditions', () => {
     expect(conditionText(condition, by)).toBe('«Venite in auto?» è «Sì» oppure «Posti» è almeno 5')
   })
 
-  it('knows the age and the condition of a member', () => {
-    expect(memberContext({ kind: 'adult', hasDisability: true })).toMatchObject({ '@withCondition': false })
-    expect(memberContext({ kind: 'young', hasDisability: true, birthDate: '' })).not.toHaveProperty('@age')
-    expect(memberContext({ kind: 'young', hasDisability: true, birthDate: '2000-01-01' })['@age']).toBeGreaterThan(20)
+  it('knows the age of a member', () => {
+    expect(memberContext({ birthDate: '' })).not.toHaveProperty('@age')
+    expect(memberContext({ birthDate: '2000-01-01' })['@age']).toBeGreaterThan(20)
   })
 })
 
@@ -216,16 +223,123 @@ describe('answers', () => {
   })
 })
 
+describe('the one form the cards had, copied into the three', () => {
+  const rule = (question: string, value: string) => ({ question, op: 'is' as const, values: [value] })
+  const only = (...rules: ReturnType<typeof rule>[]): FormCondition => ({ match: 'all', rules })
+  const guest = FORMS.youngWithCondition.content.sections
+  const [details, info] = [guest[0]!, guest[1]!]
+  const text = (id: string, showIf?: FormCondition): FormQuestion => ({
+    id,
+    label: id,
+    type: 'text',
+    ...(showIf ? { showIf } : {}),
+  })
+  const before: FormContent = {
+    sections: [
+      { ...details, showIf: only(rule('@withCondition', 'true')) },
+      {
+        ...info,
+        questions: [
+          ...info.questions,
+          text('school', only(rule('@kind', 'young'))),
+          text('teacher', { match: 'any', rules: [rule('@kind', 'adult'), { question: 'school', op: 'answered' }] }),
+          text('aunt', only(rule('@kind', 'adult'), rule('@relationship', 'aunt_uncle'))),
+          text('mobilityNotes', { match: 'all', rules: [{ question: 'mobility', op: 'answered' }] }),
+        ],
+      },
+      {
+        id: 'young',
+        title: 'Ragazzi',
+        showIf: only(rule('@kind', 'young')),
+        questions: [
+          {
+            ...text('shirt'),
+            type: 'select',
+            options: [
+              optionOf('S'),
+              optionOf('M'),
+              { ...optionOf('XL'), showIf: only(rule('@withCondition', 'true')) },
+            ],
+          },
+        ],
+      },
+    ],
+    retired: [text('old')],
+    texts: {
+      firstName: { label: 'Il nome' },
+      relationship: { label: 'Parentela' },
+      kind: { label: 'È' },
+      hasDisability: { label: 'Patologia?' },
+    },
+  }
+  const of = (key: MemberFormKey) => {
+    const form = upgradeForm(key, structuredClone(before))
+    return {
+      form,
+      ids: formQuestions(form.sections).map(question => question.id),
+      question: (id: string) => formQuestions(form.sections).find(question => question.id === id)!,
+    }
+  }
+  const INFO = ['allergies', 'diet', 'infoNotes']
+
+  it('keeps in each what its group saw, without the conditions that told the groups apart', () => {
+    const adults = of('adults')
+    expect(adults.ids).toEqual([...INFO, 'teacher', 'aunt'])
+    expect(adults.question('teacher').showIf).toBeUndefined()
+    expect(adults.question('aunt').showIf).toEqual(only(rule('@relationship', 'aunt_uncle')))
+
+    const young = of('youngWithCondition')
+    expect(young.ids).toEqual([
+      ...details.questions.map(q => q.id),
+      ...INFO,
+      'school',
+      'teacher',
+      'mobilityNotes',
+      'shirt',
+    ])
+    expect(young.form.sections.map(section => section.showIf)).toEqual([undefined, undefined, undefined])
+    expect(young.question('teacher').showIf).toEqual({ match: 'any', rules: [{ question: 'school', op: 'answered' }] })
+    expect(young.question('shirt').options!.map(option => option.id)).toEqual(['S', 'M', 'XL'])
+    expect(young.question('shirt').options!.every(option => !option.showIf)).toBe(true)
+
+    const sibling = of('youngWithoutCondition')
+    expect(sibling.ids).toEqual([...INFO, 'school', 'teacher', 'shirt'])
+    expect(sibling.question('shirt').options!.map(option => option.id)).toEqual(['S', 'M'])
+  })
+
+  it('saves as it is, keeps the words of the fields it has, and changes once', () => {
+    for (const key of MEMBER_FORMS) {
+      const { form } = of(key)
+      const result = formSaveSchema.safeParse({ key, revision: 1, sections: form.sections, texts: form.texts })
+      expect(result.error?.issues ?? [], key).toEqual([])
+      expect(form.retired.map(question => question.id)).toEqual(['old'])
+      expect(upgradeForm(key, form)).toEqual(form)
+    }
+    expect(Object.keys(of('adults').form.texts)).toEqual(['firstName', 'relationship'])
+    expect(Object.keys(of('youngWithCondition').form.texts)).toEqual(['firstName'])
+  })
+
+  it('never loses a question the code reads', () => {
+    const hidden: FormContent = {
+      ...before,
+      sections: [{ ...info, showIf: only(rule('@kind', 'young')), questions: [...info.questions, text('shoe')] }],
+    }
+    const { sections } = upgradeForm('adults', hidden)
+    expect(sections.map(section => section.showIf)).toEqual([undefined])
+    expect(formQuestions(sections).map(question => question.id)).toEqual(INFO)
+  })
+})
+
 describe('the form', () => {
-  it('starts valid, in the three forms, with every lock among its questions', () => {
+  it('starts valid, every one, with every lock among its questions', () => {
     for (const key of FORM_KEYS) {
-      const { content, locks, gates } = FORMS[key]
+      const { content, locks } = FORMS[key]
       const result = formSaveSchema.safeParse({ key, revision: 0, sections: content.sections })
       expect(result.error?.issues ?? [], key).toEqual([])
       // What is saved is what the code has: nothing of the starting form is lost on the way.
       expect(result.data!.sections).toEqual(content.sections)
       const ids = formQuestions(content.sections).map(question => question.id)
-      for (const id of [...Object.keys(locks), ...Object.keys(gates)]) expect(ids).toContain(id)
+      for (const id of Object.keys(locks)) expect(ids).toContain(id)
     }
   })
 

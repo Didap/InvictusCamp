@@ -24,7 +24,6 @@ const voteItems = computed(() => [
 ])
 const votes = reactive<Record<string, string | undefined>>({})
 const { fields, typed, visible, load, answers, problems } = useFormAnswers({
-  key: 'feedback',
   sections: () => data.value?.form.sections ?? [],
 })
 load()
