@@ -50,7 +50,8 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import { otpCode, safeEqualHex, sha256 } from './crypto'
 import type { DbOrTx } from './db'
-import { viewSummaries } from './document-views'
+import { withdrawRequestEmails } from './email-quota'
+import { activeFamily, approvedStaff, viewSummaries } from './document-views'
 import { lockTeams, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { cleanName, deleteStoredFile, readStoredFile, storeFile, type FileRow } from './storage'
 import { DomainError } from './errors'
@@ -117,7 +118,31 @@ const NOT_GENERATED = and(isNull(documents.familyId), isNull(documents.staffUser
 const GENERATED = sql<boolean>`not ${NOT_GENERATED}`
 
 /** A request no longer to answer: its code goes too. */
-export const CANCELLED_REQUEST = { status: 'cancelled', otpHash: null, otpExpiresAt: null, otpAttempts: 0 } as const
+const CANCELLED_REQUEST = { status: 'cancelled', otpHash: null, otpExpiresAt: null, otpAttempts: 0 } as const
+
+/**
+ * Cancels the requests still to answer among these: what was signed stays. No email leaves, and those still in the
+ * queue that ask for them are taken back.
+ */
+export async function cancelRequests(
+  db: DbOrTx,
+  which: SQL,
+): Promise<{ id: string; documentId: string; userId: string }[]> {
+  const rows = await db
+    .update(signatureRequests)
+    .set(CANCELLED_REQUEST)
+    .where(and(eq(signatureRequests.status, 'pending'), which))
+    .returning({
+      id: signatureRequests.id,
+      documentId: signatureRequests.documentId,
+      userId: signatureRequests.userId,
+    })
+  await withdrawRequestEmails(
+    db,
+    rows.map(row => row.id),
+  )
+  return rows
+}
 
 export function assertNotGenerated(document: { familyId: string | null; staffUserId: string | null }) {
   if (document.familyId) throw fail(409, 'È la liberatoria di una famiglia: la prepara e la aggiorna il gestionale')
@@ -398,12 +423,7 @@ export async function setDocumentArchived(
     .where(eq(documents.id, document.id))
   let cancelled = 0
   if (input.archived) {
-    const rows = await db
-      .update(signatureRequests)
-      .set(CANCELLED_REQUEST)
-      .where(and(eq(signatureRequests.documentId, document.id), eq(signatureRequests.status, 'pending')))
-      .returning({ id: signatureRequests.id })
-    cancelled = rows.length
+    cancelled = (await cancelRequests(db, eq(signatureRequests.documentId, document.id))).length
   }
   await writeAudit(db, {
     actorUserId: input.actor.userId,
@@ -444,14 +464,14 @@ export async function resolveAssignees(
         .select({ id: users.id })
         .from(users)
         .innerJoin(families, eq(families.userId, users.id))
-        .where(and(active, eq(users.role, 'family')))
+        .where(activeFamily)
       break
     case 'all_staff':
       rows = await db
         .select({ id: users.id })
         .from(users)
         .innerJoin(staffProfiles, eq(staffProfiles.userId, users.id))
-        .where(and(active, eq(users.role, 'staff'), eq(staffProfiles.status, 'approved'), ofTeams))
+        .where(and(approvedStaff, ofTeams))
       break
     case 'session_families':
       await requireSession(db, target.sessionId)
@@ -603,11 +623,7 @@ export async function cancelRequest(db: DbOrTx, input: { requestId: string; acto
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
     .where(eq(signatureRequests.id, input.requestId))
   if (target) assertNotGenerated(target)
-  const [row] = await db
-    .update(signatureRequests)
-    .set(CANCELLED_REQUEST)
-    .where(and(eq(signatureRequests.id, input.requestId), eq(signatureRequests.status, 'pending')))
-    .returning({ documentId: signatureRequests.documentId, userId: signatureRequests.userId })
+  const [row] = await cancelRequests(db, eq(signatureRequests.id, input.requestId))
   if (!row) {
     const [exists] = await db
       .select({ id: signatureRequests.id })
