@@ -349,7 +349,7 @@ const residenceTexts = computed(() =>
             <UCheckbox
               v-model="state.consent"
               label="Acconsento al trattamento di questi dati per organizzare il camp"
-              description="Allergie, intolleranze e le altre informazioni possono essere dati sulla salute: li usiamo solo per organizzare i pasti e la tua partecipazione al camp. Senza consenso non li salviamo."
+              description="Allergie, intolleranze e le altre informazioni possono essere dati sulla salute: li usiamo solo per organizzare i pasti e la tua partecipazione al camp. Senza consenso non li salviamo. Puoi ritirarlo quando vuoi da questa pagina: in quel caso li cancelliamo."
             />
           </UFormField>
           <UButton

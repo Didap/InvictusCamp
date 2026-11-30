@@ -47,6 +47,7 @@ export const PAGES = {
     '/admin/utenti',
     '/account',
     '/guida',
+    '/privacy',
   ],
   famiglia: [
     '/famiglia',
@@ -58,6 +59,7 @@ export const PAGES = {
     '/famiglia/documenti',
     '/firma/{signature}',
     '/guida',
+    '/privacy',
   ],
   staff: [
     '/staff',
@@ -71,9 +73,10 @@ export const PAGES = {
     '/staff/risorse',
     '/firma/{signature}',
     '/guida',
+    '/privacy',
   ],
   // Before the approval the area is the home alone: the other pages lead back there.
-  candidato: ['/staff', '/guida'],
+  candidato: ['/staff', '/guida', '/privacy'],
 }
 
 if (!LOCAL) {

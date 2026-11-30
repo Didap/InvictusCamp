@@ -1,30 +1,23 @@
 <script setup lang="ts">
-definePageMeta({ layout: 'auth' })
+// The privacy notice (docs/spec.md 3.17), open to everyone: linked by the sign-in, the registrations and the consents
+// on a page of its own; signed in it reads inside the dashboard, from the menu.
+definePageMeta({
+  layout: 'reading',
+  middleware: () => {
+    if (useUserSession().loggedIn.value) setPageLayout('default')
+  },
+})
 useHead({ title: 'Informativa privacy · Invictus Camp' })
+
+const { loggedIn } = useUserSession()
 </script>
 
 <template>
-  <article>
-    <h1 class="text-2xl font-bold text-highlighted">Informativa privacy</h1>
-    <UAlert
-      class="mt-6"
-      color="warning"
-      variant="subtle"
-      icon="i-lucide-file-warning"
-      title="Testo provvisorio"
-      description="Il testo definitivo dell’informativa (titolare, finalità, basi giuridiche, conservazione, diritti) va fornito da Invictus Camp prima dell’apertura al pubblico."
-    />
-    <div class="mt-6 space-y-4 text-default">
-      <p>
-        Il gestionale raccoglie i dati necessari a organizzare le sessioni di Invictus Camp: i dati di contatto, i
-        componenti delle famiglie, i documenti caricati e, solo con un consenso esplicito, le informazioni sulla salute
-        e sulla disabilità dei componenti.
-      </p>
-      <p>
-        Le informazioni sulla salute sono visibili solo alla famiglia e a chi organizza il camp. Ogni accesso alle
-        azioni sensibili viene registrato.
-      </p>
-    </div>
-    <UButton class="mt-8" to="/accedi" color="neutral" variant="outline" label="Torna all’accesso" />
+  <IcPage v-if="loggedIn" title="Informativa privacy" width="narrow">
+    <PrivacyNotice />
+  </IcPage>
+  <article v-else>
+    <h1 class="mb-4 text-2xl font-bold text-highlighted">Informativa privacy</h1>
+    <PrivacyNotice />
   </article>
 </template>

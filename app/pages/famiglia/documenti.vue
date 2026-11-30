@@ -34,7 +34,7 @@ async function remove(document: PersonalDocumentDto) {
 
     <IcSection
       title="I tuoi documenti"
-      description="Certificati, diagnosi, documenti d’identità e tessere sanitarie. Li vedete solo voi e chi organizza il camp."
+      description="Certificati, diagnosi, documenti d’identità e tessere sanitarie. Nel gestionale li vedete solo voi e chi organizza il camp."
     >
       <FamiliesDocumentsList v-if="documents?.length" :documents="documents" removable @remove="remove" />
       <UEmpty

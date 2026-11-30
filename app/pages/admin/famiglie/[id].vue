@@ -31,7 +31,7 @@ const contacts = computed(() => {
     { label: 'Ultimo accesso', value: f.referent.lastLoginAt ? formatDateTime(f.referent.lastLoginAt) : 'Mai' },
     {
       label: 'Informativa privacy',
-      value: f.privacyConsentAt ? `Accettata il ${formatDateTime(f.privacyConsentAt)}` : 'Non accettata',
+      value: f.privacyConsentAt ? `Letta il ${formatDateTime(f.privacyConsentAt)}` : 'Non ancora letta',
     },
   ]
 })

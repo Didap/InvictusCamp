@@ -51,7 +51,7 @@ Family: `/famiglia` (home), `/famiglia/sessioni`, `/famiglia/profilo` (the famil
 `/staff/disponibilita`, `/staff/convocazioni`, `/staff/sessioni`, `/staff/documenti`, `/staff/formazione`,
 `/staff/risorse`,
 `/staff/programma/:sessionId`.
-Everyone: `/account`, `/firma/:requestId`, `/guida` (3.15).
+Everyone: `/account`, `/firma/:requestId`, `/guida` (3.15), `/privacy` (3.17, open to who is signed out too).
 
 ## 3. Flows
 
@@ -668,7 +668,7 @@ What the supplier of the meals needs for a session: the **Mensa** tab of the ses
 
 ### 3.15 The guide
 
-`/guida`, «Guida», the last item of the menu of every role (staff not approved yet too): what each person can do
+`/guida`, «Guida», at the end of the menu of every role, before «Privacy» (staff not approved yet too): what each person can do
 in the gestionale, in plain words for people not at ease with a computer. Static text in
 `shared/content/guide.ts`, one guide per role (staff and v-team share one), changed with the flow it describes;
 the menu it describes is `navFor` (`shared/utils/nav.ts`), and a test checks that every page of it has its text.
@@ -717,6 +717,24 @@ Tables `contacts`, `contact_groups`, `contact_group_members` (migration 0033).
   into a mailing list.
 - No email leaves from this page. Audited: `contact.import`, `contact.bulk`, `contact.delete`, `contact.export`,
   `contact_group.create|rename|delete`.
+
+### 3.17 The privacy notice
+
+`/privacy`, «Informativa privacy»: the information of articles 13 and 14 of the GDPR, one text for everyone, in plain
+words. Static, in `shared/content/privacy.ts`: who decides about the data (Fondazione Vanni Longo ETS), what is
+collected about families, staff and v-team, contacts and whoever signs, where it comes from, why and on which legal
+basis, health data and their consent, photos, who sees the data, where they are, how long they stay, cookies, rights.
+**It tells what the gestionale really does**: a new kind of data, reader or supplier changes its text, with the day at
+the top (`PRIVACY_UPDATED`). A test checks that it names every kind of document people upload, the choices on photos
+and the pages as the app does.
+
+- **Signed out**: a page to read of its own (`layouts/reading.vue`), linked at the bottom right of the sign-in and of
+  the other public pages (a new tab: a form half filled is not lost) and by the registrations' tick «Ho letto
+  l’informativa privacy» (`families.privacyConsentAt`).
+- **Signed in**: inside the dashboard, «Privacy», the last item of the menu of every role.
+- Each section has an anchor; the question on photos (3.8) opens `/privacy#foto`.
+- Nothing on a page comes from another site: fonts and icons are in the bundle (`icon` in `nuxt.config.ts`), so the
+  notice can say so, and the only cookies are the session's and the sidebar's.
 
 ## 4. Emails
 

@@ -49,7 +49,7 @@ export const PHOTO_USE: FormQuestion = {
         'Vi inviamo tutte le foto della sessione e ci autorizzate a pubblicarle sui nostri canali, supportando così il progetto!',
     },
   ],
-  link: { label: 'Per maggiori info e chiarimenti, clicca qui', url: '/privacy' },
+  link: { label: 'Per maggiori info e chiarimenti, clicca qui', url: '/privacy#foto' },
 }
 
 /**

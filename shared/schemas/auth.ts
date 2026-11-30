@@ -6,7 +6,7 @@ import { zBirthDate, zEmail, zPassword, zPersonName, zPhone, zRequiredPhone, zRe
 /** A checkbox that must be ticked (boolean in the form, true on the server). */
 export const zPrivacy = z
   .boolean()
-  .refine(value => value === true, { error: 'Per continuare serve il consenso all’informativa privacy' })
+  .refine(value => value === true, { error: 'Per continuare conferma di aver letto l’informativa privacy' })
 
 export const loginSchema = z.object({
   email: zEmail,
