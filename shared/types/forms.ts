@@ -1,5 +1,6 @@
-// The forms the families fill in and the administration builds (docs/spec.md 3.8): family data, member
-// cards, end-of-session questionnaire. One shape for the three (shared/content/forms.ts has them all).
+// The forms the administration builds: those the families fill in (docs/spec.md 3.8: family data, member cards,
+// end-of-session questionnaire) and the personal sheet of each team (3.4: staff, v-team). One shape for all
+// (shared/content/forms.ts has them).
 import type { FormQuestionType, FormRuleOp } from '../utils/constants'
 
 /** An answer to a question, whatever its kind: a choice is the id of its option (or OTHER + a text). */
@@ -7,8 +8,14 @@ export type FormAnswer = string | string[] | boolean | number | null
 /** Answers by question id. */
 export type FormAnswers = Record<string, FormAnswer>
 
-export const FORM_KEYS = ['family', 'member', 'feedback'] as const
+export const FORM_KEYS = ['family', 'member', 'feedback', 'staff', 'volunteer'] as const
 export type FormKey = (typeof FORM_KEYS)[number]
+/** Those of the families (/admin/famiglie/moduli); the others are the sheets of the teams, by the id of the team. */
+export const FAMILY_FORMS = ['family', 'member', 'feedback'] as const satisfies readonly FormKey[]
+
+/** How a fixed field the administration chooses about is asked. */
+export const FIELD_MODES = ['required', 'optional', 'off'] as const
+export type FieldMode = (typeof FIELD_MODES)[number]
 
 /** One comparison with the answer to another question (or to a field of the app, whose id starts with @). */
 export interface FormRule {
@@ -89,12 +96,14 @@ export interface FormText {
 
 /**
  * A form as the administration last saved it. `retired` keeps the questions taken out, so the records still
- * show what was answered; `texts` the words changed on the fields of the app, by field id.
+ * show what was answered; `texts` the words changed on the fields of the app and `fields` those asked otherwise
+ * than usual, by field id.
  */
 export interface FormContent {
   sections: FormSection[]
   retired: FormQuestion[]
   texts: Record<string, FormText>
+  fields: Record<string, FieldMode>
 }
 
 /** What the app knows while a form is filled in, by the id of the source ('@kind'): conditions read it. */
@@ -110,8 +119,8 @@ export interface FormDto {
   updatedByName: string | null
 }
 
-/** What the family fills in, with the revision it comes from. */
-export type FormView = Pick<FormContent, 'sections' | 'texts'> & Pick<FormDto, 'revision'>
+/** What the family or the person fills in, with the revision it comes from. */
+export type FormView = Pick<FormContent, 'sections' | 'texts' | 'fields'> & Pick<FormDto, 'revision'>
 
 /** GET /api/admin/forms: the forms, without their questions. */
 export interface FormListItem {

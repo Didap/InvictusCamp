@@ -1,18 +1,19 @@
-// The personal sheet of the staff (/staff/scheda): the codice fiscale, the schema shared with the form, when the
-// sheet counts as complete (the contract formula for the staff only), and the health data under the consent.
+// The personal sheet of staff and v-team (/staff/scheda): the codice fiscale, the personal data as the form of the team
+// asks it, the consent to the health answers, and where the answers are stored.
 import { describe, expect, it } from 'vitest'
+import { FORMS, changedFields, fieldMode, reservedIds, sheetContext } from '#shared/content/forms'
+import { joinHealthAnswers, joinSheetAnswers, splitHealthAnswers, splitSheetAnswers } from '#shared/content/staff-form'
 import { isFiscalCode, zFiscalCode } from '#shared/schemas/common'
 import {
-  hasStaffHealth,
-  isSheetComplete,
-  normalizeNonFoodAllergies,
-  sheetMissing,
-  staffSheetFormSchema,
-  staffSheetSchema,
   needsHealthConsent,
-  staffHealthSchema,
+  sheetFieldsMissing,
+  sheetMissingText,
+  sheetModes,
+  staffSheetSchema,
+  type SheetModes,
 } from '#shared/schemas/staff'
 import { formatTown } from '#shared/utils/format'
+import { OTHER, formQuestions } from '#shared/utils/forms'
 
 const SHEET = {
   birthDate: '1985-12-10',
@@ -23,9 +24,17 @@ const SHEET = {
   postalCode: '74020',
   province: 'ta',
   region: 'Puglia',
-  shirtSize: 'L',
-  contractType: 'occasional',
 }
+const USUAL = sheetModes('staff', { fields: {} })
+const stored = { ...SHEET, region: 'Puglia' as const, province: null }
+const paths = (modes: SheetModes, sheet: object) =>
+  [
+    ...new Set(
+      staffSheetSchema(modes)
+        .safeParse(sheet)
+        .error?.issues.map(issue => issue.path[0]),
+    ),
+  ].sort()
 
 describe('codice fiscale', () => {
   it('checks the last letter against the other fifteen, omocodia included', () => {
@@ -43,87 +52,128 @@ describe('codice fiscale', () => {
   })
 })
 
-describe('staff personal sheet', () => {
-  it('needs every field but the province', () => {
-    const schema = staffSheetSchema('staff')
-    expect(schema.parse(SHEET)).toMatchObject({ province: 'TA', fiscalCode: 'RSSMRA85T10A562S' })
-    expect(schema.safeParse({ ...SHEET, province: '' }).success).toBe(true)
-    const missing = schema.safeParse({ ...SHEET, birthPlace: ' ', postalCode: '', shirtSize: undefined })
-    expect(missing.error?.issues.map(issue => issue.path[0]).sort()).toEqual(['birthPlace', 'postalCode', 'shirtSize'])
-    expect(schema.safeParse({ ...SHEET, shirtSize: 'XXXXL' }).success).toBe(false)
-  })
-
-  it('asks the contract formula of the staff, never of the v-team', () => {
-    const none = { ...SHEET, contractType: null }
-    expect(
-      staffSheetSchema('staff')
-        .safeParse(none)
-        .error?.issues.map(issue => issue.path[0]),
-    ).toEqual(['contractType'])
-    expect(staffSheetSchema('volunteer').safeParse(none).success).toBe(true)
-    expect(staffSheetSchema('staff').safeParse({ ...SHEET, contractType: 'employee' }).success).toBe(false)
-    // Its error comes with the others, not after them.
-    const empty = staffSheetSchema('staff').safeParse({ ...SHEET, birthPlace: '', contractType: null })
-    expect(empty.error?.issues.map(issue => issue.path[0]).sort()).toEqual(['birthPlace', 'contractType'])
-    expect(sheetMissing('staff')).toMatch(/formula contrattuale\.$/)
-    expect(sheetMissing('volunteer')).not.toMatch(/formula/)
-  })
-
-  it('is complete with every required field as stored', () => {
-    const stored = {
-      ...SHEET,
-      region: 'Puglia' as const,
-      shirtSize: 'L' as const,
-      contractType: 'occasional' as const,
-      province: null,
-    }
-    expect(isSheetComplete(stored, 'staff')).toBe(true)
-    expect(isSheetComplete({ ...stored, fiscalCode: null }, 'staff')).toBe(false)
-    expect(isSheetComplete({ ...stored, contractType: null }, 'staff')).toBe(false)
-    expect(isSheetComplete({ ...stored, contractType: null }, 'volunteer')).toBe(true)
+describe('personal data of a sheet', () => {
+  it('needs every field but the province, as usual', () => {
+    expect(USUAL).toEqual({
+      birthDate: 'required',
+      birthPlace: 'required',
+      fiscalCode: 'required',
+      residence: 'required',
+    })
+    expect(staffSheetSchema(USUAL).parse(SHEET)).toMatchObject({ province: 'TA', fiscalCode: 'RSSMRA85T10A562S' })
+    expect(paths(USUAL, { ...SHEET, province: '' })).toEqual([])
+    expect(paths(USUAL, { ...SHEET, birthPlace: ' ', postalCode: '', region: undefined })).toEqual([
+      'birthPlace',
+      'postalCode',
+      'region',
+    ])
+    expect(sheetFieldsMissing(stored, USUAL)).toEqual([])
+    expect(sheetFieldsMissing({ ...stored, fiscalCode: null, city: null }, USUAL)).toEqual(['fiscalCode', 'city'])
     expect(formatTown(stored)).toBe('74020 Maruggio')
     expect(formatTown({ ...stored, province: 'TA' })).toBe('74020 Maruggio (TA)')
   })
 
-  it('asks the consent for health data new or changed, never for the same data again', () => {
-    expect(hasStaffHealth({ info: {}, otherInfo: '  ' })).toBe(false)
-    expect(hasStaffHealth({ info: null, otherInfo: 'Daltonismo' })).toBe(true)
-    const none = { info: null, otherInfo: null }
-    expect(needsHealthConsent({ info: {}, otherInfo: 'Daltonismo' }, none)).toBe(true)
-    const stored = { info: { allergies: ['gluten'] }, otherInfo: 'Daltonismo' }
-    expect(needsHealthConsent({ info: { allergies: ['gluten'], notes: '' }, otherInfo: ' Daltonismo ' }, stored)).toBe(
-      false,
-    )
-    expect(needsHealthConsent({ info: { allergies: ['gluten', 'milk'] }, otherInfo: 'Daltonismo' }, stored)).toBe(true)
+  it('asks each as the administration chose for the team', () => {
+    const modes = sheetModes('volunteer', {
+      fields: { birthDate: 'optional', birthPlace: 'optional', fiscalCode: 'off', residence: 'optional' },
+    })
+    const empty = { birthDate: '', birthPlace: ' ', fiscalCode: 'x', address: '', city: '', postalCode: '', region: '' }
+    const parsed = staffSheetSchema(modes).parse(empty)
+    // Not asked: not there. Optional: null when empty, still checked when not.
+    expect(parsed).toEqual({
+      birthDate: null,
+      birthPlace: null,
+      address: null,
+      city: null,
+      postalCode: null,
+      region: null,
+    })
+    expect(paths(modes, { ...empty, birthDate: '2999-01-01', postalCode: '74', region: 'Marte' })).toEqual([
+      'birthDate',
+      'postalCode',
+      'region',
+    ])
+    const none = sheetModes('staff', {
+      fields: { birthDate: 'off', birthPlace: 'off', fiscalCode: 'off', residence: 'off' },
+    })
+    expect(staffSheetSchema(none).parse(SHEET)).toEqual({})
+    expect(sheetFieldsMissing({ ...stored, birthDate: null, city: null }, none)).toEqual([])
+    // Only what differs from usual is stored, and only of the fields there is a choice about.
+    expect(changedFields('staff', { birthDate: 'required', fiscalCode: 'off', city: 'off', nope: 'off' })).toEqual({
+      fiscalCode: 'off',
+    })
+    expect(fieldMode('staff', { fiscalCode: 'off' }, 'fiscalCode')).toBe('off')
+    expect(fieldMode('family', undefined, 'name')).toBe('required')
+  })
+
+  it('says what is missing, in few words', () => {
+    expect(sheetMissingText(['Codice fiscale'])).toBe('Ci manca: Codice fiscale.')
+    expect(sheetMissingText(['A', 'B', 'C'])).toBe('Ci mancano: A, B e C.')
+    expect(sheetMissingText(['A', 'B', 'C', 'D', 'E', 'F'])).toBe('Ci mancano: A, B, C, D e altre 2 domande.')
+  })
+})
+
+describe('the form of a sheet', () => {
+  it('is one for each team, the health section last and in both', () => {
+    const ids = (key: 'staff' | 'volunteer') => formQuestions(FORMS[key].content.sections).map(({ id }) => id)
+    expect(ids('staff')).toEqual(['shirtSize', 'contractType', 'allergies', 'diet', 'nonFoodAllergies', 'otherInfo'])
+    expect(ids('volunteer')).toEqual(ids('staff').filter(id => id !== 'contractType'))
+    for (const key of ['staff', 'volunteer'] as const) {
+      expect([...reservedIds(key, FORMS[key].content.sections)]).toEqual([
+        'allergies',
+        'diet',
+        'nonFoodAllergies',
+        'otherInfo',
+      ])
+      expect(FORMS[key].content.sections.at(-1)!.questions.some(question => question.required)).toBe(false)
+    }
+    expect(sheetContext({ birthDate: '1990-01-01', region: 'Puglia' })).toMatchObject({ '@region': 'Puglia' })
+    expect(sheetContext({ birthDate: '', region: null })).toEqual({})
+  })
+
+  it('stores each answer where the app reads it, and reads it back', () => {
+    const sheet = { shirtSize: 'L', contractType: 'occasional', q1: ['a'], q2: true }
+    expect(splitSheetAnswers(sheet)).toEqual({
+      shirtSize: 'L',
+      contractType: 'occasional',
+      formAnswers: { q1: ['a'], q2: true },
+    })
+    expect(joinSheetAnswers(splitSheetAnswers(sheet))).toEqual(sheet)
+    expect(splitSheetAnswers({})).toEqual({ shirtSize: null, contractType: null, formAnswers: {} })
+
+    const health = {
+      allergies: ['gluten', `${OTHER}Fragole`],
+      diet: `${OTHER}Crudista`,
+      nonFoodAllergies: ['cat_hair', `${OTHER}Penicillina`],
+      otherInfo: 'Daltonismo',
+      h1: 'Asma',
+    }
+    expect(splitHealthAnswers(health)).toEqual({
+      usefulInfo: { allergies: ['gluten'], diet: `${OTHER}Crudista`, notes: 'Fragole' },
+      nonFoodAllergies: { allergies: ['cat_hair'], other: 'Penicillina' },
+      otherInfo: 'Daltonismo',
+      healthAnswers: { h1: 'Asma' },
+    })
+    expect(joinHealthAnswers(splitHealthAnswers(health))).toEqual(health)
+    expect(splitHealthAnswers({})).toEqual({
+      usefulInfo: null,
+      nonFoodAllergies: null,
+      otherInfo: null,
+      healthAnswers: {},
+    })
+    expect(joinHealthAnswers(splitHealthAnswers({ allergies: [`${OTHER}Kiwi`] }))).toEqual({
+      allergies: [`${OTHER}Kiwi`],
+    })
+  })
+
+  it('asks the consent for health answers new or changed, never for the same ones again', () => {
+    const answers = { allergies: ['gluten'], otherInfo: 'Daltonismo' }
+    expect(needsHealthConsent({}, {})).toBe(false)
+    expect(needsHealthConsent(answers, {})).toBe(true)
+    expect(needsHealthConsent({ otherInfo: 'Daltonismo', allergies: ['gluten'] }, answers)).toBe(false)
+    expect(needsHealthConsent({ ...answers, allergies: ['gluten', 'milk'] }, answers)).toBe(true)
+    expect(needsHealthConsent({ allergies: ['gluten'] }, answers)).toBe(true)
     // Clearing everything needs no consent: it withdraws it.
-    expect(needsHealthConsent({ info: {} }, stored)).toBe(false)
-  })
-
-  it('keeps the allergies not to food as health data, in the order of the list', () => {
-    const nonFood = { allergies: ['nickel', 'dust_mites'], other: ' Penicillina ' }
-    expect(normalizeNonFoodAllergies(nonFood)).toEqual({ allergies: ['dust_mites', 'nickel'], other: 'Penicillina' })
-    expect(normalizeNonFoodAllergies({ allergies: [], other: ' ' })).toBeNull()
-    expect(hasStaffHealth({ info: {}, nonFoodAllergies: { other: 'Penicillina' } })).toBe(true)
-    expect(needsHealthConsent({ info: {}, nonFoodAllergies: nonFood }, { info: null })).toBe(true)
-    expect(staffHealthSchema.safeParse({ info: {}, nonFoodAllergies: { allergies: ['fur'] } }).success).toBe(false)
-  })
-
-  it('takes the sheet and the health data in one body, the consent checked under `health`', () => {
-    const body = { ...SHEET, birthPlace: '', health: { info: { allergies: ['gluten'] }, consent: false } }
-    const parsed = staffSheetFormSchema('staff', { info: null }).safeParse(body)
-    expect(parsed.error?.issues.map(issue => issue.path.join('.')).sort()).toEqual(['birthPlace', 'health.consent'])
-    // The same allergies as stored: no consent to tick again.
-    const same = staffSheetFormSchema('staff', { info: { allergies: ['gluten'] } }).parse({
-      ...body,
-      birthPlace: 'Roma',
-    })
-    expect(same).toMatchObject({ birthPlace: 'Roma', contractType: 'occasional', health: { consent: false } })
-    const ok = staffSheetFormSchema('volunteer', { info: null }).parse({
-      ...body,
-      birthPlace: 'Roma',
-      contractType: null,
-      health: { info: {} },
-    })
-    expect(ok.health).toMatchObject({ info: {}, consent: false })
+    expect(needsHealthConsent({}, answers)).toBe(false)
   })
 })

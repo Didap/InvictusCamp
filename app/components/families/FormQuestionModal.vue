@@ -5,10 +5,11 @@ import { formQuestionSchema, MAX_QUESTION_OPTIONS, OPTION_MAX, SCALE_MAX } from 
 import type { FormCondition, FormKey, FormOption, FormQuestion } from '#shared/types/forms'
 import { FORM_QUESTION_TYPES, type FormQuestionType } from '#shared/utils/constants'
 import { conditionProblems, hasOptions, keepsAnswers, optionLabel } from '#shared/utils/forms'
+import { plural } from '#shared/utils/format'
 import { copyOf, moveAt, newId } from '#shared/utils/plain'
 import { focusFirstError } from '~/utils/errors'
 
-// Adds a question (`question` null) to a form of the families, or edits one: words, kind of answer, options,
+// Adds a question (`question` null) to a form the administration builds, or edits one: words, kind of answer, options,
 // conditions. `saved` is the question as it is in the saved form, if it is there: a kind of answer its answers
 // do not fit gives it a new id, one they fit gives it back the saved one (`replaces`). The questions the code reads
 // (locks) keep what it needs.
@@ -28,6 +29,8 @@ const props = defineProps<{
   sources: FormQuestion[]
   /** The condition a new question starts with. */
   preset?: FormCondition
+  /** Of the section of health data: nobody has to answer. */
+  reserved?: boolean
 }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ submit: [value: EditedQuestion] }>()
@@ -102,6 +105,12 @@ watch(open, value => {
 
 const enums = useEnums()
 const lock = computed(() => lockOf(props.formKey, state.id))
+const lockNote = computed(() => {
+  if (!lock.value) return ''
+  const { reason, free, always } = lock.value
+  if (free) return `${reason} Puoi cambiare testi e opzioni, o toglierla: il tipo di risposta resta questo.`
+  return `${reason} Puoi cambiare testi e opzioni, non toglierla${always ? ' né renderla facoltativa o condizionale' : ''}.`
+})
 const gated = computed(() => Object.hasOwn(FORMS[props.formKey].gates, state.id))
 /** The kind of answer as it is stored: a menu that takes several is a multiple choice in a menu. */
 const type = computed(() => (state.type === 'dropdown' && state.many ? 'multiselect' : state.type))
@@ -150,7 +159,15 @@ const startsAgain = computed(
     !keepsAnswers(props.saved, { type: type.value, scale: { min: state.scaleMin, max: state.scaleMax } }),
 )
 /** The canteen lists these options with words of its own. */
-const withCanteen = computed(() => props.formKey === 'member' && ['allergies', 'diet'].includes(state.id))
+const withCanteen = computed(
+  () => !['family', 'feedback'].includes(props.formKey) && ['allergies', 'diet'].includes(state.id),
+)
+const people = computed(() => FORMS[props.formKey].people)
+const requiredHelp = computed(() =>
+  props.reserved
+    ? 'Le domande sulla salute sono sempre facoltative.'
+    : `Senza risposta ${people.value.one} non può ${props.formKey === 'feedback' ? 'inviare' : 'salvare'}.`,
+)
 /** The two limits in words: how many options a family can pick, or which numbers it can write. */
 const limitsHelp = computed(() => {
   const min = (several.value ? state.fewest : state.lowest) ?? null
@@ -161,12 +178,13 @@ const limitsHelp = computed(() => {
     return max === null ? 'Vuoti: accetta qualsiasi numero.' : `Accetta i numeri fino a ${max}.`
   }
   // A minimum does not make the question required: an empty answer is still fine.
-  const optional = state.required ? '' : ' Può anche non rispondere: per obbligarla, spunta «Risposta obbligatoria».'
+  const optional =
+    state.required || props.reserved ? '' : ' Si può anche non rispondere, se non spunti «Risposta obbligatoria».'
   if (min !== null && max !== null) {
-    return `${min === max ? `La famiglia ne sceglie esattamente ${min}.` : `La famiglia ne sceglie da ${min} a ${max}.`}${optional}`
+    return `${min === max ? `Esattamente ${plural(min, 'scelta', 'scelte')}.` : `Da ${min} a ${plural(max, 'scelta', 'scelte')}.`}${optional}`
   }
-  if (min !== null) return `La famiglia ne sceglie almeno ${min}.${optional}`
-  return max === null ? 'Vuoti: la famiglia ne sceglie quante vuole.' : `La famiglia ne sceglie al massimo ${max}.`
+  if (min !== null) return `Almeno ${plural(min, 'scelta', 'scelte')}.${optional}`
+  return max === null ? 'Vuoti: nessun limite.' : `Al massimo ${plural(max, 'scelta', 'scelte')}.`
 })
 const scaleStarts = [
   { value: 0, label: 'Da 0' },
@@ -380,7 +398,7 @@ function answersId(): string {
           variant="subtle"
           icon="i-lucide-lock"
           title="Il gestionale usa questa domanda"
-          :description="`${lock.reason} Puoi cambiare testi e opzioni, non toglierla${lock.always ? ' né renderla facoltativa o condizionale' : ''}.`"
+          :description="lockNote"
         />
         <UFormField :label="takesAnswers ? 'Domanda' : 'Titolo'" name="label" required>
           <UTextarea v-model="state.label" :rows="2" :maxlength="500" autoresize class="w-full" />
@@ -551,7 +569,7 @@ function answersId(): string {
         </div>
         <fieldset v-if="state.type === 'number' || several" class="space-y-3">
           <legend class="mb-1 text-sm font-semibold text-default">
-            {{ state.type === 'number' ? 'Quali numeri accettare' : 'Quante opzioni può scegliere la famiglia' }}
+            {{ state.type === 'number' ? 'Quali numeri accettare' : 'Quante opzioni si possono scegliere' }}
           </legend>
           <div class="grid gap-4 sm:grid-cols-2">
             <UFormField label="Minimo" name="min" hint="Facoltativo">
@@ -579,7 +597,7 @@ function answersId(): string {
           label="Nome breve"
           name="short"
           hint="Facoltativo"
-          help="Come la chiama il gestionale, quando la domanda è lunga. Le famiglie non lo vedono."
+          :help="`Come la chiama il gestionale, quando la domanda è lunga. Non lo vedono ${people.many}.`"
         >
           <UInput v-model="state.short" :maxlength="120" class="w-full" />
         </UFormField>
@@ -591,9 +609,9 @@ function answersId(): string {
         <UCheckbox
           v-if="takesAnswers"
           v-model="required"
-          :disabled="lock?.required !== undefined"
+          :disabled="reserved || lock?.required !== undefined"
           :label="requiredLabel"
-          :description="`Senza risposta la famiglia non può ${formKey === 'feedback' ? 'inviare' : 'salvare'}.`"
+          :description="requiredHelp"
         />
         <div class="ms-auto flex flex-wrap justify-end gap-2">
           <UButton

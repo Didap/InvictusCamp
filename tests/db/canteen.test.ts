@@ -3,8 +3,10 @@
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { canteenCsv, canteenOf, canteenPdf, canteenPdfBlocks } from '../../server/domain/canteen'
-import { saveStaffUsefulInfo } from '../../server/domain/staff'
 import { sniffMimeType } from '../../server/domain/storage'
+import { splitHealthAnswers } from '../../shared/content/staff-form'
+import type { FormAnswers } from '../../shared/types/forms'
+import { OTHER } from '../../shared/utils/forms'
 import { makeFamily, makeSession, makeStaff, t, useTestDb } from './helpers'
 
 const db = useTestDb()
@@ -36,22 +38,14 @@ describe('canteen', () => {
     const { user: declined } = await makeStaff(db)
     const { user: volunteer, profile } = await makeStaff(db)
     await db.update(t.staffProfiles).set({ team: 'volunteer' }).where(eq(t.staffProfiles.id, profile.id))
-    const actor = { userId: staff.id, ip: null }
-    await saveStaffUsefulInfo(db, {
-      userId: staff.id,
-      value: {
-        info: { allergies: ['milk'] },
-        nonFoodAllergies: { allergies: ['cat_hair'], other: 'Penicillina' },
-        otherInfo: 'Daltonismo',
-        consent: true,
-      },
-      actor,
+    const health = (userId: string, answers: FormAnswers) =>
+      db.update(t.staffProfiles).set(splitHealthAnswers(answers)).where(eq(t.staffProfiles.userId, userId))
+    await health(staff.id, {
+      allergies: ['milk'],
+      nonFoodAllergies: ['cat_hair', `${OTHER}Penicillina`],
+      otherInfo: 'Daltonismo',
     })
-    await saveStaffUsefulInfo(db, {
-      userId: volunteer.id,
-      value: { info: { diet: 'vegetarian' }, consent: true },
-      actor: { userId: volunteer.id, ip: null },
-    })
+    await health(volunteer.id, { diet: 'vegetarian' })
     await db.insert(t.sessionStaff).values([
       { sessionId: session.id, userId: staff.id, status: 'accepted' },
       { sessionId: session.id, userId: declined.id, status: 'declined' },
@@ -92,13 +86,5 @@ describe('canteen', () => {
     const pdf = await canteenPdf(db, session.id)
     expect(pdf.filename).toBe('mensa-sessione-di-prova-21-06-2027.pdf')
     expect(sniffMimeType(pdf.data)).toBe('application/pdf')
-
-    // Saving nothing clears the details and the consent.
-    expect(await saveStaffUsefulInfo(db, { userId: staff.id, value: { info: {}, consent: false }, actor })).toEqual({
-      info: null,
-      nonFoodAllergies: null,
-      otherInfo: null,
-      consentAt: null,
-    })
   })
 })

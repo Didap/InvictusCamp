@@ -22,9 +22,9 @@ import { activeStaff, findSession, holdingPlace } from './sessions'
 
 /** GET /api/admin/sessions/:id/canteen */
 export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenDto> {
-  const [session, form, members, staff] = await Promise.all([
+  const [session, forms, members, staff] = await Promise.all([
     findSession(db, sessionId),
-    getForm(db, 'member'),
+    Promise.all((['member', 'staff', 'volunteer'] as const).map(key => getForm(db, key))),
     db
       .select({
         familyId: families.id,
@@ -70,7 +70,7 @@ export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenD
   const volunteers = staff.filter(row => row.team === 'volunteer').length
   return {
     session: { title: session.title, startDate: session.startDate, endDate: session.endDate },
-    ...canteenSummary(people, canteenLists(form.content.sections)),
+    ...canteenSummary(people, canteenLists(...forms.map(form => form.content.sections))),
     families: new Set(members.filter(row => row.cardId).map(row => row.familyId)).size,
     familyPeople: people.length - staff.length,
     staff: staff.length - volunteers,

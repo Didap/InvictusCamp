@@ -19,7 +19,7 @@ import { formatDay } from './format'
 export const OTHER = 'other:'
 export const OTHER_LABEL = 'Altro'
 
-export const TEXT_MAX = { text: 300, textarea: 4000, other: 200 } as const
+export const TEXT_MAX = { text: 300, textarea: 4000, other: 1000 } as const
 
 /** A condition that shows its question by code, on top of the administration's, by question id. */
 export type FormGates = Readonly<Record<string, FormCondition>>
@@ -489,10 +489,12 @@ export function upgradeContent(content: {
   sections: (Omit<FormSection, 'questions'> & { questions: LegacyQuestion[] })[]
   retired: LegacyQuestion[]
   texts?: FormContent['texts']
+  fields?: FormContent['fields']
 }): FormContent {
   return {
     sections: content.sections.map(section => ({ ...section, questions: section.questions.map(upgradeQuestion) })),
     retired: content.retired.map(upgradeQuestion),
     texts: content.texts ?? {},
+    fields: content.fields ?? {},
   }
 }

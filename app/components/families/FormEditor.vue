@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import { FORMS, changedTexts, formText, lockOf } from '#shared/content/forms'
+import { FORMS, changedFields, changedTexts, fieldMode, formText, lockOf } from '#shared/content/forms'
 import { formSaveSchema, MAX_FORM_SECTIONS, type FormSaveInput } from '#shared/schemas/questionnaires'
-import type { FormAnswers, FormCondition, FormDto, FormQuestion, FormRule, FormSection } from '#shared/types/forms'
+import type {
+  FieldMode,
+  FormAnswers,
+  FormCondition,
+  FormDto,
+  FormQuestion,
+  FormRule,
+  FormSection,
+} from '#shared/types/forms'
 import { enumLabel } from '#shared/utils/constants'
 import {
   conditionProblems,
@@ -22,7 +30,7 @@ import { focusFirstError } from '~/utils/errors'
 import { answerFields, emptyFields, fieldAnswers, type AnswerFields } from '~/utils/form-answers'
 import type { EditedQuestion } from './FormQuestionModal.vue'
 
-// The editor of a form of the families (docs/spec.md 3.8). Changes stay on this page until Salva, which sends
+// The editor of a form the administration builds (docs/spec.md 3.8, 3.4). Changes stay on this page until Salva, which sends
 // the whole form with the revision it was loaded at: if someone saved in between, the server refuses (409).
 // Leaving with unsaved changes asks first. `saved` hands the new form to the page.
 const props = defineProps<{ form: FormDto }>()
@@ -45,6 +53,8 @@ const savedOf = (id: string) => saved.value.get(restarted.get(id) ?? id) ?? null
 
 const draft = ref<FormSection[]>([])
 const texts = ref<Record<string, { label: string; help: string }>>({})
+/** How the fields the administration chooses about are asked. */
+const fields = ref<Record<string, FieldMode>>({})
 /** The «Rimetti» on screen: they act on the form they came from, not on one loaded again. */
 let undoToasts: (string | number)[] = []
 function reset() {
@@ -57,6 +67,11 @@ function reset() {
       const { label, help } = formText(props.form.key, props.form.content.texts, id)
       return [id, { label, help: help ?? '' }]
     }),
+  )
+  fields.value = Object.fromEntries(
+    definition.value.texts
+      .filter(text => text.mode)
+      .map(({ id }) => [id, fieldMode(props.form.key, props.form.content.fields, id)]),
   )
 }
 reset()
@@ -72,8 +87,19 @@ const cleaned = (sections: FormSection[]) =>
 const dirty = computed(
   () =>
     !sameContent(cleaned(draft.value), props.form.content.sections) ||
-    !sameContent(changedTexts(props.form.key, texts.value), props.form.content.texts),
+    !sameContent(changedTexts(props.form.key, texts.value), props.form.content.texts) ||
+    !sameContent(changedFields(props.form.key, fields.value), props.form.content.fields),
 )
+const people = computed(() => definition.value.people)
+const capital = (text: string) => text.charAt(0).toLocaleUpperCase('it') + text.slice(1)
+
+/** The section of health data: the last one, where nothing is required and no question goes in or out. */
+const isReserved = (section: FormSection | undefined) => !!section && section.id === definition.value.reserved
+/** Stays in the form: the code reads it. */
+const staysIn = (question: FormQuestion) => {
+  const lock = lockOf(props.form.key, question.id)
+  return !!lock && !lock.free
+}
 
 // ─── Conditions ────────────────────────────────────────────────────────────────────────────────────
 
@@ -139,25 +165,33 @@ function consequences(): string[] {
   const answersStay = `le risposte già date restano ${definition.value.keptIn}`
   const lines: string[] = []
   if (removed.length) {
-    const unseen = removed.length === 1 ? 'le famiglie non la vedono più' : 'le famiglie non le vedono più'
+    const unseen = `${people.value.many} non ${removed.length === 1 ? 'la' : 'le'} vedono più`
     lines.push(`Hai tolto ${named(removed)}: ${unseen}${removed.some(takesAnswer) ? `, ${answersStay}` : ''}.`)
   }
   if (again.length) {
     const starts =
       again.length === 1 ? 'ha un altro tipo di risposta e riparte' : 'hanno un altro tipo di risposta e ripartono'
     lines.push(
-      `${named(again)} ${starts} da capo: ${props.form.key === 'feedback' ? '' : 'le famiglie rispondono di nuovo, '}${answersStay}.`,
+      `${named(again)} ${starts} da capo: ${props.form.key === 'feedback' ? '' : `${people.value.many} rispondono di nuovo, `}${answersStay}.`,
     )
   }
   if (toRead.length) {
     const become = toRead.length === 1 ? 'diventa un testo' : 'diventano testi'
-    lines.push(`${named(toRead)} ${become} da leggere: le famiglie non rispondono più, ${answersStay}.`)
+    lines.push(`${named(toRead)} ${become} da leggere: ${people.value.many} non rispondono più, ${answersStay}.`)
   }
   if (required.length && props.form.key !== 'feedback') {
     const are = required.length === 1 ? 'ora è obbligatoria' : 'ora sono obbligatorie'
-    lines.push(
-      `${named(required)} ${are}: le famiglie che hanno già compilato vedono un avviso e rispondono la prossima volta che salvano.`,
-    )
+    lines.push(`${named(required)} ${are}: chi ha già compilato vede un avviso e risponde la prossima volta che salva.`)
+  }
+  const asked = definition.value.texts.filter(
+    ({ id }) => fields.value[id] && fields.value[id] !== fieldMode(props.form.key, props.form.content.fields, id),
+  )
+  for (const { id, name, label } of asked) {
+    const what = `«${name === 'Titolo' ? label : (name ?? texts.value[id]!.label)}»`
+    if (fields.value[id] === 'off')
+      lines.push(`${what} non si chiede più: quello che hanno già scritto resta, ma fuori dalla scheda.`)
+    else if (fields.value[id] === 'optional') lines.push(`${what} diventa facoltativo.`)
+    else lines.push(`${what} diventa obbligatorio: chi non l’ha indicato trova la scheda da completare.`)
   }
   return lines
 }
@@ -169,6 +203,7 @@ async function onSave() {
     revision: props.form.revision,
     sections: cleaned(draft.value),
     texts: texts.value,
+    fields: fields.value,
   }
   const check = formSaveSchema.safeParse(body)
   if (!check.success) {
@@ -189,7 +224,7 @@ async function onSave() {
     lines.length &&
     !(await confirm({
       title: 'Salvare il modulo?',
-      description: ['Le famiglie vedono subito il modulo nuovo.', ...lines].join('\n\n'),
+      description: [`${capital(people.value.many)} vedono subito il modulo nuovo.`, ...lines].join('\n\n'),
       confirmLabel: 'Salva il modulo',
       cancelLabel: 'Continua a modificare',
     }))
@@ -200,7 +235,7 @@ async function onSave() {
   try {
     const url: string = `/api/admin/forms/${props.form.key}`
     emit('saved', await api<FormDto>(url, { method: 'PUT', body }))
-    notifySuccess('Modulo salvato', 'Le famiglie lo vedono già.')
+    notifySuccess('Modulo salvato', `${capital(people.value.many)} lo vedono già.`)
   } catch (error) {
     notifyError(error, 'Modulo non salvato')
   } finally {
@@ -213,14 +248,16 @@ useLeaveGuard(dirty, 'al modulo')
 // ─── Sections ──────────────────────────────────────────────────────────────────────────────────────
 
 function addSection() {
-  draft.value.push({ id: newId('s'), title: '', questions: [] })
+  // The one of health data stays the last.
+  const at = isReserved(draft.value.at(-1)) ? draft.value.length - 1 : draft.value.length
+  draft.value.splice(at, 0, { id: newId('s'), title: '', questions: [] })
 }
 
 function moveSection(index: number, by: number) {
   moveAt(draft.value, index, by)
 }
 
-const hasLocked = (section: FormSection) => section.questions.some(question => lockOf(props.form.key, question.id))
+const hasLocked = (section: FormSection) => section.questions.some(staysIn)
 
 async function removeSection(index: number) {
   const section = draft.value[index]!
@@ -229,7 +266,7 @@ async function removeSection(index: number) {
     count &&
     !(await confirm({
       title: `Togliere la sezione${section.title ? ` «${section.title}»` : ''}?`,
-      description: `Togli anche ${count === 1 ? 'la sua domanda' : `le sue ${count} domande`}: le famiglie non ${count === 1 ? 'la vedono' : 'le vedono'} più, le risposte già date restano. La modifica vale quando salvi.`,
+      description: `Togli anche ${count === 1 ? 'la sua domanda' : `le sue ${count} domande`}: ${people.value.many} non ${count === 1 ? 'la' : 'le'} vedono più, le risposte già date restano. La modifica vale quando salvi.`,
       confirmLabel: 'Togli la sezione',
       danger: true,
     }))
@@ -244,11 +281,16 @@ function sectionItems(index: number): DropdownMenuItem[][] {
   const section = draft.value[index]!
   return [
     [
-      { label: 'Sposta su', icon: 'i-lucide-arrow-up', disabled: index === 0, onSelect: () => moveSection(index, -1) },
+      {
+        label: 'Sposta su',
+        icon: 'i-lucide-arrow-up',
+        disabled: index === 0 || isReserved(section),
+        onSelect: () => moveSection(index, -1),
+      },
       {
         label: 'Sposta giù',
         icon: 'i-lucide-arrow-down',
-        disabled: index === draft.value.length - 1,
+        disabled: index === draft.value.length - 1 || isReserved(draft.value[index + 1]),
         onSelect: () => moveSection(index, 1),
       },
     ],
@@ -257,7 +299,7 @@ function sectionItems(index: number): DropdownMenuItem[][] {
         label: hasLocked(section) ? 'Togli la sezione (ha domande che il gestionale usa)' : 'Togli la sezione',
         icon: 'i-lucide-trash-2',
         color: 'error',
-        disabled: hasLocked(section),
+        disabled: hasLocked(section) || isReserved(section),
         onSelect: () => removeSection(index),
       },
     ],
@@ -383,7 +425,8 @@ async function removeQuestion(sectionIndex: number, index: number) {
 function questionItems(sectionIndex: number, index: number): DropdownMenuItem[][] {
   const section = draft.value[sectionIndex]!
   const question = section.questions[index]!
-  const locked = !!lockOf(props.form.key, question.id)
+  const locked = staysIn(question)
+  const reserved = isReserved(section)
   return [
     [
       { label: 'Modifica', icon: 'i-lucide-pencil', onSelect: () => editQuestion(sectionIndex, index) },
@@ -401,7 +444,7 @@ function questionItems(sectionIndex: number, index: number): DropdownMenuItem[][
             {
               label: question.required ? 'Rendi facoltativa' : 'Rendi obbligatoria',
               icon: 'i-lucide-asterisk',
-              disabled: lockOf(props.form.key, question.id)?.required !== undefined,
+              disabled: reserved || lockOf(props.form.key, question.id)?.required !== undefined,
               onSelect: () => toggleRequired(sectionIndex, index),
             },
           ]
@@ -412,13 +455,15 @@ function questionItems(sectionIndex: number, index: number): DropdownMenuItem[][
       {
         label: 'Sposta su',
         icon: 'i-lucide-arrow-up',
-        disabled: sectionIndex === 0 && index === 0,
+        disabled: index === 0 && (sectionIndex === 0 || reserved),
         onSelect: () => moveQuestion(sectionIndex, index, -1),
       },
       {
         label: 'Sposta giù',
         icon: 'i-lucide-arrow-down',
-        disabled: sectionIndex === draft.value.length - 1 && index === section.questions.length - 1,
+        disabled:
+          index === section.questions.length - 1 &&
+          (sectionIndex === draft.value.length - 1 || isReserved(draft.value[sectionIndex + 1])),
         onSelect: () => moveQuestion(sectionIndex, index, 1),
       },
     ],
@@ -452,6 +497,12 @@ const conditionalOptions = (question: FormQuestion) => question.options?.filter(
 
 const textGroups = computed(() => [...Map.groupBy(definition.value.texts, text => text.group)])
 const textsOpen = ref(false)
+const withModes = computed(() => definition.value.texts.some(text => text.mode))
+const MODE_ITEMS: { value: FieldMode; label: string }[] = [
+  { value: 'required', label: 'Obbligatorio' },
+  { value: 'optional', label: 'Facoltativo' },
+  { value: 'off', label: 'Non chiederlo' },
+]
 const textsChanged = computed(() => Object.keys(changedTexts(props.form.key, texts.value)).length)
 
 // ─── Preview ───────────────────────────────────────────────────────────────────────────────────────
@@ -497,7 +548,7 @@ watch(tab, value => {
 const sample = (value: string) => value.replaceAll('{nome}', 'Matteo')
 function tried() {
   toast.add({
-    title: 'Così la famiglia può salvare',
+    title: `Così ${people.value.one} può salvare`,
     description: 'Non manca nessuna risposta obbligatoria. Qui non è stato salvato niente.',
     color: 'success',
     icon: 'i-lucide-circle-check',
@@ -543,9 +594,11 @@ function tried() {
         <button type="button" class="flex w-full items-center gap-3 p-4 text-left sm:p-5" :aria-expanded="textsOpen">
           <UIcon name="i-lucide-type" class="size-5 shrink-0 text-muted" aria-hidden="true" />
           <span class="min-w-0 flex-1">
-            <span class="block font-semibold text-highlighted">Testi dei campi fissi</span>
+            <span class="block font-semibold text-highlighted">
+              {{ withModes ? 'Campi fissi' : 'Testi dei campi fissi' }}
+            </span>
             <span class="block text-sm text-muted">
-              Titoli, etichette e aiuti dei campi che il gestionale usa.
+              Titoli, etichette e aiuti dei campi che il gestionale usa{{ withModes ? ', e quali chiedere' : '' }}.
               {{ textsChanged ? plural(textsChanged, 'testo cambiato.', 'testi cambiati.') : '' }}
             </span>
           </span>
@@ -585,6 +638,15 @@ function tried() {
                     class="w-full"
                   />
                 </UFormField>
+                <URadioGroup
+                  v-if="text.mode"
+                  v-model="fields[text.id]"
+                  :items="MODE_ITEMS"
+                  orientation="horizontal"
+                  :legend="`Come chiedere «${text.name === 'Titolo' ? text.label : (text.name ?? text.label)}»`"
+                  :ui="{ legend: 'sr-only', fieldset: 'flex-wrap gap-x-4 gap-y-2' }"
+                  class="sm:col-span-2"
+                />
               </div>
             </fieldset>
           </div>
@@ -609,8 +671,13 @@ function tried() {
             <UFormField label="Descrizione" hint="Facoltativo" :name="`section-${section.id}-description`">
               <UTextarea v-model="section.description" :rows="1" :maxlength="1000" autoresize class="w-full" />
             </UFormField>
+            <p v-if="isReserved(section)" class="flex items-start gap-1.5 text-sm text-muted">
+              <UIcon name="i-lucide-lock" class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              Dati sulla salute: dietro il consenso e sempre facoltativi. Questa sezione resta l’ultima, e le sue
+              domande non si spostano nelle altre.
+            </p>
             <FamiliesFormConditionEditor
-              v-if="!alwaysShown(section) && (section.showIf || sectionSources(sectionIndex).length)"
+              v-else-if="!alwaysShown(section) && (section.showIf || sectionSources(sectionIndex).length)"
               v-model="section.showIf"
               :sources="sectionSources(sectionIndex)"
               label="Mostra la sezione solo in certi casi"
@@ -655,7 +722,7 @@ function tried() {
                 <UIcon name="i-lucide-split" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 «{{ option.label }}»: {{ saysWhen(option.showIf!) }}
               </p>
-              <p v-if="lockOf(form.key, question.id)" class="mt-1 flex items-center gap-1.5 text-sm text-muted">
+              <p v-if="staysIn(question)" class="mt-1 flex items-center gap-1.5 text-sm text-muted">
                 <UIcon name="i-lucide-lock" class="size-3.5 shrink-0" aria-hidden="true" />
                 Il gestionale la usa: si cambiano testi e opzioni, non si toglie.
               </p>
@@ -701,7 +768,7 @@ function tried() {
         color="info"
         variant="subtle"
         icon="i-lucide-eye"
-        title="Così la vede la famiglia"
+        :title="`Così la vede ${people.one}`"
         description="Puoi provare a rispondere, anche per vedere le domande condizionali e quelle obbligatorie: qui non si salva niente."
       />
       <div v-if="trySources.length" class="mb-8 space-y-4 rounded-lg border border-dashed border-default p-4">
@@ -739,6 +806,7 @@ function tried() {
       :saved="editing.question ? savedOf(editing.question.id) : null"
       :sources="modalSources"
       :preset="editing.preset"
+      :reserved="isReserved(draft[editing.sectionIndex])"
       @submit="applyQuestion"
     />
   </div>

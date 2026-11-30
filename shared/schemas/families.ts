@@ -2,9 +2,7 @@
 // plus the pure rules of the health details, used on both sides. The questions are the administration's: which
 // answers are right, the form says (shared/utils/forms.ts).
 import { z } from 'zod'
-import { ALLERGIES, DIETS, type Choice } from '../content/member-form'
 import type { MemberHealth } from '../types/families'
-import type { UsefulInfo } from '../types/domain'
 import {
   FAMILY_FORM_STATUSES,
   GUEST_AGE,
@@ -17,7 +15,6 @@ import {
   type PersonalDocumentCategory,
 } from '../utils/constants'
 import { missingRelationship } from '../utils/format'
-import { isAnswered } from '../utils/forms'
 import { changedKeys } from '../utils/plain'
 import {
   blankAsMissing,
@@ -148,23 +145,11 @@ export type FamilyDataInput = z.output<typeof familyDataSchema>
 
 // ─── Members and health details ─────────────────────────────────────────────────────────────────────
 
-/** One of the keys of `options`; typed as a string, so a form can hold it before it is checked. */
-const zChoice = (options: readonly Choice[]) =>
-  z.string().refine(value => options.some(option => option.value === value), { error: 'Scelta non valida' })
-export const zChoices = (options: readonly Choice[]) => z.array(zChoice(options)).max(options.length)
 /** «Informazioni utili» of a member: their keys, the values as the form of the cards has them. */
 const usefulInfoShape = z.object({
-  allergies: z.array(z.string().max(300)).max(80).optional(),
-  diet: z.string().max(300).optional(),
+  allergies: z.array(z.string().max(1200)).max(80).optional(),
+  diet: z.string().max(1200).optional(),
   notes: z.string().max(5000).optional(),
-})
-
-/** «Informazioni utili» of the staff: the fixed lists. */
-export const usefulInfoSchema = z.object({
-  allergies: zChoices(ALLERGIES).optional(),
-  /** '' is no preference. */
-  diet: z.union([zChoice(DIETS), z.literal('')]).optional(),
-  notes: zText(1000).optional(),
 })
 
 /**
@@ -217,33 +202,6 @@ export const memberSchema = memberFields
 export type MemberInput = z.output<typeof memberSchema>
 
 export const NO_HEALTH: MemberHealth = { hasDisability: false, disability: null, info: null, answers: {} }
-
-/** The keys picked, in the order of the options, each once. */
-export function picked(options: readonly Choice[], chosen: readonly string[] | undefined): string[] {
-  return options.flatMap(option => (chosen?.includes(option.value) ? [option.value] : []))
-}
-
-/** Only what has a value; null when nothing has. */
-export function compact<T extends object>(value: T): T | null {
-  const entries = Object.entries(value).filter(([, item]) => isAnswered(item))
-  return entries.length ? (Object.fromEntries(entries) as T) : null
-}
-
-/** «Informazioni utili» as stored: allergies in the order of the list, empty values dropped, null for none. */
-export function normalizeUsefulInfo(info: UsefulInfo | null | undefined): UsefulInfo | null {
-  return compact<UsefulInfo>({
-    allergies: picked(ALLERGIES, info?.allergies),
-    diet: info?.diet || undefined,
-    notes: info?.notes?.trim(),
-  })
-}
-
-/** «Informazioni utili» as a form holds them: every field present (IcUsefulInfoFields). */
-export type UsefulInfoForm = { allergies: string[]; diet: string; notes: string }
-
-export function usefulInfoForm(info: UsefulInfo | null | undefined): UsefulInfoForm {
-  return { allergies: [...(info?.allergies ?? [])], diet: info?.diet ?? '', notes: info?.notes ?? '' }
-}
 
 export function hasHealthData(health: MemberHealth): boolean {
   return (

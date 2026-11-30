@@ -1,17 +1,18 @@
-// The forms the families fill in and the administration builds (docs/spec.md 3.8), with what the code needs of
-// each: the starting form, the words of its fixed fields, the questions the code reads, what conditions can
-// read besides the questions. The administration's version is in `questionnaires`
-// (server/domain/questionnaires.ts), edited in /admin/famiglie/moduli.
+// The forms the administration builds, those of the families (docs/spec.md 3.8) and the personal sheet of each team
+// (3.4), with what the code needs of each: the starting form, the words of its fixed fields, the questions the code
+// reads, what conditions can read besides the questions. The administration's version is in `questionnaires`
+// (server/domain/questionnaires.ts), edited in /admin/famiglie/moduli, /admin/staff/modulo and /admin/v-team/modulo.
 import type { FamilyComposition } from '../schemas/families'
-import type { FormAnswers, FormContent, FormContext, FormKey, FormQuestion, FormText } from '../types/forms'
+import type { FieldMode, FormAnswers, FormContent, FormContext, FormKey, FormQuestion, FormText } from '../types/forms'
 import { ENUM_META, ITALIAN_REGIONS, type FormQuestionType, type MemberKind } from '../utils/constants'
 import { ageOn, todayIso } from '../utils/dates'
 import { formQuestions, optionOf, type FormGates } from '../utils/forms'
 import { ACCOMMODATION_NEED_LABELS, FAMILY_FORM_SECTIONS, PHOTO_USE, PHOTO_USE_BEFORE, PHOTO_USES } from './family-form'
 import { FEEDBACK_FORM_SECTIONS } from './feedback-form'
 import { DISABILITY_IDS, MEMBER_FORM_SECTIONS } from './member-form'
+import { HEALTH_SECTION, STAFF_FORM_SECTIONS, VOLUNTEER_FORM_SECTIONS } from './staff-form'
 
-/** A question the code reads: it stays in the form, with the kinds of answer the code understands. */
+/** A question the code reads: it stays in the form (unless `free`), with the kinds of answer the code understands. */
 export interface QuestionLock {
   /** What reads it, for the administration. */
   reason: string
@@ -20,6 +21,8 @@ export interface QuestionLock {
   required?: boolean
   /** Always asked: no conditions, on it or on its section. */
   always?: boolean
+  /** It can be taken out: only the kinds of answer are the code's. */
+  free?: boolean
   /** The options that cannot go (their label and place can change). */
   options?: readonly string[]
 }
@@ -35,6 +38,8 @@ export interface FixedText extends FormText {
   long?: boolean
   /** Whether it has a help line to write. */
   withHelp?: boolean
+  /** How it is usually asked, when the administration can choose. */
+  mode?: FieldMode
 }
 
 export interface FormDefinition {
@@ -43,7 +48,9 @@ export interface FormDefinition {
   /** What it is, in the list of the forms. */
   description: string
   icon: string
-  /** Where the families find it. */
+  /** Who fills it in, in the sentences of the editor: one, and all of them (both feminine). */
+  people: { one: string; many: string }
+  /** Where they find it. */
   where: string
   /** The sections of the editor come after these, which stay. */
   intro: string
@@ -53,6 +60,8 @@ export interface FormDefinition {
   content: FormContent
   texts: readonly FixedText[]
   locks: Readonly<Record<string, QuestionLock>>
+  /** The section of health data, behind the consent of who answers: the last one, its questions never required. */
+  reserved?: string
   /** Conditions the code adds to a question, with how the editor says them. */
   gates: FormGates
   gateNote?: string
@@ -64,7 +73,9 @@ const content = (sections: FormContent['sections'], retired: FormQuestion[] = []
   sections,
   retired,
   texts: {},
+  fields: {},
 })
+const FAMILY = { one: 'la famiglia', many: 'le famiglie' }
 
 const FAMILY_TEXTS: FixedText[] = [
   {
@@ -176,6 +187,49 @@ const FEEDBACK_TEXTS: FixedText[] = [
   },
 ]
 
+/** The personal data of a sheet: the administration says how each is asked. */
+const SHEET_TEXTS: FixedText[] = [
+  { id: 'personal', name: 'Titolo', group: 'Dati anagrafici', label: 'Altri dati anagrafici', withHelp: true },
+  { id: 'birthDate', group: 'Dati anagrafici', label: 'Data di nascita', mode: 'required' },
+  { id: 'birthPlace', group: 'Dati anagrafici', label: 'Luogo di nascita', withHelp: true, mode: 'required' },
+  { id: 'fiscalCode', group: 'Dati anagrafici', label: 'Codice fiscale', withHelp: true, mode: 'required' },
+  { id: 'residence', group: 'Residenza', label: 'Residenza', withHelp: true, mode: 'required' },
+  { id: 'address', group: 'Residenza', label: 'Via e numero civico' },
+  { id: 'city', group: 'Residenza', label: 'Città' },
+  { id: 'postalCode', group: 'Residenza', label: 'CAP' },
+  { id: 'region', group: 'Residenza', label: 'Regione' },
+  { id: 'province', group: 'Residenza', label: 'Provincia', help: 'La sigla, per esempio TA.', withHelp: true },
+]
+
+const SHEET_LOCKS: FormDefinition['locks'] = {
+  shirtSize: { reason: 'La scheda la tiene con i dati della persona.', types: ['select', 'dropdown'], free: true },
+  allergies: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['multiselect'] },
+  diet: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['select', 'dropdown'] },
+  nonFoodAllergies: { reason: 'Sta tra i dati riservati della persona.', types: ['multiselect'], free: true },
+  otherInfo: { reason: 'Sta tra i dati riservati della persona.', types: ['text', 'textarea'], free: true },
+}
+
+/** What the sheets of the two teams have in common. */
+const SHEET = {
+  icon: 'i-lucide-id-card',
+  where: 'Scheda personale',
+  intro: 'La persona vede queste sezioni dopo i dati anagrafici.',
+  warning: {
+    title: 'I dati sulla salute stanno solo nell’ultima sezione',
+    description:
+      'Le sue domande sono sempre facoltative e dietro il consenso: le risposte le legge solo l’amministrazione (allergie e preferenze alimentari arrivano anche alla Mensa). Quelle delle altre sezioni finiscono nel PDF della scheda da firmare: niente dati sulla salute.',
+    icon: 'i-lucide-shield-alert',
+  },
+  keptIn: 'nella pagina della persona, sotto «Domande non più nel modulo»',
+  texts: SHEET_TEXTS,
+  reserved: HEALTH_SECTION,
+  gates: {},
+  sources: [
+    { id: '@age', label: 'Età', type: 'number', min: 0 },
+    { id: '@region', label: 'Regione di residenza', type: 'dropdown', options: ITALIAN_REGIONS.map(optionOf) },
+  ],
+} satisfies Partial<FormDefinition>
+
 const YES_WITH_CONDITION = {
   match: 'all' as const,
   rules: [{ question: '@withCondition', op: 'is' as const, values: ['true'] }],
@@ -187,6 +241,7 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
     title: 'Dati della famiglia',
     description: 'Quello che ogni famiglia compila prima di partecipare al camp.',
     icon: 'i-lucide-house',
+    people: FAMILY,
     where: 'Dati della famiglia',
     intro: 'La famiglia vede queste sezioni dopo la residenza e il nucleo familiare.',
     warning: {
@@ -226,6 +281,7 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
     title: 'Scheda del componente',
     description: 'Le domande su ogni persona della famiglia: salute, allergie, informazioni utili.',
     icon: 'i-lucide-id-card',
+    people: FAMILY,
     where: 'Componenti',
     intro:
       'La famiglia vede queste sezioni dopo nome, data di nascita e parentela, solo se ha dato il consenso ai dati sulla salute.',
@@ -279,6 +335,7 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
     title: 'Questionario di fine sessione',
     description: 'Quello che le famiglie rispondono quando la loro sessione è conclusa.',
     icon: 'i-lucide-message-square-heart',
+    people: FAMILY,
     where: 'Sessioni',
     intro: 'La famiglia vede queste sezioni dopo i voti alle attività, che vengono dal programma della sessione.',
     warning: {
@@ -293,6 +350,27 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
     locks: {},
     gates: {},
     sources: [],
+  },
+  staff: {
+    ...SHEET,
+    key: 'staff',
+    title: 'Scheda dello staff',
+    description: 'La scheda personale che ogni persona dello staff compila dopo l’approvazione.',
+    people: { one: 'la persona', many: 'le persone dello staff' },
+    content: content(STAFF_FORM_SECTIONS),
+    locks: {
+      ...SHEET_LOCKS,
+      contractType: { reason: 'Vale solo per lo staff.', types: ['select', 'dropdown'], free: true },
+    },
+  },
+  volunteer: {
+    ...SHEET,
+    key: 'volunteer',
+    title: 'Scheda del v-team',
+    description: 'La scheda personale che ogni volontario e volontaria compila dopo l’approvazione.',
+    people: { one: 'la persona', many: 'le persone del v-team' },
+    content: content(VOLUNTEER_FORM_SECTIONS),
+    locks: SHEET_LOCKS,
   },
 }
 
@@ -348,6 +426,28 @@ export function changedTexts(key: FormKey, texts: FormContent['texts']): FormCon
   )
 }
 
+/** How a fixed field is asked: as the administration chose, or as usual. */
+export function fieldMode(key: FormKey, fields: FormContent['fields'] | undefined, id: string): FieldMode {
+  if (fields && Object.hasOwn(fields, id)) return fields[id]!
+  return FORMS[key].texts.find(text => text.id === id)?.mode ?? 'required'
+}
+
+/** Only the fields asked otherwise than usual. */
+export function changedFields(key: FormKey, fields: FormContent['fields']): FormContent['fields'] {
+  return Object.fromEntries(
+    FORMS[key].texts.flatMap(({ id, mode }) => {
+      const given = Object.hasOwn(fields, id) ? fields[id] : undefined
+      return mode && given && given !== mode ? [[id, given]] : []
+    }),
+  )
+}
+
+/** The health questions of a form, by id: those of its reserved section. */
+export function reservedIds(key: FormKey, sections: FormContent['sections']): ReadonlySet<string> {
+  const { reserved } = FORMS[key]
+  return new Set(sections.find(section => section.id === reserved)?.questions.map(question => question.id))
+}
+
 // ─── What conditions read besides the questions ────────────────────────────────────────────────────
 
 const defined = (values: Record<string, FormAnswers[string] | undefined>): FormContext =>
@@ -366,6 +466,13 @@ export function familyContext(family: {
   })
 }
 
+const ageOf = (birthDate: string | null | undefined) =>
+  birthDate && /^\d{4}-\d{2}-\d{2}$/.test(birthDate) ? ageOn(birthDate, todayIso()) : null
+
+export function sheetContext(sheet: { birthDate?: string | null; region?: string | null }): FormContext {
+  return defined({ '@age': ageOf(sheet.birthDate), '@region': sheet.region || undefined })
+}
+
 export function memberContext(member: {
   kind?: MemberKind | null
   hasDisability: boolean
@@ -374,8 +481,7 @@ export function memberContext(member: {
   relationship?: string | null
   isReferent?: boolean
 }): FormContext {
-  const age =
-    member.birthDate && /^\d{4}-\d{2}-\d{2}$/.test(member.birthDate) ? ageOn(member.birthDate, todayIso()) : null
+  const age = ageOf(member.birthDate)
   return defined({
     '@kind': member.kind,
     '@withCondition': member.kind === 'young' && member.hasDisability,

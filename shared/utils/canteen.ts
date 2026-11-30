@@ -44,19 +44,21 @@ const merged = (first: CanteenNeed[], then: CanteenNeed[]) => [
 ]
 
 /**
- * The lists of the canteen: the options of the form of the cards (also those taken out, which a card may still
- * hold), then those of the code, which are the staff's.
+ * The lists of the canteen: the options of the forms, the members' cards first, then the sheets of staff and v-team
+ * (also those taken out, which an answer may still hold), then those of the code. An option of several forms goes by
+ * the name the first gives it.
  */
-export function canteenLists(sections: readonly FormSection[] = []): CanteenLists {
-  const questions = formQuestions(sections)
-  const ofForm = (id: string): CanteenNeed[] => {
-    const question = questions.find(item => item.id === id)
-    return [...(question?.options ?? []), ...(question?.retiredOptions ?? [])].map(need)
-  }
+export function canteenLists(...forms: (readonly FormSection[])[]): CanteenLists {
+  const asked = forms.map(formQuestions)
+  const ofForms = (id: string): CanteenNeed[] =>
+    asked
+      .map(questions => questions.find(item => item.id === id))
+      .map(question => [...(question?.options ?? []), ...(question?.retiredOptions ?? [])].map(need))
+      .reduce(merged, [])
   return {
-    allergies: merged(ofForm('allergies'), ALLERGIES),
-    diets: merged(ofForm('diet'), DIETS),
-    foodSelectivity: questions.find(item => item.id === 'foodSelectivity')?.label ?? HEALTH_LABELS.foodSelectivity,
+    allergies: merged(ofForms('allergies'), ALLERGIES),
+    diets: merged(ofForms('diet'), DIETS),
+    foodSelectivity: asked.flat().find(item => item.id === 'foodSelectivity')?.label ?? HEALTH_LABELS.foodSelectivity,
   }
 }
 
