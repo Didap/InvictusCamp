@@ -3,8 +3,8 @@
 // on a page of its own; signed in it reads inside the dashboard, from the menu.
 definePageMeta({
   layout: 'reading',
-  middleware: () => {
-    if (useUserSession().loggedIn.value) setPageLayout('default')
+  middleware: to => {
+    if (useUserSession().loggedIn.value) to.meta.layout = 'default'
   },
 })
 useHead({ title: 'Informativa privacy · Invictus Camp' })

@@ -62,7 +62,7 @@ export function useContact(families?: MaybeRefOrGetter<boolean | undefined>) {
     if ((toValue(families) || user.value?.role === 'family') && familiesEmail) {
       return { ...contact, email: familiesEmail, question: 'Ti occorre supporto per la registrazione?' }
     }
-    const teamEmail = session.value?.staffTeam === 'volunteer' ? volunteersEmail : staffEmail
+    const teamEmail = (session.value?.staffTeam === 'volunteer' && volunteersEmail) || staffEmail
     return {
       ...contact,
       email: (user.value?.role === 'staff' && teamEmail) || contact.email,

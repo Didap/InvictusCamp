@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { requiredDocumentsText, sheetMissingText } from '#shared/schemas/staff'
 import type { StaffHome } from '#shared/types/staff'
+import { IN_TEAM } from '#shared/utils/constants'
 import { formatDayRange, plural } from '#shared/utils/format'
 
 // The staff home: it follows the application (spec 3.4). Until the approval it is the whole area:
@@ -62,8 +63,8 @@ watch(
         <div class="max-w-prose space-y-3">
           <p>Abbiamo letto con attenzione quello che ci hai scritto.</p>
           <p>
-            Per questa stagione non possiamo inserirti nello staff di Invictus Camp. Ti ringraziamo per il tempo che ci
-            hai dedicato e per l’interesse verso il camp.
+            Per questa stagione non possiamo inserirti {{ IN_TEAM[home.team] }} di Invictus Camp. Ti ringraziamo per il
+            tempo che ci hai dedicato e per l’interesse verso il camp.
           </p>
           <IcContactLine lead="Se hai domande" class="text-muted" />
         </div>
