@@ -31,6 +31,20 @@ const choices = computed({
   },
 })
 
+/** A menu shows what it offers now: an option chosen and then hidden by its condition is kept, not shown. */
+const offered = computed(() => new Set(items.value.map(item => item.value)))
+const chosen = computed(() => {
+  const value = props.fields.texts[props.question.id] ?? ''
+  return offered.value.has(value) ? value : undefined
+})
+const pickedItems = computed(() => items.value.filter(item => choices.value.includes(item.value)))
+const picked = computed({
+  get: () => pickedItems.value.map(item => item.value),
+  set: (next: string[]) => {
+    choices.value = [...next, ...choices.value.filter(id => !offered.value.has(id))]
+  },
+})
+
 const withOther = computed(() =>
   props.question.type === 'multiselect'
     ? choices.value.includes(OTHER)
@@ -60,7 +74,7 @@ const help = computed(() => [say(props.question.help), limits.value].filter(Bool
 const clearable = computed(() => {
   const { id, type, required } = props.question
   if (required) return false
-  if (type === 'select' || type === 'dropdown') return !!props.fields.texts[id]
+  if (type === 'select' || type === 'dropdown') return !!chosen.value
   if (type === 'boolean') return props.fields.yesNo[id] !== undefined
   return type === 'scale' && props.fields.numbers[id] != null
 })
@@ -73,6 +87,15 @@ function clear() {
 const TEXT_UI = { label: 'whitespace-pre-wrap', description: 'mb-2 max-w-prose whitespace-pre-wrap' }
 // A group is named by its legend: the label above does not reach the options.
 const GROUP_UI = { legend: 'sr-only', description: 'whitespace-pre-wrap' }
+// Options and answers are read in full: a long one takes more lines.
+const MENU_UI = {
+  value: 'text-start whitespace-normal',
+  item: 'pointer-coarse:py-3',
+  itemLabel: 'whitespace-normal',
+  itemDescription: 'whitespace-normal',
+}
+/** The list of a menu that takes several answers says so. */
+const SEVERAL = { 'aria-multiselectable': true } as object
 /** Explained options read one under the other, with room between them. */
 const explained = computed(() => items.value.some(item => 'description' in item && item.description))
 const columns = computed(() =>
@@ -129,12 +152,36 @@ const columns = computed(() =>
     />
     <USelect
       v-else-if="question.type === 'dropdown'"
-      :model-value="fields.texts[question.id] || undefined"
+      :model-value="chosen"
       :items="items"
       placeholder="Scegli"
       class="w-full sm:w-96"
+      :ui="MENU_UI"
       @update:model-value="fields.texts[question.id] = String($event)"
     />
+    <USelect
+      v-else-if="question.type === 'multiselect' && question.menu"
+      v-model="picked"
+      multiple
+      :items="items"
+      :content="SEVERAL"
+      class="w-full sm:w-96"
+      :ui="MENU_UI"
+    >
+      <span v-if="pickedItems.length" class="flex flex-wrap gap-1.5">
+        <UBadge
+          v-for="(item, index) in pickedItems"
+          :key="item.value"
+          color="neutral"
+          variant="subtle"
+          size="lg"
+          class="text-start whitespace-normal"
+        >
+          <span>{{ item.label }}<span v-if="index < pickedItems.length - 1" class="sr-only">, </span></span>
+        </UBadge>
+      </span>
+      <template v-else>Scegli una o più risposte</template>
+    </USelect>
     <UCheckboxGroup
       v-else-if="question.type === 'multiselect'"
       v-model="choices"

@@ -13,9 +13,10 @@ import {
   isAnswered,
   opsFor,
   pruneConditions,
+  renameSource,
   takesAnswer,
 } from '#shared/utils/forms'
-import { plural } from '#shared/utils/format'
+import { andList, plural } from '#shared/utils/format'
 import { copyOf, moveAt, newId, sameContent } from '#shared/utils/plain'
 import { focusFirstError } from '~/utils/errors'
 import { answerFields, emptyFields, fieldAnswers, type AnswerFields } from '~/utils/form-answers'
@@ -37,9 +38,19 @@ const saved = computed(
   () => new Map(formQuestions(props.form.content.sections).map(question => [question.id, question])),
 )
 
+/** The questions that start again, their kind of answer being another: the id of now, then the saved one. */
+const restarted = shallowReactive(new Map<string, string>())
+/** A question of the draft as it is saved. */
+const savedOf = (id: string) => saved.value.get(restarted.get(id) ?? id) ?? null
+
 const draft = ref<FormSection[]>([])
 const texts = ref<Record<string, { label: string; help: string }>>({})
+/** The «Rimetti» on screen: they act on the form they came from, not on one loaded again. */
+let undoToasts: (string | number)[] = []
 function reset() {
+  for (const id of undoToasts) toast.remove(id)
+  undoToasts = []
+  restarted.clear()
   draft.value = copyOf(props.form.content.sections)
   texts.value = Object.fromEntries(
     definition.value.texts.map(({ id }) => {
@@ -102,21 +113,50 @@ const alwaysShown = (section: FormSection) =>
 
 // ─── Save ──────────────────────────────────────────────────────────────────────────────────────────
 
-/** What the families will notice, said before saving: questions taken out, new required questions. */
+/** «Una», «due» e altre 3: questions by name. */
+function named(questions: FormQuestion[]): string {
+  const names = questions.slice(0, 3).map(({ short, label }) => {
+    const name = short ?? label
+    return `«${name.length > 80 ? `${name.slice(0, 80).trimEnd()}…` : name}»`
+  })
+  const more = questions.length - names.length
+  return andList(more ? [...names, more === 1 ? 'un’altra' : `altre ${more}`] : names)
+}
+
+/**
+ * What the families will notice, said before saving: questions taken out, questions that start again, new required
+ * ones.
+ */
 function consequences(): string[] {
   const next = formQuestions(draft.value)
   const ids = new Set(next.map(question => question.id))
-  const removed = [...saved.value.values()].filter(question => !ids.has(question.id)).length
-  const required = next.filter(question => question.required && !saved.value.get(question.id)?.required).length
+  const changed = next.filter(question => restarted.has(question.id))
+  const kept = new Set(changed.map(question => restarted.get(question.id)))
+  const again = changed.filter(takesAnswer)
+  const toRead = changed.filter(question => !takesAnswer(question))
+  const removed = [...saved.value.values()].filter(question => !ids.has(question.id) && !kept.has(question.id))
+  const required = next.filter(question => question.required && !savedOf(question.id)?.required)
+  const answersStay = `le risposte già date restano ${definition.value.keptIn}`
   const lines: string[] = []
-  if (removed) {
+  if (removed.length) {
+    const unseen = removed.length === 1 ? 'le famiglie non la vedono più' : 'le famiglie non le vedono più'
+    lines.push(`Hai tolto ${named(removed)}: ${unseen}${removed.some(takesAnswer) ? `, ${answersStay}` : ''}.`)
+  }
+  if (again.length) {
+    const starts =
+      again.length === 1 ? 'ha un altro tipo di risposta e riparte' : 'hanno un altro tipo di risposta e ripartono'
     lines.push(
-      `${plural(removed, 'domanda esce', 'domande escono')} dal modulo: le risposte già date restano ${definition.value.keptIn}.`,
+      `${named(again)} ${starts} da capo: ${props.form.key === 'feedback' ? '' : 'le famiglie rispondono di nuovo, '}${answersStay}.`,
     )
   }
-  if (required && props.form.key !== 'feedback') {
+  if (toRead.length) {
+    const become = toRead.length === 1 ? 'diventa un testo' : 'diventano testi'
+    lines.push(`${named(toRead)} ${become} da leggere: le famiglie non rispondono più, ${answersStay}.`)
+  }
+  if (required.length && props.form.key !== 'feedback') {
+    const are = required.length === 1 ? 'ora è obbligatoria' : 'ora sono obbligatorie'
     lines.push(
-      `${plural(required, 'domanda obbligatoria nuova', 'domande obbligatorie nuove')}: le famiglie che hanno già compilato vedono un avviso e rispondono la prossima volta che salvano.`,
+      `${named(required)} ${are}: le famiglie che hanno già compilato vedono un avviso e rispondono la prossima volta che salvano.`,
     )
   }
   return lines
@@ -149,7 +189,7 @@ async function onSave() {
     lines.length &&
     !(await confirm({
       title: 'Salvare il modulo?',
-      description: `Le famiglie vedono subito il modulo nuovo. ${lines.join(' ')}`,
+      description: ['Le famiglie vedono subito il modulo nuovo.', ...lines].join('\n\n'),
       confirmLabel: 'Salva il modulo',
       cancelLabel: 'Continua a modificare',
     }))
@@ -189,7 +229,7 @@ async function removeSection(index: number) {
     count &&
     !(await confirm({
       title: `Togliere la sezione${section.title ? ` «${section.title}»` : ''}?`,
-      description: `Escono dal modulo anche le sue ${plural(count, 'domanda', 'domande')}: le risposte già date restano. La modifica vale quando salvi.`,
+      description: `Togli anche ${count === 1 ? 'la sua domanda' : `le sue ${count} domande`}: le famiglie non ${count === 1 ? 'la vedono' : 'le vedono'} più, le risposte già date restano. La modifica vale quando salvi.`,
       confirmLabel: 'Togli la sezione',
       danger: true,
     }))
@@ -250,6 +290,12 @@ async function applyQuestion({ question, replaces, followUp }: EditedQuestion) {
   if (!section) return
   const retiredOptions = replaces ? undefined : before?.retiredOptions
   section.questions.splice(index, before ? 1 : 0, retiredOptions ? { ...question, retiredOptions } : question)
+  if (replaces) {
+    // Back to the id it was saved with, or under one of its own; the conditions that read it follow.
+    if (restarted.get(replaces) === question.id) restarted.delete(replaces)
+    else restarted.set(question.id, restarted.get(replaces) ?? replaces)
+    draft.value = renameSource(draft.value, replaces, question.id)
+  }
   if (before) prune()
   if (!followUp) return
   // The modal closes first: the same one opens again on the new question.
@@ -314,8 +360,8 @@ async function removeQuestion(sectionIndex: number, index: number) {
   section.questions.splice(index, 1)
   const sectionId = section.id
   if (dependants) prune()
-  toast.add({
-    title: `«${question.label}» tolta dal modulo`,
+  const undo = toast.add({
+    title: `${named([question])} tolta dal modulo`,
     description: 'La modifica vale quando salvi.',
     color: 'neutral',
     actions: [
@@ -331,6 +377,7 @@ async function removeQuestion(sectionIndex: number, index: number) {
       },
     ],
   })
+  undoToasts.push(undo.id)
 }
 
 function questionItems(sectionIndex: number, index: number): DropdownMenuItem[][] {
@@ -388,7 +435,7 @@ function questionItems(sectionIndex: number, index: number): DropdownMenuItem[][
 }
 
 function summary(question: FormQuestion): string {
-  const parts = [enumLabel('formQuestionType', question.type)]
+  const parts = [question.menu ? 'Menu a tendina, più risposte' : enumLabel('formQuestionType', question.type)]
   if (takesAnswer(question)) {
     const required = question.showIf ? 'obbligatoria quando compare' : 'obbligatoria'
     parts.push(question.required ? required : 'facoltativa')
@@ -689,7 +736,7 @@ function tried() {
       v-model:open="modalOpen"
       :form-key="form.key"
       :question="editing.question"
-      :saved="editing.question ? (saved.get(editing.question.id) ?? null) : null"
+      :saved="editing.question ? savedOf(editing.question.id) : null"
       :sources="modalSources"
       :preset="editing.preset"
       @submit="applyQuestion"

@@ -38,7 +38,7 @@ function withLock(key: FormKey, question: FormQuestion): FormQuestion {
   const lock = lockOf(key, question.id)
   if (!lock) return question
   const code = CODE_QUESTIONS[key].get(question.id)!
-  const { showIf, required, ...rest } = question
+  const { showIf, required, menu, ...rest } = question
   const type = lock.types.includes(question.type) ? question.type : code.type
   const missing = (code.options ?? []).filter(
     option => lock.options?.includes(option.id) && !question.options?.some(item => item.id === option.id),
@@ -48,6 +48,7 @@ function withLock(key: FormKey, question: FormQuestion): FormQuestion {
     ...rest,
     type,
     ...(options ? { options } : {}),
+    ...(menu && type === 'multiselect' ? { menu } : {}),
     ...((lock.required ?? required) ? { required: true } : {}),
     ...(showIf && !lock.always ? { showIf } : {}),
   }
