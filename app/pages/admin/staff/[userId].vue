@@ -29,7 +29,7 @@ const api = useApi()
 const confirm = useConfirm()
 const { label } = useEnums()
 // Started before the await, so the menus of roles and tags fill with the page.
-const { roleItems, tags } = useStaffLabels()
+const { roleItems, tags } = useStaffLabels(() => team.value)
 const { data: person, refresh } = await useApiFetch<StaffDetail>(() => `/api/admin/staff/${userId.value}`)
 // The team of the person (of the path, until it is loaded): an old link, or a change of team, moves to the
 // list of the person.
@@ -116,9 +116,10 @@ async function changeTeam() {
   } else if (inStaffArea(p.status)) {
     follows = ' La formula contrattuale si cancella.'
   }
+  const roles = ` Perde i ruoli ${OF_TEAM[p.team]}, anche nelle sessioni aperte${to === 'volunteer' ? ', e non guida più gruppi' : ''}.`
   const ok = await confirm({
     title: `Sposti ${name.value} ${IN_TEAM[to]}?`,
-    description: `Passa all’elenco ${OF_TEAM[to]}: serve se la candidatura è arrivata dal link sbagliato.${follows}`,
+    description: `Passa all’elenco ${OF_TEAM[to]}: serve se la candidatura è arrivata dal link sbagliato.${roles}${follows}`,
     confirmLabel: sendsSheet ? 'Sposta e invia 1 email' : `Sposta ${IN_TEAM[to]}`,
   })
   if (!ok) return
@@ -488,7 +489,7 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
             </div>
           </div>
         </IcSection>
-        <StaffLabelsModal v-model:open="labelsOpen" @deleted="refresh" />
+        <StaffLabelsModal v-model:open="labelsOpen" :team="team" @deleted="refresh" />
 
         <IcSection title="Contatti">
           <IcDataList :items="contacts" />

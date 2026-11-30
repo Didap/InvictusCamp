@@ -9,13 +9,13 @@ import { teamPath, writeToSessionTeam } from '#shared/utils/routes'
 
 // CONTRACT (docs/BUILD.md): owned by A2 Staff. Admin session page, tab "Staff" or "V-team" (`team`): the
 // convocations of that team, with their status and the derived "Confermata" (accepted and contract signed),
-// its coordinator, the people of the team to add among those available for the session; "Invia la
+// the coordinator (staff only), the people of the team to add among those available for the session; "Invia la
 // convocazione" (one or the selected ones, optional message), cancel (spec 3.5).
 const props = defineProps<{ sessionId: string; team: StaffTeam }>()
 
 const api = useApi()
 const confirm = useConfirm()
-const { roleItems, roleName, roleList } = useStaffLabels()
+const { sessionRoleItems, sessionRoleValue, sessionRoleOf, roleName, roleList } = useStaffLabels(() => props.team)
 const { data, status, refresh } = useApiFetch<SessionStaffData>('/api/admin/convocations', {
   query: computed(() => ({ sessionId: props.sessionId })),
 })
@@ -60,7 +60,7 @@ async function afterChange() {
 
 const roleEditable = (c: SessionConvocation) => editable.value && OPEN_CONVOCATIONS.includes(c.status)
 
-async function changeRole(c: SessionConvocation, role: string) {
+async function changeRole(c: SessionConvocation, role: string | null) {
   if (role === c.role) return
   try {
     await api(`/api/admin/convocations/${c.id}`, { method: 'PATCH', body: { role } })
@@ -180,9 +180,9 @@ const COLUMNS: TableColumn<SessionConvocation>[] = [
   { id: 'actions', header: () => h('span', { class: 'sr-only' }, 'Azioni') },
 ]
 
-// The base of a session (spec 3.5): `staffNeeded` people of the staff, plus a coordinator for the staff and
-// one for the v-team, counted on the convocations still open (draft, sent, accepted). Confirmed in the slot
-// of the team: the coordinator is counted apart. Only the staff has a target.
+// The base of a session (spec 3.5): `staffNeeded` people of the staff, plus its coordinator, counted on the
+// convocations still open (draft, sent, accepted). Confirmed in the slot of the team: the coordinator is counted
+// apart. Only the staff has a target and a coordinator.
 const confirmed = computed(() => convocations.value.filter(c => c.confirmed && staffSlot(c) === props.team).length)
 const needed = computed(() => (props.team === 'staff' ? (session.value?.staffNeeded ?? 0) : 0))
 const columns = computed(() => (editable.value && drafts.value.length ? [{ id: 'select' }, ...COLUMNS] : COLUMNS))
@@ -277,7 +277,7 @@ const description = computed(() =>
             :aria-label="`Staff confermato: ${confirmed} su ${needed}`"
             class="max-w-md"
           />
-          <p class="flex items-start gap-2 text-sm">
+          <p v-if="team === 'staff'" class="flex items-start gap-2 text-sm">
             <UIcon name="i-lucide-flag" class="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
             <span>
               <span class="text-muted">Coordinatore:</span>{{ ' ' }}
@@ -325,13 +325,13 @@ const description = computed(() =>
             <template #role-cell="{ row }">
               <USelect
                 v-if="roleEditable(row.original)"
-                :model-value="row.original.role ?? undefined"
-                :items="roleItems"
+                :model-value="sessionRoleValue(row.original.role)"
+                :items="sessionRoleItems"
                 placeholder="Scegli il ruolo"
                 size="sm"
                 class="w-44"
                 :aria-label="`Ruolo di ${fullName(row.original)} nella sessione`"
-                @update:model-value="value => changeRole(row.original, value as string)"
+                @update:model-value="value => changeRole(row.original, sessionRoleOf(value))"
               />
               <span v-else>{{ roleName(row.original.role) ?? 'Non indicato' }}</span>
             </template>
@@ -395,11 +395,11 @@ const description = computed(() =>
               <p v-if="c.declineReason" class="text-sm text-muted">«{{ c.declineReason }}»</p>
               <UFormField v-if="roleEditable(c)" label="Ruolo nella sessione">
                 <USelect
-                  :model-value="c.role ?? undefined"
-                  :items="roleItems"
+                  :model-value="sessionRoleValue(c.role)"
+                  :items="sessionRoleItems"
                   placeholder="Scegli il ruolo"
                   class="w-full"
-                  @update:model-value="value => changeRole(c, value as string)"
+                  @update:model-value="value => changeRole(c, sessionRoleOf(value))"
                 />
               </UFormField>
               <p v-else class="text-sm">
@@ -427,6 +427,7 @@ const description = computed(() =>
       @added="afterChange"
     />
     <StaffSendConvocationsModal
+      :team="team"
       v-if="session"
       v-model:open="sendOpen"
       :session-id="sessionId"

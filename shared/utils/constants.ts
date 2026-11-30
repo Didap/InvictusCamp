@@ -37,9 +37,9 @@ export function inStaffArea(status: StaffStatus | null | undefined): boolean {
 }
 
 /**
- * A role of staff and v-team: the id of a row of `staff_roles`, which the administration creates, renames
- * and deletes (docs/spec.md 3.4). Two ids come with migration 0023 and the app knows them: the coordinator
- * (one per team in the base of a session, so it cannot be deleted) and the group lead (first among the
+ * A role of the staff or of the v-team: the id of a row of `staff_roles`, which the administration creates,
+ * renames and deletes (docs/spec.md 3.4). Two ids of the staff come with migration 0023 and the app knows them:
+ * the coordinator (in the base of a session, so it cannot be deleted) and the group lead (first among the
  * staff of an activity group).
  */
 export type StaffRole = string
@@ -47,7 +47,7 @@ export const COORDINATOR_ROLE = 'coordinator'
 export const GROUP_LEAD_ROLE = 'group_lead'
 /** The roles the app knows cannot be deleted, only renamed: why, for the editor and the refusal. */
 export const PROTECTED_ROLES = new Map<string, string>([
-  [COORDINATOR_ROLE, 'Serve alla base della sessione (un coordinatore per squadra)'],
+  [COORDINATOR_ROLE, 'Serve alla base della sessione (il coordinatore dello staff)'],
   [GROUP_LEAD_ROLE, 'Mette per primi i responsabili quando scegli chi guida un gruppo attività'],
 ])
 
@@ -55,7 +55,7 @@ export const PROTECTED_ROLES = new Map<string, string>([
 export const STAFF_TAG_COLORS = ['neutral', 'info', 'success', 'warning', 'error', 'secondary'] as const
 export type StaffTagColor = (typeof STAFF_TAG_COLORS)[number]
 
-/** The two teams of the staff side: the staff and the volunteers (v-team). Each has its own coordinator. */
+/** The two teams of the staff side: the staff and the volunteers (v-team). Each has its own roles. */
 export const STAFF_TEAMS = ['staff', 'volunteer'] as const
 export type StaffTeam = (typeof STAFF_TEAMS)[number]
 /** «Aggiungi persone dello staff», «3 del v-team»: the team after a noun or a number. */

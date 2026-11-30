@@ -72,10 +72,11 @@ export interface StaffDocumentDto {
 
 // ─── Administration ────────────────────────────────────────────────────────────────────────────────
 
-/** A role of staff and v-team (docs/spec.md 3.4), with how many people and convocations have it. */
+/** A role of the staff or of the v-team (docs/spec.md 3.4), with how many people and convocations have it. */
 export interface StaffRoleDto {
   id: StaffRole
   name: string
+  team: StaffTeam
   people: number
   convocations: number
 }
@@ -88,7 +89,7 @@ export interface StaffTagDto {
   people: number
 }
 
-/** GET /api/admin/staff/labels: the roles and the tags the administration created, in their order. */
+/** GET /api/admin/staff/labels: the roles of both teams and the tags the administration created, in their order. */
 export interface StaffLabels {
   roles: StaffRoleDto[]
   tags: StaffTagDto[]

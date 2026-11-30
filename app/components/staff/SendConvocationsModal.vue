@@ -2,15 +2,21 @@
 import { sessionName } from '#shared/content/calendar-2027'
 import type { DeliveryReport } from '#shared/types/communications'
 import type { SessionConvocation } from '#shared/types/staff'
+import type { StaffTeam } from '#shared/utils/constants'
 import { fullName } from '#shared/utils/format'
 
 // "Invia la convocazione": says who receives it and how many emails leave, takes an optional message.
-const props = defineProps<{ sessionId: string; sessionTitle: string; convocations: SessionConvocation[] }>()
+const props = defineProps<{
+  sessionId: string
+  sessionTitle: string
+  team: StaffTeam
+  convocations: SessionConvocation[]
+}>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ sent: [] }>()
 
 const api = useApi()
-const { roleName } = useStaffLabels()
+const { roleName } = useStaffLabels(() => props.team)
 const message = ref('')
 const sending = ref(false)
 

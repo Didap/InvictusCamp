@@ -325,7 +325,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         title: 'Convocare staff e v-team',
         steps: [
           'Nella sessione apri la scheda «Staff» o «V-team» e premi «Aggiungi persone»: ti propone chi ha indicato la disponibilità per quella sessione.',
-          'Dai a ognuno il ruolo nella sessione, coordinatore compreso.',
+          'Dai a ognuno il ruolo nella sessione: il coordinatore è dello staff, il v-team ha i suoi ruoli e può non averne.',
           'Seleziona le persone e premi «Invia la convocazione»: ricevono un’email e rispondono dal loro account.',
           'Se la sessione ha un contratto, chi accetta lo riceve da firmare. La convocazione è confermata quando l’ha firmato.',
         ],

@@ -1,11 +1,11 @@
-// The roles of staff and v-team and the tags of the «Valutazione» (docs/spec.md 3.4): lists the
+// The roles, of the staff or of the v-team, and the tags of the «Valutazione» (docs/spec.md 3.4): lists the
 // administration creates, renames and deletes from /admin/staff, and gives to people. Profiles keep the ids
 // in `staff_profiles.roles` and `staff_profiles.tags`; deleting one takes it away from everyone. Explicit
 // imports only, so the database tests load this module directly.
-import { asc, count, eq, inArray, isNotNull, sql } from 'drizzle-orm'
-import type { StaffRoleInput, StaffTagInput } from '../../shared/schemas/staff'
+import { and, asc, count, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm'
+import type { StaffRoleCreateInput, StaffRoleInput, StaffTagInput } from '../../shared/schemas/staff'
 import type { StaffLabels } from '../../shared/types/staff'
-import { PROTECTED_ROLES } from '../../shared/utils/constants'
+import { OF_TEAM, PROTECTED_ROLES, type StaffTeam } from '../../shared/utils/constants'
 import { sessionStaff, staffProfiles, staffRoles, staffTags } from '../db/schema'
 import { writeAudit } from './audit'
 import { isUniqueViolation, type DbOrTx } from './db'
@@ -32,10 +32,10 @@ type Kind = keyof typeof KINDS
 /** Profiles whose list (roles or tags) holds `id`. */
 const holds = (kind: Kind, id: string) => sql`${staffProfiles[KINDS[kind].field]} @> jsonb_build_array(${id}::text)`
 
-/** The roles in their order: the choices of the application and of the admin pages. */
+/** The roles of both teams in their order: the choices of the admin pages. */
 function staffRoleOptions(db: DbOrTx) {
   return db
-    .select({ id: staffRoles.id, name: staffRoles.name })
+    .select({ id: staffRoles.id, name: staffRoles.name, team: staffRoles.team })
     .from(staffRoles)
     .orderBy(asc(staffRoles.position), asc(staffRoles.name))
 }
@@ -77,7 +77,23 @@ export async function checkLabels(db: DbOrTx, kind: Kind, ids: readonly string[]
   return unique
 }
 
-/** A name is unique whatever the case (the index on lower(name)): the same name twice is a 409. */
+/**
+ * The roles without repeats, all existing (checkLabels) and of the person's team: the v-team has its own, so
+ * a volunteer is never «Responsabile» nor coordinator.
+ */
+export async function checkRoles(db: DbOrTx, team: StaffTeam, ids: readonly string[]): Promise<string[]> {
+  const unique = await checkLabels(db, 'role', ids)
+  if (!unique.length) return unique
+  const [other] = await db
+    .select({ name: staffRoles.name })
+    .from(staffRoles)
+    .where(and(inArray(staffRoles.id, unique), ne(staffRoles.team, team)))
+    .limit(1)
+  if (other) throw httpError(409, `«${other.name}» non è un ruolo ${OF_TEAM[team]}`)
+  return unique
+}
+
+/** A name is unique whatever the case (for a role, in its team): the same name twice is a 409. */
 async function writeName<T>(kind: Kind, write: Promise<T>): Promise<T> {
   try {
     return await write
@@ -92,13 +108,16 @@ async function nextPosition(db: DbOrTx, kind: Kind): Promise<number> {
   return (row?.last ?? -1) + 1
 }
 
-export async function createStaffRole(db: DbOrTx, input: StaffRoleInput, actor: Actor): Promise<string> {
+export async function createStaffRole(db: DbOrTx, input: StaffRoleCreateInput, actor: Actor): Promise<string> {
   const position = await nextPosition(db, 'role')
   const [row] = await writeName(
     'role',
-    db.insert(staffRoles).values({ name: input.name, position }).returning({ id: staffRoles.id }),
+    db
+      .insert(staffRoles)
+      .values({ ...input, position })
+      .returning({ id: staffRoles.id }),
   )
-  await audit(db, 'role', 'create', row!.id, { name: input.name }, actor)
+  await audit(db, 'role', 'create', row!.id, { ...input }, actor)
   return row!.id
 }
 

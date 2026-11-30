@@ -96,7 +96,7 @@ function onSubmit(event: FormSubmitEvent<SessionInput>) {
       <UFormField
         label="Persone di staff necessarie"
         name="staffNeeded"
-        help="Senza contare il coordinatore dello staff e quello del v-team."
+        help="Senza contare il coordinatore e il v-team."
         required
       >
         <UInputNumber v-model="state.staffNeeded" :min="0" :max="500" class="w-full" />

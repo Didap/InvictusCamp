@@ -9,6 +9,7 @@ import {
   availabilityAnswerSchema,
   canMoveStaff,
   countsTowardNeeded,
+  staffSlot,
   isReviewMove,
   staffDocumentSchema,
 } from '#shared/schemas/staff'
@@ -63,7 +64,9 @@ describe('staffNeeded', () => {
     expect(countsTowardNeeded({ team: 'staff', role: 'group_lead' })).toBe(true)
     expect(countsTowardNeeded({ team: 'staff', role: null })).toBe(true)
     expect(countsTowardNeeded({ team: 'staff', role: 'coordinator' })).toBe(false)
-    expect(countsTowardNeeded({ team: 'volunteer', role: 'other' })).toBe(false)
+    expect(countsTowardNeeded({ team: 'volunteer', role: 'volunteer_technical' })).toBe(false)
+    // A coordinator is of the staff: a volunteer of a closed session who had the role stays in the v-team.
+    expect(staffSlot({ team: 'volunteer', role: 'coordinator' })).toBe('volunteer')
   })
 })
 

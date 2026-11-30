@@ -13,7 +13,9 @@ const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ added: [count: number] }>()
 
 const api = useApi()
-const { roleItems, roleFilterItems, roleList, tagsOf } = useStaffLabels()
+const { roleFilterItems, sessionRoleItems, sessionRoleValue, sessionRoleOf, roleList, tagsOf } = useStaffLabels(
+  () => props.team,
+)
 
 const roleFilter = ref('all')
 /** userId → role in the session (null: to decide later), for the people ticked. */
@@ -36,7 +38,7 @@ const ticked = (person: AvailableStaff) => person.userId in chosen.value
 function toggle(person: AvailableStaff, value: boolean) {
   const next = { ...chosen.value }
   if (value) {
-    // The role filtered on, else the first role of the application that is not the coordinator (one per team).
+    // The role filtered on, else the first of the person's roles that is not the coordinator (one per session).
     const filtered = roleFilter.value !== 'all' && person.roles.includes(roleFilter.value) ? roleFilter.value : null
     next[person.userId] = filtered ?? person.roles.find(role => role !== COORDINATOR_ROLE) ?? person.roles[0] ?? null
   } else {
@@ -115,11 +117,11 @@ async function add() {
             <p v-if="person.previousStatus" class="ps-6 text-sm text-muted">{{ PREVIOUS[person.previousStatus] }}</p>
             <UFormField v-if="ticked(person)" label="Ruolo nella sessione" class="ps-6 sm:max-w-xs">
               <USelect
-                :model-value="chosen[person.userId] ?? undefined"
-                :items="roleItems"
+                :model-value="sessionRoleValue(chosen[person.userId])"
+                :items="sessionRoleItems"
                 placeholder="Da decidere"
                 class="w-full"
-                @update:model-value="value => (chosen[person.userId] = value as string)"
+                @update:model-value="value => (chosen[person.userId] = sessionRoleOf(value))"
               />
             </UFormField>
           </li>
