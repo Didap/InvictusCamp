@@ -14,7 +14,7 @@ export interface CanteenPerson {
   info: UsefulInfo | null
   /** «Selettività alimentare» of a young person with a condition. */
   foodSelectivity: string | null
-  /** The lists of the form they filled in; those of the code when absent (the staff). */
+  /** The lists of the form they filled in; those of the code when absent. */
   lists?: CanteenLists
 }
 
@@ -46,8 +46,8 @@ const merged = (first: CanteenNeed[], then: CanteenNeed[]) => [
 ]
 
 /**
- * The lists of the canteen for a form of the cards: its options (also those taken out, which a card may still
- * hold), then those of the code, which are the staff's.
+ * The lists of the canteen for a form, of the cards or of the sheets: its options (also those taken out, which an answer
+ * may still hold), then those of the code.
  */
 export function canteenLists(sections: readonly FormSection[] = []): CanteenLists {
   const questions = formQuestions(sections)

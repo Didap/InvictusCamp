@@ -1,9 +1,16 @@
-// The forms of the families as the administration builds them (/admin/famiglie/moduli): one question (the
+// The forms as the administration builds them (/admin/famiglie/moduli, /admin/staff/modulo): one question (the
 // modal of the editor) and the whole form (PUT /api/admin/forms/:key). The rules that need the form already
 // saved (questions the code reads, kinds of answer) are in server/domain/questionnaires.ts.
 import { z } from 'zod'
-import { FORMS } from '../content/forms'
-import { FORM_KEYS, type FormCondition, type FormKey, type FormOption, type FormQuestion } from '../types/forms'
+import { FORMS, formSources } from '../content/forms'
+import {
+  FIELD_MODES,
+  FORM_KEYS,
+  type FormCondition,
+  type FormKey,
+  type FormOption,
+  type FormQuestion,
+} from '../types/forms'
 import { FORM_QUESTION_TYPES, FORM_RULE_OPS } from '../utils/constants'
 import { OTHER, conditionProblems, hasOptions, needsValues } from '../utils/forms'
 import { zRequiredText, zText, zWebAddress } from './common'
@@ -21,7 +28,7 @@ export const formKeySchema = z.enum(FORM_KEYS, { error: 'Modulo non trovato' })
 /** The answers to a form, as they travel: which ones are right, the form says (shared/utils/forms.ts). */
 export const zFormAnswers = z.record(
   z.string().max(80),
-  z.union([z.string().max(5000), z.array(z.string().max(300)).max(80), z.boolean(), z.number(), z.null()]),
+  z.union([z.string().max(5000), z.array(z.string().max(1200)).max(80), z.boolean(), z.number(), z.null()]),
 )
 
 /**
@@ -210,8 +217,9 @@ export const formSaveSchema = z
       .min(1, { error: 'Il modulo ha bisogno di almeno una sezione' })
       .max(MAX_FORM_SECTIONS, { error: `Al massimo ${MAX_FORM_SECTIONS} sezioni` }),
     texts: z.record(z.string().max(40), textSchema).default({}),
+    fields: z.record(z.string().max(40), z.enum(FIELD_MODES)).default({}),
   })
-  .superRefine(({ key, sections, texts }, ctx) => {
+  .superRefine(({ key, sections, texts, fields }, ctx) => {
     const sectionIds = new Set<string>()
     const questionIds = new Set<string>()
     for (const section of sections) {
@@ -235,9 +243,17 @@ export const formSaveSchema = z
     if (questionIds.size > MAX_FORM_QUESTIONS) {
       ctx.addIssue({ code: 'custom', message: `Al massimo ${MAX_FORM_QUESTIONS} domande in tutto il modulo` })
     }
-    for (const message of conditionProblems(sections, FORMS[key].sources)) ctx.addIssue({ code: 'custom', message })
+    for (const message of conditionProblems(sections, formSources(key, fields)))
+      ctx.addIssue({ code: 'custom', message })
     if (Object.keys(texts).some(id => !FORMS[key].texts.some(text => text.id === id))) {
       ctx.addIssue({ code: 'custom', message: 'Un testo non è di questo modulo' })
+    }
+    if (Object.keys(fields).some(id => !FORMS[key].texts.some(text => text.id === id && text.mode))) {
+      ctx.addIssue({ code: 'custom', message: 'Un campo non è di questo modulo' })
+    }
+    const { reserved } = FORMS[key]
+    if (reserved && sections.at(-1)?.id !== reserved) {
+      ctx.addIssue({ code: 'custom', message: 'La sezione con i dati sulla salute resta l’ultima del modulo' })
     }
   })
 export type FormSaveInput = z.input<typeof formSaveSchema>

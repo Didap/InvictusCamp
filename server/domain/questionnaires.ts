@@ -1,13 +1,14 @@
-// The forms of the families (docs/spec.md 3.8): the administration builds them from /admin/famiglie/moduli;
-// until the first save each is the form of the code (shared/content/forms.ts). Answers are stored by question
+// The forms the administration builds, of the families (docs/spec.md 3.8) and of the teams (3.4): until the first
+// save each is the form of the code (shared/content/forms.ts). Answers are stored by question
 // id and a choice as the id of its option, so texts change freely. A save keeps the rest right: a question
 // taken out goes to `retired` and an option taken out to its question's `retiredOptions` (the records still
 // show what was answered), the kind of answer changes only where the answers given still fit, and the
 // questions the code reads (locks) keep what the code needs of them.
 import { eq, sql } from 'drizzle-orm'
-import { FORMS, changedTexts, lockOf, upgradeForm } from '../../shared/content/forms'
+import { FORMS, changedFields, changedTexts, lockOf, reservedIds, upgradeForm } from '../../shared/content/forms'
 import type { FormSaveValues } from '../../shared/schemas/questionnaires'
 import {
+  FAMILY_FORMS,
   FORM_KEYS,
   MEMBER_FORMS,
   byMemberForm,
@@ -20,7 +21,7 @@ import {
   type FormView,
   type MemberFormKey,
 } from '../../shared/types/forms'
-import { formQuestions, keepsAnswers, upgradeContent } from '../../shared/utils/forms'
+import { formQuestions, hasOptions, keepsAnswers, upgradeContent } from '../../shared/utils/forms'
 import { fullName } from '../../shared/utils/format'
 import { sameContent } from '../../shared/utils/plain'
 import { questionnaires, users } from '../db/schema'
@@ -29,7 +30,9 @@ import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import type { Actor } from './families'
 
-/** The key of the lock that keeps the administration's save and the families' saves of a form apart. */
+const isFamilyForm = (key: FormKey) => (FAMILY_FORMS as readonly FormKey[]).includes(key)
+
+/** The key of the lock that keeps the administration's save and the saves of who fills a form in apart. */
 const lockKey = (key: FormKey) => sql`hashtext(${`questionnaire:${key}`})`
 
 const CODE_QUESTIONS = Object.fromEntries(
@@ -43,10 +46,12 @@ function withLock(key: FormKey, question: FormQuestion): FormQuestion {
   const code = CODE_QUESTIONS[key].get(question.id)!
   const { showIf, required, menu, ...rest } = question
   const type = lock.types.includes(question.type) ? question.type : code.type
+  // A kind put back finds its options gone with the one that was refused.
+  const given = question.options ?? (hasOptions(type) ? code.options : undefined)
   const missing = (code.options ?? []).filter(
-    option => lock.options?.includes(option.id) && !question.options?.some(item => item.id === option.id),
+    option => lock.options?.includes(option.id) && !given?.some(item => item.id === option.id),
   )
-  const options = missing.length ? [...(question.options ?? []), ...missing] : question.options
+  const options = missing.length ? [...(given ?? []), ...missing] : given
   return {
     ...rest,
     type,
@@ -61,11 +66,14 @@ function withLock(key: FormKey, question: FormQuestion): FormQuestion {
 function withLocks(key: FormKey, sections: FormSection[]): FormSection[] {
   return sections.map(section => {
     const { showIf, ...rest } = section
-    const always = section.questions.some(question => lockOf(key, question.id)?.always)
+    const reserved = section.id === FORMS[key].reserved
+    const always = reserved || section.questions.some(question => lockOf(key, question.id)?.always)
+    const questions = section.questions.map(question => withLock(key, question))
     return {
       ...rest,
       ...(showIf && !always ? { showIf } : {}),
-      questions: section.questions.map(question => withLock(key, question)),
+      // Health data needs a consent nobody has to give: it is never required.
+      questions: reserved ? questions.map(({ required: _, ...question }) => question) : questions,
     }
   })
 }
@@ -116,10 +124,10 @@ export function formView({ content, revision }: FormDto): FormView {
       ...(options ? { options: options.map(({ canteen: _canteen, ...option }) => option) } : {}),
     })),
   }))
-  return { sections, texts: content.texts, revision }
+  return { sections, texts: content.texts, fields: content.fields, revision }
 }
 
-/** GET /api/admin/forms */
+/** GET /api/admin/forms: all of them. */
 export async function listForms(db: DbOrTx): Promise<FormListItem[]> {
   const forms = await Promise.all(FORM_KEYS.map(key => getForm(db, key)))
   return forms.map(({ key, content, updatedAt, updatedByName }) => {
@@ -143,8 +151,8 @@ export function requireRevision(form: FormDto, revision: number | undefined): vo
 
 /** The questions the code reads stay in the form. */
 function checkLocked(key: FormKey, next: Map<string, FormQuestion>, before: Map<string, FormQuestion>): void {
-  for (const [id, { reason }] of Object.entries(FORMS[key].locks)) {
-    if (next.has(id)) continue
+  for (const [id, { reason, free }] of Object.entries(FORMS[key].locks)) {
+    if (free || next.has(id)) continue
     const label = (before.get(id) ?? CODE_QUESTIONS[key].get(id)!).label
     throw new DomainError(400, `La domanda «${label}» non si toglie: ${reason}`)
   }
@@ -164,7 +172,7 @@ function withRetiredOptions(question: FormQuestion, before: FormQuestion | undef
  * those who had already filled it in stay so, and a new required question waits for their next save.
  */
 export async function saveForm(db: DbOrTx, input: { values: FormSaveValues; actor: Actor }): Promise<FormDto> {
-  const { key, revision, texts } = input.values
+  const { key, revision, texts, fields } = input.values
   const current = await getForm(db, key, 'update')
   const conflict = () =>
     new DomainError(
@@ -183,8 +191,17 @@ export async function saveForm(db: DbOrTx, input: { values: FormSaveValues; acto
   }))
   const next = new Map(formQuestions(sections).map(question => [question.id, question]))
   checkLocked(key, next, before)
+  const [wasReserved, nowReserved] = [current.content.sections, sections].map(list => reservedIds(key, list))
   for (const question of next.values()) {
     const old = before.get(question.id)
+    // Its answers are where the others of its section are: health data never moves out, nothing else moves in.
+    const health = previous.has(question.id) ? wasReserved!.has(question.id) : !!old?.reserved
+    if (old && health !== nowReserved!.has(question.id)) {
+      throw new DomainError(
+        400,
+        `«${question.label}» non può passare dai dati sulla salute alle altre domande, o viceversa: toglila e creane una nuova.`,
+      )
+    }
     if (old && !keepsAnswers(old, question)) {
       throw new DomainError(
         400,
@@ -193,11 +210,14 @@ export async function saveForm(db: DbOrTx, input: { values: FormSaveValues; acto
     }
   }
 
-  const removed = was.filter(question => !next.has(question.id))
+  const removed = was
+    .filter(question => !next.has(question.id))
+    .map(question => (wasReserved!.has(question.id) ? { ...question, reserved: true } : question))
   const content: FormContent = {
     sections,
     retired: [...current.content.retired.filter(question => !next.has(question.id)), ...removed],
     texts: changedTexts(key, texts),
+    fields: changedFields(key, fields),
   }
   const [row] =
     current.revision === 0
@@ -215,7 +235,7 @@ export async function saveForm(db: DbOrTx, input: { values: FormSaveValues; acto
 
   await writeAudit(db, {
     actorUserId: input.actor.userId,
-    action: 'family_form.update',
+    action: isFamilyForm(key) ? 'family_form.update' : 'staff_form.update',
     entityType: 'questionnaire',
     data: {
       key,
@@ -228,6 +248,7 @@ export async function saveForm(db: DbOrTx, input: { values: FormSaveValues; acto
       // The form before this save, sections and order included: the saved rows tell every version.
       previous: current.content.sections,
       previousTexts: current.content.texts,
+      ...(sameContent(current.content.fields, content.fields) ? {} : { previousFields: current.content.fields }),
     },
     ip: input.actor.ip,
   })

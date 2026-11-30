@@ -86,6 +86,8 @@ describe('family form', () => {
       ['youngWithCondition', true],
       ['youngWithoutCondition', true],
       ['feedback', true],
+      ['staff', true],
+      ['volunteer', true],
     ])
 
     // Saved by someone else meanwhile: the old revision is refused, the first save stays.

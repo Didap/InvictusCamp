@@ -1,0 +1,2 @@
+ALTER TABLE "staff_profiles" ADD COLUMN "form_answers" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "staff_profiles" ADD COLUMN "health_answers" jsonb DEFAULT '{}'::jsonb NOT NULL;

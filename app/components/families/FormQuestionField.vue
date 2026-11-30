@@ -109,7 +109,10 @@ const columns = computed(() =>
     <p v-if="help" class="mt-1 max-w-prose text-sm whitespace-pre-wrap">{{ help }}</p>
     <FamiliesFormLink v-if="question.link" :link="question.link" class="mt-2" />
   </div>
-  <!-- What helps to answer comes before the answer: under the question, with the line breaks it was written with. -->
+  <!--
+    What helps to answer comes before the answer: under the question, with the line breaks it was written with. A text
+    is checked as it is written: its error going away on blur would move the page under the next click, which is lost.
+  -->
   <UFormField
     v-else
     :name="question.id"
@@ -117,6 +120,7 @@ const columns = computed(() =>
     :description="help"
     :required="question.required"
     :hint="question.required ? undefined : 'Facoltativo'"
+    :eager-validation="question.type === 'text' || question.type === 'textarea'"
     :ui="TEXT_UI"
   >
     <FamiliesFormLink v-if="question.link" :link="question.link" class="mb-3" />

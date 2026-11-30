@@ -2,7 +2,8 @@
 import { FORMS } from '#shared/content/forms'
 import { FORM_KEYS, type FormDto, type FormKey } from '#shared/types/forms'
 
-// One form of the families, in its editor (FamiliesFormEditor).
+// One form of the list, in its editor (FamiliesFormEditor). The sheets of staff and v-team are also in
+// /admin/staff/modulo and /admin/v-team/modulo, from their lists.
 definePageMeta({ key: route => route.fullPath })
 const route = useRoute()
 const key = String(route.params.key) as FormKey

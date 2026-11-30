@@ -14,12 +14,13 @@ import type {
 import type { FormQuestionType, FormRuleOp } from './constants'
 import { isIsoDay } from './dates'
 import { formatDay } from './format'
+import { storable } from './plain'
 
 /** The answer «Altro» of a choice: this, then what was written. */
 export const OTHER = 'other:'
 export const OTHER_LABEL = 'Altro'
 
-export const TEXT_MAX = { text: 300, textarea: 4000, other: 200 } as const
+export const TEXT_MAX = { text: 300, textarea: 4000, other: 1000 } as const
 
 export const hasOptions = (type: FormQuestionType): boolean =>
   type === 'select' || type === 'dropdown' || type === 'multiselect'
@@ -445,7 +446,10 @@ export function normalizeFormAnswers(
 }
 
 function trimmed(value: FormAnswer): FormAnswer {
-  const one = (text: string) => (text.startsWith(OTHER) ? OTHER + text.slice(OTHER.length).trim() : text.trim())
+  const one = (text: string) => {
+    const kept = storable(text)
+    return kept.startsWith(OTHER) ? OTHER + kept.slice(OTHER.length).trim() : kept.trim()
+  }
   if (typeof value === 'string') return one(value)
   return Array.isArray(value) ? value.map(one) : value
 }
@@ -525,10 +529,12 @@ export function upgradeContent(content: {
   sections: (Omit<FormSection, 'questions'> & { questions: LegacyQuestion[] })[]
   retired: LegacyQuestion[]
   texts?: FormContent['texts']
+  fields?: FormContent['fields']
 }): FormContent {
   return {
     sections: content.sections.map(section => ({ ...section, questions: section.questions.map(upgradeQuestion) })),
     retired: content.retired.map(upgradeQuestion),
     texts: content.texts ?? {},
+    fields: content.fields ?? {},
   }
 }
