@@ -347,7 +347,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Chi le legge',
-            text: 'Nel gestionale, la persona o la famiglia a cui si riferiscono e chi organizza il camp. I dettagli stanno in sezioni riservate: ogni volta che chi organizza il camp le apre, la lettura resta registrata. Fuori da lì chi organizza il camp vede l’età dei ragazzi e delle ragazze con patologia o disabilità, nell’elenco delle famiglie, e i certificati e le diagnosi, tra i documenti caricati. Può anche cercare le famiglie per tipo di patologia o disabilità e scaricare l’elenco di quelle trovate: la ricerca e lo scaricamento restano registrati.',
+            text: 'Nel gestionale, la persona o la famiglia a cui si riferiscono e chi organizza il camp. I dettagli stanno in sezioni riservate: ogni volta che chi organizza il camp le apre, la lettura resta registrata. Fuori da lì chi organizza il camp vede l’età dei ragazzi e delle ragazze con patologia o disabilità, nell’elenco delle famiglie, e i certificati e le diagnosi, tra i documenti caricati: anche aprirli resta registrato. Può anche cercare le famiglie per tipo di patologia o disabilità e scaricare l’elenco di quelle trovate: la ricerca e lo scaricamento restano registrati.',
           },
           {
             label: 'Durante la sessione',

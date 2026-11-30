@@ -797,7 +797,9 @@ Emails never contain health details. Without `NUXT_RESEND_API_KEY` every email i
   rule of the age notice) and the type of
   condition («Tipologia»), which is never shown and whose use is audited (`family.health_filter`, and in
   `family.export`). The other filters: questionnaire status, region then province (the provinces of the
-  region chosen), number of members.
+  region chosen), number of members. The certificates and the diagnoses people upload are health data too: every time
+  the administration opens or downloads one it is audited (`document.health_view`, with the document, its kind and the
+  account it belongs to), before the file leaves.
 - Files are never public: downloads go through an authorised endpoint (`/api/files/:id` or an area endpoint), and so
   do the links of the resources (`/api/documents/:id/open`). Who opened a resource is the administration's only.
 - Every list or detail endpoint checks the role and the ownership; ids from the client are never trusted.

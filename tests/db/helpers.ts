@@ -73,8 +73,8 @@ export async function makeSession(db: Db, values: Partial<typeof t.campSessions.
   return session!
 }
 
-/** A document row with a fake file record (no bytes on disk). */
-export async function makeDocument(db: Db, values: Partial<typeof t.documents.$inferInsert> = {}) {
+/** A file record (no bytes on disk). */
+export async function makeFile(db: Db, values: Partial<typeof t.files.$inferInsert> = {}) {
   const [file] = await db
     .insert(t.files)
     .values({
@@ -84,11 +84,18 @@ export async function makeDocument(db: Db, values: Partial<typeof t.documents.$i
       sizeBytes: 1024,
       sha256: '0'.repeat(64),
       purpose: 'document',
+      ...values,
     })
     .returning()
+  return file!
+}
+
+/** A document row with a fake file record. */
+export async function makeDocument(db: Db, values: Partial<typeof t.documents.$inferInsert> = {}) {
+  const file = await makeFile(db)
   const [document] = await db
     .insert(t.documents)
-    .values({ title: 'Documento di prova', category: 'contract', fileId: file!.id, ...values })
+    .values({ title: 'Documento di prova', category: 'contract', fileId: file.id, ...values })
     .returning()
   return document!
 }

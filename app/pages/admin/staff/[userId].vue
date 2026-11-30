@@ -601,7 +601,7 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
 
         <IcSection
           title="Documenti personali"
-          description="Caricati dalla persona: il curriculum, il documento d’identità, titoli e attestati."
+          description="Caricati dalla persona: il curriculum, il documento d’identità, titoli, attestati e certificati. Aprire un certificato medico resta registrato."
         >
           <UAlert
             v-if="person.documentsMissing.length"
