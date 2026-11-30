@@ -25,18 +25,20 @@ export interface PrivacySection {
 
 export const PRIVACY_UPDATED = '2026-11-30'
 
-/** Who decides why and how the data is used, and where to write. */
+/** Who decides why and how the data is used, and where to write: as invictuscamp.it says it (30/11/2026). */
 const CONTROLLER = {
   name: 'Fondazione Vanni Longo ETS',
   address: 'Via Umberto I, 55, 74020 Maruggio (TA)',
   fiscalCode: '90218300730',
-  email: 'info@fondazionevannilongo.it',
+  email: 'segreteria@fondazionevannilongo.it',
   certifiedEmail: 'fondazionevannilongo@pec.it',
+  phone: '+39 353 202 3443',
 }
 
 const CONTACTS: PrivacyDetail[] = [
   { label: 'Email', text: CONTROLLER.email, href: `mailto:${CONTROLLER.email}` },
   { label: 'PEC', text: CONTROLLER.certifiedEmail, href: `mailto:${CONTROLLER.certifiedEmail}` },
+  { label: 'Telefono', text: CONTROLLER.phone, href: `tel:${CONTROLLER.phone.replaceAll(' ', '')}` },
 ]
 
 /** What each choice on photos means, in short: the full words are the form's. */
@@ -54,7 +56,7 @@ export const PRIVACY_SUMMARY: string[] = [
   `Il titolare dei dati è la ${CONTROLLER.name}, che organizza Invictus Camp.`,
   'Raccogliamo quello che serve a organizzare il camp: i dati delle famiglie, dello staff, del v-team e di chi resta in contatto con noi.',
   'Le informazioni sulla salute le conserviamo solo con un consenso esplicito, che si può ritirare in ogni momento: in quel caso le cancelliamo.',
-  'Non vendiamo i dati, non facciamo pubblicità mirata e non usiamo cookie di tracciamento.',
+  'Non vendiamo i dati, non li usiamo per pubblicità mirata e non abbiamo cookie di tracciamento.',
   'Puoi chiederci quando vuoi di vedere, correggere o cancellare i tuoi dati.',
 ]
 
@@ -64,14 +66,17 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     title: 'Chi è il titolare dei dati',
     blocks: [
       {
-        text: `Il titolare del trattamento, cioè chi decide perché e come usare i dati, è la ${CONTROLLER.name}, che organizza Invictus Camp. Per ogni domanda su questa informativa o sui tuoi dati scrivi a uno di questi indirizzi.`,
+        text: `Il titolare del trattamento, cioè chi decide perché e come usare i dati, è la ${CONTROLLER.name}, che organizza Invictus Camp. Per ogni domanda su questa informativa o sui tuoi dati trovi qui come contattarci.`,
       },
       {
         details: [
           { label: 'Sede legale', text: CONTROLLER.address },
-          { label: 'Codice fiscale', text: CONTROLLER.fiscalCode },
+          { label: 'Codice fiscale e partita IVA', text: CONTROLLER.fiscalCode },
           ...CONTACTS,
         ],
+      },
+      {
+        text: 'Questa informativa riguarda il gestionale. Il sito invictuscamp.it e i moduli che si aprono da lì hanno la loro.',
       },
     ],
   },
@@ -242,7 +247,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Partecipazione delle famiglie',
-            text: 'Valutare le richieste, riconoscere chi partecipa, invitare alle sessioni, assegnare posti, alloggi e gruppi, preparare il programma e dare supporto.',
+            text: 'Valutare le richieste di partecipazione alle attività educative, ludico-ricreative e sportive del camp, riconoscere chi partecipa, invitare alle sessioni, assegnare posti, alloggi e gruppi, preparare il programma e dare supporto.',
             basis: 'contratto o misure precontrattuali richieste da te (art. 6, par. 1, lett. b)',
           },
           {
@@ -278,7 +283,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Contatti',
-            text: 'Restare in contatto con chi segue il camp. Newsletter e comunicazioni promozionali partono solo con il consenso.',
+            text: 'Restare in contatto con chi segue il camp. Newsletter e comunicazioni promozionali partono solo con il consenso e ci si può cancellare quando si vuole.',
             basis: 'interesse legittimo (art. 6, par. 1, lett. f); consenso per le promozioni (lett. a)',
           },
           {
@@ -327,7 +332,11 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Chi le legge',
-            text: 'La persona o la famiglia a cui si riferiscono e chi organizza il camp. Nel gestionale le risposte sulla salute stanno in sezioni riservate: ogni volta che chi organizza il camp le apre, la lettura resta registrata.',
+            text: 'Nel gestionale, la persona o la famiglia a cui si riferiscono e chi organizza il camp. Le risposte sulla salute stanno in sezioni riservate: ogni volta che chi organizza il camp le apre, la lettura resta registrata.',
+          },
+          {
+            label: 'Durante la sessione',
+            text: 'Chi segue la famiglia o la persona al camp (collaboratori, accompagnatori, personale medico e paramedico incaricati da noi) riceve solo le indicazioni che servono al suo compito.',
           },
           {
             label: 'Chi prepara i pasti',
@@ -350,7 +359,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     title: 'Foto e video',
     blocks: [
       {
-        text: 'Durante le sessioni realizziamo foto e video. In «Dati della famiglia» si sceglie come possiamo usarli, per tutto il nucleo. In breve:',
+        text: 'Durante le sessioni realizziamo foto e video. In «Dati della famiglia» si sceglie come possiamo usarli, per tutto il nucleo: autorizzarli è facoltativo e dire di no non cambia nulla nella partecipazione. In breve:',
       },
       {
         details: PHOTO_USE.options!.map(({ id, label }) => ({ label, text: PHOTO_WORDS[id as PhotoUse] })),
@@ -359,7 +368,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         text: 'Il testo completo di ogni scelta è accanto alla domanda e nella liberatoria da firmare, che raccoglie il consenso all’uso dell’immagine (art. 6, par. 1, lett. a, e art. 96 della legge 633/1941).',
       },
       {
-        text: 'La scelta si può cambiare quando si vuole in «Dati della famiglia»: vale da quel momento e prepariamo una nuova liberatoria. Se una foto è già pubblicata, scrivici e la togliamo dai nostri canali; non possiamo ritirare le copie già stampate o scaricate da altri.',
+        text: 'La scelta si può cambiare quando si vuole in «Dati della famiglia»: vale da quel momento e prepariamo una nuova liberatoria. Una foto pubblicata sul web o sui social esce dal nostro controllo: se cambi idea smettiamo subito di usarla e la togliamo dai nostri canali, ma non possiamo fermare chi l’ha già ripresa.',
       },
       { text: 'Le foto e i video delle sessioni non si caricano in questo gestionale.' },
     ],
@@ -380,7 +389,11 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Chi partecipa alla stessa sessione',
-            text: 'Famiglie, staff e v-team leggono nel programma il nome di chi conduce le attività, e dopo la sessione ogni famiglia ritrova chi ha seguito il suo gruppo. Per lavorare, staff e v-team ricevono da noi solo le informazioni che servono al loro compito.',
+            text: 'Famiglie, staff e v-team leggono nel programma il nome di chi conduce le attività, e dopo la sessione ogni famiglia ritrova chi ha seguito il suo gruppo.',
+          },
+          {
+            label: 'Chi lavora al camp',
+            text: 'Collaboratori, accompagnatori, personale medico e paramedico e consulenti incaricati da noi ricevono solo le informazioni che servono al loro compito.',
           },
           {
             label: 'Chi prepara i pasti',
@@ -388,15 +401,15 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Fornitori tecnici',
-            text: 'Trattano i dati per nostro conto e secondo le nostre istruzioni (art. 28): Hetzner per il server e i file, Supabase per il database, Resend per le email, e chi sviluppa e mantiene il gestionale.',
+            text: 'Trattano i dati per nostro conto e secondo le nostre istruzioni (art. 28): Hetzner per il server e i file, Supabase per il database, Resend per le email, e chi sviluppa e mantiene il gestionale. L’elenco aggiornato è nel nostro registro dei trattamenti.',
           },
           {
             label: 'WhatsApp',
             text: 'Se c’è un numero di cellulare possiamo scrivere anche su WhatsApp. Quei messaggi passano da WhatsApp (Meta), con le sue regole, e non restano nel gestionale.',
           },
           {
-            label: 'Consulenti, assicurazioni e autorità',
-            text: 'Solo quando serve alle attività del camp o lo chiede la legge.',
+            label: 'Assicurazioni e autorità',
+            text: 'Assicurazioni, autorità giudiziarie e altri enti pubblici, solo quando serve alle attività del camp o lo chiede la legge.',
           },
         ],
       },
@@ -430,29 +443,29 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     title: 'Per quanto tempo li teniamo',
     blocks: [
       {
-        text: 'Teniamo i dati finché servono allo scopo per cui li abbiamo raccolti, poi li cancelliamo o li rendiamo anonimi.',
+        text: 'Teniamo i dati finché servono allo scopo per cui li abbiamo raccolti e al massimo per cinque anni da quando finiscono i rapporti con noi, poi li cancelliamo o li rendiamo anonimi. Li teniamo più a lungo solo se lo chiede la legge, per esempio dieci anni per i documenti contabili (art. 2220 del codice civile), o se servono a difendere un diritto.',
       },
       {
         details: [
           {
             label: 'Account e dati della famiglia',
-            text: 'Finché l’account è attivo. Quando chiedi di chiuderlo cancelliamo quello che la legge non ci obbliga a tenere.',
+            text: 'Finché l’account è attivo e nei cinque anni successivi, anche per considerare la richiesta nelle sessioni future. Se ci chiedi prima di chiuderlo, cancelliamo quello che la legge non ci obbliga a tenere.',
           },
           {
             label: 'Dati sulla salute',
-            text: 'Finché vale il consenso e l’account è attivo. Se il consenso viene ritirato li cancelliamo subito.',
+            text: 'Finché vale il consenso e mai oltre lo stesso termine. Se il consenso viene ritirato li cancelliamo subito.',
           },
           {
             label: 'Candidature',
-            text: 'Per il tempo della selezione e delle sessioni successive per cui potremmo ricontattarti. Puoi chiederci prima di cancellare la tua.',
+            text: 'Per la selezione e per le sessioni successive a cui potremmo chiamarti, nello stesso termine. Puoi chiederci prima di cancellare la tua.',
           },
           {
             label: 'Staff e v-team',
-            text: 'Per tutta la collaborazione, poi per il tempo previsto dagli obblighi fiscali, contabili e assicurativi.',
+            text: 'Per tutta la collaborazione e nei cinque anni successivi, salvo i termini più lunghi degli obblighi fiscali, contabili e assicurativi.',
           },
           {
             label: 'Contratti, liberatorie e firme',
-            text: 'Dieci anni dalla fine del rapporto: è il tempo in cui può servire dimostrarli (art. 2946 del codice civile).',
+            text: 'Cinque anni dalla fine dei rapporti, salvo i termini più lunghi previsti dalla legge.',
           },
           { label: 'Foto e video', text: 'Finché vale la scelta della famiglia.' },
           {
@@ -462,7 +475,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           { label: 'Contatti', text: 'Finché ha senso restare in contatto. Li togliamo quando ce lo chiedi.' },
           {
             label: 'Registro delle azioni ed email',
-            text: 'Per il tempo che serve alla sicurezza e a dimostrare cosa è successo.',
+            text: 'Per lo stesso termine: servono alla sicurezza e a dimostrare cosa è successo.',
           },
         ],
       },
@@ -474,6 +487,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     blocks: [
       {
         list: [
+          'Trattiamo i dati con strumenti informatici e, quando serve alle sessioni, su carta.',
           'La connessione è cifrata e le password non sono leggibili.',
           'Ognuno apre solo le pagine del suo ruolo, e il server lo controlla a ogni richiesta.',
           'I file non hanno un indirizzo pubblico: si aprono solo dopo l’accesso e con il permesso di vederli.',
@@ -528,7 +542,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Scrivendoci',
-            text: 'Agli indirizzi qui sotto. Ti rispondiamo entro un mese (art. 12). Se serve, ti chiediamo di confermare chi sei.',
+            text: 'Ai recapiti qui sotto. Ti rispondiamo entro un mese (art. 12). Se serve, ti chiediamo di confermare chi sei.',
           },
           ...CONTACTS,
           {

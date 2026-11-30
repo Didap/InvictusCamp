@@ -271,8 +271,9 @@ async function save() {
           <div v-if="needsConsent" class="space-y-3 rounded-lg border border-default p-4">
             <p class="flex max-w-prose items-start gap-2 text-sm">
               <UIcon name="i-lucide-lock" class="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
-              Indicare ragazzi e ragazze con patologie o disabilità è un dato sulla salute: lo vedono solo la tua
-              famiglia e chi organizza il camp, e non finisce mai nelle email. Puoi ritirare il consenso quando vuoi
+              Indicare ragazzi e ragazze con patologie o disabilità è un dato sulla salute: nel gestionale lo vedono
+              solo la tua famiglia e chi organizza il camp, e non finisce mai nelle email. Chi vi segue durante la
+              sessione riceve solo le indicazioni che servono al suo compito. Puoi ritirare il consenso quando vuoi
               dalla pagina Componenti.
             </p>
             <UFormField name="healthConsent">
