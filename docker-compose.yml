@@ -1,5 +1,4 @@
-# Local Postgres for development and tests. Same major version (17) as `shared-postgres`, the
-# shared database of the Coolify project `shared-infra`, where the test deployment will run.
+# Local Postgres for development and tests. Same major version (17) as the `shared-postgres` of the first deployment.
 services:
   db:
     image: postgres:17-alpine
