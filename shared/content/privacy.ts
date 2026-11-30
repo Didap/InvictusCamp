@@ -63,7 +63,7 @@ export const PRIVACY_INTRO =
 export const PRIVACY_SUMMARY: string[] = [
   `Il titolare del trattamento, cioè chi decide come usare i dati, è la ${CONTROLLER.name}, che organizza Invictus Camp.`,
   'Raccogliamo quello che serve a organizzare il camp: i dati delle famiglie, dello staff, del v-team e di chi resta in contatto con noi.',
-  'I dati sulla salute li conserviamo solo con un consenso esplicito, che si può ritirare in ogni momento: in quel caso si cancellano.',
+  'I dati sulla salute li conserviamo solo con il consenso, che si può ritirare in ogni momento: in quel caso si cancellano. Staff e v-team tolgono i certificati che hanno caricato da «Documenti».',
   'Non vendiamo i dati, non li usiamo per pubblicità mirata e non abbiamo cookie di tracciamento.',
   'Puoi chiederci quando vuoi di vedere, correggere o cancellare i tuoi dati.',
 ]
@@ -135,7 +135,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Soggiorno e preferenze',
-            text: 'Come la famiglia ha conosciuto il camp, associazione di appartenenza o con cui ha concordato l’iscrizione, sessioni preferite, esigenze per l’alloggio, animali che viaggiano con la famiglia, scelta su foto e video e le altre risposte del modulo «Dati della famiglia».',
+            text: 'Come la famiglia ha conosciuto il camp, associazione di appartenenza o con cui ha concordato l’iscrizione, sessioni preferite, esigenze per l’alloggio, animali che viaggiano con la famiglia, scelta su foto e video e le altre risposte del modulo «Dati della famiglia». Un’esigenza per l’alloggio, come il bagno senza barriere architettoniche, può dire qualcosa sulla salute: la indica solo chi vuole, si toglie quando si vuole dallo stesso modulo e la legge chi organizza il camp, anche nell’elenco degli alloggi.',
           },
           {
             label: 'Salute, solo con il consenso',
@@ -343,11 +343,11 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Ritirare il consenso',
-            text: 'Si può fare in ogni momento: le famiglie in «Componenti», staff e v-team nella «Scheda personale». Il gestionale cancella subito queste risposte e, per le famiglie, anche i file caricati come certificato medico o diagnosi; gli altri documenti si tolgono da «Documenti». Nel registro resta che il consenso è stato dato e ritirato e quali voci sono cambiate, non che cosa dicevano. Quello che abbiamo fatto prima del ritiro resta valido.',
+            text: 'Si può fare in ogni momento: le famiglie in «Componenti», staff e v-team nella «Scheda personale». Il gestionale cancella subito queste risposte e, per le famiglie, anche i file caricati come certificato medico o diagnosi; gli altri documenti si tolgono da «Documenti» e le esigenze per l’alloggio da «Dati della famiglia». Nel registro resta che il consenso è stato dato e ritirato e quali voci sono cambiate, non che cosa dicevano. Quello che abbiamo fatto prima del ritiro resta valido.',
           },
           {
             label: 'Chi le legge',
-            text: 'Nel gestionale, la persona o la famiglia a cui si riferiscono e chi organizza il camp. I dettagli stanno in sezioni riservate: ogni volta che chi organizza il camp le apre, la lettura resta registrata. Fuori da lì chi organizza il camp vede solo l’età dei ragazzi e delle ragazze con patologia o disabilità, nell’elenco delle famiglie, e i certificati e le diagnosi, tra i documenti caricati.',
+            text: 'Nel gestionale, la persona o la famiglia a cui si riferiscono e chi organizza il camp. I dettagli stanno in sezioni riservate: ogni volta che chi organizza il camp le apre, la lettura resta registrata. Fuori da lì chi organizza il camp vede l’età dei ragazzi e delle ragazze con patologia o disabilità, nell’elenco delle famiglie, e i certificati e le diagnosi, tra i documenti caricati. Può anche cercare le famiglie per tipo di patologia o disabilità e scaricare l’elenco di quelle trovate: la ricerca e lo scaricamento restano registrati.',
           },
           {
             label: 'Durante la sessione',
@@ -359,7 +359,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Dove non compaiono',
-            text: 'Nelle email, negli elenchi delle famiglie da scaricare, nella liberatoria e nella scheda personale da firmare.',
+            text: 'Nelle email, nella liberatoria e nella scheda personale da firmare. Gli elenchi delle famiglie da scaricare non le riportano, anche quando sono il risultato di una ricerca per tipo di patologia o disabilità.',
           },
           {
             label: 'Emergenze',
@@ -380,7 +380,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         details: Object.values(PHOTO_CHOICES),
       },
       {
-        text: 'Il testo completo di ogni scelta è accanto alla domanda. La scelta fatta compare nella liberatoria da firmare, che raccoglie il consenso all’uso dell’immagine (art. 6, par. 1, lett. a, e art. 96 della legge 633/1941).',
+        text: 'Il testo completo di ogni scelta è accanto alla domanda, e vale quello. La scelta fatta compare nella liberatoria da firmare, che raccoglie il consenso all’uso dell’immagine (art. 6, par. 1, lett. a, e art. 96 della legge 633/1941).',
       },
       {
         text: 'La scelta si può cambiare quando si vuole in «Dati della famiglia»: vale da quel momento e prepariamo una nuova liberatoria. Una foto pubblicata sul web o sui social esce dal nostro controllo: se cambi idea smettiamo subito di usarla e la togliamo dai nostri canali, ma non possiamo fermare chi l’ha già ripresa.',
