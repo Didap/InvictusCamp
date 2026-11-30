@@ -7,12 +7,13 @@ import type { DisabilityInfo, FormAnswers, UsefulInfo } from '../../shared/types
 import type { FeedbackArchive } from '../../shared/types/feedback'
 import type {
   ConvocationStatus,
+  ItalianRegion,
   MemberRelationship,
   ParticipationKind,
   ParticipationStatus,
   ProgrammeGroup,
+  ResourceVisibility,
   StaffRole,
-  ItalianRegion,
   StaffStatus,
   StaffTeam,
 } from '../../shared/utils/constants'
@@ -1198,13 +1199,18 @@ export async function seedDemo(
     staff.filter(s => s.status === 'approved').map(s => [s.userId, s.firstName === 'Martina']),
   )
 
-  // «Risorse» of staff and v-team: one for each visibility, PDFs and links, and some openings.
+  // «Risorse» of staff, v-team and families: one for each visibility at least, PDFs and links, and some openings.
   const approved = staff.filter(s => s.status === 'approved')
-  const handbook = await document('Manuale operativo dello staff', 'other', null)
-  await db
-    .update(t.documents)
-    .set({ requiresSignature: false, visibility: 'staff', staffResource: 'consult' })
-    .where(sql`${t.documents.id} = ${handbook.id}`)
+  const toConsult = async (title: string, visibility: ResourceVisibility) => {
+    const { id } = await document(title, 'other', null)
+    await db
+      .update(t.documents)
+      .set({ requiresSignature: false, visibility, staffResource: 'consult' })
+      .where(sql`${t.documents.id} = ${id}`)
+    return { id }
+  }
+  const handbook = await toConsult('Manuale operativo dello staff', 'staff')
+  const guide = await toConsult('Guida per le famiglie', 'family')
   const link = async (title: string, url: string, values: Partial<typeof t.documents.$inferInsert>) => {
     const [row] = await db
       .insert(t.documents)
@@ -1225,7 +1231,16 @@ export async function seedDemo(
     { ...video, sha256: null },
     approved.map(s => [s.userId, s.firstName === 'Chiara']),
   )
-  const opened = (documentId: string, people: typeof approved, day: string) =>
+  const tour = await link('Video: una giornata al camp', 'https://example.com/video-giornata', {
+    description: 'Cinque minuti per farvi un’idea prima di partire (esempio).',
+    visibility: 'family',
+    staffResource: 'accept',
+  })
+  await ask(
+    { ...tour, sha256: null },
+    families.map((f, i) => [f.userId, i === 2]),
+  )
+  const opened = (documentId: string, people: { userId: string }[], day: string) =>
     people.map((person, index) => ({
       documentId,
       userId: person.userId,
@@ -1239,6 +1254,8 @@ export async function seedDemo(
       ...opened(handbook.id, ofTeam('staff').slice(0, 1), '2026-11-12'),
       ...opened(video.id, approved.slice(0, 4), '2026-11-10'),
       ...opened(photos.id, ofTeam('volunteer').slice(0, 1), '2026-11-11'),
+      ...opened(guide.id, families.slice(1, 3), '2026-11-13'),
+      ...opened(tour.id, families.slice(2, 4), '2026-11-14'),
     ])
 
   // Documents uploaded by a family and by staff

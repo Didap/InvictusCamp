@@ -292,7 +292,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
           v-if="!doc.requests.length"
           icon="i-lucide-user-plus"
           :title="`Ancora nessuno deve ${doc.requiresSignature ? 'firmarla' : 'leggerla'}`"
-          description="Assegnala a persone scelte, a tutte le famiglie, allo staff o a una sessione: ognuno riceve un’email con il link."
+          :description="`Assegnala a persone scelte, a tutte le famiglie${doc.visibility === 'family' ? ' o a quelle di una sessione' : ', allo staff o a una sessione'}: ognuno riceve un’email con il link.`"
           :actions="
             doc.archivedAt || doc.generated
               ? []

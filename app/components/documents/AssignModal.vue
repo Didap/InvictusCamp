@@ -101,7 +101,8 @@ const typeItems = computed(() => {
       label: props.sessionId ? 'Lo staff della sessione' : 'Lo staff di una sessione',
       description: 'Chi ha accettato la convocazione.',
     },
-  ]
+    // Of a resource of the families there is no staff to choose.
+  ].filter(({ value }) => value !== 'session_staff' || staffItems.value.length)
   if (props.sessionId) return session
   return [
     { value: 'users', label: 'Persone scelte', description: 'Famiglie o membri dello staff, uno per uno.' },
@@ -126,10 +127,9 @@ const staffItems = computed(() => {
     },
   ].filter(item => !teams || (item.team ? teams.includes(item.team) : teams.length > 1))
 })
-// Another resource may not offer the team chosen for the one before.
-watch(staffItems, items => {
-  const staff = state.type === 'all_staff' || state.type.startsWith('staff:')
-  if (staff && !items.some(item => item.value === state.type)) state.type = items[0]!.value as TargetChoice
+// Another resource may not offer what was chosen for the one before.
+watch(typeItems, items => {
+  if (!items.some(item => item.value === state.type)) state.type = items[0]!.value as TargetChoice
 })
 
 const documentItems = computed(() =>

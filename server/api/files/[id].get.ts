@@ -1,12 +1,12 @@
 import { and, eq, ne, or } from 'drizzle-orm'
 import { documentOfFile } from '~~/server/domain/document-views'
-import { isStaffResourceFile } from '~~/server/domain/staff-resources'
+import { isResourceFile } from '~~/server/domain/staff-resources'
 
 /**
  * Downloads a stored file (?download for an attachment, otherwise inline for the preview). Allowed to
  * the administration, to the account the file belongs to or that uploaded it, and to whoever must sign
- * the document (the original) or signed it (their signed copy), and to staff in the staff area for the «Risorse» of
- * their team. Anyone else gets 404. Opening the PDF of a resource is recorded, but for the administration.
+ * the document (the original) or signed it (their signed copy), and to families and staff (in the staff area) for
+ * their «Risorse». Anyone else gets 404. Opening the PDF of a resource is recorded, but for the administration.
  */
 export default defineEventHandler(async event => {
   const user = await requireUser(event)
@@ -16,7 +16,7 @@ export default defineEventHandler(async event => {
     file.ownerUserId === user.id ||
     file.uploadedBy === user.id ||
     (await isSignerOf(user.id, file.id)) ||
-    (user.role === 'staff' && (await isStaffResourceFile(useDb(), user.id, file.id)))
+    (await isResourceFile(useDb(), user, file.id))
   if (!allowed) throw createError({ statusCode: 404, message: 'File non trovato' })
   if (user.role !== 'admin') {
     const documentId = await documentOfFile(useDb(), file.id)

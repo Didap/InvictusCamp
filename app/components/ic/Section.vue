@@ -8,7 +8,7 @@ const id = useId()
 <template>
   <section :aria-labelledby="id" class="border-b border-default py-8 first:pt-0 last:border-b-0 last:pb-0">
     <header class="mb-5 flex flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0">
+      <div class="min-w-0 break-words">
         <component :is="`h${level}`" :id="id" class="text-lg font-bold text-highlighted">{{ title }}</component>
         <p v-if="description" class="mt-1 max-w-prose text-sm whitespace-pre-line text-muted">{{ description }}</p>
       </div>

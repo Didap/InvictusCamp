@@ -15,8 +15,8 @@ docs/BUILD.md who builds what. Data model: `server/db/schema.ts`; enumerations: 
 - **Convocazione**: a staff member called to a session. **Confermata** = accepted and, if the session
   has a contract, contract signed (derived, not stored).
 - **Firma**: a simple electronic signature (FES) confirmed by a one-time code sent by email.
-- **Risorsa**: a PDF or a link of the administration. **Visibilità**: the teams that find it in their «Risorse», one
-  or both, or nobody (only who it is assigned to).
+- **Risorsa**: a PDF or a link of the administration. **Visibilità**: who finds it in their «Risorse»: one team, both,
+  the families, or nobody (only who it is assigned to).
 
 ## 1. Roles
 
@@ -25,7 +25,7 @@ docs/BUILD.md who builds what. Data model: `server/db/schema.ts`; enumerations: 
 | Sessions | all, every action | their own, after being invited | their own, after a convocation |
 | Families | all, health details included | their own | no |
 | Staff | all | no | their own |
-| Resources and documents | add, choose who sees them, assign, follow who signed and who opened them | sign their own, upload personal ones | sign their own, upload personal ones, read their team's resources |
+| Resources and documents | add, choose who sees them, assign, follow who signed and who opened them | sign their own, upload personal ones, read the families' resources | sign their own, upload personal ones, read their team's resources |
 | Communications | write, send, read the log | receive | receive |
 | Accounts | invite, disable, reset | their own | their own |
 
@@ -47,7 +47,8 @@ Administration: `/admin` (Panoramica), `/admin/sessioni`, `/admin/sessioni/nuova
 `/admin/utenti`.
 
 Family: `/famiglia` (home), `/famiglia/sessioni`, `/famiglia/profilo` (the family data, 3.8),
-`/famiglia/membri`, `/famiglia/documenti`, `/famiglia/programma/:sessionId`, `/famiglia/questionario/:sessionId` (3.13). Staff: `/staff` (home), `/staff/scheda`,
+`/famiglia/membri`, `/famiglia/documenti`, `/famiglia/risorse`, `/famiglia/programma/:sessionId`,
+`/famiglia/questionario/:sessionId` (3.13). Staff: `/staff` (home), `/staff/scheda`,
 `/staff/disponibilita`, `/staff/convocazioni`, `/staff/sessioni`, `/staff/documenti`, `/staff/formazione`,
 `/staff/risorse`,
 `/staff/programma/:sessionId`.
@@ -267,8 +268,8 @@ availability or receive convocations. The administration can move a person to th
 - The administration adds a **resource** (`/admin/risorse`): a PDF (`documents.fileId`) or a link (`documents.url`,
   http or https, stored as `new URL()` writes it), exactly one of the two, with title, category, description, an
   optional session, for a PDF "da firmare" or "da leggere", and **who sees it** (`documents.visibility`): only the
-  staff, only the v-team, both, or nobody («Solo a chi la assegno»). It has no default: a contract must not reach
-  every volunteer by a choice nobody made. A PDF stays a PDF and a link a link. The releases and the staff sheets the
+  staff, only the v-team, both, only the families, or nobody («Solo a chi la assegno»). It has no default: a contract
+  must not reach every volunteer by a choice nobody made. A PDF stays a PDF and a link a link. The releases and the staff sheets the
   gestionale prepares are in the same list, with a format of their own in the filter.
 - A **link** is always to read, never to sign, and never the contract of a session. Families and staff get its address
   only from `GET /api/documents/:id/open`, which records the opening and redirects (302, kept by nobody), by the same
@@ -277,7 +278,8 @@ availability or receive convocations. The administration can move a person to th
   longer replaced.
 - It assigns it to: chosen people, all families, all approved staff (both teams or one), the families of a session
   (titolari invited or confirmed), the staff of a session (accepted, v-team included). Of a resource one team sees,
-  the staff is the people of that team; chosen people are the administration's exception. Each assignment is a
+  the staff is the people of that team, and of one of the families there is no staff; chosen people are the
+  administration's exception. Each assignment is a
   `signature_requests` row (idempotent); `signature.request` or `document.read` emails go out; an optional due date.
 - Signing (`/firma/:id`, only the assignee): read the document, tick "Ho letto il documento e lo accetto",
   type the full name, ask for the code (6 digits, 10 minutes, at most 5 attempts, a new code at most every
@@ -287,34 +289,38 @@ availability or receive convocations. The administration can move a person to th
   via email"). Confirmation email `signature.signed`.
 - Reminders (`signature.reminder`) one by one or for all pending; cancelling a request.
 - `/admin/risorse` filters by format, by what a resource asks (to sign, to read, only to consult) and by who it is
-  for: the live requests and the teams that see it.
+  for: the live requests and the teams, or the families, that see it.
 - Requests signed in the demo data have no signed copy: the copy is generated at the first download.
 - Legal note: an FES is valid but freely assessed by a judge (eIDAS art. 25, CAD art. 20). A qualified
   provider (FEA/FEQ) can be added later behind the same flow if the contracts require it.
-- **Risorse** of staff and v-team (`/staff/risorse`): the resources their team sees, «da consultare» or «da leggere e
-  accettare» (`documents.staffResource`, always with a visibility; audited `document.staff_resource`; never a release
-  or a staff sheet, never archived). A new one starts «da consultare»: nobody is asked anything. On its page the
-  administration changes who sees it and how, saved together; a confirmation says first how many emails leave and
-  how many requests are cancelled. Asking a team and moving a person to the other one never cross (a lock): nobody
+- **Risorse** of staff and v-team (`/staff/risorse`) and of the families (`/famiglia/risorse`): the resources their
+  team, or the families, see, «da consultare» or «da leggere e accettare» (`documents.staffResource`, always with a
+  visibility; audited `document.staff_resource`; never a release or a staff sheet, never archived). A resource is of
+  the staff side or of the families, never of both. A new one starts «da consultare»: nobody is asked anything. On its
+  page the administration changes who sees it and how, saved together; a confirmation says first how many emails leave
+  and how many requests are cancelled. Asking a team and moving a person to the other one never cross (a lock): nobody
   is left with a request of what they do not see.
-  - To accept: the approved people of the visible teams are asked as with «Assegna» (the request to read or to sign,
-    as the resource says, and its email); whoever has no request yet (approved later, re-enabled, moved to the team,
-    after a restore) gets it, without an email, when they press «Leggi il documento», «Apri e conferma» or «Leggi e
-    firma». Adding a team asks only that team. To consult: in the list, nothing to confirm.
-  - Leaving «da leggere e accettare», leaving out a team, or moving a person to a team that does not see it cancels
-    the staff's requests still to answer of who no longer has to (but for the contract of a session they accepted),
-    without emails. Who already signed or confirmed keeps it among their documents: it is the proof.
+  - To accept: the approved people of the visible teams, or every active family account, are asked as with «Assegna»
+    (the request to read or to sign, as the resource says, and its email); whoever has no request yet (approved or
+    registered later, re-enabled, moved to the team, after a restore) gets it, without an email, when they press
+    «Leggi il documento», «Apri e conferma» or «Leggi e firma». Adding a team asks only that team. To consult: in the
+    list, nothing to confirm.
+  - Leaving «da leggere e accettare», leaving out a team or the families, or moving a person to a team that does not
+    see it cancels the requests still to answer of who no longer has to (the staff's, but for the contract of a session
+    they accepted; or the families'), without emails. Who already signed or confirmed keeps it among their documents:
+    it is the proof. What was assigned by hand to the other side stays.
   - Nobody else opens it, not even by its address: a file or a link is for the administration, for whoever it is
-    assigned to, and for the staff area of the visible teams; 404 for anyone else.
+    assigned to, and for the staff area of the visible teams or the families; 404 for anyone else.
 - **Visualizzazioni**: every opening of the PDF or the link of a resource by someone who is not an admin is a row of
   `document_views` (who and when; the same person within ten minutes counts once, also for requests at the same
   moment; signed copies and previews of the administration do not count; browsers that only prefetch neither). On
   `/firma` the PDF loads by itself only where there is room for it, never on a phone, and not again after the reading
   is confirmed. The page of the resource shows who opened it
   (first and last time, how many times), one opening after the other, and who of the people it is for has not yet;
-  the list shows «Vista da N su M». M is the approved people of the visible teams and whoever it is assigned to, with
-  an active account; N also counts who signed or confirmed without an opening on record. Staff and v-team read on
-  their page that openings are recorded. The rows go with the resource and with the account.
+  the list shows «Vista da N su M». M is the approved people of the visible teams, or the families, and whoever it is
+  assigned to, with an active account; N also counts who signed or confirmed without an opening on record. Staff,
+  v-team and families read on their page that openings are recorded. The rows go with the resource and with the
+  account.
 
 ### 3.7 Communications and the email log
 

@@ -685,9 +685,9 @@ export const documents = pgTable(
      */
     staffUserId: uuid().references(() => users.id, { onDelete: 'cascade' }),
     sourceDigest: text(),
-    /** In the «Risorse» of the teams that see it: to accept (each approved person of them asked) or to consult. */
+    /** In the «Risorse» of who sees it: to accept (each approved person of the teams, or family, asked) or to consult. */
     staffResource: text().$type<StaffResourceMode>(),
-    /** Which teams see it there, always with `staffResource`; null: only who it is assigned to. */
+    /** Which teams see it there, or the families; always with `staffResource`. Null: only who it is assigned to. */
     visibility: text().$type<ResourceVisibility>(),
     /** Set when the document belongs to one session (e.g. its contract). */
     sessionId: uuid().references((): AnyPgColumn => campSessions.id, { onDelete: 'set null' }),

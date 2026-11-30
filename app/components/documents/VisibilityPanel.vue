@@ -4,8 +4,8 @@ import type { ResourceVisibility, StaffResourceMode } from '#shared/utils/consta
 import { plural } from '#shared/utils/format'
 import { VISIBILITY_TEXT } from '#shared/utils/resources'
 
-// Who sees a resource in «Risorse» (docs/spec.md 3.6): one team, both, or only who it is assigned to; and whether
-// they only consult it or have to accept it. The choices are saved together: when that asks people (emails) or
+// Who sees a resource in «Risorse» (docs/spec.md 3.6): one team, both, the families, or only who it is assigned to; and
+// whether they only consult it or have to accept it. The choices are saved together: when that asks people (emails) or
 // cancels what others still had to answer, a dry run counts them and the confirmation says it first.
 const props = defineProps<{ document: DocumentDetail }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -20,7 +20,7 @@ const visibilityItems = [
   {
     value: NOBODY,
     label: 'Solo a chi la assegno',
-    description: 'Non sta nelle «Risorse» di nessuno: la riceve chi scegli con «Assegna», per esempio le famiglie.',
+    description: 'Non sta nelle «Risorse» di nessuno: la riceve chi scegli con «Assegna».',
   },
 ]
 const modeItems = options('staffResourceMode').map(({ value, label, description }) => ({ value, label, description }))
@@ -40,8 +40,14 @@ async function focusChoices() {
   choices.value?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
 }
 let saved = false
+// One source each: another action that only refreshes the page leaves the choice as it is.
 watch(
-  () => [props.document.id, props.document.visibility, props.document.staffResource, props.document.archivedAt],
+  [
+    () => props.document.id,
+    () => props.document.visibility,
+    () => props.document.staffResource,
+    () => props.document.archivedAt,
+  ],
   () => {
     reset()
     if (saved) focusChoices()
@@ -64,14 +70,17 @@ const archived = computed(() => Boolean(props.document.archivedAt))
 useLeaveGuard(dirty, 'a chi vede la risorsa')
 
 const saving = ref(false)
+let asking = false
 async function save() {
-  if (saving.value) return
-  saving.value = true
+  // Not «saving» until it is confirmed: the button keeps the focus, for when the confirmation is refused.
+  if (asking) return
+  asking = true
   const url: string = `/api/admin/documents/${props.document.id}/staff-resource`
   const body = { ...next.value }
   try {
     const preview = await api<VisibilityResult>(url, { method: 'PUT', body: { ...body, dryRun: true } })
     if (!(await confirmed(preview))) return
+    saving.value = true
     const result = await api<VisibilityResult>(url, { method: 'PUT', body })
     notifySuccess(done(), outcome(result))
     saved = true
@@ -80,6 +89,7 @@ async function save() {
     notifyError(error)
   } finally {
     saving.value = false
+    asking = false
   }
 }
 
@@ -87,15 +97,19 @@ async function save() {
 async function confirmed({ asked, cancelled }: VisibilityResult): Promise<boolean> {
   if (!asked && !cancelled) return true
   const emails = asked?.created ?? 0
+  const families = next.value.visibility === 'family'
   const parts: string[] = []
   if (asked) {
+    const who = families
+      ? plural(emails, 'famiglia', 'famiglie')
+      : plural(emails, 'persona approvata', 'persone approvate')
     parts.push(
       emails
-        ? `La chiediamo a ${plural(emails, 'persona approvata', 'persone approvate')}: ${plural(emails, 'email', 'email')} in partenza.`
+        ? `La chiediamo a ${who}: ${plural(emails, 'email', 'email')} in partenza.`
         : asked.recipients
-          ? 'Le persone approvate l’hanno già: nessuna email.'
-          : 'Non c’è ancora nessuna persona approvata: nessuna email.',
-      'Chi viene approvato dopo la trova nelle sue risorse.',
+          ? `${families ? 'Le famiglie' : 'Le persone approvate'} l’hanno già: nessuna email.`
+          : `Non c’è ancora nessuna ${families ? 'famiglia' : 'persona approvata'}: nessuna email.`,
+      `Chi ${families ? 'si registra' : 'viene approvato'} dopo la trova nelle sue risorse.`,
     )
   }
   if (cancelled) {
