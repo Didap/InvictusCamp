@@ -247,6 +247,8 @@ export async function bulkContacts(db: DbOrTx, input: ContactBulkInput, actor: A
   const { selection, ...action } = input
   const target = 'ids' in selection ? inArray(contacts.id, selection.ids) : contactWhere(selection.filter)
   let changed: number
+  /** Who went: as for one contact alone, the email stays to show the deletion. */
+  let emails: string[] | undefined
   switch (action.action) {
     case 'add_to_group':
       await assertGroups(db, [action.groupId])
@@ -275,10 +277,11 @@ export async function bulkContacts(db: DbOrTx, input: ContactBulkInput, actor: A
       ).length
       break
     case 'delete':
-      changed = (await db.delete(contacts).where(target).returning({ id: contacts.id })).length
+      emails = (await db.delete(contacts).where(target).returning({ email: contacts.email })).map(row => row.email)
+      changed = emails.length
       break
   }
-  await audit(db, 'contact.bulk', 'contact', null, { ...action, count: changed }, actor)
+  await audit(db, 'contact.bulk', 'contact', null, { ...action, count: changed, ...(emails ? { emails } : {}) }, actor)
   return changed
 }
 

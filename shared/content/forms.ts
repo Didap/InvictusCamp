@@ -277,7 +277,7 @@ function memberForm(
     warning: {
       title: 'Le risposte sono dati riservati',
       description:
-        'Tutto quello che chiedi qui è dietro il consenso ai dati sulla salute: lo vedono solo la famiglia e l’amministrazione, ogni lettura è registrata, e se la famiglia ritira il consenso si cancella.',
+        'Tutto quello che chiedi qui è dietro il consenso ai dati sulla salute: nel gestionale lo leggono la famiglia e l’amministrazione, e ogni lettura dell’amministrazione è registrata. Allergie, preferenze alimentari, selettività e note arrivano con il nome anche a chi prepara i pasti. Se la famiglia ritira il consenso si cancella.',
       icon: 'i-lucide-lock',
     },
     keptIn: 'nella scheda di ogni famiglia, tra i dati sulla salute',

@@ -419,8 +419,9 @@ availability or receive convocations. The administration can move a person to th
     of their form) stay in the form with the kinds of answer the code understands; texts, place and options are
     the administration's (the accommodation needs keep their three options, the preference on photos its three, and stays required and
     unconditional).
-  - an option keeps its id: renaming it changes no answer. One taken out goes to the question's `retiredOptions`
-    (the records still read it), and who chose it answers again;
+  - an option keeps its id: renaming it changes no answer. It never takes the name another option still there has,
+    or has for the code (400): the answers would change meaning; the order is changed with «Sposta su» and «Sposta giù».
+    One taken out goes to the question's `retiredOptions` (the records still read it), and who chose it answers again;
   - the kind of answer changes freely among texts and among choices; any other change (also of the ends of a
     scale) makes it a new question, the old one with its answers goes to `retired` (changed back before saving, it is
     the one it was; the conditions that read it follow). Saving says by name what was taken out, what starts again
@@ -810,5 +811,7 @@ Emails never contain health details. Without `NUXT_RESEND_API_KEY` every email i
 
 The details of each card beyond name, birth date and relationship (sprint 2, still to define with the
 camp), automatic reserve promotion, Resend delivery
-webhooks, a qualified e-signature provider, Supabase (decided together: the app uses plain Postgres, so
-moving there is a change of `DATABASE_URL` and of the file storage), multilingual interface, dark mode.
+webhooks, a qualified e-signature provider, multilingual interface, dark mode.
+
+Production runs on Hetzner (server and files, Germany), Supabase (database, London) and Resend (emails): the privacy
+notice names them and where they are, so a change of supplier or region changes its text.

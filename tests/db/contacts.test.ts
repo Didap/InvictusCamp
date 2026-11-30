@@ -1,4 +1,5 @@
 // The «Anagrafica» (docs/spec.md 3.16): contacts, groups, the bulk import and the bulk actions.
+import { and, eq, sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import {
   bulkContacts,
@@ -121,6 +122,12 @@ describe('contacts', () => {
       ['b@example.it', 'Donatori'],
     ])
     expect(await bulkContacts(db, { selection: { filter: { q: 'a@' } }, action: 'delete' }, actor)).toBe(1)
+    // Deleted with others or alone, the email stays in the log, to show the deletion.
+    const [deleted] = await db
+      .select({ data: t.auditLog.data })
+      .from(t.auditLog)
+      .where(and(eq(t.auditLog.action, 'contact.bulk'), sql`${t.auditLog.data} ->> 'action' = 'delete'`))
+    expect(deleted!.data).toMatchObject({ count: 1, emails: [expect.stringContaining('a@')] })
     expect((await list()).total).toBe(3)
   })
 

@@ -4,7 +4,7 @@
 // The last 20 are kept for access emails (links, codes), which expire and so never wait. At 23:59 Italian
 // time whatever is left goes to the queue. A row counts against the limit from the moment it has `sent_at`.
 import { randomUUID } from 'node:crypto'
-import { and, asc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, like, lt, or, sql } from 'drizzle-orm'
 import type { EmailDeparture, EmailQueueOverview, EmailQuotaSummary } from '../../shared/types/communications'
 import {
   EMAIL_DAILY_LIMIT,
@@ -294,6 +294,15 @@ export async function withdrawQueuedEmails(
     )
     .returning({ id: emailLog.id })
   return rows.length
+}
+
+/** Takes back the emails still waiting that ask to sign or read these requests: their link is in the text. */
+export async function withdrawRequestEmails(db: DbOrTx, requestIds: readonly string[]): Promise<void> {
+  if (!requestIds.length) return
+  await db
+    .update(emailLog)
+    .set({ status: 'withdrawn', error: WITHDRAWN, textBody: null })
+    .where(and(eq(emailLog.status, 'queued'), or(...requestIds.map(id => like(emailLog.textBody, `%/firma/${id}%`)))))
 }
 
 /** Emails left `sending` by a crash: they may have left, so they stay counted. */

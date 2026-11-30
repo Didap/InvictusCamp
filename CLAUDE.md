@@ -108,10 +108,12 @@ tests/unit, tests/db   vitest projects `unit` and `db`
 
 ## Infrastructure
 
-- Local: Postgres 17 in Docker (`docker-compose.yml`). Test deployment: Coolify, database on
-  `shared-postgres` (project `shared-infra`) with its own role and database created by
-  `scripts/migrate.mjs` through `DATABASE_ADMIN_URL` on the first start. Production database: Supabase, to
-  be decided together; the app uses plain Postgres, so the move is `DATABASE_URL` plus file storage.
+- Local: Postgres 17 in Docker (`docker-compose.yml`).
+- Production: Coolify on a Hetzner server, deployed at every push on `main` (`dashboard.invictuscamp.it`, also
+  `invictuscamp.didap.it`); database on Supabase, London, through its pooler in session mode (`DATABASE_URL`); emails
+  with Resend. The privacy notice (`shared/content/privacy.ts`) names these suppliers and where they are: changing one
+  changes its text. The app uses plain Postgres. `scripts/migrate.mjs` can create a role and a database of its own
+  through `DATABASE_ADMIN_URL` on the first start, as on the `shared-postgres` of the first deployment.
 - `Dockerfile` builds the server and runs the migrations at start; uploads need a persistent volume
   (`NUXT_UPLOADS_DIR`).
 

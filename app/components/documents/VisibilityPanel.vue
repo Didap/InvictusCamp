@@ -2,6 +2,7 @@
 import type { DocumentDetail, VisibilityResult } from '#shared/types/documents'
 import type { ResourceVisibility, StaffResourceMode } from '#shared/utils/constants'
 import { plural } from '#shared/utils/format'
+import { sameContent } from '#shared/utils/plain'
 import { VISIBILITY_TEXT } from '#shared/utils/resources'
 
 // Who sees a resource in «Risorse» (docs/spec.md 3.6): one team, both, the families, or only who it is assigned to; and
@@ -79,6 +80,8 @@ async function save() {
   const body = { ...next.value }
   try {
     const preview = await api<VisibilityResult>(url, { method: 'PUT', body: { ...body, dryRun: true } })
+    // Changed, or cancelled, while it was counted: what was asked is not what is chosen now.
+    if (!dirty.value || !sameContent(body, next.value)) return
     if (!(await confirmed(preview))) return
     saving.value = true
     const result = await api<VisibilityResult>(url, { method: 'PUT', body })
