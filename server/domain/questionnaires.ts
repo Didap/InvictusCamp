@@ -28,6 +28,7 @@ import {
   keepsAnswers,
   missingRequiredQuestions,
   normalizeFormAnswers,
+  renamedAsAnother,
   upgradeContent,
 } from '../../shared/utils/forms'
 import { fullName } from '../../shared/utils/format'
@@ -258,6 +259,15 @@ export async function saveForm(db: DbOrTx, input: { values: FormSaveValues; acto
       throw new DomainError(
         400,
         `Le risposte già date a «${question.label}» non si leggono con il nuovo tipo di risposta o con la nuova scala: togli la domanda e creane una nuova.`,
+      )
+    }
+    // Moved by hand, rewriting the labels: each id would be left with the name of another.
+    const known = lockOf(key, question.id) ? CODE_QUESTIONS[key].get(question.id)?.options : undefined
+    const renamed = renamedAsAnother(question.options ?? [], everyOption(old), known)
+    if (renamed) {
+      throw new DomainError(
+        400,
+        `In «${question.label}» un’opzione ha preso il nome di un’altra, «${renamed.label}»: le risposte già date cambierebbero significato. Per cambiare l’ordine usa «Sposta su» e «Sposta giù» nel menu dell’opzione.`,
       )
     }
   }

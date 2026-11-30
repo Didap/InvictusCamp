@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { FORMS, formSources } from '../content/forms'
 import { FIELD_MODES, FORM_KEYS, type FormCondition, type FormOption, type FormQuestion } from '../types/forms'
 import { FORM_QUESTION_TYPES, FORM_RULE_OPS } from '../utils/constants'
-import { OTHER, conditionProblems, hasOptions, needsValues, pickable } from '../utils/forms'
+import { OTHER, conditionProblems, hasOptions, needsValues, pickable, sameLabel } from '../utils/forms'
 import { zRequiredText, zText, zWebAddress } from './common'
 
 export const MAX_FORM_SECTIONS = 20
@@ -85,9 +85,6 @@ const optionSchema = z
     ...(canteen ? { canteen } : {}),
     ...(showIf ? { showIf } : {}),
   }))
-
-const sameLabel = (a: FormOption, b: FormOption) =>
-  a.label.trim().toLocaleLowerCase('it') === b.label.trim().toLocaleLowerCase('it')
 
 const zLimit = z.number({ error: 'Scrivi un numero' }).min(-1_000_000).max(1_000_000)
 

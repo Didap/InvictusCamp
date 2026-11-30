@@ -1,0 +1,48 @@
+-- In the saved form of the families the options of «Esigenze per l’alloggio» (accommodationNeeds) had their labels rewritten
+-- to change their order (30/11/2026): each id, which the lodgings read and the answers keep, was left with the name of
+-- another, and who asked for the bathroom without barriers was read as asking for the kitchen. Each option takes the id
+-- its label is the name of, in the order they are: the families read the same list. The answers stay as they are (the only
+-- ones were given before) and no condition of the form reads the question. Only where the three are exchanged like this;
+-- the audit keeps the form before, as a save does.
+WITH "exchanged" AS (
+	SELECT "key", "revision", "content"
+	FROM "questionnaires"
+	WHERE "key" = 'family' AND "content" @> '{"sections": [{"questions": [{"id": "accommodationNeeds", "options": [
+		{"id": "Cucina", "label": "Bagno senza barriere architettoniche"},
+		{"id": "Bagno senza barriere architettoniche", "label": "Microonde"},
+		{"id": "Microonde", "label": "Cucina"}
+	]}]}]}'
+	FOR UPDATE
+), "logged" AS (
+	INSERT INTO "audit_log" ("action", "entity_type", "data")
+	SELECT 'family_form.update', 'questionnaire', jsonb_build_object(
+		'key', "key",
+		'revision', "revision" + 1,
+		'added', '[]'::jsonb,
+		'removed', '[]'::jsonb,
+		'changed', '["accommodationNeeds"]'::jsonb,
+		'previous', "content" -> 'sections',
+		'previousTexts', "content" -> 'texts',
+		'migration', '0042_lodging_need_labels'
+	)
+	FROM "exchanged"
+)
+UPDATE "questionnaires" SET
+	"content" = jsonb_set(
+		"exchanged"."content",
+		ARRAY['sections', (s."n" - 1)::text, 'questions', (q."n" - 1)::text, 'options'],
+		(
+			SELECT jsonb_agg(
+				CASE WHEN o."option" ->> 'id' IN ('Cucina', 'Bagno senza barriere architettoniche', 'Microonde')
+					THEN jsonb_set(o."option", '{id}', o."option" -> 'label')
+					ELSE o."option"
+				END ORDER BY o."n")
+			FROM jsonb_array_elements(q."question" -> 'options') WITH ORDINALITY AS o("option", "n")
+		)
+	),
+	"revision" = "exchanged"."revision" + 1,
+	"updated_at" = now()
+FROM "exchanged",
+	jsonb_array_elements("exchanged"."content" -> 'sections') WITH ORDINALITY AS s("section", "n"),
+	jsonb_array_elements(s."section" -> 'questions') WITH ORDINALITY AS q("question", "n")
+WHERE "questionnaires"."key" = "exchanged"."key" AND q."question" ->> 'id' = 'accommodationNeeds';
