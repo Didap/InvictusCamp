@@ -323,7 +323,8 @@ availability or receive convocations. The administration can move a person to th
   `shared/content/family-form.ts`: how they found the camp, association, preferred sessions (weekend with 2
   nights and/or summer week with 4 nights), accommodation needs (kitchen, bathroom without architectural
   barriers, microwave), whether a dog comes along (with the notice that dogs cannot stay in the apartments and
-  kennels nearby are at the family's expense), the two consents of the release. Answers in
+  kennels nearby are at the family's expense), and the preference on photos and videos: none, private use or
+  promotional use, each with what it means (Nicola's words, 30/11/2026), with a link to the privacy page. Answers in
   `families.formAnswers` by question id, a choice as the id of its option. Every save needs the whole form.
 - **The forms** (`/admin/famiglie/moduli`, from the Famiglie list): the administration builds the three forms
   the families fill in, with one editor (`FamiliesFormEditor`) and one engine (`shared/utils/forms.ts`): `family`
@@ -333,7 +334,8 @@ availability or receive convocations. The administration can move a person to th
   is required, and one of eleven kinds of answer: short or long text, single choice (all in view or as a menu),
   multiple choice (with the least and the most options, and options that go alone), yes/no, scale (0 or 1 to 10,
   with the words of its ends), number (with limits), date, time, or a text to read. A choice can have «Altro»
-  with a text of one's own (stored as `other:` and the text). The words of the fields the app needs (name, phone,
+  with a text of one's own (stored as `other:` and the text), and an option what it means, under its label. A
+  question can have a link («Per maggiori info, clicca qui») to a page of the gestionale or of the web, in a new tab. The words of the fields the app needs (name, phone,
   residence, composition, name and birth date of a member…) are edited too; what those fields are is not.
   A preview shows the form as the family sees it, conditions included.
 - **Conditions** (`showIf`): a section, a question or a single option shows only when the answers before it say
@@ -347,10 +349,10 @@ availability or receive convocations. The administration can move a person to th
   whole with its revision (two people editing: the later save is refused, 409), audited `family_form.update` with
   the form before the save. A form saved when options were texts reads with each text as the option's id, so the
   answers given stay right. The rules that keep the answers:
-  - the questions the code reads (`locks`: accommodation needs, read by the lodgings; the two consents, read by
-    the release; type of condition, allergies, diet, food selectivity and notes, read by the Famiglie filter and
+  - the questions the code reads (`locks`: accommodation needs, read by the lodgings; the preference on photos, read
+    by the release; type of condition, allergies, diet, food selectivity and notes, read by the Famiglie filter and
     by the canteen) stay in the form with the kinds of answer the code understands; texts, place and options are
-    the administration's (the accommodation needs keep their three options, the two consents stay required and
+    the administration's (the accommodation needs keep their three options, the preference on photos its three, and stays required and
     unconditional). The details of a condition are asked only to a young person with one (`gates`);
   - an option keeps its id: renaming it changes no answer. One taken out goes to the question's `retiredOptions`
     (the records still read it), and who chose it answers again;
@@ -391,8 +393,11 @@ availability or receive convocations. The administration can move a person to th
   administration's own questions in `form_answers`: all of it is health data, covered by the same consent;
   withdrawing it deletes everything. An empty card reads "Adulto 2", "Ragazzo o ragazza 1" with "Da compilare"; filling it in
   requires name, surname, relationship (but for the young person with a condition) and everyone's birth date.
-- **Release** (liberatoria): when the family data is confirmed, the two answers of its «Liberatoria» section are
-  given (photos and videos during the stay, their publication) and every card is complete, the camp prepares the
+- **Photos and videos** (`photoUse`, the question of the «Autorizzazioni» section): one choice, no photos, private
+  use or promotional use. It took the place of two yes/no questions (30/11/2026): a form saved before has it in
+  their place at once (`upgradeForm`), their answers read as of questions taken out, and who had confirmed the data
+  is asked it: none of the old answers allowed sharing the photos with the other families.
+- **Release** (liberatoria): when the family data is confirmed with the preference on photos and every card is complete, the camp prepares the
   release with the members (name, birth date, relationship; never health data) as a PDF document of the family
   (category consent, `documents.familyId`, `sourceDigest` = digest of its data, a dot, digest of its text) for the
   account holder to sign in Documenti (audited `family.release`). When those data change (the family's or the
@@ -402,8 +407,10 @@ availability or receive convocations. The administration can move a person to th
 - **The release text** (`/admin/famiglie/liberatoria`, from the Famiglie list; table `release_texts`, audited
   `release_text.update` with the text before): the administration writes it, with the fields {famiglia},
   {referente} (who signs: the account holder), {componenti} (alone in a paragraph, a line per member with birth
-  date and relationship; inside a sentence, the names), {foto} and {pubblicazione} («autorizza» / «non
-  autorizza»). {componenti}, {foto} and {pubblicazione} are required; a field it cannot fill or a lone brace is
+  date and relationship; inside a sentence, the names) and {autorizzazione} (the option chosen on photos, with its
+  words: they are part of the text, so new words alone redo nothing). {componenti} and {autorizzazione} are required;
+  in place of the second a text of before may keep {foto} and {pubblicazione} («autorizza» / «non autorizza»). A field
+  it cannot fill or a lone brace is
   refused; blank lines separate paragraphs; a preview fills it with an example family. Until the first save the
   families sign the draft of the code (shared/content/release.ts), and the PDF says so. Two people editing: a
   save carrying an older revision is refused. A new text alone redoes nothing: the releases written with another

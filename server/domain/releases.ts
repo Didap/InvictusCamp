@@ -5,10 +5,19 @@
 // signature cancelled). A new text alone changes nothing: the administration asks for it (renewReleases).
 // No health data in it. Explicit imports only, so the database tests can load it.
 import { and, eq, isNull, sql } from 'drizzle-orm'
-import { DEFAULT_RELEASE_TEXT, releaseText, type ReleaseInput } from '../../shared/content/release'
+import { PHOTO_USE, PHOTO_USES, type PhotoUse } from '../../shared/content/family-form'
+import {
+  DEFAULT_RELEASE_TEXT,
+  photoUseWords,
+  releaseText,
+  type PhotoUseWords,
+  type ReleaseInput,
+  type ReleasePhotos,
+} from '../../shared/content/release'
 import type { ReleaseTextSaveValues } from '../../shared/schemas/releases'
 import type { ReleaseTextDto } from '../../shared/types/families'
 import { fullName, isCardToComplete } from '../../shared/utils/format'
+import { formQuestions } from '../../shared/utils/forms'
 import { documents, families, releaseTexts, signatureRequests, users } from '../db/schema'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
@@ -17,6 +26,7 @@ import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { cardChecks, cardChecksByFamily, type Actor } from './families'
 import { textPdf } from './pdf'
+import { getForm } from './questionnaires'
 import { signatureRequestEmails } from './signature-requests'
 import { createGeneratedDocument, setDocumentArchived } from './signatures'
 
@@ -24,17 +34,28 @@ const FAMILY_RELEASE = 'family'
 /** Keeps a save of the text and a renewal apart, also before the first save (no row to lock yet). */
 const LOCK_KEY = sql`hashtext('release_text:family')`
 
-type ReleaseTextState = Omit<ReleaseTextDto, 'inForce' | 'outdated' | 'outdatedSigned'>
+type ReleaseTextState = Omit<ReleaseTextDto, 'inForce' | 'outdated' | 'outdatedSigned' | 'words'>
 type Family = Pick<typeof families.$inferSelect, 'name' | 'formStatus' | 'formAnswers'>
 type Card = Awaited<ReturnType<typeof cardChecks>>[number]
-/** The text releases are written with, and its digest: the draft has its own footer, so it counts. */
-type Template = { body: string; revision: number; digest: string }
+/**
+ * The text releases are written with, the words of the options on photos included: like the text, a change of them
+ * alone redoes nothing. Its digest (the draft has its own footer, so it counts) is without those words for a release
+ * written from the answers of before the options, which does not carry them.
+ */
+type Template = { body: string; revision: number; words: PhotoUseWords; digest: (input: ReleaseInput) => string }
 
-const templateOf = ({ body, revision }: { body: string; revision: number }): Template => ({
-  body,
-  revision,
-  digest: sha256(JSON.stringify({ body, draft: !revision })),
-})
+async function templateOf(db: DbOrTx, { body, revision }: { body: string; revision: number }): Promise<Template> {
+  const form = await getForm(db, 'family')
+  const question = formQuestions(form.content.sections).find(item => item.id === PHOTO_USE.id)
+  const words = photoUseWords(question?.options)
+  const text = { body, draft: !revision }
+  return {
+    body,
+    revision,
+    words,
+    digest: input => sha256(JSON.stringify('photoUse' in input ? { ...text, photoUse: words[input.photoUse] } : text)),
+  }
+}
 
 /** The text of the family release as it is now; `lock` keeps saves and renewals apart until the commit. */
 async function getReleaseText(db: DbOrTx, lock = false): Promise<ReleaseTextState> {
@@ -60,12 +81,15 @@ async function getReleaseText(db: DbOrTx, lock = false): Promise<ReleaseTextStat
   }
 }
 
-/** The two answers of the «Liberatoria» section, once the family confirmed its data; otherwise null. */
-function consents(family: Family) {
-  const { photoConsent, publicationConsent } = family.formAnswers
-  return family.formStatus === 'submitted' &&
-    typeof photoConsent === 'boolean' &&
-    typeof publicationConsent === 'boolean'
+/**
+ * What the family allows of its photos, once it confirmed its data; otherwise null. A family that answered the two
+ * questions of before and not yet the new one keeps those answers: its release stays as it is until then.
+ */
+function photosOf(family: Family): ReleasePhotos | null {
+  if (family.formStatus !== 'submitted') return null
+  const { photoUse, photoConsent, publicationConsent } = family.formAnswers
+  if (PHOTO_USES.includes(photoUse as PhotoUse)) return { photoUse: photoUse as PhotoUse }
+  return typeof photoConsent === 'boolean' && typeof publicationConsent === 'boolean'
     ? { photoConsent, publicationConsent }
     : null
 }
@@ -75,13 +99,13 @@ function consents(family: Family) {
  * `documents.sourceDigest` is this digest, a dot, the digest of the text.
  */
 function releaseData(family: Family, holder: string, cards: Card[]) {
-  const answers = consents(family)
-  if (!answers || !cards.length || cards.some(isCardToComplete)) return null
+  const photos = photosOf(family)
+  if (!photos || !cards.length || cards.some(isCardToComplete)) return null
   const input: ReleaseInput = {
     familyName: family.name,
     referent: holder,
     members: cards.map(card => ({ name: fullName(card), birthDate: card.birthDate, relationship: card.relationship })),
-    ...answers,
+    ...photos,
   }
   return { input, digest: sha256(JSON.stringify(input)) }
 }
@@ -114,19 +138,24 @@ export async function familyRelease(
     .select({ id: documents.id, digest: documents.sourceDigest })
     .from(documents)
     .where(and(eq(documents.familyId, family.id), isNull(documents.archivedAt)))
-  const answered = consents(family) !== null
+  const answered = photosOf(family) !== null
   if (!answered && !current) return []
   const data = answered ? releaseData(family, fullName(row), await cardChecks(db, family.id)) : null
   const [currentData, currentText] = current?.digest?.split('.') ?? []
-  if (current && data && currentData === data.digest && (!input.renewWith || currentText === input.renewWith.digest)) {
+  if (
+    current &&
+    data &&
+    currentData === data.digest &&
+    (!input.renewWith || currentText === input.renewWith.digest(data.input))
+  ) {
     return []
   }
   // The release in force no longer matches the family: it goes, and a new one comes once the data is complete.
   if (current) await setDocumentArchived(db, { documentId: current.id, archived: true, actor: input.actor })
   if (!data) return []
 
-  const template = input.renewWith ?? templateOf(await getReleaseText(db))
-  const text = releaseText(template.body, data.input)
+  const template = input.renewWith ?? (await templateOf(db, await getReleaseText(db)))
+  const text = releaseText(template.body, data.input, template.words)
   const { documentId, requestIds } = await createGeneratedDocument(db, input.uploadsDir, {
     owner: { familyId: family.id },
     signerId: family.userId,
@@ -140,7 +169,7 @@ export async function familyRelease(
         ? 'Preparata dal gestionale con i dati dei componenti e le risposte della famiglia.'
         : 'Testo di esempio preparato dal gestionale con i dati dei componenti: il testo definitivo lo dà il camp.',
     ),
-    sourceDigest: `${data.digest}.${template.digest}`,
+    sourceDigest: `${data.digest}.${template.digest(data.input)}`,
   })
   await writeAudit(db, {
     actorUserId: input.actor.userId,
@@ -179,7 +208,7 @@ async function releasesInForce(db: DbOrTx, template: Template) {
   )
   const outdated = releases.filter(release => {
     const data = releaseData(release, fullName(release), cards.get(release.familyId) ?? [])
-    return data !== null && `${data.digest}.${template.digest}` !== release.digest
+    return data !== null && `${data.digest}.${template.digest(data.input)}` !== release.digest
   })
   return { inForce: releases.length, outdated }
 }
@@ -187,9 +216,11 @@ async function releasesInForce(db: DbOrTx, template: Template) {
 /** The text with the state of the releases in force, for the editor. */
 export async function releaseTextDto(db: DbOrTx): Promise<ReleaseTextDto> {
   const text = await getReleaseText(db)
-  const { inForce, outdated } = await releasesInForce(db, templateOf(text))
+  const template = await templateOf(db, text)
+  const { inForce, outdated } = await releasesInForce(db, template)
   return {
     ...text,
+    words: template.words,
     inForce,
     outdated: outdated.length,
     outdatedSigned: outdated.filter(release => release.signed).length,
@@ -249,7 +280,7 @@ export async function renewReleases(
   if (input.revision !== text.revision) {
     throw new DomainError(409, 'Il testo è cambiato mentre lo guardavi. Ricarica la pagina e riprova.')
   }
-  const template = templateOf(text)
+  const template = await templateOf(db, text)
   const { outdated } = await releasesInForce(db, template)
   const emails: EmailMessage[] = []
   for (const { familyId } of outdated) {

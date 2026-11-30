@@ -33,7 +33,7 @@ watch(
 )
 const dirty = computed(() => body.value.trim() !== props.release.body)
 const fieldIssue = computed(() => releaseFieldIssue(body.value) ?? undefined)
-const preview = computed(() => releaseText(body.value, SAMPLE_RELEASE_INPUT))
+const preview = computed(() => releaseText(body.value, SAMPLE_RELEASE_INPUT, props.release.words))
 const outdatedSummary = computed(() => {
   const { inForce, outdated, outdatedSigned } = props.release
   const signed = outdatedSigned ? ` (${plural(outdatedSigned, 'già firmata', 'già firmate')})` : ''

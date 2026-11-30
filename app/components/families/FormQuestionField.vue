@@ -11,7 +11,11 @@ const props = defineProps<{ question: FormQuestion; fields: AnswerFields; text?:
 const say = (value: string | undefined) => (value && props.text ? props.text(value) : value)
 const label = computed(() => say(props.question.label) ?? '')
 const items = computed(() => [
-  ...(props.question.options ?? []).map(option => ({ label: option.label, value: option.id })),
+  ...(props.question.options ?? []).map(({ id, label, description }) => ({
+    label,
+    value: id,
+    description: say(description),
+  })),
   ...(props.question.other ? [{ label: OTHER_LABEL, value: OTHER }] : []),
 ])
 
@@ -68,13 +72,18 @@ function clear() {
 }
 // A group is named by its legend: the label above does not reach the options.
 const GROUP_UI = { legend: 'sr-only' }
-const columns = computed(() => (items.value.length > 5 ? 'grid gap-2 sm:grid-cols-2' : ''))
+/** Explained options read one under the other, with room between them. */
+const explained = computed(() => items.value.some(item => 'description' in item && item.description))
+const columns = computed(() =>
+  explained.value ? 'gap-y-3' : items.value.length > 5 ? 'grid gap-2 sm:grid-cols-2' : '',
+)
 </script>
 
 <template>
   <div v-if="question.type === 'info'" class="rounded-lg border border-default bg-elevated p-4">
     <p class="font-semibold text-highlighted">{{ label }}</p>
     <p v-if="help" class="mt-1 max-w-prose text-sm whitespace-pre-line">{{ help }}</p>
+    <FamiliesFormLink v-if="question.link" :link="question.link" class="mt-2" />
   </div>
   <UFormField
     v-else
@@ -159,6 +168,7 @@ const columns = computed(() => (items.value.length > 5 ? 'grid gap-2 sm:grid-col
         class="w-full"
       />
     </UFormField>
+    <FamiliesFormLink v-if="question.link" :link="question.link" class="mt-3" />
     <UButton
       v-if="clearable"
       variant="link"

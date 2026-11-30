@@ -3,7 +3,7 @@
 // /admin/famiglie/moduli/family (table `questionnaires`, server/domain/questionnaires.ts): what is here is only
 // the starting form, used until the first save there. Answers are stored in families.form_answers by
 // question id, a choice as the id of its option: here the id is the first label the option had.
-import type { FormOption, FormSection } from '../types/forms'
+import type { FormOption, FormQuestion, FormSection } from '../types/forms'
 import { LODGING_FEATURES, type LodgingFeature } from '../utils/constants'
 import { optionOf } from '../utils/forms'
 
@@ -18,6 +18,58 @@ export const ACCOMMODATION_NEED_LABELS: Readonly<Record<LodgingFeature, string>>
 }
 
 const options = (...labels: string[]): FormOption[] => labels.map(optionOf)
+
+/** What a family allows of its photos and videos: the release carries the words of the option it chose. */
+export const PHOTO_USES = ['none', 'private', 'promotional'] as const
+export type PhotoUse = (typeof PHOTO_USES)[number]
+
+export const PHOTO_USE: FormQuestion = {
+  id: 'photoUse',
+  label: 'Durante le sessioni realizziamo foto e video. Esprimete la vostra preferenza.',
+  short: 'Foto e video',
+  type: 'select',
+  required: true,
+  options: [
+    {
+      id: 'none',
+      label: 'Nessuna foto',
+      description:
+        'Eliminiamo tutte le foto in cui appare un membro della vostra famiglia, ad eccezione di quelle di gruppo.',
+    },
+    {
+      id: 'private',
+      label: 'Uso privato',
+      description:
+        'Vi inviamo tutte le foto condividendole anche con le altre famiglie presenti nella stessa sessione. Non le utilizziamo per fini promozionali.',
+    },
+    {
+      id: 'promotional',
+      label: 'Uso promozionale',
+      description:
+        'Vi inviamo tutte le foto della sessione e ci autorizzate a pubblicarle sui nostri canali, supportando così il progetto!',
+    },
+  ],
+  link: { label: 'Per maggiori info e chiarimenti, clicca qui', url: '/privacy' },
+}
+
+/**
+ * The two questions photoUse took the place of (30/11/2026). The answers given to them stay, read as of questions
+ * taken out; they are not the new one's: none of them allowed sharing the photos with the other families.
+ */
+export const PHOTO_USE_BEFORE: FormQuestion[] = [
+  {
+    id: 'photoConsent',
+    label: 'Autorizzi foto e riprese video della tua famiglia durante il soggiorno?',
+    type: 'boolean',
+    required: true,
+  },
+  {
+    id: 'publicationConsent',
+    label: 'Autorizzi la pubblicazione di foto e video sui canali del camp?',
+    type: 'boolean',
+    required: true,
+  },
+]
 
 export const FAMILY_FORM_SECTIONS: FormSection[] = [
   {
@@ -69,24 +121,9 @@ export const FAMILY_FORM_SECTIONS: FormSection[] = [
   },
   {
     id: 'release',
-    title: 'Liberatoria',
+    title: 'Autorizzazioni',
     description:
-      'Le tue risposte finiscono nella liberatoria che prepariamo con i dati dei componenti: la trovi da firmare in Documenti.',
-    questions: [
-      {
-        id: 'photoConsent',
-        label: 'Autorizzi foto e riprese video della tua famiglia durante il soggiorno?',
-        type: 'boolean',
-        required: true,
-        help: 'Servono a documentare le attività del camp.',
-      },
-      {
-        id: 'publicationConsent',
-        label: 'Autorizzi la pubblicazione di foto e video sui canali del camp?',
-        type: 'boolean',
-        required: true,
-        help: 'Sito, social e materiali informativi di Invictus Camp.',
-      },
-    ],
+      'La tua risposta finisce nella liberatoria che prepariamo con i dati dei componenti: la trovi da firmare in Documenti.',
+    questions: [PHOTO_USE],
   },
 ]

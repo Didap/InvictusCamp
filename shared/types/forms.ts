@@ -28,11 +28,19 @@ export interface FormOption {
   /** What the answers hold: it never changes, the label does. */
   id: string
   label: string
+  /** What choosing it means, under the label. */
+  description?: string
   /** «Nessuno»: the only answer of a multiple choice when chosen. */
   alone?: boolean
   /** How the canteen lists it (allergies and diets of the member cards). */
   canteen?: string
   showIf?: FormCondition
+}
+
+/** A link under a question, «Per maggiori info, clicca qui»: a page of the gestionale («/privacy») or any other. */
+export interface FormLink {
+  label: string
+  url: string
 }
 
 export interface FormScale {
@@ -49,6 +57,7 @@ export interface FormQuestion {
   /** How the administration reads it, when the question is long. */
   short?: string
   help?: string
+  link?: FormLink
   required?: boolean
   options?: FormOption[]
   /** A choice with «Altro» and a text of one's own. */

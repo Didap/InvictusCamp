@@ -42,6 +42,8 @@ const state = reactive({
   label: '',
   short: '',
   help: '',
+  linkLabel: '',
+  linkUrl: '',
   type: 'select' as FormQuestionType,
   required: false,
   options: [] as OptionRow[],
@@ -65,6 +67,8 @@ watch(open, value => {
     label: question?.label ?? '',
     short: question?.short ?? '',
     help: question?.help ?? '',
+    linkLabel: question?.link?.label ?? '',
+    linkUrl: question?.link?.url ?? '',
     type: question?.type ?? 'select',
     required: question?.required ?? false,
     options: question?.options?.map(option => row(option)) ?? [row(), row()],
@@ -164,6 +168,17 @@ function optionItems(option: OptionRow, index: number): DropdownMenuItem[][] {
       },
     ],
     [
+      ...(option.description === undefined
+        ? [
+            {
+              label: 'Aggiungi una spiegazione',
+              icon: 'i-lucide-text',
+              onSelect: () => {
+                option.description = ''
+              },
+            },
+          ]
+        : []),
       {
         label: 'Se la scelgono, chiedi altro',
         icon: 'i-lucide-corner-down-right',
@@ -216,6 +231,7 @@ function draft() {
     label: state.label,
     short: state.short,
     help: state.help,
+    link: state.linkLabel.trim() || state.linkUrl.trim() ? { label: state.linkLabel, url: state.linkUrl } : undefined,
     type: state.type,
     required: state.required,
     options: withOptions.value ? state.options.map(({ key: _, ...option }) => option) : undefined,
@@ -236,6 +252,11 @@ function validate(): FormError[] {
     followUp.value = undefined
     return result.error.issues.map(issue => {
       const option = issue.path[0] === 'options' && typeof issue.path[1] === 'number' ? issue.path[1] + 1 : null
+      if (issue.path[0] === 'link') {
+        return issue.path[1] === 'label'
+          ? { name: 'linkLabel', message: 'Scrivi il testo del link' }
+          : { name: 'linkUrl', message: issue.message }
+      }
       return {
         name: String(issue.path[0] ?? 'label'),
         message: option ? `Opzione ${option}: ${issue.message.toLocaleLowerCase('it')}` : issue.message,
@@ -314,6 +335,24 @@ function onSubmit() {
         >
           <UTextarea v-model="state.help" :rows="2" :maxlength="1000" autoresize class="w-full" />
         </UFormField>
+        <fieldset class="space-y-3">
+          <legend class="mb-1 flex w-full justify-between text-sm font-semibold text-default">
+            Link sotto la domanda <span class="font-normal text-muted">Facoltativo</span>
+          </legend>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <UFormField label="Testo del link" name="linkLabel">
+              <UInput
+                v-model="state.linkLabel"
+                :maxlength="160"
+                placeholder="Per maggiori info, clicca qui"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Indirizzo" name="linkUrl" help="/privacy apre l’informativa del gestionale.">
+              <UInput v-model="state.linkUrl" inputmode="url" placeholder="https:// oppure /privacy" class="w-full" />
+            </UFormField>
+          </div>
+        </fieldset>
         <UFormField label="Tipo di risposta" name="type" :help="typeHelp">
           <USelect v-model="state.type" :items="typeItems" :disabled="typeItems.length < 2" class="w-full" />
         </UFormField>
@@ -363,6 +402,17 @@ function onSubmit() {
                   @click="state.options.splice(index, 1)"
                 />
               </div>
+              <UFormField v-if="option.description !== undefined" class="ps-4">
+                <UTextarea
+                  v-model="option.description"
+                  :rows="2"
+                  :maxlength="500"
+                  autoresize
+                  placeholder="Spiegazione, sotto l’opzione"
+                  :aria-label="`Opzione ${index + 1}: spiegazione`"
+                  class="w-full"
+                />
+              </UFormField>
               <p v-if="option.alone && state.type === 'multiselect'" class="text-sm text-muted">
                 Va scelta da sola: toglie le altre.
               </p>

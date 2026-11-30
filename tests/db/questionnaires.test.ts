@@ -16,6 +16,7 @@ import {
 import { canteenOf } from '../../server/domain/canteen'
 import { familyFeedbackForm, feedbackYear, submitFeedback } from '../../server/domain/feedback'
 import { getForm, listForms, saveForm } from '../../server/domain/questionnaires'
+import { PHOTO_USE } from '../../shared/content/family-form'
 import { FORMS } from '../../shared/content/forms'
 import { memberSchema, type FamilyDataInput } from '../../shared/schemas/families'
 import { formSaveSchema } from '../../shared/schemas/questionnaires'
@@ -32,8 +33,7 @@ const ANSWERS = {
   association: 'Associazione Insieme',
   sessionPreferences: [WEEK, WEEKEND],
   dog: false,
-  photoConsent: true,
-  publicationConsent: false,
+  photoUse: 'private',
 }
 
 const familyData = (answers: FamilyDataInput['answers'] = ANSWERS): FamilyDataInput => ({
@@ -120,22 +120,25 @@ describe('family form', () => {
 
   it('keeps the questions the code reads, with what the code needs of them', async () => {
     const without = sections()
-    without[2]!.questions = without[2]!.questions.filter(item => item.id !== 'photoConsent')
+    without[2]!.questions = [{ id: 'other', label: 'Altro', type: 'text' }]
     await expect(save(without, 0)).rejects.toMatchObject({ statusCode: 400 })
 
     // Moved, with new texts, options renamed and one more: fine. The rest is the code's once saved.
     const moved = sections()
     const consent = moved[2]!.questions.shift()!
     moved[0]!.questions.push({ ...consent, label: 'Possiamo fotografarvi?', help: 'Per il sito.' })
+    moved[2]!.questions.push({ id: 'other', label: 'Altro', type: 'text' })
     const needs = question(moved, 'accommodationNeeds')
     needs.options = [
       { id: 'Cucina', label: 'Angolo cottura' },
       { id: 'o1', label: 'Aria condizionata' },
     ]
     needs.type = 'dropdown'
-    const publication = question(moved, 'publicationConsent')
-    delete publication.required
-    publication.showIf = { match: 'all', rules: [{ question: 'dog', op: 'is', values: ['true'] }] }
+    const photos = question(moved, 'photoUse')
+    delete photos.required
+    photos.type = 'multiselect'
+    photos.options!.pop()
+    photos.showIf = { match: 'all', rules: [{ question: '@adults', op: 'atLeast', values: ['2'] }] }
     const saved = (await save(moved, 0)).content.sections
     expect(question(saved, 'accommodationNeeds')).toMatchObject({ type: 'multiselect' })
     expect(question(saved, 'accommodationNeeds').options!.map(option => option.label)).toEqual([
@@ -144,9 +147,59 @@ describe('family form', () => {
       'Bagno senza barriere architettoniche',
       'Microonde',
     ])
-    expect(question(saved, 'publicationConsent').required).toBe(true)
-    expect(question(saved, 'publicationConsent').showIf).toBeUndefined()
-    expect(question(saved, 'photoConsent').label).toBe('Possiamo fotografarvi?')
+    expect(question(saved, 'photoUse')).toMatchObject({
+      type: 'select',
+      required: true,
+      label: 'Possiamo fotografarvi?',
+    })
+    expect(question(saved, 'photoUse').options!.map(option => option.id)).toEqual(['none', 'private', 'promotional'])
+    expect(question(saved, 'photoUse').showIf).toBeUndefined()
+  })
+
+  it('puts the question on photos in the place of the two of before, whose answers stay', async () => {
+    const { user, family } = await confirmedFamily()
+    // As the administration saved it before: two questions, one with its own words and one in a section of its own.
+    const before = sections().map(section => ({
+      ...section,
+      questions: section.questions.filter(item => item.id !== 'photoUse'),
+    }))
+    before[2] = {
+      id: 'release',
+      title: 'Le nostre autorizzazioni',
+      questions: [{ id: 'photoConsent', label: 'Testo di Nicola', type: 'boolean', required: true }],
+    }
+    const publication = { id: 'publicationConsent', label: 'Pubblicazione?', type: 'boolean' as const, required: true }
+    before.push({ id: 'last', title: 'Altro', questions: [publication] })
+    await db.insert(t.questionnaires).values({ key: 'family', content: { sections: before, retired: [], texts: {} } })
+    const { photoUse: _, ...old } = ANSWERS
+    const answered = { ...old, photoConsent: true, publicationConsent: false }
+    await db.update(t.families).set({ formAnswers: answered }).where(eq(t.families.id, family.id))
+
+    const form = (await getForm(db, 'family')).content
+    expect(form.sections.map(section => section.title)).toContain('Le nostre autorizzazioni')
+    expect(form.sections.map(section => section.title)).not.toContain('Altro')
+    expect(form.sections.find(section => section.id === 'release')!.questions).toEqual([PHOTO_USE])
+    expect(form.retired.map(item => [item.id, item.label])).toEqual([
+      ['photoConsent', 'Testo di Nicola'],
+      ['publicationConsent', 'Pubblicazione?'],
+    ])
+    // It is asked of who had answered the others, and their answers are kept.
+    const home = () => familyHome(db, { userId: user.id, firstName: 'Anna', familyId: family.id })
+    expect((await home()).questionsToAnswer).toBe(1)
+    const actor = { userId: user.id, ip: null }
+    await expect(
+      saveFamilyData(db, { familyId: family.id, data: familyData({ ...old }), actor }),
+    ).rejects.toMatchObject({ data: { missing: ['photoUse'] } })
+    await saveFamilyData(db, { familyId: family.id, data: familyData({ ...old, photoUse: 'none' }), actor })
+    expect(await answersOf(family.id)).toMatchObject({
+      photoUse: 'none',
+      photoConsent: true,
+      publicationConsent: false,
+    })
+    // Saved by the administration, it stays so.
+    const saved = await save(form.sections, 1)
+    expect(saved.content.retired.map(item => item.id)).toEqual(['photoConsent', 'publicationConsent'])
+    expect(question(saved.content.sections, 'photoUse').options).toEqual(PHOTO_USE.options)
   })
 
   it('changes the kind of answer only where the answers given still fit', async () => {
@@ -313,7 +366,8 @@ describe('family form', () => {
     const form = sections()
     form[0]!.questions = form[0]!.questions.filter(item => item.id !== 'association')
     const saved = await save(form, 0)
-    expect(saved.content.retired.map(item => item.id)).toEqual(['association'])
+    // After the two questions on photos of before, which the code took out.
+    expect(saved.content.retired.map(item => item.id)).toEqual(['photoConsent', 'publicationConsent', 'association'])
 
     // An answer to an id the form never had (an old version of the code) does not survive the save.
     await db
@@ -330,7 +384,7 @@ describe('family form', () => {
     const back = sections()
     Object.assign(question(back, 'association'), { type: 'select', options: [optionOf('Sì'), optionOf('No')] })
     await expect(save(back, 1)).rejects.toMatchObject({ statusCode: 400 })
-    expect((await save(sections(), 1)).content.retired).toEqual([])
+    expect((await save(sections(), 1)).content.retired.map(item => item.id)).not.toContain('association')
   })
 
   it('asks a family that had confirmed for a new required question, without undoing the confirmation', async () => {

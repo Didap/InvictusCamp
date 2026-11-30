@@ -1,5 +1,6 @@
 // DTOs of the families area (A3). Health details (MemberHealth) travel only in the family's own
 // endpoints and in the reserved endpoint of the administration, never in lists.
+import type { PhotoUseWords } from '../content/release'
 import type { FileDto, Paginated } from './api'
 import type { DisabilityInfo, FormAnswers, UsefulInfo } from './domain'
 import type { FormContent, FormView } from './forms'
@@ -235,6 +236,8 @@ export interface ReleaseTextDto {
   revision: number
   updatedAt: string | null
   updatedByName: string | null
+  /** What {autorizzazione} writes for each option of the question on photos. */
+  words: PhotoUseWords
   /** Releases in force; `outdated` of them written with another text, `outdatedSigned` of those already signed. */
   inForce: number
   outdated: number
