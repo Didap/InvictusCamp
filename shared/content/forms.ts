@@ -333,7 +333,8 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
         options: Object.values(ACCOMMODATION_NEED_LABELS),
       },
       photoUse: {
-        reason: 'La legge la liberatoria da firmare, che riporta le parole dell’opzione scelta.',
+        reason:
+          'La legge la liberatoria da firmare, che riporta le parole dell’opzione scelta; l’informativa privacy ne dice il significato in breve.',
         types: ['select', 'dropdown'],
         required: true,
         always: true,

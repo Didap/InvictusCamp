@@ -14,15 +14,15 @@
         <p class="text-sm text-muted">Invictus Camp · Maruggio (TA), Puglia</p>
       </div>
     </aside>
-    <div class="flex flex-col">
-      <main class="flex grow items-start justify-center px-5 pt-10 pb-6 sm:items-center sm:px-10">
+    <div class="flex flex-col px-5 sm:px-10">
+      <main class="flex grow items-start justify-center pt-10 pb-6 sm:items-center">
         <div class="w-full max-w-md">
           <IcLogo class="mb-10 lg:hidden" :subtitle="false" />
           <slot />
         </div>
       </main>
       <!-- In a new tab, as in the forms: leaving one half filled would lose it. -->
-      <footer class="flex justify-end px-5 pb-5 sm:px-10">
+      <footer class="flex justify-end pb-5">
         <UButton
           to="/privacy"
           target="_blank"
