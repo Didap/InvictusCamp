@@ -55,7 +55,7 @@ export const PRIVACY_INTRO =
 export const PRIVACY_SUMMARY: string[] = [
   `Il titolare del trattamento, cioè chi decide come usare i dati, è la ${CONTROLLER.name}, che organizza Invictus Camp.`,
   'Raccogliamo quello che serve a organizzare il camp: i dati delle famiglie, dello staff, del v-team e di chi resta in contatto con noi.',
-  'I dati sulla salute li conserviamo solo con un consenso esplicito, che si può ritirare in ogni momento: in quel caso si cancellano.',
+  'I dati sulla salute li conserviamo solo con il consenso, che si può ritirare in ogni momento: in quel caso si cancellano. Staff e v-team tolgono i certificati che hanno caricato da «Documenti».',
   'Non vendiamo i dati, non li usiamo per pubblicità mirata e non abbiamo cookie di tracciamento.',
   'Puoi chiederci quando vuoi di vedere, correggere o cancellare i tuoi dati.',
 ]
@@ -127,7 +127,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Soggiorno e preferenze',
-            text: 'Come la famiglia ha conosciuto il camp, associazione di appartenenza, sessioni preferite, esigenze per l’alloggio, cane al seguito, scelta su foto e video e le altre risposte del modulo «Dati della famiglia».',
+            text: 'Come la famiglia ha conosciuto il camp, associazione di appartenenza, sessioni preferite, esigenze per l’alloggio, cane al seguito, scelta su foto e video e le altre risposte del modulo «Dati della famiglia». Un’esigenza per l’alloggio, come il bagno senza barriere architettoniche, può dire qualcosa sulla salute: la indica chi vuole, la legge chi organizza il camp e compare negli elenchi degli alloggi.',
           },
           {
             label: 'Salute, solo con il consenso',
@@ -226,7 +226,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         list: [
           'per i componenti di una famiglia, da chi ha aperto l’account;',
           'da chi organizza il camp, per esempio quando crea un account con un invito, corregge un dato, registra una risposta data al telefono, assegna un ruolo, un alloggio o un gruppo, o scrive una nota;',
-          'per i voti alle attività, dalle famiglie che rispondono al questionario;',
+          'per i voti alle attività, dalle famiglie che rispondono al questionario, anche quello del 2026, raccolto prima del gestionale;',
           'per i contatti, dagli elenchi raccolti agli eventi e negli anni passati.',
         ],
       },
@@ -339,7 +339,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Chi le legge',
-            text: 'Nel gestionale, la persona o la famiglia a cui si riferiscono e chi organizza il camp. I dettagli stanno in sezioni riservate: ogni volta che chi organizza il camp le apre, la lettura resta registrata. Fuori da lì chi organizza il camp vede solo l’età dei ragazzi e delle ragazze con patologia o disabilità, nell’elenco delle famiglie, e i certificati e le diagnosi, tra i documenti caricati.',
+            text: 'Nel gestionale, la persona o la famiglia a cui si riferiscono e chi organizza il camp. I dettagli stanno in sezioni riservate: ogni volta che chi organizza il camp le apre, la lettura resta registrata. Fuori da lì chi organizza il camp vede l’età dei ragazzi e delle ragazze con patologia o disabilità, nell’elenco delle famiglie, e i certificati e le diagnosi, tra i documenti caricati. Può anche cercare le famiglie per tipo di patologia o disabilità e scaricare l’elenco di quelle trovate: la ricerca e lo scaricamento restano registrati.',
           },
           {
             label: 'Durante la sessione',
@@ -351,7 +351,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Dove non compaiono',
-            text: 'Nelle email, negli elenchi delle famiglie da scaricare, nella liberatoria e nella scheda personale da firmare.',
+            text: 'Nelle email, nella liberatoria e nella scheda personale da firmare. Gli elenchi delle famiglie da scaricare non le riportano, anche quando sono il risultato di una ricerca per tipo di patologia o disabilità.',
           },
           {
             label: 'Emergenze',
@@ -372,7 +372,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         details: PHOTO_USE.options!.map(({ id, label }) => ({ label, text: PHOTO_WORDS[id as PhotoUse] })),
       },
       {
-        text: 'Il testo completo di ogni scelta è accanto alla domanda. La scelta fatta compare nella liberatoria da firmare, che raccoglie il consenso all’uso dell’immagine (art. 6, par. 1, lett. a, e art. 96 della legge 633/1941).',
+        text: 'Il testo completo di ogni scelta è accanto alla domanda, e vale quello. La scelta fatta compare nella liberatoria da firmare, che raccoglie il consenso all’uso dell’immagine (art. 6, par. 1, lett. a, e art. 96 della legge 633/1941).',
       },
       {
         text: 'La scelta si può cambiare quando si vuole in «Dati della famiglia»: vale da quel momento e prepariamo una nuova liberatoria. Una foto pubblicata sul web o sui social esce dal nostro controllo: se cambi idea smettiamo subito di usarla e la togliamo dai nostri canali, ma non possiamo fermare chi l’ha già ripresa.',
@@ -484,7 +484,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Questionari',
-            text: 'Finché esiste l’account della famiglia: con l’account si cancellano anche le risposte.',
+            text: 'Finché esiste l’account della famiglia: con l’account si cancellano anche le risposte. I risultati del 2026, raccolti prima del gestionale, non sono legati a un account: i commenti sono senza nome, le presenze e i voti alle attività portano il nome di chi le ha condotte.',
           },
           {
             label: 'Contatti',
