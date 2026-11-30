@@ -4,11 +4,11 @@
 // signature cancelled), as the families' releases (releases.ts). No health data in it: the answers of the section behind
 // the consent stay in the reserved section of the admin page. Explicit imports only, so the database tests can load it.
 import { and, eq, isNull } from 'drizzle-orm'
-import { FORMS, formText } from '../../shared/content/forms'
-import { joinSheetAnswers } from '../../shared/content/staff-form'
+import { formText } from '../../shared/content/forms'
+import { joinSheetAnswers, openSections } from '../../shared/content/staff-form'
 import type { FormDto } from '../../shared/types/forms'
 import type { StaffSheetDetail } from '../../shared/types/staff'
-import { inStaffArea, type UserStatus } from '../../shared/utils/constants'
+import { STAFF_TEAMS, inStaffArea, type UserStatus } from '../../shared/utils/constants'
 import { displayAnswer, fitAnswers, formQuestions } from '../../shared/utils/forms'
 import { formatDay, formatTown, fullName } from '../../shared/utils/format'
 import { documents, staffProfiles, users } from '../db/schema'
@@ -17,7 +17,7 @@ import { writeAudit } from './audit'
 import { sha256 } from './crypto'
 import type { DbOrTx } from './db'
 import { textPdf, type PdfBlock } from './pdf'
-import { getForm } from './questionnaires'
+import { getForm, getForms } from './questionnaires'
 import { signatureRequestEmails } from './signature-requests'
 import { createGeneratedDocument, setDocumentArchived } from './signatures'
 import { readSheet, type SheetProfile } from './staff-form'
@@ -67,7 +67,7 @@ function sheetSource(account: SheetAccount, form: FormDto, profile: SheetProfile
       ...(others.length ? { answers: Object.fromEntries(others) } : {}),
     }),
   )
-  return { account, sheet, modes, sections, given, form, digest, complete: !missing.length }
+  return { account, sheet, modes, sections, given, form, digest, missing }
 }
 
 /** The PDF: what the person filled in, and what the signature confirms. */
@@ -121,13 +121,9 @@ export async function staffSheetDetail(
 ): Promise<StaffSheetDetail> {
   const { profile, account } = input
   const to = profile.team === 'staff' ? 'volunteer' : 'staff'
-  const [form, other, current] = await Promise.all([
-    getForm(db, profile.team),
-    getForm(db, to),
-    sheetInForce(db, profile.userId),
-  ])
-  const { sheet, hidden, missing, healthQuestions } = readSheet(form, profile)
-  const reserved = new Set(healthQuestions.map(question => question.id))
+  const [forms, current] = await Promise.all([getForms(db, STAFF_TEAMS), sheetInForce(db, profile.userId)])
+  const [form, other] = [forms[profile.team], forms[to]]
+  const { sheet, hidden, missing } = readSheet(form, profile)
   // As setStaffTeam leaves it.
   const moved: SheetProfile = { ...profile, team: to, contractType: null }
   const source = sheetSource(account, other, moved)
@@ -135,19 +131,19 @@ export async function staffSheetDetail(
     sheet,
     answers: joinSheetAnswers(profile),
     form: {
-      sections: form.content.sections.filter(section => section.id !== FORMS[form.key].reserved),
+      sections: openSections(form.content.sections),
       retired: form.content.retired,
       texts: form.content.texts,
       fields: form.content.fields,
     },
-    hidden: hidden.filter(id => !reserved.has(id)),
+    hidden,
     missing,
     move: {
-      missing: readSheet(other, moved).missing,
+      missing: source.missing,
       sendsSheet:
         inStaffArea(profile.status) &&
         input.accountStatus !== 'disabled' &&
-        source.complete &&
+        !source.missing.length &&
         source.digest !== current?.digest,
     },
   }
@@ -184,7 +180,7 @@ export async function staffSheetDocument(
   if (source && current?.digest === source.digest) return []
   // The PDF in force no longer matches the sheet: it goes, and a new one comes while the sheet is complete.
   if (current) await setDocumentArchived(db, { documentId: current.id, archived: true, actor: input.actor })
-  if (!source?.complete) return []
+  if (!source || source.missing.length) return []
 
   const title = `Scheda personale · ${fullName(account)}`
   const { documentId, requestIds } = await createGeneratedDocument(db, input.uploadsDir, {

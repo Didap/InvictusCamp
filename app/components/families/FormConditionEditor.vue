@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { FormCondition, FormQuestion, FormRule } from '#shared/types/forms'
 import { FORM_RULE_OPS, type FormRuleOp } from '#shared/utils/constants'
-import { needsValues, opsFor, ruleChoices, ruleProblem } from '#shared/utils/forms'
+import { firstRule, needsValues, opsFor, ruleChoices, ruleProblem } from '#shared/utils/forms'
 import { MAX_CONDITION_RULES } from '#shared/schemas/questionnaires'
 
 // When a section, a question or an option of a form shows: always, or only for some answers. `sources` are the
@@ -13,15 +13,9 @@ const enums = useEnums()
 const sourceOf = (id: string) => props.sources.find(source => source.id === id)
 const sourceItems = computed(() => props.sources.map(({ id, short, label }) => ({ value: id, label: short ?? label })))
 
-function newRule(source: FormQuestion): FormRule {
-  const op = opsFor(source.type)[0]!
-  if (!needsValues(op)) return { question: source.id, op }
-  return { question: source.id, op, values: source.type === 'boolean' ? ['true'] : [] }
-}
-
 function toggle(on: boolean) {
   const last = props.sources.at(-1)
-  condition.value = on && last ? { match: 'all', rules: [newRule(last)] } : undefined
+  condition.value = on && last ? { match: 'all', rules: [firstRule(last)] } : undefined
 }
 function setRules(rules: FormRule[]) {
   condition.value = rules.length ? { match: condition.value?.match ?? 'all', rules } : undefined
@@ -31,14 +25,14 @@ function setRule(index: number, rule: FormRule) {
 }
 function setSource(index: number, id: string) {
   const source = sourceOf(id)
-  if (source) setRule(index, newRule(source))
+  if (source) setRule(index, firstRule(source))
 }
 function setOp(index: number, rule: FormRule, op: FormRuleOp) {
   setRule(index, needsValues(op) ? { ...rule, op, values: rule.values ?? [] } : { question: rule.question, op })
 }
 function addRule() {
   const last = props.sources.at(-1)
-  if (last) setRules([...condition.value!.rules, newRule(last)])
+  if (last) setRules([...condition.value!.rules, firstRule(last)])
 }
 function setMatch(match: FormCondition['match']) {
   condition.value = { ...condition.value!, match }

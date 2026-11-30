@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { FORMS } from '#shared/content/forms'
-import { FAMILY_FORMS, type FormKey, type FormListItem } from '#shared/types/forms'
+import { isFamilyForm, type FormListItem } from '#shared/types/forms'
 import { formatDateTime, plural } from '#shared/utils/format'
 
 // Every form the administration builds, each with its editor: those of the families (docs/spec.md 3.8) and the
 // personal sheets of staff and v-team (3.4).
 const { data: forms, error } = await useApiFetch<FormListItem[]>('/api/admin/forms')
 
-const isFamilyForm = (key: FormKey) => (FAMILY_FORMS as readonly FormKey[]).includes(key)
 const groups = computed(() => {
   const all = forms.value ?? []
   return [

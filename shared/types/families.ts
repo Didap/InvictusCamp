@@ -98,7 +98,7 @@ export interface OwnFamilyMember extends FamilyMemberDto {
 /** A member in the family's list: whether the card is still to complete, and whether its ID is uploaded. */
 export interface FamilyMemberCard extends OwnFamilyMember {
   toComplete: boolean
-  /** Required questions to answer: the gender on a card that has none, and those of the form of the cards after it changed. */
+  /** Required questions to answer: the gender on a card that has none, and those of the form of the card after it changed. */
   questionsToAnswer: number
   hasIdDocument: boolean
 }
@@ -173,7 +173,7 @@ export interface FamilyHomeDto {
   memberCount: number
   /** Cards created from the family data and not filled in yet. */
   cardsToComplete: number
-  /** Cards filled in with required questions to answer, after the form of the cards changed. */
+  /** Cards filled in with required questions to answer, after the form of the card changed. */
   cardsToUpdate: number
   healthConsent: boolean
   /** Documents waiting for the family's signature. */

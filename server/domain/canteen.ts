@@ -5,7 +5,7 @@
 import { eq, sql } from 'drizzle-orm'
 import { compositionGroupOf } from '../../shared/schemas/families'
 import type { CanteenDto } from '../../shared/types/canteen'
-import { byMemberForm } from '../../shared/types/forms'
+import { MEMBER_FORMS, byMemberForm } from '../../shared/types/forms'
 import {
   canteenLists,
   canteenNotCounted,
@@ -19,14 +19,14 @@ import { familyMembers, families, sessionFamilies, sessionStaff, staffProfiles, 
 import { sessionCsv } from './csv'
 import type { DbOrTx } from './db'
 import { sessionPdf, type PdfBlock } from './pdf'
-import { getForm, getMemberForms } from './questionnaires'
+import { getForms } from './questionnaires'
 import { activeStaff, findSession, holdingPlace } from './sessions'
 
 /** GET /api/admin/sessions/:id/canteen */
 export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenDto> {
   const [session, forms, members, staff] = await Promise.all([
     findSession(db, sessionId),
-    Promise.all([getMemberForms(db), getForm(db, 'staff'), getForm(db, 'volunteer')]),
+    getForms(db, [...MEMBER_FORMS, 'staff', 'volunteer']),
     db
       .select({
         familyId: families.id,
@@ -57,9 +57,9 @@ export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenD
       .where(activeStaff(sessionId)),
   ])
   // Each form names its options: a person's needs read as their own form has them.
-  const [cards, ...sheets] = forms
-  const lists = byMemberForm(key => canteenLists(cards[key].content.sections))
-  const [staffLists, volunteerLists] = sheets.map(form => canteenLists(form.content.sections))
+  const listsOf = (key: keyof typeof forms) => canteenLists(forms[key].content.sections)
+  const lists = byMemberForm(listsOf)
+  const sheetLists = { staff: listsOf('staff'), volunteer: listsOf('volunteer') }
   const people: CanteenPerson[] = [
     ...members.flatMap(row =>
       row.cardId && row.kind
@@ -78,7 +78,7 @@ export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenD
       name: fullName(row),
       info: row.info,
       foodSelectivity: null,
-      lists: row.team === 'volunteer' ? volunteerLists : staffLists,
+      lists: sheetLists[row.team ?? 'staff'],
     })),
   ]
   const volunteers = staff.filter(row => row.team === 'volunteer').length

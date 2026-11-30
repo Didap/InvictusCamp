@@ -161,14 +161,12 @@ const startsAgain = computed(
     !keepsAnswers(props.saved, { type: type.value, scale: { min: state.scaleMin, max: state.scaleMax } }),
 )
 /** The canteen lists these options with words of its own. */
-const withCanteen = computed(
-  () => !['family', 'feedback'].includes(props.formKey) && ['allergies', 'diet'].includes(state.id),
-)
+const withCanteen = computed(() => !!lock.value?.canteen)
 const people = computed(() => FORMS[props.formKey].people)
 const requiredHelp = computed(() =>
   props.reserved
     ? 'Le domande sulla salute sono sempre facoltative.'
-    : `Senza risposta ${people.value.one} non può ${props.formKey === 'feedback' ? 'inviare' : 'salvare'}.`,
+    : `Senza risposta ${people.value.one} non può ${FORMS[props.formKey].once ? 'inviare' : 'salvare'}.`,
 )
 /** The two limits in words: how many options a family can pick, or which numbers it can write. */
 const limitsHelp = computed(() => {

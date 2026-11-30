@@ -82,7 +82,7 @@ import { withdrawQueuedEmails } from './email-quota'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { CANCELLED_REQUEST } from './signatures'
 import { getForm, formView } from './questionnaires'
-import { readSheet, sheetMissingOf, sheetVersion } from './staff-form'
+import { profileOf, readSheet, sheetMissingOf, sheetVersion } from './staff-form'
 import { checkLabels, checkRoles } from './staff-labels'
 import { staffSheetDetail } from './staff-sheets'
 import { trainingInterestsOf } from './training'
@@ -168,13 +168,6 @@ const availabilitySession = {
   title: campSessions.title,
   startDate: campSessions.startDate,
   endDate: campSessions.endDate,
-}
-
-async function profileOf(db: DbOrTx, userId: string, options: { lock?: boolean } = {}): Promise<ProfileRow> {
-  const query = db.select().from(staffProfiles).where(eq(staffProfiles.userId, userId)).limit(1)
-  const [profile] = options.lock ? await query.for('update') : await query
-  if (!profile) throw createError({ statusCode: 404, message: 'Profilo staff non trovato' })
-  return profile
 }
 
 // ─── Contract and confirmation (derived, never stored) ─────────────────────────────────────────────

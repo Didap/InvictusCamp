@@ -3,14 +3,7 @@
 // saved (questions the code reads, kinds of answer) are in server/domain/questionnaires.ts.
 import { z } from 'zod'
 import { FORMS, formSources } from '../content/forms'
-import {
-  FIELD_MODES,
-  FORM_KEYS,
-  type FormCondition,
-  type FormKey,
-  type FormOption,
-  type FormQuestion,
-} from '../types/forms'
+import { FIELD_MODES, FORM_KEYS, type FormCondition, type FormOption, type FormQuestion } from '../types/forms'
 import { FORM_QUESTION_TYPES, FORM_RULE_OPS } from '../utils/constants'
 import { OTHER, conditionProblems, hasOptions, needsValues, pickable } from '../utils/forms'
 import { zRequiredText, zText, zWebAddress } from './common'
@@ -259,5 +252,3 @@ export const formSaveSchema = z
   })
 export type FormSaveInput = z.input<typeof formSaveSchema>
 export type FormSaveValues = z.output<typeof formSaveSchema>
-
-export type { FormKey }

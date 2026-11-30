@@ -2,7 +2,7 @@
 import type { FormQuestion } from '#shared/types/forms'
 import { YES_NO_ITEMS } from '#shared/utils/constants'
 import { OTHER, OTHER_LABEL, TEXT_MAX, pickLimits, scaleOf } from '#shared/utils/forms'
-import type { AnswerFields } from '~/utils/form-answers'
+import { QUESTION_UI, type AnswerFields } from '~/utils/form-answers'
 
 // One question of a form the administration builds, inside a UForm that shows its error by question id.
 // `fields` is filled in place.
@@ -88,7 +88,6 @@ function clear() {
   else if (type === 'scale') props.fields.numbers[id] = undefined
   else props.fields.texts[id] = ''
 }
-const TEXT_UI = { label: 'whitespace-pre-wrap', description: 'mb-2 max-w-prose whitespace-pre-wrap' }
 // A group is named by its legend: the label above does not reach the options.
 const GROUP_UI = { legend: 'sr-only', description: 'whitespace-pre-wrap' }
 // Options and answers are read in full: a long one takes more lines.
@@ -125,7 +124,7 @@ const columns = computed(() =>
     :required="question.required"
     :hint="question.required ? undefined : 'Facoltativo'"
     :eager-validation="question.type === 'text' || question.type === 'textarea'"
-    :ui="TEXT_UI"
+    :ui="QUESTION_UI"
   >
     <FamiliesFormLink v-if="link" :link="link" class="mb-3" />
     <UInput

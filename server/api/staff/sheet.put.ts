@@ -1,9 +1,8 @@
-import { eq } from 'drizzle-orm'
 import { getForm, requireRevision } from '#server/domain/questionnaires'
 import { sheetModes, staffSheetFormSchema } from '#shared/schemas/staff'
 import type { StaffSheetSaved } from '#shared/types/staff'
 import { savedSheet } from '../../domain/staff'
-import { requireSheetVersion, saveStaffSheet } from '../../domain/staff-form'
+import { profileOf, requireSheetVersion, saveStaffSheet } from '../../domain/staff-form'
 
 /**
  * Saves the personal sheet: the personal data and the answers to the form of the person's team, the health ones with
@@ -27,8 +26,7 @@ export default defineEventHandler(async (event): Promise<StaffSheetSaved> => {
     const values = { sheet, answers, consent, formRevision, version }
     await saveStaffSheet(tx, { userId: user.id, team: profile.team, values, actor })
     const emails = await staffSheetChanged(tx, user.id, actor)
-    const [row] = await tx.select().from(tables.staffProfiles).where(eq(tables.staffProfiles.userId, user.id))
-    return { saved: await savedSheet(tx, row!), emails }
+    return { saved: await savedSheet(tx, await profileOf(tx, user.id)), emails }
   })
   await deliver(emails)
   return saved

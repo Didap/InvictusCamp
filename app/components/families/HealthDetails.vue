@@ -3,7 +3,7 @@ import { joinMemberAnswers } from '#shared/content/member-form'
 import type { MemberHealth } from '#shared/types/families'
 import type { FormContent } from '#shared/types/forms'
 
-// The health data of one member (special category data), the answers to the form of the cards: only inside the
+// The health data of one member (special category data), the answers to the form of the card: only inside the
 // reserved section of the admin record, never in lists. `name` fills in {nome} in the titles.
 const props = defineProps<{
   health: MemberHealth & { hiddenQuestions: string[] }

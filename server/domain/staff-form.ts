@@ -9,6 +9,7 @@ import {
   HEALTH_SECTION,
   joinHealthAnswers,
   joinSheetAnswers,
+  openSections,
   splitHealthAnswers,
   splitSheetAnswers,
 } from '../../shared/content/staff-form'
@@ -25,8 +26,10 @@ import type { StaffTeam } from '../../shared/utils/constants'
 import {
   fitAnswers,
   formQuestions,
+  hiddenQuestionIds,
+  keptAnswers,
   missingRequiredQuestions,
-  normalizeFormAnswers,
+  questionIds,
   visibleSections,
 } from '../../shared/utils/forms'
 import { changedKeys, sameContent } from '../../shared/utils/plain'
@@ -58,21 +61,20 @@ const shownSections = (form: FormDto, sheet: Partial<StaffSheet>, answers: FormA
 export function readSheet(form: FormDto, profile: SheetProfile) {
   const sheet = staffSheetOf(profile)
   const modes = sheetModes(profile.team, form.content)
-  const inForm = new Set(formQuestions(form.content.sections).map(question => question.id))
+  const inForm = questionIds(form.content.sections)
   const stored = { answers: joinSheetAnswers(profile), health: joinHealthAnswers(profile) }
   const sections = shownSections(form, sheet, { ...stored.answers, ...stored.health })
-  const shown = new Set(formQuestions(sections).map(question => question.id))
-  const questions = formQuestions(sections.filter(section => section.id !== HEALTH_SECTION))
+  const open = openSections(sections)
+  const questions = formQuestions(open)
   const label = (id: string) => formText(form.key, form.content.texts, id).label
   return {
     sheet,
     modes,
-    /** The sections shown before the one of health data, and its questions. */
-    sections: sections.filter(section => section.id !== HEALTH_SECTION),
-    healthQuestions: formQuestions(sections.filter(section => section.id === HEALTH_SECTION)),
+    /** The sections shown before the one of health data. */
+    sections: open,
     answers: pick(stored.answers, id => inForm.has(id)),
     health: pick(stored.health, id => inForm.has(id)),
-    hidden: [...inForm].filter(id => !shown.has(id)),
+    hidden: hiddenQuestionIds(form.content.sections, sections),
     missing: [
       ...sheetFieldsMissing(sheet, modes).map(label),
       ...missingRequiredQuestions(fitAnswers(stored.answers, questions), questions).map(
@@ -115,15 +117,16 @@ export function requireSheetVersion(profile: SheetProfile, version: unknown): vo
 
 // ─── Saving ────────────────────────────────────────────────────────────────────────────────────────
 
-async function lockedProfile(db: DbOrTx, userId: string): Promise<SheetProfile> {
-  const [profile] = await db.select().from(staffProfiles).where(eq(staffProfiles.userId, userId)).limit(1).for('update')
+export async function profileOf(db: DbOrTx, userId: string, options: { lock?: boolean } = {}): Promise<SheetProfile> {
+  const query = db.select().from(staffProfiles).where(eq(staffProfiles.userId, userId)).limit(1)
+  const [profile] = options.lock ? await query.for('update') : await query
   if (!profile) throw new DomainError(404, 'Profilo staff non trovato')
   return profile
 }
 
 /** The stored answers to keep in a save: to the questions taken out, and to the form of the other team. */
 const outside = (form: FormDto, stored: FormAnswers): FormAnswers => {
-  const inForm = new Set(formQuestions(form.content.sections).map(question => question.id))
+  const inForm = questionIds(form.content.sections)
   return pick(stored, id => !inForm.has(id))
 }
 
@@ -138,7 +141,7 @@ export async function saveStaffSheet(
   const { values, actor, userId } = input
   // The form first, then the row: two saves at once (two tabs) each compare with what the other left.
   const form = await getForm(db, input.team, 'share')
-  const before = await lockedProfile(db, userId)
+  const before = await profileOf(db, userId, { lock: true })
   requireSheetVersion(before, values.version)
   requireRevision(form, values.formRevision)
 
@@ -176,7 +179,7 @@ export async function saveStaffSheet(
   const healthQuestions = questions.filter(question => reserved.has(question.id))
   await saveHealth(db, before, {
     answers: health,
-    stored: normalizeFormAnswers(fitAnswers(storedHealth, healthQuestions), healthQuestions).answers,
+    stored: keptAnswers(storedHealth, healthQuestions),
     consent: values.consent,
     kept: outside(form, storedHealth),
     actor,
@@ -188,7 +191,7 @@ export async function saveStaffSheet(
  * several answers, an option taken out) does not make the sheet another one to sign.
  */
 function untouched(stored: FormAnswers, given: FormAnswers, questions: FormQuestion[]): FormAnswers {
-  const before = normalizeFormAnswers(fitAnswers(stored, questions), questions).answers
+  const before = keptAnswers(stored, questions)
   const same = questions.filter(({ id }) => Object.hasOwn(stored, id) && sameContent(before[id], given[id]))
   return { ...given, ...Object.fromEntries(same.map(({ id }) => [id, stored[id]!])) }
 }
@@ -233,7 +236,7 @@ async function auditHealth(db: DbOrTx, profile: SheetProfile, data: Record<strin
 
 /** Deletes the health answers, those to questions taken out too, and withdraws the consent at once. */
 export async function withdrawHealth(db: DbOrTx, input: { userId: string; actor: Actor }): Promise<void> {
-  const before = await lockedProfile(db, input.userId)
+  const before = await profileOf(db, input.userId, { lock: true })
   const fields = Object.keys(joinHealthAnswers(before))
   if (fields.length || before.usefulInfoConsentAt) {
     await writeHealth(db, before, null)
@@ -245,8 +248,7 @@ export async function withdrawHealth(db: DbOrTx, input: { userId: string; actor:
 
 /** The health answers as the administration reads them: with the questions, those taken out and their answers too. */
 export async function staffHealthDetail(db: DbOrTx, userId: string): Promise<StaffHealthDetail> {
-  const [profile] = await db.select().from(staffProfiles).where(eq(staffProfiles.userId, userId)).limit(1)
-  if (!profile) throw new DomainError(404, 'Profilo staff non trovato')
+  const profile = await profileOf(db, userId)
   const form = await getForm(db, profile.team)
   return {
     answers: profile.usefulInfoConsentAt ? joinHealthAnswers(profile) : {},

@@ -9,7 +9,7 @@ import {
 } from '#shared/schemas/families'
 import type { FamilyListItem, FamilyListResponse } from '#shared/types/families'
 import type { FormDto } from '#shared/types/forms'
-import { formQuestions } from '#shared/utils/forms'
+import { everyOption, formQuestions } from '#shared/utils/forms'
 import { formatAges, formatDayRange, fullName, plural } from '#shared/utils/format'
 
 // The families of the camp for the administration: search, filters (questionnaire, region and province,
@@ -100,8 +100,7 @@ const disabilityItems = allOf(DISABILITY_COUNT_FILTERS, 'Tutti/e')
 const { data: guestForm } = useApiFetch<FormDto>('/api/admin/forms/youngWithCondition', { lazy: true })
 const conditionItems = computed(() => {
   const question = formQuestions(guestForm.value?.content.sections ?? []).find(item => item.id === 'conditions')
-  const options = [...(question?.options ?? []), ...(question?.retiredOptions ?? [])]
-  return allOf(options.map(({ id, label }) => ({ value: id, label })))
+  return allOf(everyOption(question).map(({ id, label }) => ({ value: id, label })))
 })
 const ageItems = allOf(GUEST_AGE_FILTERS, 'Tutti/e')
 const membersItems = allOf(

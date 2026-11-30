@@ -26,5 +26,5 @@ export function useFormAnswers(input: {
   const problems = (): FormError[] =>
     formProblems(answers(), questions.value).map(({ question, message }) => ({ name: question.id, message }))
 
-  return { fields, typed, visible, questions, load, answers, problems }
+  return { fields, typed, visible, load, answers, problems }
 }

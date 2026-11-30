@@ -20,6 +20,8 @@ export const byMemberForm = <T>(of: (key: MemberFormKey) => T): Record<MemberFor
 /** The forms of the families (/admin/famiglie/moduli). */
 export const FAMILY_FORMS = ['family', ...MEMBER_FORMS, 'feedback'] as const
 /** All of them: the families' and the sheets of the teams, by the id of the team. */
+/** Whether a form is of the families, not the sheet of a team. */
+export const isFamilyForm = (key: FormKey): boolean => (FAMILY_FORMS as readonly FormKey[]).includes(key)
 export const FORM_KEYS = [...FAMILY_FORMS, 'staff', 'volunteer'] as const
 export type FormKey = (typeof FORM_KEYS)[number]
 /** Whether a form is the card of a member. */

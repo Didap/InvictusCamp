@@ -6,7 +6,7 @@ import type { UsefulInfo } from '../types/domain'
 import type { FormOption, FormSection } from '../types/forms'
 import { OF_TEAM } from './constants'
 import { andList, formatDayRange, plural } from './format'
-import { OTHER, formQuestions } from './forms'
+import { OTHER, everyOption, formQuestions } from './forms'
 
 /** Someone who eats at the camp in the session: a member of a family holding a place, or of the staff. */
 export interface CanteenPerson {
@@ -53,7 +53,9 @@ export function canteenLists(sections: readonly FormSection[] = []): CanteenList
   const questions = formQuestions(sections)
   const ofForm = (id: string): CanteenNeed[] => {
     const question = questions.find(item => item.id === id)
-    return [...(question?.options ?? []), ...(question?.retiredOptions ?? [])].filter(option => !option.alone).map(need)
+    return everyOption(question)
+      .filter(option => !option.alone)
+      .map(need)
   }
   return {
     allergies: merged(ofForm('allergies'), ALLERGIES),
