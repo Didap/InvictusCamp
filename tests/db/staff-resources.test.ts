@@ -379,10 +379,25 @@ describe('the families', () => {
     expect(await statusOf(rules.id, pending.id)).toBe('cancelled')
     expect(await statusOf(rules.id, signer.id)).toBe('signed')
 
+    // The audit names the teams that were asked, when it was teams.
+    const assigned = async () =>
+      (
+        await db
+          .select({ data: t.auditLog.data })
+          .from(t.auditLog)
+          .where(and(eq(t.auditLog.action, 'signature.assign'), eq(t.auditLog.entityId, rules.id)))
+          .orderBy(t.auditLog.createdAt)
+      ).map(entry => entry.data)
+    expect(await assigned()).toEqual([
+      { target: 'all_families', sessionId: null, created: 2 },
+      { target: 'all_staff', teams: ['staff'], sessionId: null, created: 1 },
+    ])
+
     // Back to them: the staff is let off, who signed already is not asked again.
     const back = await set(rules.id, 'family', 'accept')
     expect(back.result).toMatchObject({ asked: { recipients: 2, created: 1 }, cancelled: 1 })
     expect(back.messages.map(m => m.to)).toEqual([pending.email])
+    expect((await assigned()).at(-1)).toEqual({ target: 'all_families', sessionId: null, created: 1 })
     expect(await statusOf(rules.id, staff.id)).toBe('cancelled')
 
     // Assigned by hand to someone of the staff: theirs, whatever the families have to do, and whatever their team.
@@ -408,6 +423,7 @@ describe('the families', () => {
       (await assignDocument(db, ctx, { documentId: document.id, target, dryRun: true, actor })).result.recipients
     expect(await recipients({ type: 'all_families' })).toBe(1)
     expect(await recipients({ type: 'all_staff' })).toBe(0)
+    expect(await recipients({ type: 'all_staff', teams: ['staff', 'volunteer'] })).toBe(0)
     expect(await recipients({ type: 'session_staff', sessionId: session.id })).toBe(0)
     expect(await recipients({ type: 'users', userIds: [staff.id, parent.id] })).toBe(2)
     expect((await listDocuments(db)).find(item => item.id === document.id)).toMatchObject({
@@ -458,6 +474,9 @@ describe('assigning to the staff', () => {
     expect((await assign({ type: 'all_staff', teams: ['volunteer'] })).result.recipients).toBe(1)
     await set(document.id, 'staff', 'consult')
     expect((await assign({ type: 'all_staff' })).result.recipients).toBe(1)
+    // A team that does not see it is not asked, not even by its name.
+    expect((await assign({ type: 'all_staff', teams: ['volunteer'] })).result.recipients).toBe(0)
+    expect((await assign({ type: 'all_staff', teams: ['staff', 'volunteer'] })).result.recipients).toBe(1)
     // Chosen one by one, it is the administration's choice.
     expect((await assign({ type: 'users', userIds: [staff.id, volunteer.id] })).result.recipients).toBe(2)
 

@@ -139,7 +139,8 @@ export async function setStaffResource(
     ? await assignDocument(db, input.ctx, {
         documentId: document.id,
         // Families and teams never see the same resource: one target says it all.
-        target: teams.length ? { type: 'all_staff', teams } : { type: 'all_families' },
+        target: { type: teams.length ? 'all_staff' : 'all_families' },
+        teams: teams.length ? teams : undefined,
         dryRun,
         actor: input.actor,
       })

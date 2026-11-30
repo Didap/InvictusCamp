@@ -11,7 +11,7 @@ const props = defineProps<{ endpoint: '/api/staff/resources' | '/api/family/reso
 
 const api = useApi()
 const { label } = useEnums()
-const { data } = await useApiFetch<MyResource[]>(props.endpoint)
+const { data, error, refresh } = await useApiFetch<MyResource[]>(props.endpoint)
 const resources = computed(() => data.value ?? [])
 /** Each one to accept with what the person sees: when they accepted it, or the button to open it. */
 const toAccept = computed(() =>
@@ -39,6 +39,8 @@ async function open(r: MyResource) {
     await navigateTo(`/firma/${requestId}`)
   } catch (error) {
     notifyError(error)
+    // It may be no longer theirs.
+    await refresh()
   } finally {
     opening.value = null
   }
@@ -46,7 +48,16 @@ async function open(r: MyResource) {
 </script>
 
 <template>
-  <div v-if="data">
+  <UAlert
+    v-if="error"
+    color="error"
+    variant="subtle"
+    icon="i-lucide-circle-alert"
+    title="Non riesco a caricare le risorse"
+    :description="apiErrorMessage(error)"
+    :actions="[{ label: 'Riprova', color: 'error', variant: 'outline', onClick: () => refresh() }]"
+  />
+  <div v-else-if="data">
     <UEmpty
       v-if="!resources.length"
       icon="i-lucide-library"
@@ -70,7 +81,7 @@ async function open(r: MyResource) {
           :key="r.id"
           class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3"
         >
-          <div class="min-w-0 space-y-1">
+          <div class="min-w-0 space-y-1 break-words">
             <p class="font-semibold text-highlighted">{{ r.title }}</p>
             <p class="text-sm text-muted">{{ label('documentCategory', r.category) }}</p>
             <DocumentsResourceSource :id="r.id" :source="r" />
@@ -93,7 +104,7 @@ async function open(r: MyResource) {
 
     <IcSection v-if="toConsult.length" title="Da consultare" description="Documenti e link sempre a disposizione.">
       <ul class="divide-y divide-default rounded-lg border border-default bg-elevated">
-        <li v-for="r in toConsult" :key="r.id" class="space-y-1 px-4 py-3">
+        <li v-for="r in toConsult" :key="r.id" class="space-y-1 px-4 py-3 break-words">
           <p class="font-semibold text-highlighted">{{ r.title }}</p>
           <p class="text-sm text-muted">{{ label('documentCategory', r.category) }}</p>
           <DocumentsResourceSource :id="r.id" :source="r" />

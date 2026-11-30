@@ -482,23 +482,38 @@ export async function resolveAssignees(
   return [...new Set(rows.map(row => row.id))]
 }
 
+/** The teams a staff target is kept to: the ones it names, if any, among those that see the resource. */
+function teamsOf(target: AssignTarget, visibility: ResourceVisibility | null): readonly StaffTeam[] | undefined {
+  if (target.type !== 'all_staff' && target.type !== 'session_staff') return undefined
+  const named = target.type === 'all_staff' ? target.teams : undefined
+  const visible = visibility ? VISIBLE_TEAMS[visibility] : undefined
+  return named && visible ? named.filter(team => visible.includes(team)) : (named ?? visible)
+}
+
 /**
  * Assigns a document to a target: one request per person (idempotent, cancelled ones reopen) and one
  * email per new request. `dryRun` only counts, for the confirmation ("Partiranno N email"). The staff, or the staff of
- * a session, of a resource one team sees are the people of that team; chosen people are always the administration's.
+ * a session, of a resource one team sees are the people of that team (`teams`: of those that are about to); chosen
+ * people are always the administration's.
  */
 export async function assignDocument(
   db: DbOrTx,
   ctx: EmailContext,
-  input: { documentId: string; target: AssignTarget; dueDate?: string | null; dryRun?: boolean; actor: Actor },
+  input: {
+    documentId: string
+    target: AssignTarget
+    teams?: readonly StaffTeam[]
+    dueDate?: string | null
+    dryRun?: boolean
+    actor: Actor
+  },
 ): Promise<{ result: AssignResult; messages: EmailMessage[] }> {
   if (input.target.type === 'all_staff' && !input.dryRun) await lockTeams(db)
   const document = await requireDocument(db, input.documentId, 'share')
   if (document.archivedAt) throw fail(409, 'La risorsa è archiviata: ripristinala prima di assegnarla')
   assertNotGenerated(document)
   if (input.dueDate && input.dueDate < todayIso()) throw fail(400, 'La scadenza non può essere nel passato')
-  const named = input.target.type === 'all_staff' ? input.target.teams : undefined
-  const teams = named ?? (document.visibility ? VISIBLE_TEAMS[document.visibility] : undefined)
+  const teams = input.teams ?? teamsOf(input.target, document.visibility)
   const userIds = await resolveAssignees(db, input.target, teams)
   const existing = userIds.length
     ? await db
@@ -535,7 +550,7 @@ export async function assignDocument(
       action: 'signature.assign',
       entityType: 'document',
       entityId: document.id,
-      data: { target: input.target.type, ...(teams?.length ? { teams } : {}), sessionId, created: created.length },
+      data: { target: input.target.type, ...(teams ? { teams } : {}), sessionId, created: created.length },
       ip: input.actor.ip,
     })
   }

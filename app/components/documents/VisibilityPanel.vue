@@ -40,8 +40,14 @@ async function focusChoices() {
   choices.value?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
 }
 let saved = false
+// One source each: another action that only refreshes the page leaves the choice as it is.
 watch(
-  () => [props.document.id, props.document.visibility, props.document.staffResource, props.document.archivedAt],
+  [
+    () => props.document.id,
+    () => props.document.visibility,
+    () => props.document.staffResource,
+    () => props.document.archivedAt,
+  ],
   () => {
     reset()
     if (saved) focusChoices()
@@ -64,14 +70,17 @@ const archived = computed(() => Boolean(props.document.archivedAt))
 useLeaveGuard(dirty, 'a chi vede la risorsa')
 
 const saving = ref(false)
+let asking = false
 async function save() {
-  if (saving.value) return
-  saving.value = true
+  // Not «saving» until it is confirmed: the button keeps the focus, for when the confirmation is refused.
+  if (asking) return
+  asking = true
   const url: string = `/api/admin/documents/${props.document.id}/staff-resource`
   const body = { ...next.value }
   try {
     const preview = await api<VisibilityResult>(url, { method: 'PUT', body: { ...body, dryRun: true } })
     if (!(await confirmed(preview))) return
+    saving.value = true
     const result = await api<VisibilityResult>(url, { method: 'PUT', body })
     notifySuccess(done(), outcome(result))
     saved = true
@@ -80,6 +89,7 @@ async function save() {
     notifyError(error)
   } finally {
     saving.value = false
+    asking = false
   }
 }
 

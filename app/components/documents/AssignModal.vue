@@ -101,14 +101,14 @@ const typeItems = computed(() => {
       label: props.sessionId ? 'Lo staff della sessione' : 'Lo staff di una sessione',
       description: 'Chi ha accettato la convocazione.',
     },
-  ]
+    // Of a resource of the families there is no staff to choose.
+  ].filter(({ value }) => value !== 'session_staff' || staffItems.value.length)
   if (props.sessionId) return session
   return [
     { value: 'users', label: 'Persone scelte', description: 'Famiglie o membri dello staff, uno per uno.' },
     { value: 'all_families', label: 'Tutte le famiglie', description: 'Ogni account famiglia attivo.' },
     ...staffItems.value,
-    // Of a resource of the families there is no staff to choose.
-    ...session.filter(({ value }) => value !== 'session_staff' || staffItems.value.length),
+    ...session,
   ]
 })
 
