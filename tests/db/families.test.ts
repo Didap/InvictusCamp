@@ -37,6 +37,7 @@ const child = (values: Partial<MemberInput> = {}): MemberInput => ({
   firstName: 'Matteo',
   lastName: 'Prova',
   birthDate: '2015-04-12',
+  gender: 'male',
   relationship: 'sibling',
   kind: 'young',
   isReferent: false,

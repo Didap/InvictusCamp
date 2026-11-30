@@ -69,7 +69,14 @@ describe('staff registration', () => {
 })
 
 describe('family member', () => {
-  const adult = { firstName: 'Anna', lastName: 'Rossi', relationship: 'parent', kind: 'adult', birthDate: '1985-03-02' }
+  const adult = {
+    firstName: 'Anna',
+    lastName: 'Rossi',
+    relationship: 'parent',
+    kind: 'adult',
+    birthDate: '1985-03-02',
+    gender: 'female',
+  }
   const young = { ...adult, firstName: 'Luca', relationship: 'sibling', kind: 'young', birthDate: '2015-04-12' }
   const details = Object.fromEntries(DISABILITY_CHOICES.map(field => [field.key, [field.options[0].value]]))
 

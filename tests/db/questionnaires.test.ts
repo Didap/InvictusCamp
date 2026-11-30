@@ -434,6 +434,7 @@ describe('member cards form', () => {
       firstName: 'Matteo',
       lastName: 'Prova',
       birthDate: '2015-04-01',
+      gender: 'male',
       kind: 'young',
       health: { hasDisability: true, ...health },
       ...extra,
@@ -516,6 +517,7 @@ describe('member cards form', () => {
         firstName: 'Anna',
         lastName: 'Prova',
         birthDate: '1980-04-01',
+        gender: 'female',
         kind: 'adult',
         relationship: 'parent',
         health: { hasDisability: false, disability: DETAILS, answers: { crises: 'no', size: 'S' } },
@@ -539,6 +541,44 @@ describe('member cards form', () => {
     expect(JSON.stringify(own.form)).not.toContain('canteen')
     const home = await familyHome(db, { userId: user.id, firstName: 'Anna', familyId: family.id })
     expect(home.cardsToUpdate).toBe(2)
+  })
+
+  it('asks the gender of everyone, also without the consent and of the cards filled in before it', async () => {
+    const { user, family } = await confirmedFamily()
+    const actor = { userId: user.id, ip: null }
+    const fields = {
+      firstName: 'Anna',
+      lastName: 'Prova',
+      birthDate: '1980-04-01',
+      kind: 'adult',
+      relationship: 'parent',
+    }
+    expect(memberSchema.safeParse(fields).error!.issues.map(issue => [issue.path[0], issue.message])).toEqual([
+      ['gender', 'Scegli il genere'],
+    ])
+    expect(memberSchema.safeParse({ ...fields, gender: 'f' }).success).toBe(false)
+    const member = await addFamilyMember(db, {
+      familyId: family.id,
+      member: memberSchema.parse({ ...fields, gender: 'other' }),
+      actor,
+    })
+    expect(member).toMatchObject({ gender: 'other', health: null })
+    const cardOf = async () => (await ownFamilyMembers(db, family.id)).members.find(item => item.id === member.id)!
+    expect(await cardOf()).toMatchObject({ toComplete: false, questionsToAnswer: 0 })
+
+    // A card filled in before: complete as it was, with a question to answer.
+    await db.update(t.familyMembers).set({ gender: null }).where(eq(t.familyMembers.id, member.id))
+    expect(await cardOf()).toMatchObject({ toComplete: false, questionsToAnswer: 1 })
+    const home = async () => familyHome(db, { userId: user.id, firstName: 'Anna', familyId: family.id })
+    const before = (await home()).cardsToUpdate
+    await updateFamilyMember(db, {
+      familyId: family.id,
+      memberId: member.id,
+      member: memberSchema.parse({ ...fields, gender: 'female', isReferent: true }),
+      actor,
+    })
+    expect(await cardOf()).toMatchObject({ gender: 'female', questionsToAnswer: 0 })
+    expect((await home()).cardsToUpdate).toBe(before - 1)
   })
 
   it('keeps the answers to a question taken out of the cards', async () => {

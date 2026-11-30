@@ -440,6 +440,7 @@ function toMember(row: MemberRow): FamilyMemberDto {
     firstName: row.firstName,
     lastName: row.lastName,
     birthDate: row.birthDate,
+    gender: row.gender,
     relationship: row.relationship,
     kind: row.kind,
     isReferent: row.isReferent,
@@ -531,16 +532,21 @@ export async function ownFamilyMembers(db: DbOrTx, familyId: string): Promise<Fa
     members: rows.map(row => ({
       ...ownMember(row, consent),
       toComplete: isCardToComplete(row),
-      questionsToAnswer: consent ? cardQuestions(form, row) : 0,
+      questionsToAnswer: cardQuestions(form, row, consent),
       hasIdDocument: withId.has(row.id),
     })),
     form: formView(form),
   }
 }
 
-/** The required questions a card already filled in still has to answer, after the form of the cards changed. */
-function cardQuestions(form: FormDto, row: MemberRow): number {
-  return isCardToComplete(row) ? 0 : toAnswer(form, joinMemberAnswers(healthOf(row)), memberContext(row))
+/**
+ * The required questions a card already filled in still has to answer: the gender, asked later than the others, and
+ * (with the consent) those of the form of the cards, after it changed.
+ */
+function cardQuestions(form: FormDto, row: MemberRow, consent: boolean): number {
+  if (isCardToComplete(row)) return 0
+  const asked = consent ? toAnswer(form, joinMemberAnswers(healthOf(row)), memberContext(row)) : 0
+  return asked + (row.gender ? 0 : 1)
 }
 
 function consentRequired() {
@@ -617,6 +623,7 @@ export async function addFamilyMember(
       firstName: input.member.firstName,
       lastName: input.member.lastName,
       birthDate: input.member.birthDate,
+      gender: input.member.gender,
       relationship: relationshipOf(input.member, health.hasDisability),
       kind: input.member.kind,
       isReferent: input.member.isReferent,
@@ -662,6 +669,7 @@ export async function updateFamilyMember(
       firstName: input.member.firstName,
       lastName: input.member.lastName,
       birthDate: input.member.birthDate,
+      gender: input.member.gender,
       relationship: relationshipOf(input.member, after.hasDisability),
       kind: input.member.kind,
       isReferent: input.member.isReferent,
@@ -987,8 +995,9 @@ export async function familyHome(
       .limit(1),
     // Only a family that confirmed its data can have questions left after a change of the form.
     family.formStatus === 'submitted' ? getForm(db, 'family') : null,
-    family.formStatus === 'submitted' && family.healthDataConsentAt ? getForm(db, 'member') : null,
+    family.formStatus === 'submitted' ? getForm(db, 'member') : null,
   ])
+  const consent = Boolean(family.healthDataConsentAt)
   const memberRows = memberForm ? await listMemberRows(db, family.id) : []
   return {
     firstName: input.firstName,
@@ -999,7 +1008,7 @@ export async function familyHome(
       : 0,
     memberCount: cards.length,
     cardsToComplete: cards.filter(isCardToComplete).length,
-    cardsToUpdate: memberForm ? memberRows.filter(row => cardQuestions(memberForm, row) > 0).length : 0,
+    cardsToUpdate: memberForm ? memberRows.filter(row => cardQuestions(memberForm, row, consent) > 0).length : 0,
     healthConsent: Boolean(family.healthDataConsentAt),
     pendingSignatures: signatures?.total ?? 0,
     nextSession: next ?? null,
