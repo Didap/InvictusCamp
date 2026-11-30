@@ -8,6 +8,7 @@ import type { UsefulInfo } from '../types/domain'
 import {
   FAMILY_FORM_STATUSES,
   GUEST_AGE,
+  MEMBER_GENDERS,
   MEMBER_KINDS,
   MEMBER_RELATIONSHIPS,
   PERSONAL_DOCUMENT_CATEGORIES,
@@ -178,13 +179,14 @@ export const memberHealthSchema = z.object({
 })
 
 /**
- * A member of the family; everyone's birth date is required. `health` is accepted only with the consent;
+ * A member of the family; everyone's birth date and gender are required. `health` is accepted only with the consent;
  * when absent it stays as it is.
  */
 const memberFields = z.object({
   firstName: zPersonName,
   lastName: zPersonName,
   birthDate: zBirthDate,
+  gender: z.enum(MEMBER_GENDERS, { error: 'Scegli il genere' }),
   /** Null for the young person with a condition: everyone else's relationship is to them. */
   relationship: z.enum(MEMBER_RELATIONSHIPS, { error: 'Scegli il legame di parentela' }).nullable().optional(),
   kind: z.enum(MEMBER_KINDS, { error: 'Indica se è un adulto o un ragazzo o ragazza' }),

@@ -127,6 +127,7 @@ const MEMBER_TEXTS: FixedText[] = [
   { id: 'firstName', group: 'Dati della persona', label: 'Nome' },
   { id: 'lastName', group: 'Dati della persona', label: 'Cognome' },
   { id: 'birthDate', group: 'Dati della persona', label: 'Data di nascita' },
+  { id: 'gender', group: 'Dati della persona', label: 'Genere', withHelp: true },
   {
     id: 'relationship',
     name: 'Legame di parentela ({nome} è il ragazzo o la ragazza con patologia)',
@@ -259,6 +260,12 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
       { id: '@withCondition', label: 'Ha una patologia o disabilità', type: 'boolean' },
       { id: '@age', label: 'Età', type: 'number', min: 0 },
       {
+        id: '@gender',
+        label: 'Genere',
+        type: 'select',
+        options: Object.entries(ENUM_META.memberGender).map(([id, { label }]) => ({ id, label })),
+      },
+      {
         id: '@relationship',
         label: 'Legame di parentela',
         type: 'select',
@@ -363,6 +370,7 @@ export function memberContext(member: {
   kind?: MemberKind | null
   hasDisability: boolean
   birthDate?: string | null
+  gender?: string | null
   relationship?: string | null
   isReferent?: boolean
 }): FormContext {
@@ -372,6 +380,7 @@ export function memberContext(member: {
     '@kind': member.kind,
     '@withCondition': member.kind === 'young' && member.hasDisability,
     '@age': age,
+    '@gender': member.gender || undefined,
     '@relationship': member.relationship || undefined,
     '@isReferent': member.isReferent ?? false,
   })

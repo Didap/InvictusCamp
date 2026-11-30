@@ -65,7 +65,7 @@ async function idUploaded() {
 const title = (member: OwnFamilyMember) => memberName(member, members.value)
 
 function summary(member: OwnFamilyMember): string {
-  return isEmptyCard(member) ? 'Scheda da compilare: nome, parentela, data di nascita' : memberLine(member)
+  return isEmptyCard(member) ? 'Scheda da compilare: nome, genere, parentela, data di nascita' : memberLine(member)
 }
 
 async function remove(member: OwnFamilyMember) {
@@ -141,7 +141,7 @@ async function remove(member: OwnFamilyMember) {
                 color="warning"
                 variant="subtle"
                 icon="i-lucide-message-circle-question"
-                :label="plural(member.questionsToAnswer, 'domanda nuova', 'domande nuove')"
+                :label="plural(member.questionsToAnswer, 'domanda a cui rispondere', 'domande a cui rispondere')"
               />
             </p>
             <p class="text-sm text-muted">{{ summary(member) }}</p>

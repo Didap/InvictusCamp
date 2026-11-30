@@ -535,6 +535,13 @@ const DEMO_USEFUL_INFO: (UsefulInfo | null)[] = [
   { allergies: ['nuts'], notes: 'Porta con sé l’autoiniettore (esempio).' },
 ]
 
+/** The invented people of the demo families that are men. */
+const DEMO_MEN = new Set(
+  'Antonio Davide Gabriele Giuseppe Leonardo Luca Matteo Michele Nicola Pietro Riccardo Salvatore Samuele Tommaso'.split(
+    ' ',
+  ),
+)
+
 const DEMO_ANSWERS: FormAnswers = {
   howDidYouHear: 'Associazione o ente',
   association: 'Associazione Insieme (esempio)',
@@ -715,6 +722,7 @@ export async function seedDemo(
           lastName: f.last,
           // The young person with a condition has no relationship: the others' is to them.
           relationship: m.relationship ?? null,
+          gender: DEMO_MEN.has(m.firstName) ? ('male' as const) : ('female' as const),
           kind,
           // Everyone's birth date is required: the young ones have theirs above, the adults one between 1972 and 1986.
           birthDate: m.birthDate ?? `${1972 + ((index * 3 + position) % 15)}-0${(position % 9) + 1}-15`,

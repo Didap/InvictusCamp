@@ -382,7 +382,7 @@ availability or receive convocations. The administration can move a person to th
 - Declaring a young person with a condition is health data: when the family has not given the consent
   yet, the form asks for it next to the composition and gives it with the save (`family.health_consent`).
   Without it, the save is refused.
-- **Member cards** (`/famiglia/membri`, "Componenti"): name, birth date, relationship to the young person
+- **Member cards** (`/famiglia/membri`, "Componenti"): name, birth date, gender (Maschio, Femmina, Altro), relationship to the young person
   with a condition ("Legame di parentela rispetto a Matteo": genitore, fratello/sorella, nonno/nonna,
   zio/zia, tutore, altro; that young person's own card has none), adult or young person, referent. With
   the consent: for a young person the question "ha una patologia o disabilità?" (Sì/No, No by default), then
@@ -393,7 +393,9 @@ availability or receive convocations. The administration can move a person to th
   `family_members.disability`, the useful info in `useful_info` (the canteen reads it), the answers to the
   administration's own questions in `form_answers`: all of it is health data, covered by the same consent;
   withdrawing it deletes everything. An empty card reads "Adulto 2", "Ragazzo o ragazza 1" with "Da compilare"; filling it in
-  requires name, surname, relationship (but for the young person with a condition) and everyone's birth date.
+  requires name, surname, relationship (but for the young person with a condition) and everyone's birth date and
+  gender. The gender was asked later than the rest (30/11/2026): a card filled in without it stays complete, and the
+  family is told it has a question to answer.
 - **Photos and videos** (`photoUse`, the question of the «Autorizzazioni» section): one choice, no photos, private
   use or promotional use. It took the place of two yes/no questions (30/11/2026): a form saved before has it in
   their place at once (`upgradeForm`), their answers read as of questions taken out, and who had confirmed the data

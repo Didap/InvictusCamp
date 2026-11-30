@@ -8,6 +8,7 @@ import {
   TIME_ZONE,
   type GuestAgeStatus,
   type MemberKind,
+  type MemberGender,
   type MemberRelationship,
 } from './constants'
 import { ageOn, daysBetween, todayIso, type IsoDay } from './dates'
@@ -208,14 +209,15 @@ export function formatAge(age: number): string {
 }
 
 /**
- * A filled card in one line: relationship and age, «Genitore · 41 anni», or what is missing. The young
- * person with a condition has no relationship: only the age. `withDay` adds the birth date.
+ * A filled card in one line: relationship, gender and age, «Genitore · Femmina · 41 anni», or what is missing. The young
+ * person with a condition has no relationship: only the others. `withDay` adds the birth date.
  */
 export function memberLine(
-  member: { relationship: MemberRelationship | null; birthDate: IsoDay | null },
+  member: { relationship: MemberRelationship | null; gender: MemberGender | null; birthDate: IsoDay | null },
   withDay = false,
 ): string {
   const parts = member.relationship ? [enumLabel('memberRelationship', member.relationship)] : []
+  if (member.gender) parts.push(enumLabel('memberGender', member.gender))
   if (member.birthDate) {
     const age = formatAge(ageOn(member.birthDate))
     parts.push(withDay ? `${age} (${formatDay(member.birthDate)})` : age)

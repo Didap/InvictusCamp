@@ -9,6 +9,7 @@ import type {
   FamilyFormStatus,
   GuestAgeStatus,
   ItalianRegion,
+  MemberGender,
   MemberKind,
   MemberRelationship,
   ParticipationKind,
@@ -69,6 +70,7 @@ export interface FamilyMemberDto {
   firstName: string | null
   lastName: string | null
   birthDate: string | null
+  gender: MemberGender | null
   relationship: MemberRelationship | null
   kind: MemberKind
   isReferent: boolean
@@ -94,7 +96,7 @@ export interface OwnFamilyMember extends FamilyMemberDto {
 /** A member in the family's list: whether the card is still to complete, and whether its ID is uploaded. */
 export interface FamilyMemberCard extends OwnFamilyMember {
   toComplete: boolean
-  /** Required questions to answer after the form of the cards changed. */
+  /** Required questions to answer: the gender on a card that has none, and those of the form of the cards after it changed. */
   questionsToAnswer: number
   hasIdDocument: boolean
 }
