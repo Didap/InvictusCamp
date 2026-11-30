@@ -96,9 +96,23 @@ const startsAgain = computed(
 const newlyRequired = computed(() => !!props.saved && !props.saved.required && state.required)
 /** The canteen lists these options with words of its own. */
 const withCanteen = computed(() => props.formKey === 'member' && ['allergies', 'diet'].includes(state.id))
-const limitLabels = computed(() =>
-  state.type === 'multiselect' ? ['Scelte, almeno', 'Scelte, al massimo'] : ['Numero minimo', 'Numero massimo'],
-)
+/** The two limits in words: how many options a family can pick, or which numbers it can write. */
+const limitsHelp = computed(() => {
+  const min = state.min ?? null
+  const max = state.max ?? null
+  if (state.type === 'number') {
+    if (min !== null && max !== null) return `Accetta i numeri da ${min} a ${max}.`
+    if (min !== null) return `Accetta i numeri da ${min} in su.`
+    return max === null ? 'Vuoti: accetta qualsiasi numero.' : `Accetta i numeri fino a ${max}.`
+  }
+  // A minimum does not make the question required: an empty answer is still fine.
+  const optional = state.required ? '' : ' Può anche non rispondere: per obbligarla, spunta «Risposta obbligatoria».'
+  if (min !== null && max !== null) {
+    return `${min === max ? `La famiglia ne sceglie esattamente ${min}.` : `La famiglia ne sceglie da ${min} a ${max}.`}${optional}`
+  }
+  if (min !== null) return `La famiglia ne sceglie almeno ${min}.${optional}`
+  return max === null ? 'Vuoti: la famiglia ne sceglie quante vuole.' : `La famiglia ne sceglie al massimo ${max}.`
+})
 const scaleStarts = [
   { value: 0, label: 'Da 0' },
   { value: 1, label: 'Da 1' },
@@ -412,14 +426,20 @@ function onSubmit() {
             </UFormField>
           </div>
         </div>
-        <div v-if="state.type === 'number' || state.type === 'multiselect'" class="grid gap-4 sm:grid-cols-2">
-          <UFormField :label="limitLabels[0]" name="min" hint="Facoltativo">
-            <UInputNumber v-model="state.min" class="w-40" />
-          </UFormField>
-          <UFormField :label="limitLabels[1]" name="max" hint="Facoltativo">
-            <UInputNumber v-model="state.max" class="w-40" />
-          </UFormField>
-        </div>
+        <fieldset v-if="state.type === 'number' || state.type === 'multiselect'" class="space-y-3">
+          <legend class="mb-1 text-sm font-semibold text-default">
+            {{ state.type === 'number' ? 'Quali numeri accettare' : 'Quante opzioni può scegliere la famiglia' }}
+          </legend>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <UFormField label="Minimo" name="min" hint="Facoltativo">
+              <UInputNumber v-model="state.min" :min="state.type === 'multiselect' ? 1 : undefined" class="w-40" />
+            </UFormField>
+            <UFormField label="Massimo" name="max" hint="Facoltativo">
+              <UInputNumber v-model="state.max" :min="state.type === 'multiselect' ? 1 : undefined" class="w-40" />
+            </UFormField>
+          </div>
+          <p class="max-w-prose text-sm text-muted" aria-live="polite">{{ limitsHelp }}</p>
+        </fieldset>
 
         <UFormField v-if="takesAnswers" name="required">
           <UCheckbox
