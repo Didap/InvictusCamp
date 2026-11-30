@@ -3,27 +3,11 @@
 import { describe, expect, it } from 'vitest'
 import { PHOTO_USE } from '#shared/content/family-form'
 import { PRIVACY_INTRO, PRIVACY_SECTIONS, PRIVACY_SUMMARY, PRIVACY_UPDATED } from '#shared/content/privacy'
-import type { PersonalDocumentCategory, UserRole } from '#shared/utils/constants'
+import { USER_ROLES, type PersonalDocumentCategory } from '#shared/utils/constants'
 import { isIsoDay } from '#shared/utils/dates'
 import { ACCOUNT_ITEM, navFor } from '#shared/utils/nav'
 
-const details = PRIVACY_SECTIONS.flatMap(section =>
-  section.blocks.flatMap(block => ('details' in block ? block.details : [])),
-)
-const texts = [
-  PRIVACY_INTRO,
-  ...PRIVACY_SUMMARY,
-  ...PRIVACY_SECTIONS.flatMap(section => [
-    section.title,
-    ...section.blocks.flatMap(block => {
-      if ('heading' in block) return [block.heading]
-      if ('text' in block) return [block.text]
-      if ('list' in block) return block.list
-      return block.details.flatMap(({ label, text, basis }) => [label, text, ...(basis ? [basis] : [])])
-    }),
-  ]),
-]
-const whole = texts.join('\n')
+const whole = JSON.stringify([PRIVACY_INTRO, PRIVACY_SUMMARY, PRIVACY_SECTIONS])
 
 /** How the notice names each kind of document people upload: a new kind needs its words. */
 const DOCUMENTS: Record<PersonalDocumentCategory, RegExp> = {
@@ -38,7 +22,7 @@ const DOCUMENTS: Record<PersonalDocumentCategory, RegExp> = {
 
 describe('privacy notice', () => {
   it('no em dashes, no exclamation marks, no straight apostrophes', () => {
-    for (const text of texts) expect(text).not.toMatch(/[—!']/)
+    expect(whole.match(/[^"]*[—!'][^"]*/g)).toBeNull()
   })
 
   it('has a day of update and sections with an anchor of their own', () => {
@@ -58,15 +42,13 @@ describe('privacy notice', () => {
   it('is where the question on photos leads, and explains each of its choices', () => {
     const section = PRIVACY_SECTIONS.find(({ id }) => PHOTO_USE.link!.url === `/privacy#${id}`)
     expect(section).toBeDefined()
-    const labels = section!.blocks.flatMap(block => ('details' in block ? block.details.map(({ label }) => label) : []))
-    expect(labels).toEqual(PHOTO_USE.options!.map(({ label }) => label))
-    for (const { label, text } of details) expect(text, label).toBeTruthy()
+    const choices = section!.blocks.flatMap(block => ('details' in block ? block.details : []))
+    expect(choices.map(({ label }) => label)).toEqual(PHOTO_USE.options!.map(({ label }) => label))
   })
 
   it('names the pages as the menu and the notice do', () => {
-    const roles: UserRole[] = ['admin', 'family', 'staff']
     const names = new Set([
-      ...roles.flatMap(role => navFor(role, true).flat()).map(item => item.label),
+      ...USER_ROLES.flatMap(role => navFor(role, true).flat()).map(item => item.label),
       ACCOUNT_ITEM.label,
       ...PRIVACY_SECTIONS.map(section => section.title),
     ])

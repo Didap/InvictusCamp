@@ -1,6 +1,6 @@
 // The user kept in the sealed session cookie (nuxt-auth-utils). Keep it small: the server re-reads
 // the account on every request (server/utils/auth.ts), so a role or status change takes effect at once.
-import type { StaffStatus, UserRole } from '../utils/constants'
+import type { StaffStatus, StaffTeam, UserRole } from '../utils/constants'
 
 declare module '#auth-utils' {
   interface User {
@@ -19,6 +19,8 @@ declare module '#auth-utils' {
      * the cookie, server/plugins/staff-session.ts). Until the approval the area is the home alone.
      */
     staffStatus?: StaffStatus
+    /** Staff only: staff or v-team, read with it. */
+    staffTeam?: StaffTeam
   }
 }
 
