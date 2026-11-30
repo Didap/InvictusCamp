@@ -28,22 +28,21 @@ WITH "exchanged" AS (
 	FROM "exchanged"
 )
 UPDATE "questionnaires" SET
-	"content" = jsonb_set("exchanged"."content", '{sections}', (
-		SELECT jsonb_agg(jsonb_set(s."section", '{questions}', (
-			SELECT coalesce(jsonb_agg(
-				CASE WHEN q."question" ->> 'id' = 'accommodationNeeds'
-					THEN jsonb_set(q."question", '{options}', (
-						SELECT jsonb_agg(
-							CASE WHEN o."option" ->> 'id' IN ('Cucina', 'Bagno senza barriere architettoniche', 'Microonde')
-								THEN jsonb_set(o."option", '{id}', o."option" -> 'label')
-								ELSE o."option"
-							END ORDER BY o."n")
-						FROM jsonb_array_elements(q."question" -> 'options') WITH ORDINALITY AS o("option", "n")))
-					ELSE q."question"
-				END ORDER BY q."n"), '[]'::jsonb)
-			FROM jsonb_array_elements(s."section" -> 'questions') WITH ORDINALITY AS q("question", "n"))) ORDER BY s."n")
-		FROM jsonb_array_elements("exchanged"."content" -> 'sections') WITH ORDINALITY AS s("section", "n"))),
+	"content" = jsonb_set(
+		"exchanged"."content",
+		ARRAY['sections', (s."n" - 1)::text, 'questions', (q."n" - 1)::text, 'options'],
+		(
+			SELECT jsonb_agg(
+				CASE WHEN o."option" ->> 'id' IN ('Cucina', 'Bagno senza barriere architettoniche', 'Microonde')
+					THEN jsonb_set(o."option", '{id}', o."option" -> 'label')
+					ELSE o."option"
+				END ORDER BY o."n")
+			FROM jsonb_array_elements(q."question" -> 'options') WITH ORDINALITY AS o("option", "n")
+		)
+	),
 	"revision" = "exchanged"."revision" + 1,
 	"updated_at" = now()
-FROM "exchanged"
-WHERE "questionnaires"."key" = "exchanged"."key";
+FROM "exchanged",
+	jsonb_array_elements("exchanged"."content" -> 'sections') WITH ORDINALITY AS s("section", "n"),
+	jsonb_array_elements(s."section" -> 'questions') WITH ORDINALITY AS q("question", "n")
+WHERE "questionnaires"."key" = "exchanged"."key" AND q."question" ->> 'id' = 'accommodationNeeds';

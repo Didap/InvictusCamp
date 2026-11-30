@@ -7,7 +7,7 @@ import { getForm, saveForm } from '../../server/domain/questionnaires'
 import { FORMS } from '../../shared/content/forms'
 import { formSaveSchema } from '../../shared/schemas/questionnaires'
 import type { FormKey, FormOption, FormSection } from '../../shared/types/forms'
-import { formQuestions } from '../../shared/utils/forms'
+import { formQuestions, optionOf } from '../../shared/utils/forms'
 import { accommodationNeeds } from '../../shared/utils/lodgings'
 import { makeAdmin, t, useTestDb } from './helpers'
 
@@ -57,6 +57,13 @@ describe('the names of the options', () => {
       statusCode: 400,
       message: expect.stringMatching(/«Esigenze per l’alloggio».*«Bagno senza barriere architettoniche».*Sposta su/),
     })
+
+    // Nor does a new option take the name one leaves: its answers would read as the new one's.
+    const written = sections()
+    const [, , third] = optionsOf(written, 'accommodationNeeds')
+    optionsOf(written, 'accommodationNeeds').push({ id: 'own', label: third!.label })
+    third!.label = 'Forno'
+    await expect(save(written, 0)).rejects.toMatchObject({ statusCode: 400 })
 
     // Nor those of a question the code does not read.
     const other = sections()
@@ -122,12 +129,8 @@ describe('the names of the options', () => {
 })
 
 describe('migration 0042', () => {
-  const statements = readFileSync('server/db/migrations/0042_lodging_need_labels.sql', 'utf8').split(
-    '--> statement-breakpoint',
-  )
-  const migrate = async () => {
-    for (const statement of statements) await db.execute(sql.raw(statement))
-  }
+  const migration = readFileSync('server/db/migrations/0042_lodging_need_labels.sql', 'utf8')
+  const migrate = () => db.execute(sql.raw(migration))
   const stored = async () => (await db.select().from(t.questionnaires).where(eq(t.questionnaires.key, 'family')))[0]!
 
   /** As it was in production on 30/11/2026: «Altro» too, and a help of the administration. */
@@ -157,16 +160,11 @@ describe('migration 0042', () => {
 
     const row = await stored()
     expect(row.revision).toBe(15)
-    expect(optionsOf(row.content.sections, 'accommodationNeeds')).toEqual([
-      { id: BATHROOM, label: BATHROOM },
-      { id: MICROWAVE, label: MICROWAVE },
-      { id: KITCHEN, label: KITCHEN, description: 'Con i fornelli' },
-    ])
     const expected = exchanged()
-    formQuestions(expected).find(item => item.id === 'accommodationNeeds')!.options = optionsOf(
-      row.content.sections,
-      'accommodationNeeds',
-    )
+    optionsOf(expected, 'accommodationNeeds').splice(0, 3, optionOf(BATHROOM), optionOf(MICROWAVE), {
+      ...optionOf(KITCHEN),
+      description: 'Con i fornelli',
+    })
     expect(row.content).toEqual({ sections: expected, retired: [], texts: {}, fields: {} })
 
     // Who ticks the bathroom, as the family reads it, is read by the lodgings as asking for it.
