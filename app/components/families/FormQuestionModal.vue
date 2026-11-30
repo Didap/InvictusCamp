@@ -56,6 +56,9 @@ const state = reactive({
   maxLabel: '',
   showIf: undefined as FormCondition | undefined,
 })
+const required = toRef(state, 'required')
+/** A question with conditions is required only when it shows. */
+const requiredLabel = computed(() => (state.showIf ? 'Risposta obbligatoria quando compare' : 'Risposta obbligatoria'))
 let nextKey = 0
 const row = (option: FormOption = { id: newId('o'), label: '' }): OptionRow => ({ ...copyOf(option), key: nextKey++ })
 
@@ -97,7 +100,6 @@ const startsAgain = computed(
     !!props.saved &&
     !keepsAnswers(props.saved, { type: state.type, scale: { min: state.scaleMin, max: state.scaleMax } }),
 )
-const newlyRequired = computed(() => !!props.saved && !props.saved.required && state.required)
 /** The canteen lists these options with words of its own. */
 const withCanteen = computed(() => props.formKey === 'member' && ['allergies', 'diet'].includes(state.id))
 /** The two limits in words: how many options a family can pick, or which numbers it can write. */
@@ -491,18 +493,6 @@ function onSubmit() {
           <p class="max-w-prose text-sm text-muted" aria-live="polite">{{ limitsHelp }}</p>
         </fieldset>
 
-        <UFormField v-if="takesAnswers" name="required">
-          <UCheckbox
-            v-model="state.required"
-            :disabled="lock?.required !== undefined"
-            label="Risposta obbligatoria"
-            :description="
-              newlyRequired && formKey !== 'feedback'
-                ? 'Le famiglie che hanno già compilato vedranno un avviso e dovranno rispondere la prossima volta che salvano.'
-                : `Senza risposta la famiglia non può ${formKey === 'feedback' ? 'inviare' : 'salvare'}.`
-            "
-          />
-        </UFormField>
         <UFormField v-if="!lock?.always" name="showIf">
           <FamiliesFormConditionEditor
             v-model="state.showIf"
@@ -523,20 +513,30 @@ function onSubmit() {
       </UForm>
     </template>
     <template #footer>
-      <div class="flex w-full flex-wrap justify-end gap-2">
-        <UButton
-          color="neutral"
-          variant="outline"
-          label="Annulla"
-          class="pointer-coarse:min-h-11"
-          @click="open = false"
+      <div class="flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <!-- Always in sight, as it is for a question of any length. -->
+        <UCheckbox
+          v-if="takesAnswers"
+          v-model="required"
+          :disabled="lock?.required !== undefined"
+          :label="requiredLabel"
+          :description="`Senza risposta la famiglia non può ${formKey === 'feedback' ? 'inviare' : 'salvare'}.`"
         />
-        <UButton
-          type="submit"
-          :form="formId"
-          :label="question ? 'Applica' : 'Aggiungi la domanda'"
-          class="pointer-coarse:min-h-11"
-        />
+        <div class="ms-auto flex flex-wrap justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            label="Annulla"
+            class="pointer-coarse:min-h-11"
+            @click="open = false"
+          />
+          <UButton
+            type="submit"
+            :form="formId"
+            :label="question ? 'Applica' : 'Aggiungi la domanda'"
+            class="pointer-coarse:min-h-11"
+          />
+        </div>
       </div>
     </template>
   </UModal>

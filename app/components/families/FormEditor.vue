@@ -17,6 +17,7 @@ import {
 } from '#shared/utils/forms'
 import { plural } from '#shared/utils/format'
 import { copyOf, moveAt, newId, sameContent } from '#shared/utils/plain'
+import { focusFirstError } from '~/utils/errors'
 import { answerFields, emptyFields, fieldAnswers, type AnswerFields } from '~/utils/form-answers'
 import type { EditedQuestion } from './FormQuestionModal.vue'
 
@@ -271,6 +272,13 @@ function firstRule(question: FormQuestion): FormRule {
   return op === 'is' ? { question: question.id, op, values: [] } : { question: question.id, op }
 }
 
+/** As the box of the question does; a question with conditions is required only when it shows. */
+function toggleRequired(sectionIndex: number, index: number) {
+  const { questions } = draft.value[sectionIndex]!
+  const { required, ...question } = questions[index]!
+  questions[index] = required ? question : { ...question, required: true }
+}
+
 function duplicate(sectionIndex: number, index: number) {
   const { questions } = draft.value[sectionIndex]!
   const { retiredOptions: _, ...copy } = copyOf(questions[index]!)
@@ -341,6 +349,16 @@ function questionItems(sectionIndex: number, index: number): DropdownMenuItem[][
             },
           ]
         : []),
+      ...(takesAnswer(question)
+        ? [
+            {
+              label: question.required ? 'Rendi facoltativa' : 'Rendi obbligatoria',
+              icon: 'i-lucide-asterisk',
+              disabled: lockOf(props.form.key, question.id)?.required !== undefined,
+              onSelect: () => toggleRequired(sectionIndex, index),
+            },
+          ]
+        : []),
       { label: 'Duplica', icon: 'i-lucide-copy', onSelect: () => duplicate(sectionIndex, index) },
     ],
     [
@@ -371,7 +389,10 @@ function questionItems(sectionIndex: number, index: number): DropdownMenuItem[][
 
 function summary(question: FormQuestion): string {
   const parts = [enumLabel('formQuestionType', question.type)]
-  if (takesAnswer(question)) parts.push(question.required ? 'obbligatoria' : 'facoltativa')
+  if (takesAnswer(question)) {
+    const required = question.showIf ? 'obbligatoria quando compare' : 'obbligatoria'
+    parts.push(question.required ? required : 'facoltativa')
+  }
   if (hasOptions(question.type)) {
     const labels = question.options!.map(option => option.label)
     parts.push([...labels, ...(question.other ? ['Altro'] : [])].join(', '))
@@ -427,6 +448,14 @@ watch(tab, value => {
   preview.load()
 })
 const sample = (value: string) => value.replaceAll('{nome}', 'Matteo')
+function tried() {
+  toast.add({
+    title: 'Così la famiglia può salvare',
+    description: 'Non manca nessuna risposta obbligatoria. Qui non è stato salvato niente.',
+    color: 'success',
+    icon: 'i-lucide-circle-check',
+  })
+}
 </script>
 
 <template>
@@ -626,7 +655,7 @@ const sample = (value: string) => value.replaceAll('{nome}', 'Matteo')
         variant="subtle"
         icon="i-lucide-eye"
         title="Così la vede la famiglia"
-        description="Puoi provare a rispondere, anche per vedere le domande condizionali: qui non si salva niente."
+        description="Puoi provare a rispondere, anche per vedere le domande condizionali e quelle obbligatorie: qui non si salva niente."
       />
       <div v-if="trySources.length" class="mb-8 space-y-4 rounded-lg border border-dashed border-default p-4">
         <p class="font-semibold text-highlighted">Per provare le condizioni</p>
@@ -637,7 +666,23 @@ const sample = (value: string) => value.replaceAll('{nome}', 'Matteo')
           :fields="tryFields"
         />
       </div>
-      <FamiliesFormQuestions :sections="preview.visible.value" :fields="preview.fields" :text="sample" />
+      <UForm
+        :key="form.revision"
+        :state="preview.fields"
+        :validate="preview.problems"
+        @submit="tried"
+        @error="focusFirstError"
+      >
+        <FamiliesFormQuestions :sections="preview.visible.value" :fields="preview.fields" :text="sample" />
+        <UButton
+          type="submit"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-list-checks"
+          label="Prova a salvare"
+          class="mt-8 pointer-coarse:min-h-11"
+        />
+      </UForm>
     </div>
 
     <FamiliesFormQuestionModal

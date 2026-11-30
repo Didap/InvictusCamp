@@ -421,6 +421,11 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Nel modulo apri il menu della domanda e premi «Aggiungi una domanda collegata», oppure, nelle opzioni, «Se la scelgono, chiedi altro». Puoi mostrare solo in certi casi anche una sezione intera o una singola opzione: la condizione legge le domande che vengono prima.',
       },
       {
+        question: 'Posso rendere obbligatoria una domanda collegata?',
+        answer:
+          'Sì: spunta «Risposta obbligatoria quando compare» nella domanda, oppure apri il suo menu e premi «Rendi obbligatoria». Vale solo per chi la vede: se la risposta da cui dipende è un’altra, non si chiede. Nell’anteprima, «Prova a salvare» ti mostra cosa manca.',
+      },
+      {
         question: 'Come cambio il testo della liberatoria?',
         answer:
           'Da «Famiglie» apri «Liberatoria». Il nuovo testo vale per le liberatorie che si rifanno da lì in poi; per farle firmare tutte di nuovo usa «Chiedi la firma sul nuovo testo».',
