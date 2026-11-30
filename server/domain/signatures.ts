@@ -4,7 +4,7 @@
 // SHA-256 of the original, then stores the signed copy: the original with a certificate page appended.
 // A document "to read" (requiresSignature false) is confirmed with a tick, without a code or a copy; a link is
 // always to read, and has neither file nor SHA-256. Who sees a resource in «Risorse» is staff-resources.ts.
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import type {
   AssignablePerson,
@@ -51,7 +51,7 @@ import { writeAudit } from './audit'
 import { otpCode, safeEqualHex, sha256 } from './crypto'
 import type { DbOrTx } from './db'
 import { withdrawRequestEmails } from './email-quota'
-import { viewSummaries } from './document-views'
+import { activeFamily, approvedStaff, viewSummaries } from './document-views'
 import { lockTeams, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { cleanName, deleteStoredFile, readStoredFile, storeFile, type FileRow } from './storage'
 import { DomainError } from './errors'
@@ -464,15 +464,14 @@ export async function resolveAssignees(
         .select({ id: users.id })
         .from(users)
         .innerJoin(families, eq(families.userId, users.id))
-        // Who registered and never confirmed the address is written nothing, as in the communications.
-        .where(and(active, eq(users.role, 'family'), isNotNull(users.emailVerifiedAt)))
+        .where(activeFamily)
       break
     case 'all_staff':
       rows = await db
         .select({ id: users.id })
         .from(users)
         .innerJoin(staffProfiles, eq(staffProfiles.userId, users.id))
-        .where(and(active, eq(users.role, 'staff'), eq(staffProfiles.status, 'approved'), ofTeams))
+        .where(and(approvedStaff, ofTeams))
       break
     case 'session_families':
       await requireSession(db, target.sessionId)

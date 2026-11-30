@@ -79,9 +79,9 @@ function pendingOutside(
 ): SQL {
   const isTeam = (group: DocumentAudience): group is StaffTeam => group !== 'family'
   const teams = asked.filter(isTeam)
-  const pending = and(eq(signatureRequests.documentId, documentId), eq(signatureRequests.status, 'pending'))!
   return and(
-    pending,
+    eq(signatureRequests.documentId, documentId),
+    eq(signatureRequests.status, 'pending'),
     // Nobody left out: nothing to cancel.
     or(
       sql`false`,
