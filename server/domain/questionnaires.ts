@@ -97,9 +97,16 @@ export async function getForm(db: DbOrTx, key: FormKey, lock?: 'share' | 'update
   }
 }
 
-/** What the families fill in: no retired questions. */
+/** What the families fill in: nothing taken out, and none of the words that are only the administration's. */
 export function formView({ content, revision }: FormDto): FormView {
-  return { sections: content.sections, texts: content.texts, revision }
+  const sections = content.sections.map(section => ({
+    ...section,
+    questions: section.questions.map(({ short: _short, retiredOptions: _retired, options, ...question }) => ({
+      ...question,
+      ...(options ? { options: options.map(({ canteen: _canteen, ...option }) => option) } : {}),
+    })),
+  }))
+  return { sections, texts: content.texts, revision }
 }
 
 /** GET /api/admin/forms */

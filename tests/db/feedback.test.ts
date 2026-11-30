@@ -16,6 +16,7 @@ import { familySessions, transitionSession } from '../../server/domain/sessions'
 import type { EmailContext } from '../../server/emails/types'
 import { FEEDBACK_FORM_SECTIONS } from '../../shared/content/feedback-form'
 import type { FormAnswers } from '../../shared/types/forms'
+import { formQuestions } from '../../shared/utils/forms'
 import type { ProgrammeContent } from '../../shared/types/domain'
 import type { FeedbackArchive } from '../../shared/types/feedback'
 import type { ParticipationKind, ParticipationStatus, ProgrammeGroup } from '../../shared/utils/constants'
@@ -145,7 +146,11 @@ describe('opening the questionnaire', () => {
     const { session, came } = await completed()
     const form = await familyFeedbackForm(db, { familyId: came.family.id, sessionId: session.id })
     expect(form.activities).toEqual(['Spiaggia', 'Piscina / Spa'])
-    expect(form.form).toEqual({ sections: FEEDBACK_FORM_SECTIONS, texts: {}, revision: 0 })
+    expect(form.form).toMatchObject({ texts: {}, revision: 0 })
+    const questions = formQuestions(form.form.sections)
+    expect(questions.map(q => q.id)).toEqual(formQuestions(FEEDBACK_FORM_SECTIONS).map(q => q.id))
+    // The short names are the administration's.
+    expect(questions.some(q => 'short' in q)).toBe(false)
     expect(form.sentAt).toBeNull()
   })
 })

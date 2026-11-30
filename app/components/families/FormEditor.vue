@@ -90,7 +90,7 @@ function prune() {
   draft.value = sections
   toast.add({
     title: pruned === 1 ? 'Una condizione è cambiata' : `${pruned} condizioni sono cambiate`,
-    description: 'Dipendevano da una risposta che non c’è più.',
+    description: `${pruned === 1 ? 'Dipendeva' : 'Dipendevano'} da una risposta che non c’è più.`,
     color: 'warning',
     icon: 'i-lucide-split',
   })
@@ -296,7 +296,7 @@ async function removeQuestion(sectionIndex: number, index: number) {
     dependants &&
     !(await confirm({
       title: `Togliere «${question.label}»?`,
-      description: `${plural(dependants, 'condizione dipende', 'condizioni dipendono')} da questa domanda e perderà il collegamento: quello che mostra si vedrà sempre. La modifica vale quando salvi.`,
+      description: `${plural(dependants, 'condizione dipende', 'condizioni dipendono')} da questa domanda: senza, quello che ${dependants === 1 ? 'mostra' : 'mostrano'} si vedrà sempre. La modifica vale quando salvi.`,
       confirmLabel: 'Togli la domanda',
       danger: true,
     }))

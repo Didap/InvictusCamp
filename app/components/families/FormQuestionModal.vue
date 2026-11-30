@@ -287,14 +287,16 @@ function onSubmit() {
           title="Il gestionale usa questa domanda"
           :description="`${lock.reason} Puoi cambiare testi e opzioni, non toglierla${lock.always ? ' né renderla facoltativa o condizionale' : ''}.`"
         />
-        <UFormField label="Domanda" name="label" required>
+        <UFormField :label="takesAnswers ? 'Domanda' : 'Titolo'" name="label" required>
           <UTextarea v-model="state.label" :rows="2" :maxlength="500" autoresize class="w-full" />
         </UFormField>
         <UFormField
-          label="Aiuto"
+          :label="takesAnswers ? 'Aiuto' : 'Testo'"
           name="help"
           hint="Facoltativo"
-          help="Una frase sotto la domanda, per spiegare cosa serve o perché lo chiediamo."
+          :help="
+            takesAnswers ? 'Una frase sotto la domanda, per spiegare cosa serve o perché lo chiediamo.' : undefined
+          "
         >
           <UTextarea v-model="state.help" :rows="2" :maxlength="1000" autoresize class="w-full" />
         </UFormField>
