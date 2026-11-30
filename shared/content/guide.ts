@@ -408,7 +408,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Come cambio la scheda personale di staff e v-team?',
         answer:
-          'Staff e v-team hanno due moduli diversi: da «Staff» o da «V-team» premi «Modulo della scheda». Aggiungi e riordini le domande, anche con condizioni, e sotto «Campi fissi» decidi per nascita, codice fiscale e residenza se sono obbligatori, facoltativi o da non chiedere. Le domande sulla salute stanno nell’ultima sezione, sempre facoltative e dietro il consenso; le altre risposte finiscono nel PDF della scheda da firmare.',
+          'Staff e v-team hanno due moduli diversi: da «Staff» o da «V-team» premi «Modulo della scheda», oppure da «Famiglie» apri «Moduli», dove stanno con gli altri. Aggiungi e riordini le domande, anche con condizioni, e sotto «Campi fissi» decidi per nascita, codice fiscale e residenza se sono obbligatori, facoltativi o da non chiedere. Le domande sulla salute stanno nell’ultima sezione, sempre facoltative e dietro il consenso; le altre risposte finiscono nel PDF della scheda da firmare.',
       },
       {
         question: 'Come cambio le domande che le famiglie compilano?',

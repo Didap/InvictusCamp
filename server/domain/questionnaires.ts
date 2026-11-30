@@ -127,9 +127,9 @@ export function formView({ content, revision }: FormDto): FormView {
   return { sections, texts: content.texts, fields: content.fields, revision }
 }
 
-/** GET /api/admin/forms: those of the families. */
+/** GET /api/admin/forms: all of them. */
 export async function listForms(db: DbOrTx): Promise<FormListItem[]> {
-  const forms = await Promise.all(FAMILY_FORMS.map(key => getForm(db, key)))
+  const forms = await Promise.all(FORM_KEYS.map(key => getForm(db, key)))
   return forms.map(({ key, content, updatedAt, updatedByName }) => {
     const questions = formQuestions(content.sections)
     const conditional = content.sections.flatMap(section =>
