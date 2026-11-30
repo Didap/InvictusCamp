@@ -166,8 +166,8 @@ P0:
   cancel (spec 3.5).
 - Staff side: `/staff` home that adapts to the status (complete the application, waiting, approved:
   next convocations, `PendingSignatures`, availability prompt; not selected: a kind message);
-  `/staff/scheda` (the personal sheet once approved: birth, codice fiscale, residence, T-shirt size, health
-  data under consent, the application read only);
+  `/staff/scheda` (the personal sheet once approved: personal data, then the questions of the form of the team, the
+  health ones under consent; the forms in `/admin/staff/modulo` and `/admin/v-team/modulo`);
   `/staff/disponibilita` ("Ci sono" per session; refused before approval); `/staff/convocazioni` (accept,
   decline with reason; accept creates the contract request with `requestSignatures` and sends it);
   `/staff/sessioni` (contracts to sign, next confirmed sessions, sessions done, cancelled ones; no calendar); `/staff/documenti` (`PendingSignatures` +

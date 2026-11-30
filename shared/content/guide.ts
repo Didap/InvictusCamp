@@ -189,8 +189,8 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         title: 'Completare e firmare la scheda personale',
         steps: [
-          'Apri «Scheda personale» e in «Altri dati anagrafici» compila data e luogo di nascita, codice fiscale e residenza.',
-          'In «Info utili per la nostra collaborazione» scegli la taglia e, se sei nello staff, la formula contrattuale. Allergie, intolleranze, preferenze alimentari e altre informazioni sono facoltative: se le indichi, spunta il consenso.',
+          'Apri «Scheda personale», compila i dati anagrafici e rispondi alle domande: quelle con l’asterisco sono obbligatorie. Staff e v-team hanno ognuno le sue.',
+          'Allergie, intolleranze, preferenze alimentari e le altre informazioni sulla salute sono sempre facoltative: se le indichi, spunta il consenso.',
           'Premi «Salva la scheda».',
           'Il gestionale prepara la scheda in PDF: premi «Leggi e firma» e firmala con il codice che ti arriva via email. Se vedi «Prepara il PDF da firmare», premilo prima.',
           'Se poi cambi la scheda, il nome o il telefono, la scheda si rifà e va firmata di nuovo.',
@@ -404,6 +404,11 @@ export const GUIDES: Record<UserRole, Guide> = {
         question: 'Se cambio chi vede una risorsa, cosa succede?',
         answer:
           'Chi non la vede più non la trova nelle sue «Risorse» e non la può aprire nemmeno con il link. Se era «Da leggere e accettare», le sue richieste ancora aperte vengono annullate senza email; chi l’aveva già firmata o letta la conserva tra i suoi documenti.',
+      },
+      {
+        question: 'Come cambio la scheda personale di staff e v-team?',
+        answer:
+          'Staff e v-team hanno due moduli diversi: da «Staff» o da «V-team» premi «Modulo della scheda». Aggiungi e riordini le domande, anche con condizioni, e sotto «Campi fissi» decidi per nascita, codice fiscale e residenza se sono obbligatori, facoltativi o da non chiedere. Le domande sulla salute stanno nell’ultima sezione, sempre facoltative e dietro il consenso; le altre risposte finiscono nel PDF della scheda da firmare.',
       },
       {
         question: 'Come cambio le domande che le famiglie compilano?',

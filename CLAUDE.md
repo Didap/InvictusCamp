@@ -62,8 +62,9 @@ shared/
                   session-status, slots, routes
   schemas/        zod schemas shared by UForm and parseBody
   types/          DTOs of the API, jsonb shapes, the session user
-  content/        forms.ts (the three forms the admin builds, table questionnaires: family, member, feedback),
-                  family-form.ts, member-form.ts, feedback-form.ts (the starting questions of each)
+  content/        forms.ts (the forms the admin builds, table questionnaires: family, member, feedback, and the
+                  sheets of the teams, staff and volunteer), family-form.ts, member-form.ts, feedback-form.ts,
+                  staff-form.ts (the starting questions of each)
                   programme-template.ts (the model week: Nicola's 2027 draft)
 tests/unit, tests/db   vitest projects `unit` and `db`
 ```
@@ -78,11 +79,12 @@ tests/unit, tests/db   vitest projects `unit` and `db`
   `EmailMessage[]`; handlers run it in a transaction and call `deliver()` after the commit.
 - **Emails**: `deliver()` sends with Resend or records them as simulated; everything lands in `email_log`.
   Access links and codes are `sensitive` (not stored). No health details in emails.
-- **Forms** (`shared/types/forms.ts`, `shared/utils/forms.ts`): what families answer is built by the admin, with
-  conditions; a question the code reads needs a lock in `shared/content/forms.ts`, answers are by question and
-  option id.
-- **Health data** (`family_members.disability`, `.useful_info`, `.form_answers`): only after the family's explicit consent, only in the
-  family's pages, the admin family page and the Mensa tab of a session (allergies, diets, food selectivity
+- **Forms** (`shared/types/forms.ts`, `shared/utils/forms.ts`): what families and staff answer is built by the admin,
+  with conditions; a question the code reads needs a lock in `shared/content/forms.ts`, answers are by question and
+  option id. The section `reserved` of a form is health data: behind the consent, last, never required.
+- **Health data** (`family_members.disability`, `.useful_info`, `.form_answers`; of the staff `staff_profiles.useful_info`,
+  `.non_food_allergies`, `.other_info`, `.health_answers`): only after the explicit consent, only in the family's (or
+  the person's) pages, the admin family page and the Mensa tab of a session (allergies, diets, food selectivity
   with names, reading audited), audited on change. The admin family list shows only the ages
   of the members with a condition (`hasDisability`), never the details (the type of condition is an audited
   filter, never a column); the CSV export shows neither.
