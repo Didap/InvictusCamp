@@ -442,6 +442,14 @@ describe('convocations', () => {
     ).rejects.toMatchObject({ statusCode: 404 })
   })
 
+  it('the lists carry the phone of the account, for the WhatsApp chat', async () => {
+    const { session, people } = await sessionWithDrafts(1)
+    const { id: userId } = people[0]!.user
+    await db.update(t.users).set({ phone: '333 1234567' }).where(eq(t.users.id, userId))
+    expect((await staffList(db)).find(row => row.userId === userId)!.phone).toBe('333 1234567')
+    expect((await sessionStaffData(db, session.id)).convocations[0]!.phone).toBe('333 1234567')
+  })
+
   it('staff never see the drafts', async () => {
     const { people } = await sessionWithDrafts(1)
     expect(await myConvocations(db, people[0]!.user.id, { approved: true })).toEqual([])

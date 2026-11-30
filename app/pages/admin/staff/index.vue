@@ -194,6 +194,7 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
   { accessorKey: 'city', header: sortable('Città') },
   { id: 'age', accessorFn: row => ageOf(row) ?? -1, header: sortable('Età') },
   { id: 'tags', header: 'Valutazione' },
+  { id: 'whatsapp', header: () => h('span', { class: 'sr-only' }, 'WhatsApp') },
 ])
 </script>
 
@@ -299,6 +300,11 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
           <template #tags-cell="{ row }">
             <StaffTags :tags="tagsOf(row.original.tags)" empty="Nessuna" />
           </template>
+          <template #whatsapp-cell="{ row }">
+            <div class="-my-1.5 flex justify-end">
+              <IcWhatsAppButton :phone="row.original.phone" :name="fullName(row.original)" />
+            </div>
+          </template>
         </UTable>
 
         <ul class="divide-y divide-default rounded-lg border border-default bg-elevated lg:hidden">
@@ -322,6 +328,7 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
               </p>
               <StaffTags :tags="tagsOf(person.tags)" />
             </div>
+            <IcWhatsAppButton :phone="person.phone" :name="fullName(person)" class="-mt-2 -mr-2 self-start" />
           </li>
         </ul>
       </template>

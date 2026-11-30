@@ -100,6 +100,7 @@ export interface StaffListItem {
   firstName: string
   lastName: string
   email: string
+  phone: string | null
   accountStatus: UserStatus
   status: StaffStatus
   team: StaffTeam
@@ -200,6 +201,7 @@ export interface SessionConvocation {
   firstName: string
   lastName: string
   email: string
+  phone: string | null
   team: StaffTeam
   /** Roles of the person's application. */
   staffRoles: StaffRole[]

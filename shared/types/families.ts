@@ -48,6 +48,8 @@ export interface FamilyListItem {
   formStatus: FamilyFormStatus
   formSubmittedAt: string | null
   referent: { userId: string; firstName: string; lastName: string; email: string; status: UserStatus }
+  /** The family's phone, the account's if the family has none. */
+  phone: string | null
   /** The latest session the family is in (selected, invited or confirmed). */
   lastSession: FamilySessionRef | null
   createdAt: string

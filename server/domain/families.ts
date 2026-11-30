@@ -1135,6 +1135,7 @@ export async function listFamilies(db: DbOrTx, query: AdminFamilyListQuery): Pro
           email: users.email,
           status: users.status,
         },
+        phone: familyPhoneSql,
       })
       .from(families)
       .innerJoin(users, eq(users.id, families.userId))

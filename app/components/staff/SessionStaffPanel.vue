@@ -112,8 +112,12 @@ async function cancel(c: SessionConvocation) {
 }
 
 function rowActions(c: SessionConvocation): DropdownMenuItem[][] {
+  const whatsapp = whatsappLink(c.phone)
   const groups: DropdownMenuItem[][] = [
-    [{ label: 'Apri la scheda', icon: 'i-lucide-id-card', to: teamPath(c.team, c.userId) }],
+    [
+      { label: 'Apri la scheda', icon: 'i-lucide-id-card', to: teamPath(c.team, c.userId) },
+      ...(whatsapp ? [whatsapp] : []),
+    ],
   ]
   if (!editable.value) return groups
   const actions: DropdownMenuItem[] = []
