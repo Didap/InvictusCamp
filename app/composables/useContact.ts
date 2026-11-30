@@ -52,19 +52,20 @@ export interface Contact extends ContactConfig {
 }
 
 /**
- * How to reach the camp (runtimeConfig.public.contact): families and staff write to their own address,
- * everyone else to the general one. `families` for a public page; signed in, the role decides.
+ * How to reach the camp (runtimeConfig.public.contact): families, staff and v-team write to their own address,
+ * everyone else to the general one. `families` for a public page; signed in, the role and the team decide.
  */
 export function useContact(families?: MaybeRefOrGetter<boolean | undefined>) {
-  const { user } = useUserSession()
-  const { familiesEmail, staffEmail, ...contact } = useRuntimeConfig().public.contact
+  const { user, session } = useUserSession()
+  const { familiesEmail, staffEmail, volunteersEmail, ...contact } = useRuntimeConfig().public.contact
   return computed<Contact>(() => {
     if ((toValue(families) || user.value?.role === 'family') && familiesEmail) {
       return { ...contact, email: familiesEmail, question: 'Ti occorre supporto per la registrazione?' }
     }
+    const teamEmail = session.value?.staffTeam === 'volunteer' ? volunteersEmail : staffEmail
     return {
       ...contact,
-      email: (user.value?.role === 'staff' && staffEmail) || contact.email,
+      email: (user.value?.role === 'staff' && teamEmail) || contact.email,
       question: 'Serve aiuto?',
     }
   })

@@ -15,11 +15,12 @@ const documentsAlert = computed(() => {
   return `${missing.length === 1 ? 'Ci serve' : 'Ci servono'} ${requiredDocumentsText(missing)}, in PDF.`
 })
 
-// The approval may come while the tab is open: the session, and with it the menu, catches up.
+// The approval, or a move to the other team, may come while the tab is open: the session, and with it the menu and
+// the address to write to, catches up.
 watch(
-  () => home.value?.status,
-  status => {
-    if (status && status !== session.value?.staffStatus) fetchSession()
+  () => [home.value?.status, home.value?.team] as const,
+  ([status, team]) => {
+    if (status && (status !== session.value?.staffStatus || team !== session.value?.staffTeam)) fetchSession()
   },
 )
 </script>

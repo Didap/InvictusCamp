@@ -127,11 +127,11 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Soggiorno e preferenze',
-            text: 'Come la famiglia ha conosciuto il camp, associazione di appartenenza, sessioni preferite, esigenze per l’alloggio, cane al seguito, scelta su foto e video e le altre risposte del modulo «Dati della famiglia».',
+            text: 'Come la famiglia ha conosciuto il camp, associazione di appartenenza o con cui ha concordato l’iscrizione, sessioni preferite, esigenze per l’alloggio, animali che viaggiano con la famiglia, scelta su foto e video e le altre risposte del modulo «Dati della famiglia».',
           },
           {
             label: 'Salute, solo con il consenso',
-            text: 'Patologia o disabilità (tipologia, bisogni di supporto, mobilità e ausili, comunicazione, terapie e attenzioni), selettività alimentare, allergie e intolleranze, preferenze alimentari, altre cose utili da sapere, le altre risposte delle schede dei componenti e la data del consenso.',
+            text: 'Patologia o disabilità: tipologia e caratteristiche, bisogni di supporto, mobilità, ausili e dispositivi, comunicazione, terapie, farmaci e crisi, comportamento. Interessi, cose da evitare e contesti frequentati. Selettività alimentare, allergie e intolleranze, preferenze alimentari. Altre note, le altre risposte delle schede dei componenti e la data del consenso.',
           },
           {
             label: 'Documenti caricati',

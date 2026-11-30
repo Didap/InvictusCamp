@@ -134,7 +134,8 @@ there (the session the client reads carries `staffStatus`, read again at every f
 every staff endpoint but the home and the CV (`requireStaff`, access `area` by default). A password reset confirms the address too, so
 it sends the application like the confirmation link; migration 0026 sent the drafts of the old form that had
 a CV and a confirmed address. The home says «Grazie per la tua richiesta, stiamo valutando la candidatura e presto riceverai
-aggiornamenti», with the staff address (`contact.staffEmail`, staff@), or asks for the CV; not selected, a kind
+aggiornamenti», with the address of the team (`contact.staffEmail`, staff@; for the v-team
+`contact.volunteersEmail`, volontari@, as on invictuscamp.it), or asks for the CV; not selected, a kind
 message. Applications sent with the older, longer form keep birth date, city, roles and texts.
 
 Once approved, «Scheda personale» (`/staff/scheda`) takes the place of the application page; nothing of the
@@ -733,6 +734,9 @@ basis, health data and their consent, photos, who sees the data, where they are,
 **It tells what the gestionale really does**: a new kind of data, reader or supplier changes its text, with the day at
 the top (`PRIVACY_UPDATED`). A test checks that it names every kind of document people upload, the choices on photos
 and the pages as the app does.
+The forms the administration builds (3.8) can ask more than the starting ones: the notice names the kinds of data the
+saved ones ask, and leaves the rest to «le altre risposte». What it says of the foundation (who it is, where to write,
+five years, who is told what at the camp, photos) is what invictuscamp.it and its forms say.
 
 - **Signed out**: a page to read of its own (`layouts/reading.vue`), linked at the bottom right of the sign-in and of
   the other public pages (a new tab: a form half filled is not lost) and by the registrations' tick «Ho letto
