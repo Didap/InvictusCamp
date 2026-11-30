@@ -97,7 +97,7 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Apri «Dati della famiglia» e compila tutto: cognome, telefono, residenza, quante persone siete e le domande del camp.',
           'Per i ragazzi e le ragazze con patologie o disabilità scrivi il nome e spunta «Acconsento al trattamento dei dati sulla salute dei componenti della mia famiglia»: senza il consenso i dati non si possono confermare.',
           'Premi «Conferma i dati». Il gestionale prepara una scheda per ogni persona che hai indicato.',
-          'Apri «Componenti» e completa ogni scheda con «Compila»: nome, cognome, data di nascita e parentela.',
+          'Apri «Componenti» e completa ogni scheda con «Compila»: controlla in cima di chi è la scheda (adulto, ragazzo o ragazza con patologie o senza), poi scrivi nome, cognome, data di nascita e parentela.',
           'In ogni scheda carica il documento di identità con «Carica il documento di identità».',
           'Quando le schede sono complete, in «Documenti» trovi la liberatoria: firmala (vedi «Firmare un documento»).',
         ],
@@ -408,7 +408,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Come cambio le domande che le famiglie compilano?',
         answer:
-          'Da «Famiglie» apri «Moduli» e scegli: dati della famiglia, scheda del componente o questionario di fine sessione. Aggiungi, togli e riordini domande e sezioni, cambi testi, opzioni e tipo di risposta, e nell’anteprima provi a rispondere come una famiglia. I dati sulla salute vanno solo nella scheda del componente, che chiede il consenso.',
+          'Da «Famiglie» apri «Moduli» e scegli: dati della famiglia, una delle tre schede dei componenti (adulto, ragazzo o ragazza con patologie, ragazzo o ragazza senza patologie) o questionario di fine sessione. Ogni scheda ha le sue domande: cambiarne una non cambia le altre, e la famiglia sceglie quale compilare all’inizio. Aggiungi, togli e riordini domande e sezioni, cambi testi, opzioni e tipo di risposta, e nell’anteprima provi a rispondere come una famiglia. I dati sulla salute vanno solo nelle schede dei componenti, che chiedono il consenso.',
       },
       {
         question: 'Come spiego meglio le opzioni di una domanda?',

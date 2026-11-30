@@ -1,5 +1,5 @@
-// The forms the families fill in and the administration builds (docs/spec.md 3.8): family data, member
-// cards, end-of-session questionnaire. One shape for the three (shared/content/forms.ts has them all).
+// The forms the families fill in and the administration builds (docs/spec.md 3.8): family data, the card of each
+// kind of member, end-of-session questionnaire. One shape for all (shared/content/forms.ts has them).
 import type { FormQuestionType, FormRuleOp } from '../utils/constants'
 
 /** An answer to a question, whatever its kind: a choice is the id of its option (or OTHER + a text). */
@@ -7,8 +7,19 @@ export type FormAnswer = string | string[] | boolean | number | null
 /** Answers by question id. */
 export type FormAnswers = Record<string, FormAnswer>
 
-export const FORM_KEYS = ['family', 'member', 'feedback'] as const
+/** The cards of the members, one form per group of the composition (compositionGroupOf): the family picks it. */
+export const MEMBER_FORMS = ['adults', 'youngWithCondition', 'youngWithoutCondition'] as const
+export type MemberFormKey = (typeof MEMBER_FORMS)[number]
+/** Something for each of them. */
+export const byMemberForm = <T>(of: (key: MemberFormKey) => T): Record<MemberFormKey, T> => ({
+  adults: of('adults'),
+  youngWithCondition: of('youngWithCondition'),
+  youngWithoutCondition: of('youngWithoutCondition'),
+})
+export const FORM_KEYS = ['family', ...MEMBER_FORMS, 'feedback'] as const
 export type FormKey = (typeof FORM_KEYS)[number]
+/** Whether a form is the card of a member. */
+export const isMemberForm = (key: FormKey): key is MemberFormKey => (MEMBER_FORMS as readonly FormKey[]).includes(key)
 
 /** One comparison with the answer to another question (or to a field of the app, whose id starts with @). */
 export interface FormRule {

@@ -2,7 +2,7 @@
 import type { DropdownMenuItem, FormError, FormErrorEvent } from '@nuxt/ui'
 import { FORMS, lockOf } from '#shared/content/forms'
 import { formQuestionSchema, MAX_QUESTION_OPTIONS, OPTION_MAX, SCALE_MAX } from '#shared/schemas/questionnaires'
-import type { FormCondition, FormKey, FormOption, FormQuestion } from '#shared/types/forms'
+import { isMemberForm, type FormCondition, type FormKey, type FormOption, type FormQuestion } from '#shared/types/forms'
 import { FORM_QUESTION_TYPES, type FormQuestionType } from '#shared/utils/constants'
 import { conditionProblems, hasOptions, keepsAnswers, optionLabel } from '#shared/utils/forms'
 import { copyOf, moveAt, newId } from '#shared/utils/plain'
@@ -102,7 +102,6 @@ watch(open, value => {
 
 const enums = useEnums()
 const lock = computed(() => lockOf(props.formKey, state.id))
-const gated = computed(() => Object.hasOwn(FORMS[props.formKey].gates, state.id))
 /** The kind of answer as it is stored: a menu that takes several is a multiple choice in a menu. */
 const type = computed(() => (state.type === 'dropdown' && state.many ? 'multiselect' : state.type))
 const several = computed(() => type.value === 'multiselect')
@@ -150,7 +149,7 @@ const startsAgain = computed(
     !keepsAnswers(props.saved, { type: type.value, scale: { min: state.scaleMin, max: state.scaleMax } }),
 )
 /** The canteen lists these options with words of its own. */
-const withCanteen = computed(() => props.formKey === 'member' && ['allergies', 'diet'].includes(state.id))
+const withCanteen = computed(() => isMemberForm(props.formKey) && ['allergies', 'diet'].includes(state.id))
 /** The two limits in words: how many options a family can pick, or which numbers it can write. */
 const limitsHelp = computed(() => {
   const min = (several.value ? state.fewest : state.lowest) ?? null
@@ -572,7 +571,6 @@ function answersId(): string {
             :sources="sources"
             label="Mostra la domanda solo in certi casi"
           />
-          <p v-if="gated" class="mt-2 text-sm text-muted">{{ FORMS[formKey].gateNote }}</p>
         </UFormField>
         <UFormField
           v-if="takesAnswers"

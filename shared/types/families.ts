@@ -3,7 +3,7 @@
 import type { PhotoUseWords } from '../content/release'
 import type { FileDto, Paginated } from './api'
 import type { DisabilityInfo, FormAnswers, UsefulInfo } from './domain'
-import type { FormContent, FormView } from './forms'
+import type { FormContent, FormView, MemberFormKey } from './forms'
 import type { FamilyComposition } from '../schemas/families'
 import type {
   FamilyFormStatus,
@@ -111,8 +111,8 @@ export interface FamilyMembersResponse {
   /** Certificates and diagnoses uploaded: withdrawing the consent deletes them. */
   healthDocuments: number
   members: FamilyMemberCard[]
-  /** The questions of the cards, as the administration set them. */
-  form: FormView
+  /** The questions of the cards, as the administration set them for each group. */
+  forms: Record<MemberFormKey, FormView>
 }
 
 /** PUT /api/family/members/consent */
@@ -229,8 +229,8 @@ export interface AdminFamilyHealth {
   healthDataConsentAt: string | null
   members: (Pick<FamilyMemberDto, 'id' | 'firstName' | 'lastName' | 'kind'> &
     MemberHealth & { hiddenQuestions: string[] })[]
-  /** The questions of the cards as they are now, and those taken out. */
-  form: FormContent
+  /** The questions of the cards of each group as they are now, and those taken out. */
+  forms: Record<MemberFormKey, FormContent>
 }
 
 /** The text of the family release and the releases in force (GET /api/admin/release-text). */
