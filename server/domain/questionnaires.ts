@@ -9,6 +9,8 @@ import { FORMS, changedTexts, lockOf, upgradeForm } from '../../shared/content/f
 import type { FormSaveValues } from '../../shared/schemas/questionnaires'
 import {
   FORM_KEYS,
+  MEMBER_FORMS,
+  byMemberForm,
   type FormContent,
   type FormDto,
   type FormKey,
@@ -16,6 +18,7 @@ import {
   type FormQuestion,
   type FormSection,
   type FormView,
+  type MemberFormKey,
 } from '../../shared/types/forms'
 import { formQuestions, keepsAnswers, upgradeContent } from '../../shared/utils/forms'
 import { fullName } from '../../shared/utils/format'
@@ -96,6 +99,12 @@ export async function getForm(db: DbOrTx, key: FormKey, lock?: 'share' | 'update
     updatedAt: row.updatedAt.toISOString(),
     updatedByName: fullName(row) || null,
   }
+}
+
+/** The forms of the members' cards. */
+export async function getMemberForms(db: DbOrTx): Promise<Record<MemberFormKey, FormDto>> {
+  const forms = await Promise.all(MEMBER_FORMS.map(key => getForm(db, key)))
+  return byMemberForm(key => forms.find(form => form.key === key)!)
 }
 
 /** What the families fill in: nothing taken out, and none of the words that are only the administration's. */

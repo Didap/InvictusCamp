@@ -189,7 +189,7 @@ const memberFields = z.object({
   gender: z.enum(MEMBER_GENDERS, { error: 'Scegli il genere' }),
   /** Null for the young person with a condition: everyone else's relationship is to them. */
   relationship: z.enum(MEMBER_RELATIONSHIPS, { error: 'Scegli il legame di parentela' }).nullable().optional(),
-  kind: z.enum(MEMBER_KINDS, { error: 'Indica se è un adulto o un ragazzo o ragazza' }),
+  kind: z.enum(MEMBER_KINDS, { error: 'Scegli di chi è la scheda' }),
   isReferent: z.boolean().default(false),
   health: memberHealthSchema.optional(),
   /** The revision of the form of the cards the answers are for: another one means it changed meanwhile (409). */

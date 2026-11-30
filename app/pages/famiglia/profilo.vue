@@ -67,7 +67,6 @@ const guestLabel = (i: number) =>
   newGuests.value > 1 ? `${words('guestName').label} ${i + 1}` : words('guestName').label
 
 const { fields, typed, visible, load, answers, problems } = useFormAnswers({
-  key: 'family',
   sections: () => sections.value,
   context: () => familyContext(state),
 })

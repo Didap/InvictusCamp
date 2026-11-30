@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { hasHealthData } from '#shared/schemas/families'
+import { compositionGroupOf, hasHealthData } from '#shared/schemas/families'
 import type { AdminFamilyHealth } from '#shared/types/families'
 import { memberName } from '#shared/utils/format'
 
@@ -12,7 +12,7 @@ const api = useApi()
 async function load() {
   const url: string = `/api/admin/families/${props.familyId}/health`
   const health = await api<AdminFamilyHealth>(url)
-  return { members: health.members, withHealth: health.members.filter(hasHealthData), form: health.form }
+  return { members: health.members, withHealth: health.members.filter(hasHealthData), forms: health.forms }
 }
 </script>
 
@@ -32,7 +32,7 @@ async function load() {
       <h3 class="mb-3 font-bold text-highlighted">{{ memberName(member, data.members) }}</h3>
       <FamiliesHealthDetails
         :health="member"
-        :form="data.form"
+        :form="data.forms[compositionGroupOf(member)]"
         :name="member.firstName ?? memberName(member, data.members)"
       />
     </div>

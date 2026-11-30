@@ -3,10 +3,19 @@
 // read besides the questions. The administration's version is in `questionnaires`
 // (server/domain/questionnaires.ts), edited in /admin/famiglie/moduli.
 import type { FamilyComposition } from '../schemas/families'
-import type { FormAnswers, FormContent, FormContext, FormKey, FormQuestion, FormText } from '../types/forms'
-import { ENUM_META, ITALIAN_REGIONS, type FormQuestionType, type MemberKind } from '../utils/constants'
+import {
+  isMemberForm,
+  type FormAnswers,
+  type FormContent,
+  type FormContext,
+  type FormKey,
+  type FormQuestion,
+  type FormText,
+  type MemberFormKey,
+} from '../types/forms'
+import { ENUM_META, ITALIAN_REGIONS, type FormQuestionType } from '../utils/constants'
 import { ageOn, todayIso } from '../utils/dates'
-import { formQuestions, optionOf, type FormGates } from '../utils/forms'
+import { formQuestions, optionOf, settleConditions } from '../utils/forms'
 import { ACCOMMODATION_NEED_LABELS, FAMILY_FORM_SECTIONS, PHOTO_USE, PHOTO_USE_BEFORE, PHOTO_USES } from './family-form'
 import { FEEDBACK_FORM_SECTIONS } from './feedback-form'
 import { DISABILITY_IDS, MEMBER_FORM_SECTIONS } from './member-form'
@@ -53,9 +62,6 @@ export interface FormDefinition {
   content: FormContent
   texts: readonly FixedText[]
   locks: Readonly<Record<string, QuestionLock>>
-  /** Conditions the code adds to a question, with how the editor says them. */
-  gates: FormGates
-  gateNote?: string
   /** What conditions can read besides the questions before them. */
   sources: readonly FormQuestion[]
 }
@@ -123,30 +129,41 @@ const FAMILY_TEXTS: FixedText[] = [
   { id: 'guestName', group: 'Il nucleo familiare', label: 'Nome del ragazzo o della ragazza' },
 ]
 
-const MEMBER_TEXTS: FixedText[] = [
+/** The choice the family starts a card with, as each form words its own. */
+const MEMBER_CHOICES: Readonly<Record<MemberFormKey, FormText>> = {
+  adults: { label: 'Adulto' },
+  youngWithCondition: {
+    label: 'Ragazzo o ragazza con patologie',
+    help: 'Una patologia grave o cronica, un disturbo del neurosviluppo o una disabilità, anche genetica.',
+  },
+  youngWithoutCondition: {
+    label: 'Ragazzo o ragazza senza patologie',
+    help: 'Per esempio un fratello o una sorella.',
+  },
+}
+
+const memberTexts = (key: MemberFormKey): FixedText[] => [
+  { id: 'choice', name: 'Nome della scelta', group: 'Scelta iniziale', withHelp: true, ...MEMBER_CHOICES[key] },
   { id: 'firstName', group: 'Dati della persona', label: 'Nome' },
   { id: 'lastName', group: 'Dati della persona', label: 'Cognome' },
   { id: 'birthDate', group: 'Dati della persona', label: 'Data di nascita' },
   { id: 'gender', group: 'Dati della persona', label: 'Genere', withHelp: true },
-  {
-    id: 'relationship',
-    name: 'Legame di parentela ({nome} è il ragazzo o la ragazza con patologia)',
-    group: 'Dati della persona',
-    label: 'Legame di parentela rispetto a {nome}',
-  },
-  { id: 'kind', group: 'Dati della persona', label: 'Nel nucleo familiare è' },
+  // The others' relationship is to the young person with a condition, who has none.
+  ...(key === 'youngWithCondition'
+    ? []
+    : [
+        {
+          id: 'relationship',
+          name: 'Legame di parentela ({nome} è il ragazzo o la ragazza con patologia)',
+          group: 'Dati della persona',
+          label: 'Legame di parentela rispetto a {nome}',
+        },
+      ]),
   {
     id: 'isReferent',
     group: 'Dati della persona',
     label: 'Persona di riferimento',
     help: 'Chi parla con il camp per organizzare il soggiorno. Può essercene più di una.',
-    withHelp: true,
-  },
-  {
-    id: 'hasDisability',
-    name: 'Domanda',
-    group: 'Patologia o disabilità',
-    label: 'Ha una patologia grave o cronica, un disturbo del neurosviluppo o una disabilità, anche genetica?',
     withHelp: true,
   },
 ]
@@ -176,9 +193,53 @@ const FEEDBACK_TEXTS: FixedText[] = [
   },
 ]
 
-const YES_WITH_CONDITION = {
-  match: 'all' as const,
-  rules: [{ question: '@withCondition', op: 'is' as const, values: ['true'] }],
+const CANTEEN_LOCKS: FormDefinition['locks'] = {
+  allergies: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['multiselect'] },
+  diet: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['select', 'dropdown'] },
+  infoNotes: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['text', 'textarea'] },
+}
+
+function memberForm(
+  key: MemberFormKey,
+  definition: Pick<FormDefinition, 'title' | 'description' | 'icon'> & { locks?: FormDefinition['locks'] },
+): FormDefinition {
+  const guest = key === 'youngWithCondition'
+  return {
+    ...definition,
+    key,
+    where: 'Componenti',
+    intro: `La famiglia sceglie questo modulo all’inizio della scheda e vede queste sezioni dopo nome, data di nascita${guest ? '' : ', parentela'} e genere, solo se ha dato il consenso ai dati sulla salute.`,
+    warning: {
+      title: 'Le risposte sono dati riservati',
+      description:
+        'Tutto quello che chiedi qui è dietro il consenso ai dati sulla salute: lo vedono solo la famiglia e l’amministrazione, ogni lettura è registrata, e se la famiglia ritira il consenso si cancella.',
+      icon: 'i-lucide-lock',
+    },
+    keptIn: 'nella scheda di ogni famiglia, tra i dati sulla salute',
+    content: content(MEMBER_FORM_SECTIONS[key]),
+    texts: memberTexts(key),
+    locks: { ...definition.locks, ...CANTEEN_LOCKS },
+    sources: [
+      { id: '@age', label: 'Età', type: 'number', min: 0 },
+      {
+        id: '@gender',
+        label: 'Genere',
+        type: 'select',
+        options: Object.entries(ENUM_META.memberGender).map(([id, { label }]) => ({ id, label })),
+      },
+      ...(guest
+        ? []
+        : [
+            {
+              id: '@relationship',
+              label: 'Legame di parentela',
+              type: 'select' as const,
+              options: Object.entries(ENUM_META.memberRelationship).map(([id, { label }]) => ({ id, label })),
+            },
+          ]),
+      { id: '@isReferent', label: 'È persona di riferimento', type: 'boolean' },
+    ],
+  }
 }
 
 export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
@@ -192,7 +253,7 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
     warning: {
       title: 'Niente dati sulla salute in questo modulo',
       description:
-        'Patologie, terapie, allergie e diete si chiedono nella scheda del componente, che chiede il consenso della famiglia e registra chi le legge. Qui solo domande sulla famiglia e sul soggiorno.',
+        'Patologie, terapie, allergie e diete si chiedono nelle schede dei componenti, che chiedono il consenso della famiglia e registrano chi le legge. Qui solo domande sulla famiglia e sul soggiorno.',
       icon: 'i-lucide-shield-alert',
     },
     keptIn: 'nella scheda di ogni famiglia, sotto «Domande non più nel modulo»',
@@ -213,7 +274,6 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
         options: PHOTO_USES,
       },
     },
-    gates: {},
     sources: [
       { id: '@adults', label: 'Adulti', type: 'number', min: 0 },
       { id: '@youngWithCondition', label: 'Ragazzi con patologia o disabilità', type: 'number', min: 0 },
@@ -221,59 +281,27 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
       { id: '@region', label: 'Regione di residenza', type: 'dropdown', options: ITALIAN_REGIONS.map(optionOf) },
     ],
   },
-  member: {
-    key: 'member',
-    title: 'Scheda del componente',
-    description: 'Le domande su ogni persona della famiglia: salute, allergie, informazioni utili.',
-    icon: 'i-lucide-id-card',
-    where: 'Componenti',
-    intro:
-      'La famiglia vede queste sezioni dopo nome, data di nascita e parentela, solo se ha dato il consenso ai dati sulla salute.',
-    warning: {
-      title: 'Le risposte sono dati riservati',
-      description:
-        'Tutto quello che chiedi qui è dietro il consenso ai dati sulla salute: lo vedono solo la famiglia e l’amministrazione, ogni lettura è registrata, e se la famiglia ritira il consenso si cancella.',
-      icon: 'i-lucide-lock',
-    },
-    keptIn: 'nella scheda di ogni famiglia, tra i dati sulla salute',
-    content: content(MEMBER_FORM_SECTIONS),
-    texts: MEMBER_TEXTS,
+  adults: memberForm('adults', {
+    title: 'Scheda adulto',
+    description: 'Le domande su ogni adulto della famiglia: allergie, alimentazione, informazioni utili.',
+    icon: 'i-lucide-user-round',
+  }),
+  youngWithCondition: memberForm('youngWithCondition', {
+    title: 'Scheda ragazzo o ragazza (con patologie)',
+    description:
+      'Le domande sui ragazzi e le ragazze con patologie o disabilità: salute, bisogni, allergie, informazioni utili.',
+    icon: 'i-lucide-accessibility',
     locks: {
-      conditions: {
-        reason: 'La legge il filtro per patologia nell’elenco delle famiglie.',
-        types: ['multiselect'],
-      },
+      conditions: { reason: 'La legge il filtro per patologia nell’elenco delle famiglie.', types: ['multiselect'] },
       foodSelectivity: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['text', 'textarea'] },
-      allergies: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['multiselect'] },
-      diet: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['select', 'dropdown'] },
-      infoNotes: { reason: 'La legge la pagina Mensa delle sessioni.', types: ['text', 'textarea'] },
     },
-    gates: Object.fromEntries(DISABILITY_IDS.map(id => [id, YES_WITH_CONDITION])),
-    gateNote: 'Si chiede solo per i ragazzi con patologia o disabilità.',
-    sources: [
-      {
-        id: '@kind',
-        label: 'Adulto o ragazzo',
-        type: 'select',
-        options: Object.entries(ENUM_META.memberKind).map(([id, { label }]) => ({ id, label })),
-      },
-      { id: '@withCondition', label: 'Ha una patologia o disabilità', type: 'boolean' },
-      { id: '@age', label: 'Età', type: 'number', min: 0 },
-      {
-        id: '@gender',
-        label: 'Genere',
-        type: 'select',
-        options: Object.entries(ENUM_META.memberGender).map(([id, { label }]) => ({ id, label })),
-      },
-      {
-        id: '@relationship',
-        label: 'Legame di parentela',
-        type: 'select',
-        options: Object.entries(ENUM_META.memberRelationship).map(([id, { label }]) => ({ id, label })),
-      },
-      { id: '@isReferent', label: 'È persona di riferimento', type: 'boolean' },
-    ],
-  },
+  }),
+  youngWithoutCondition: memberForm('youngWithoutCondition', {
+    title: 'Scheda ragazzo o ragazza (senza patologie)',
+    description:
+      'Le domande su fratelli, sorelle e altri ragazzi senza patologie o disabilità: allergie, alimentazione, informazioni utili.',
+    icon: 'i-lucide-smile',
+  }),
   feedback: {
     key: 'feedback',
     title: 'Questionario di fine sessione',
@@ -291,7 +319,6 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
     content: content(FEEDBACK_FORM_SECTIONS),
     texts: FEEDBACK_TEXTS,
     locks: {},
-    gates: {},
     sources: [],
   },
 }
@@ -302,12 +329,44 @@ export function lockOf(key: FormKey, id: string): QuestionLock | undefined {
   return Object.hasOwn(locks, id) ? locks[id] : undefined
 }
 
-/**
- * A saved form with the questions the code changed since: the one on photos in the place of the two it had, which
- * go with those taken out. In the form at once, in the saved row at the administration's next save.
- */
+/** A saved form with what the code changed since: in the form at once, in the saved row at the next save. */
 export function upgradeForm(key: FormKey, form: FormContent): FormContent {
-  if (key !== 'family' || formQuestions(form.sections).some(question => question.id === PHOTO_USE.id)) return form
+  if (key === 'family') return withPhotoUse(form)
+  return isMemberForm(key) ? ofOneGroup(key, form) : form
+}
+
+/** What the conditions of the one form the cards had read, the same for everyone in a group. */
+const GROUP_CONTEXT: Readonly<Record<MemberFormKey, FormContext>> = {
+  adults: { '@kind': 'adult', '@withCondition': false },
+  youngWithCondition: { '@kind': 'young', '@withCondition': true, '@relationship': null },
+  youngWithoutCondition: { '@kind': 'young', '@withCondition': false },
+}
+
+/**
+ * Until 30/11/2026 the cards had one form, which the migration 0039 copied into those of the three groups: each
+ * keeps what it showed to its own, without the conditions that told the groups apart.
+ */
+function ofOneGroup(key: MemberFormKey, form: FormContent): FormContent {
+  const guest = key === 'youngWithCondition'
+  const own = form.sections.map(section => ({
+    ...section,
+    questions: section.questions.filter(question => guest || !DISABILITY_IDS.includes(question.id)),
+  }))
+  const texts = new Set(FORMS[key].texts.map(text => text.id))
+  return {
+    ...form,
+    sections: settleConditions(
+      own.filter(section => section.questions.length),
+      { ...GROUP_CONTEXT[key], ...(guest ? {} : Object.fromEntries(DISABILITY_IDS.map(id => [id, null]))) },
+      question => !!lockOf(key, question.id),
+    ),
+    texts: Object.fromEntries(Object.entries(form.texts).filter(([id]) => texts.has(id))),
+  }
+}
+
+/** The question on photos in the place of the two it had, which go with those taken out. */
+function withPhotoUse(form: FormContent): FormContent {
+  if (formQuestions(form.sections).some(question => question.id === PHOTO_USE.id)) return form
   const before = new Set(PHOTO_USE_BEFORE.map(question => question.id))
   const out = formQuestions(form.sections).filter(question => before.has(question.id))
   let placed = false
@@ -367,8 +426,6 @@ export function familyContext(family: {
 }
 
 export function memberContext(member: {
-  kind?: MemberKind | null
-  hasDisability: boolean
   birthDate?: string | null
   gender?: string | null
   relationship?: string | null
@@ -377,8 +434,6 @@ export function memberContext(member: {
   const age =
     member.birthDate && /^\d{4}-\d{2}-\d{2}$/.test(member.birthDate) ? ageOn(member.birthDate, todayIso()) : null
   return defined({
-    '@kind': member.kind,
-    '@withCondition': member.kind === 'young' && member.hasDisability,
     '@age': age,
     '@gender': member.gender || undefined,
     '@relationship': member.relationship || undefined,

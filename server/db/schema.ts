@@ -186,7 +186,7 @@ export const families = pgTable(
 )
 
 /**
- * A form of the families the administration builds, one row per key (FORM_KEYS): family data, member cards,
+ * A form of the families the administration builds, one row per key (FORM_KEYS): family data, members' cards,
  * end-of-session questionnaire (server/domain/questionnaires.ts). No row: the form of the code
  * (shared/content/forms.ts).
  * `revision` grows at every save: a save carrying an older one is refused (two people editing).
