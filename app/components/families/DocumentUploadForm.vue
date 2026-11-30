@@ -95,7 +95,7 @@ async function upload() {
     <div class="grid gap-5 sm:grid-cols-2">
       <UFormField label="Tipo di documento" name="category" required>
         <USelect v-model="state.category" :items="categories" value-key="value" placeholder="Scegli" class="w-full" />
-        <template v-if="!healthConsent" #help>
+        <template v-if="!healthConsent && !preset" #help>
           Per certificati medici e diagnosi serve il
           <ULink to="/famiglia/membri#consenso" class="font-semibold text-primary underline"
             >consenso ai dati sulla salute</ULink

@@ -10,10 +10,10 @@ const confirm = useConfirm()
 const { data, status, refresh } = useApiFetch<LodgingListItem[]>('/api/admin/lodgings')
 
 const editing = ref<LodgingListItem | null>(null)
-const modalOpen = ref(false)
+const screenOpen = ref(false)
 function edit(lodging: LodgingListItem | null) {
   editing.value = lodging
-  modalOpen.value = true
+  screenOpen.value = true
 }
 
 async function remove(lodging: LodgingListItem) {
@@ -117,6 +117,6 @@ const groups = computed(() => groupByLocation(data.value ?? []))
       </section>
     </template>
 
-    <LodgingsModal v-model:open="modalOpen" :lodging="editing" @saved="refresh" />
+    <LodgingsScreen v-model:open="screenOpen" :lodging="editing" @saved="refresh" />
   </IcPage>
 </template>

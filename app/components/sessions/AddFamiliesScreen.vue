@@ -123,6 +123,7 @@ async function submit() {
 <template>
   <IcScreen
     v-model:open="open"
+    :unsaved="selected.length > 0"
     title="Aggiungi famiglie"
     description="Cerca le famiglie e scegli come aggiungerle alla sessione."
   >

@@ -50,11 +50,11 @@ useLeaveGuard(dirty, 'al programma')
 
 // ─── Blocks ────────────────────────────────────────────────────────────────────────────────────────
 
-const modalOpen = ref(false)
+const screenOpen = ref(false)
 const editing = ref<{ dayId: string; block: ProgrammeBlock | null }>({ dayId: '', block: null })
 function openBlock(dayId: string, block: ProgrammeBlock | null) {
   editing.value = { dayId, block }
-  modalOpen.value = true
+  screenOpen.value = true
 }
 
 /** An edit that keeps day and start stays in place; otherwise the block goes in time order. */
@@ -127,12 +127,12 @@ function blockItems(day: ProgrammeDay, block: ProgrammeBlock, index: number): Dr
 
 // ─── Days ──────────────────────────────────────────────────────────────────────────────────────────
 
-const dayModalOpen = ref(false)
+const dayScreenOpen = ref(false)
 /** The day being named; null for a new one. */
 const editingDay = ref<ProgrammeDay | null>(null)
 function openDay(day: ProgrammeDay | null) {
   editingDay.value = day
-  dayModalOpen.value = true
+  dayScreenOpen.value = true
 }
 
 function applyDay(values: ProgrammeDayNameValues) {
@@ -291,14 +291,14 @@ function showBlock(blockId: string) {
       </IcSection>
     </div>
 
-    <ProgrammeBlockModal
-      v-model:open="modalOpen"
+    <ProgrammeBlockScreen
+      v-model:open="screenOpen"
       :block="editing.block"
       :day-id="editing.dayId"
       :days="draft.days"
       :activities="draft.activities"
       @submit="applyBlock"
     />
-    <ProgrammeDayModal v-model:open="dayModalOpen" :day="editingDay" :days="draft.days" @submit="applyDay" />
+    <ProgrammeDayScreen v-model:open="dayScreenOpen" :day="editingDay" :days="draft.days" @submit="applyDay" />
   </div>
 </template>

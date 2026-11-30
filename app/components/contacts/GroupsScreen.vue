@@ -72,8 +72,10 @@ async function add() {
 </script>
 
 <template>
+  <!-- Each name is saved as soon as it is written. -->
   <IcScreen
     v-model:open="open"
+    :unsaved="false"
     title="Gruppi"
     description="Per tenere insieme i contatti: un contatto può stare in più gruppi. Un nome si salva quando esci dal campo."
   >

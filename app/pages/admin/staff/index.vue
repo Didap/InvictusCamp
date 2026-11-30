@@ -220,7 +220,7 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
         @click="labelsOpen = true"
       />
     </template>
-    <StaffLabelsModal v-model:open="labelsOpen" :team="team" @deleted="refresh" />
+    <StaffLabelsScreen v-model:open="labelsOpen" :team="team" @deleted="refresh" />
 
     <div class="space-y-5">
       <UTabs v-model="tab" :items="tabItems" :content="false" variant="link" class="w-full overflow-x-auto" />

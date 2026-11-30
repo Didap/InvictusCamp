@@ -76,7 +76,7 @@ function choose(key: MemberFormKey) {
   state.health.hasDisability = hasDisability
   load(written)
 }
-// What the form held when it opened: health details take time to write, so closing with changes asks first.
+// What the form held when it opened: health details take time to write, so any change counts, not only what is typed.
 const opened = ref('')
 const held = () => JSON.stringify([state, typed.value])
 watch(open, value => {
@@ -87,21 +87,6 @@ watch(open, value => {
   opened.value = held()
 })
 const dirty = computed(() => open.value && held() !== opened.value)
-const confirm = useConfirm()
-
-async function canLeave(): Promise<boolean> {
-  if (!dirty.value) return true
-  return confirm({
-    title: 'Esci senza salvare?',
-    description: 'Quello che hai scritto in questa scheda andrà perso.',
-    confirmLabel: 'Esci senza salvare',
-    cancelLabel: 'Continua a scrivere',
-    danger: true,
-  })
-}
-async function close() {
-  if (await canLeave()) open.value = false
-}
 
 const { options } = useEnums()
 const relationships = options('memberRelationship')
@@ -185,13 +170,8 @@ async function save() {
 </script>
 
 <template>
-  <IcScreen
-    v-model:open="open"
-    :title="title"
-    description="I campi con l’asterisco sono obbligatori."
-    :before-back="canLeave"
-  >
-    <template #body>
+  <IcScreen v-model:open="open" :title="title" description="I campi con l’asterisco sono obbligatori." :unsaved="dirty">
+    <template #body="{ back }">
       <UForm
         :schema="memberSchema"
         :state="state"
@@ -256,7 +236,7 @@ async function save() {
         </template>
 
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton label="Annulla" color="neutral" variant="outline" class="pointer-coarse:min-h-11" @click="close" />
+          <UButton label="Annulla" color="neutral" variant="outline" class="pointer-coarse:min-h-11" @click="back" />
           <UButton
             type="submit"
             :loading="saving"

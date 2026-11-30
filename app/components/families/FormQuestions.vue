@@ -3,7 +3,7 @@ import type { FormSection } from '#shared/types/forms'
 import type { AnswerFields } from '~/utils/form-answers'
 
 // The sections of a form the administration builds, as they show for what is typed so far (useFormAnswers):
-// one IcSection each, or one bordered group each in a modal. Inside a UForm, which shows the errors by question
+// one IcSection each, or one bordered group each in a screen. Inside a UForm, which shows the errors by question
 // id; `fields` is filled in place. `text` fills in the placeholders of the words ({nome}).
 withDefaults(
   defineProps<{

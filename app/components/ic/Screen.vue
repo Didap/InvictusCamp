@@ -1,43 +1,51 @@
 <script setup lang="ts">
 // A form or a detail over the whole window, opened from a page (DESIGN.md, 5): never a popup. «Indietro», Esc
-// and the back button of the browser or the phone all return to the page as it was. `beforeBack` can refuse,
-// for example after asking about what is written and not saved.
-const props = defineProps<{
-  title: string
-  description?: string
-  beforeBack?: () => boolean | Promise<boolean>
-}>()
+// and the back button of the browser or the phone ($screens) return to the page as it was, asking first when
+// something is not saved.
+const props = withDefaults(
+  defineProps<{
+    title: string
+    description?: string
+    /** Whether leaving loses something. Left out: whether something was typed since it opened. */
+    unsaved?: boolean
+  }>(),
+  { unsaved: undefined },
+)
 const open = defineModel<boolean>('open', { default: false })
+const slots = defineSlots<{
+  description?(): unknown
+  body?(props: { back: () => void }): unknown
+  footer?(props: { back: () => void }): unknown
+}>()
+
+const typed = ref(false)
+const dirty = computed(() => open.value && (props.unsaved ?? typed.value))
+const canLeave = useLeaveGuard(dirty)
 
 let asking = false
 async function back() {
   if (asking) return
   asking = true
   try {
-    if (!props.beforeBack || (await props.beforeBack())) open.value = false
+    if (await canLeave()) open.value = false
   } finally {
     asking = false
   }
 }
 
-// Going through the history moves the address before the guards run: that closes the screen instead. A link
-// inside the screen goes where it says.
-const router = useRouter()
+const { $screens } = useNuxtApp()
 watch(
   open,
   (value, _, onCleanup) => {
-    if (!value) return
-    const stop = router.beforeEach(to => {
-      if (router.options.history.location !== to.fullPath) return
-      back()
-      return false
-    })
-    onCleanup(stop)
+    typed.value = false
+    if (value) onCleanup($screens.open({ back, asks: () => dirty.value }))
   },
   { immediate: true },
 )
 
-const content = {
+const descriptionId = useId()
+const content = computed(() => ({
+  ...(props.description || slots.description ? { 'aria-describedby': descriptionId } : {}),
   onEscapeKeyDown(event: Event) {
     event.preventDefault()
     back()
@@ -46,7 +54,7 @@ const content = {
   onInteractOutside(event: Event) {
     event.preventDefault()
   },
-}
+}))
 </script>
 
 <template>
@@ -56,16 +64,8 @@ const content = {
     :title="title"
     :close="false"
     :content="content"
-    :ui="{
-      header: 'gap-3',
-      title: 'text-xl font-bold',
-      description: 'sr-only',
-      body: 'sm:py-8',
-    }"
+    :ui="{ header: 'gap-3', title: 'text-xl font-bold', body: 'sm:py-8' }"
   >
-    <template v-if="description || $slots.description" #description>
-      <slot name="description">{{ description }}</slot>
-    </template>
     <!-- Not the built-in close: it would close at once, without asking. -->
     <template #actions>
       <UButton
@@ -78,16 +78,15 @@ const content = {
       />
     </template>
     <template #body>
-      <div class="mx-auto w-full max-w-3xl">
-        <!-- The same words as the description, which is in the header for the screen readers. -->
-        <p v-if="description || $slots.description" class="mb-6 max-w-prose text-muted" aria-hidden="true">
+      <div class="mx-auto w-full max-w-3xl" @input="typed = true">
+        <p v-if="description || $slots.description" :id="descriptionId" class="mb-6 max-w-prose text-muted">
           <slot name="description">{{ description }}</slot>
         </p>
-        <slot name="body" />
+        <slot name="body" :back="back" />
       </div>
     </template>
     <template v-if="$slots.footer" #footer>
-      <div class="mx-auto w-full max-w-3xl"><slot name="footer" /></div>
+      <div class="mx-auto w-full max-w-3xl"><slot name="footer" :back="back" /></div>
     </template>
   </UModal>
 </template>

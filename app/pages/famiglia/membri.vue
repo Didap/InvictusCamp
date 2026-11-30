@@ -207,7 +207,7 @@ async function remove(member: OwnFamilyMember) {
       />
     </IcSection>
 
-    <FamiliesMemberFormModal
+    <FamiliesMemberFormScreen
       v-if="data"
       v-model:open="formOpen"
       :member="editing"

@@ -436,8 +436,8 @@ const columns: TableColumn<ContactListItem>[] = [
       </div>
     </template>
 
-    <ContactsContactModal v-model:open="contactOpen" :contact="editing" @saved="reload" />
-    <ContactsImportModal v-model:open="importOpen" @imported="reload" />
-    <ContactsGroupsModal v-model:open="groupsOpen" @deleted="onGroupDeleted" />
+    <ContactsContactScreen v-model:open="contactOpen" :contact="editing" @saved="reload" />
+    <ContactsImportScreen v-model:open="importOpen" @imported="reload" />
+    <ContactsGroupsScreen v-model:open="groupsOpen" @deleted="onGroupDeleted" />
   </IcPage>
 </template>

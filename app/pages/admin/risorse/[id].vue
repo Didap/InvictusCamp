@@ -403,8 +403,8 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         </template>
       </IcScreen>
       <template v-if="!doc.generated">
-        <DocumentsAssignModal v-model:open="assignOpen" :document-id="doc.id" @assigned="reload" />
-        <DocumentsDocumentFormModal v-model:open="editOpen" :document="doc" @saved="reload" />
+        <DocumentsAssignScreen v-model:open="assignOpen" :document-id="doc.id" @assigned="reload" />
+        <DocumentsDocumentFormScreen v-model:open="editOpen" :document="doc" @saved="reload" />
         <IcScreen
           v-model:open="replaceOpen"
           title="Sostituisci il file"

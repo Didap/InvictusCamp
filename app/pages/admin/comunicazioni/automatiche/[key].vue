@@ -297,6 +297,6 @@ const updated = computed(() =>
       </div>
     </UForm>
 
-    <CommunicationsManualSendModal v-if="email?.manual" v-model:open="sendOpen" :email-key="emailKey" />
+    <CommunicationsManualSendScreen v-if="email?.manual" v-model:open="sendOpen" :email-key="emailKey" />
   </IcPage>
 </template>

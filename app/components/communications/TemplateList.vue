@@ -7,10 +7,10 @@ const confirm = useConfirm()
 const { data, refresh } = useApiFetch<MessageTemplate[]>('/api/admin/message-templates')
 
 const editing = ref<MessageTemplate | null>(null)
-const modalOpen = ref(false)
+const screenOpen = ref(false)
 function edit(template: MessageTemplate | null) {
   editing.value = template
-  modalOpen.value = true
+  screenOpen.value = true
 }
 
 async function remove(template: MessageTemplate) {
@@ -85,6 +85,6 @@ async function remove(template: MessageTemplate) {
       <USkeleton v-for="n in 3" :key="n" class="h-20 w-full" />
     </div>
 
-    <CommunicationsTemplateModal v-model:open="modalOpen" :template="editing" @saved="refresh" />
+    <CommunicationsTemplateScreen v-model:open="screenOpen" :template="editing" @saved="refresh" />
   </div>
 </template>

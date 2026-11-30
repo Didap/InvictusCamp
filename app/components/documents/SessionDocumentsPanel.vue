@@ -116,8 +116,8 @@ async function onAssigned() {
       </li>
     </ul>
 
-    <DocumentsDocumentFormModal v-model:open="uploadOpen" :session-id="sessionId" @saved="onCreated" />
-    <DocumentsAssignModal
+    <DocumentsDocumentFormScreen v-model:open="uploadOpen" :session-id="sessionId" @saved="onCreated" />
+    <DocumentsAssignScreen
       v-model:open="assignOpen"
       :document-id="assignDocumentId"
       :session-id="sessionId"

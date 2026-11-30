@@ -48,7 +48,7 @@ mapping). Components use Nuxt UI semantic classes (`text-muted`, `bg-elevated`, 
 |---|---|---|---|
 | Page | `--ui-bg` | `#fcf9ef` | The site's cream: the background of every page |
 | Muted page | `--ui-bg-muted` | `#f5f0e2` | Days outside the month, quiet blocks |
-| Panel | `--ui-bg-elevated` | `#ffffff` | Sidebar, tables, cards, modals |
+| Panel | `--ui-bg-elevated` | `#ffffff` | Sidebar, tables, cards, confirmations |
 | Primary (blu) | `--ui-primary` | `#1d5fb0` | Actions, links, the current section |
 | Secondary (viola) | `--ui-secondary` | `#662483` | Rare accents (completed sessions, family role) |
 | Success (verde) | `--ui-success` | `#006227` | Confirmed, signed, approved |
@@ -114,7 +114,7 @@ inputs, badges); panels are `rounded-lg` (8px). No shadows on panels; floating l
 - **Files**: `<IcFileUpload endpoint>`, `<IcFileLink :file>`, `<IcPdfViewer src title>`.
 - **Full-screen forms**: `<IcScreen v-model:open title description>` for a form or a detail opened from a page:
   the whole window, «Indietro» at the top left (the browser's and the phone's back button do the same), slots
-  `body` and `footer`. `beforeBack` can refuse, to ask about what is not saved.
+  `body` and `footer`. Leaving asks first when something was typed, or when `unsaved` says so.
 - **Confirmation**: `useConfirm()` before actions that send emails, cancel or remove; the description
   says what happens and how many people receive an email.
 - **Feedback**: `notifySuccess` / `notifyError` toasts (top right); inline `UAlert` for states that

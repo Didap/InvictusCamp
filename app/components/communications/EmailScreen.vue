@@ -7,6 +7,8 @@ import { formatDateTime } from '#shared/utils/format'
 // emails carry links or codes, so only their envelope is recorded).
 const props = defineProps<{ emailId: string | null }>()
 const open = defineModel<boolean>('open', { default: false })
+/** The page of a communication shows its own emails: no button to where we already are. */
+const route = useRoute()
 
 const api = useApi()
 const email = ref<EmailLogDetail | null>(null)
@@ -58,7 +60,7 @@ const details = computed(() =>
         <div class="flex flex-wrap items-center gap-3">
           <IcStatusBadge kind="emailStatus" :value="email.status" />
           <UButton
-            v-if="email.communicationId"
+            v-if="email.communicationId && email.communicationId !== route.params.id"
             :to="`/admin/comunicazioni/${email.communicationId}`"
             label="Apri la comunicazione"
             trailing-icon="i-lucide-arrow-right"

@@ -64,6 +64,6 @@ const summary = computed(() => {
     />
     <DocumentsSignatureRequestList v-else :rows="rows" show="document" @changed="refresh" />
 
-    <DocumentsAssignModal v-model:open="assignOpen" :user-ids="[userId]" @assigned="() => refresh()" />
+    <DocumentsAssignScreen v-model:open="assignOpen" :user-ids="[userId]" @assigned="() => refresh()" />
   </div>
 </template>

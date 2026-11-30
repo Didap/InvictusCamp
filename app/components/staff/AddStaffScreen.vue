@@ -81,6 +81,7 @@ async function add() {
 <template>
   <IcScreen
     v-model:open="open"
+    :unsaved="count > 0"
     :title="`Aggiungi persone ${OF_TEAM[team]}`"
     description="Qui trovi solo chi ha indicato la disponibilità per tutta la sessione. Scegli le persone e il ruolo che avranno: le aggiungi come convocazioni da inviare, nessuna email parte adesso."
   >

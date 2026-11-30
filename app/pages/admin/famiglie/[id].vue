@@ -217,7 +217,7 @@ async function saveNotes() {
         </template>
       </IcScreen>
 
-      <FamiliesAddToSessionModal
+      <FamiliesAddToSessionScreen
         v-model:open="addOpen"
         :family-id="family.id"
         :family-name="family.name"

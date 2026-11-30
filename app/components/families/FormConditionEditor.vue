@@ -55,7 +55,7 @@ const MATCHES = [
 
 <template>
   <div>
-    <!-- Every control has a field of its own: inside the field of the modal they would share its id. -->
+    <!-- Every control has a field of its own: inside the field of the question they would share its id. -->
     <UFormField>
       <USwitch
         :model-value="!!condition"
