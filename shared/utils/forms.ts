@@ -14,7 +14,7 @@ import type {
 import type { FormQuestionType, FormRuleOp } from './constants'
 import { isIsoDay } from './dates'
 import { formatDay } from './format'
-import { storable } from './plain'
+import { sameContent, storable } from './plain'
 
 /** The answer «Altro» of a choice: this, then what was written. */
 export const OTHER = 'other:'
@@ -30,6 +30,19 @@ export const takesAnswer = (question: Pick<FormQuestion, 'type'>): boolean => qu
 export function formQuestions(sections: readonly FormSection[]): FormQuestion[] {
   return sections.flatMap(section => section.questions)
 }
+export const questionIds = (sections: readonly FormSection[]): Set<string> =>
+  new Set(formQuestions(sections).map(question => question.id))
+/** The questions of a form not among those shown (visibleSections): their conditions say no. */
+export function hiddenQuestionIds(sections: readonly FormSection[], visible: readonly FormSection[]): string[] {
+  const shown = questionIds(visible)
+  return [...questionIds(sections)].filter(id => !shown.has(id))
+}
+
+/** The options of a question, those taken out too: an answer may still hold them. */
+export const everyOption = (question?: Pick<FormQuestion, 'options' | 'retiredOptions'>): FormOption[] => [
+  ...(question?.options ?? []),
+  ...(question?.retiredOptions ?? []),
+]
 
 /** The kinds of answer that read each other's answers: changing one into another keeps those given. */
 const TYPE_FAMILIES: readonly (readonly FormQuestionType[])[] = [
@@ -179,6 +192,11 @@ export function opsFor(type: FormQuestionType): readonly FormRuleOp[] {
   return ['answered', 'empty']
 }
 export const needsValues = (op: FormRuleOp): boolean => op !== 'answered' && op !== 'empty'
+/** The rule a condition on a question starts with: «Sì», an answer to choose, an answer whatever it is. */
+export function firstRule({ id, type }: Pick<FormQuestion, 'id' | 'type'>): FormRule {
+  const op = opsFor(type)[0]!
+  return needsValues(op) ? { question: id, op, values: type === 'boolean' ? ['true'] : [] } : { question: id, op }
+}
 
 /** The answers of `source` a rule can name, as id and label. */
 export function ruleChoices(source: FormQuestion): { id: string; label: string }[] {
@@ -284,16 +302,19 @@ export function pruneConditions(
 export function settleConditions(
   sections: readonly FormSection[],
   known: FormContext,
-  keep: (question: FormQuestion) => boolean = () => false,
+  keep: (question: FormQuestion) => boolean,
 ): FormSection[] {
   const settled: FormAnswers = { ...known }
   /** Whether the item can show, and what is left of its condition. */
   const settle = ({ match, rules }: FormCondition): { shows: boolean; showIf?: FormCondition } => {
-    const open = rules.filter(rule => !Object.hasOwn(settled, rule.question))
-    const met = rules.filter(rule => !open.includes(rule)).map(rule => ruleMet(rule, settled))
-    if (match === 'any' ? met.includes(true) : !open.length && !met.includes(false)) return { shows: true }
-    if (match === 'any' ? !open.length && rules.length > 0 : met.includes(false)) return { shows: false }
-    return { shows: true, ...(open.length ? { showIf: { match, rules: open } } : {}) }
+    const isOpen = (rule: FormRule) => !Object.hasOwn(settled, rule.question)
+    const open = rules.filter(isOpen)
+    const met = rules.filter(rule => !isOpen(rule)).map(rule => ruleMet(rule, settled))
+    // One rule met settles «any», one not met settles «all».
+    const decisive = match === 'any'
+    if (met.includes(decisive)) return { shows: decisive }
+    if (open.length) return { shows: true, showIf: { match, rules: open } }
+    return { shows: !decisive || !rules.length }
   }
   const apply = <T extends { showIf?: FormCondition }>(item: T): { shows: boolean; item: T } => {
     if (!item.showIf) return { shows: true, item }
@@ -316,6 +337,45 @@ export function settleConditions(
     })
     return questions.length ? [{ ...own.item, questions }] : []
   })
+}
+
+/** The conditions of a form, by what they show: a section, a question, an option. */
+function conditionsOf(sections: readonly FormSection[]): Map<string, FormCondition | undefined> {
+  return new Map(
+    sections.flatMap(section => [
+      [`section ${section.id}`, section.showIf] as const,
+      ...section.questions.flatMap(question => [
+        [`question ${question.id}`, question.showIf] as const,
+        ...(question.options ?? []).map(option => [`option ${question.id} ${option.id}`, option.showIf] as const),
+      ]),
+    ]),
+  )
+}
+
+/**
+ * The form with the conditions `after` lost or changed since `before` as they were, where nobody changed them
+ * meanwhile: a question put back finds again what depended on it.
+ */
+export function restoreConditions(
+  sections: readonly FormSection[],
+  before: readonly FormSection[],
+  after: readonly FormSection[],
+): FormSection[] {
+  const [was, left] = [conditionsOf(before), conditionsOf(after)]
+  const apply = <T extends { showIf?: FormCondition }>(item: T, key: string): T => {
+    const { showIf, ...rest } = item
+    if (!was.get(key) || sameContent(was.get(key), left.get(key)) || !sameContent(showIf, left.get(key))) return item
+    return { ...rest, showIf: was.get(key) } as T
+  }
+  return sections.map(section => ({
+    ...apply(section, `section ${section.id}`),
+    questions: section.questions.map(question => {
+      const next = apply(question, `question ${question.id}`)
+      if (!next.options) return next
+      const options = next.options.map(option => apply(option, `option ${question.id} ${option.id}`))
+      return { ...next, options }
+    }),
+  }))
 }
 
 /** The form with the conditions that read question `from` reading `to` in its place. */
@@ -367,6 +427,19 @@ export function conditionText(condition: FormCondition, sourceOf: (id: string) =
 
 // ─── Answers ───────────────────────────────────────────────────────────────────────────────────────
 
+/** How many options go together: those that stand alone do not, «Altro» does. */
+export const pickable = ({ options, other }: Pick<FormQuestion, 'options' | 'other'>): number =>
+  (options ?? []).filter(option => !option.alone).length + (other ? 1 : 0)
+
+/** The least and the most to pick: the least is never more than the options shown, conditions hide some. */
+export function pickLimits(question: FormQuestion): { min?: number; max?: number } {
+  const { min, max } = question
+  return {
+    ...(min !== undefined ? { min: Math.min(min, pickable(question)) } : {}),
+    ...(max !== undefined ? { max } : {}),
+  }
+}
+
 /** Why an answer is wrong (null when it is right): the message under the question. */
 export function answerProblem(question: FormQuestion, value: FormAnswer): string | null {
   const INVALID = 'Risposta non valida'
@@ -406,7 +479,8 @@ export function answerProblem(question: FormQuestion, value: FormAnswer): string
       const picked = (fitAnswer(question, value) as string[]).length
       const alone = question.options?.find(option => option.alone && value.includes(option.id))
       if (alone && picked > 1) return `«${alone.label}» va scelto da solo`
-      if (!alone && question.min !== undefined && picked < question.min) return `Scegline almeno ${question.min}`
+      const { min } = pickLimits(question)
+      if (!alone && min !== undefined && picked < min) return `Scegline almeno ${min}`
       if (question.max !== undefined && picked > question.max) return `Scegline al massimo ${question.max}`
       return null
     }
@@ -453,6 +527,10 @@ function trimmed(value: FormAnswer): FormAnswer {
   if (typeof value === 'string') return one(value)
   return Array.isArray(value) ? value.map(one) : value
 }
+
+/** Stored answers as a save would keep them: those that still fit, normalized. */
+export const keptAnswers = (answers: FormAnswers, questions: readonly FormQuestion[]): FormAnswers =>
+  normalizeFormAnswers(fitAnswers(answers, questions), questions).answers
 
 /** Required questions still without an answer. */
 export function missingRequiredQuestions(answers: FormAnswers, questions: readonly FormQuestion[]): FormQuestion[] {
@@ -507,7 +585,7 @@ export function displayAnswer(question: FormQuestion, value: FormAnswer | undefi
 /** The label of a chosen option; one unknown (an old answer) shows as it is. */
 export function optionLabel(question: Pick<FormQuestion, 'options' | 'retiredOptions'>, id: string): string {
   if (id.startsWith(OTHER)) return `${OTHER_LABEL}: ${id.slice(OTHER.length)}`
-  const option = [...(question.options ?? []), ...(question.retiredOptions ?? [])].find(item => item.id === id)
+  const option = everyOption(question).find(item => item.id === id)
   return option?.label ?? id
 }
 

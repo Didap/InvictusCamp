@@ -148,7 +148,8 @@ export const DISABILITY_IDS: readonly string[] = [
 /** The questions whose answers are in family_members.useful_info, with their key there. */
 const INFO_IDS = { allergies: 'allergies', diet: 'diet', infoNotes: 'notes' } as const
 
-const formOptions = (choices: readonly (Choice & { canteen?: string })[]): FormOption[] =>
+/** A list of choices as the options of a question. */
+export const formOptions = (choices: readonly (Choice & { canteen?: string })[]): FormOption[] =>
   choices.map(({ value, label, exclusive, canteen }) => ({
     id: value,
     label,

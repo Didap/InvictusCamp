@@ -698,6 +698,29 @@ describe('member cards form', () => {
   })
 })
 
+describe('the question on photos', () => {
+  it('has the options the release reads and no other, also in a form saved with more', async () => {
+    const form = sections()
+    const photos = question(form, 'photoUse')
+    photos.options!.push({ id: 'newspapers', label: 'Giornali' })
+    photos.other = true
+    const { content, revision } = await save(form, 0)
+    const saved = question(content.sections, 'photoUse')
+    expect(saved.options!.map(option => option.id)).toEqual(['none', 'private', 'promotional'])
+    expect(saved.other).toBeUndefined()
+
+    // As it could be before: what was chosen still reads right.
+    await db.update(t.questionnaires).set({ content: { sections: form, retired: [], texts: {}, fields: {} } })
+    const read = question((await getForm(db, 'family')).content.sections, 'photoUse')
+    expect(read.options!.map(option => option.id)).toEqual(['none', 'private', 'promotional'])
+    expect(read.retiredOptions).toEqual([{ id: 'newspapers', label: 'Giornali' }])
+    const again = await save((await getForm(db, 'family')).content.sections, revision)
+    expect(question(again.content.sections, 'photoUse').retiredOptions).toEqual([
+      { id: 'newspapers', label: 'Giornali' },
+    ])
+  })
+})
+
 describe('end-of-session questionnaire', () => {
   it('asks what the administration built and reads it in the year', async () => {
     const { user, family } = await makeFamily(db)

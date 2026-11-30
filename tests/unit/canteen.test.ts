@@ -29,6 +29,30 @@ describe('canteen', () => {
     ])
   })
 
+  it('does not take «Nessuna allergia» for a need', () => {
+    const lists = canteenLists([
+      {
+        id: 'info',
+        title: 'Info',
+        questions: [
+          {
+            id: 'allergies',
+            label: 'Allergie',
+            type: 'multiselect',
+            options: [
+              { id: 'kiwi', label: 'Kiwi' },
+              { id: 'no', label: 'Nessuna allergia', alone: true },
+            ],
+          },
+        ],
+      },
+    ])
+    const eats = (name: string, allergies: string[]) => ({ name, info: { allergies }, foodSelectivity: null, lists })
+    expect(canteenSummary([eats('Anna', ['no']), eats('Luca', ['kiwi'])]).needs).toEqual([
+      { label: 'Kiwi', people: ['Luca'] },
+    ])
+  })
+
   it('says who eats, by group', () => {
     const groups = { families: 12, familyPeople: 60, staff: 10, volunteers: 2, withoutCards: [] }
     expect(canteenWho(groups)).toBe('60 di 12 famiglie, 10 dello staff e 2 del v-team')

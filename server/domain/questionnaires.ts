@@ -4,14 +4,14 @@
 // taken out goes to `retired` and an option taken out to its question's `retiredOptions` (the records still
 // show what was answered), the kind of answer changes only where the answers given still fit, and the
 // questions the code reads (locks) keep what the code needs of them.
-import { eq, sql } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import { FORMS, changedFields, changedTexts, lockOf, reservedIds, upgradeForm } from '../../shared/content/forms'
 import type { FormSaveValues } from '../../shared/schemas/questionnaires'
 import {
-  FAMILY_FORMS,
   FORM_KEYS,
   MEMBER_FORMS,
-  byMemberForm,
+  isFamilyForm,
+  type FormAnswers,
   type FormContent,
   type FormDto,
   type FormKey,
@@ -21,7 +21,15 @@ import {
   type FormView,
   type MemberFormKey,
 } from '../../shared/types/forms'
-import { formQuestions, hasOptions, keepsAnswers, upgradeContent } from '../../shared/utils/forms'
+import {
+  everyOption,
+  formQuestions,
+  hasOptions,
+  keepsAnswers,
+  missingRequiredQuestions,
+  normalizeFormAnswers,
+  upgradeContent,
+} from '../../shared/utils/forms'
 import { fullName } from '../../shared/utils/format'
 import { sameContent } from '../../shared/utils/plain'
 import { questionnaires, users } from '../db/schema'
@@ -29,8 +37,6 @@ import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import type { Actor } from './families'
-
-const isFamilyForm = (key: FormKey) => (FAMILY_FORMS as readonly FormKey[]).includes(key)
 
 /** The key of the lock that keeps the administration's save and the saves of who fills a form in apart. */
 const lockKey = (key: FormKey) => sql`hashtext(${`questionnaire:${key}`})`
@@ -44,18 +50,24 @@ function withLock(key: FormKey, question: FormQuestion): FormQuestion {
   const lock = lockOf(key, question.id)
   if (!lock) return question
   const code = CODE_QUESTIONS[key].get(question.id)!
-  const { showIf, required, menu, ...rest } = question
+  const { showIf, required, menu, other, retiredOptions, ...rest } = question
   const type = lock.types.includes(question.type) ? question.type : code.type
   // A kind put back finds its options gone with the one that was refused.
   const given = question.options ?? (hasOptions(type) ? code.options : undefined)
   const missing = (code.options ?? []).filter(
     option => lock.options?.includes(option.id) && !given?.some(item => item.id === option.id),
   )
-  const options = missing.length ? [...(given ?? []), ...missing] : given
+  const all = missing.length ? [...(given ?? []), ...missing] : given
+  // One the code does not read goes with those taken out: the records of who chose it still read right.
+  const extra = lock.closed ? (all ?? []).filter(option => !lock.options?.includes(option.id)) : []
+  const options = extra.length ? all?.filter(option => !extra.includes(option)) : all
+  const retired = [...(retiredOptions ?? []), ...extra.map(({ showIf: _, ...option }) => option)]
   return {
     ...rest,
     type,
     ...(options ? { options } : {}),
+    ...(retired.length ? { retiredOptions: retired } : {}),
+    ...(other && !lock.closed ? { other } : {}),
     ...(menu && type === 'multiselect' ? { menu } : {}),
     ...((lock.required ?? required) ? { required: true } : {}),
     ...(showIf && !lock.always ? { showIf } : {}),
@@ -79,15 +91,21 @@ function withLocks(key: FormKey, sections: FormSection[]): FormSection[] {
 }
 
 /**
- * A form as it is now. Inside a transaction, `lock` holds it until the commit: 'share' for a family's save (it
+ * A form as it is now. Inside a transaction, `lock` holds it until the commit: 'share' for the save of who fills it in (it
  * validates against this version), 'update' for the administration's save, which waits for those saves and
  * makes them wait. A lock on a key, not on the row: there is no row before the first save.
  */
 export async function getForm(db: DbOrTx, key: FormKey, lock?: 'share' | 'update'): Promise<FormDto> {
   if (lock === 'share') await db.execute(sql`select pg_advisory_xact_lock_shared(${lockKey(key)})`)
   else if (lock === 'update') await db.execute(sql`select pg_advisory_xact_lock(${lockKey(key)})`)
-  const [row] = await db
+  return (await getForms(db, [key]))[key]
+}
+
+/** Several forms as they are now, in one query. */
+export async function getForms<K extends FormKey>(db: DbOrTx, keys: readonly K[]): Promise<Record<K, FormDto>> {
+  const rows = await db
     .select({
+      key: questionnaires.key,
       content: questionnaires.content,
       revision: questionnaires.revision,
       updatedAt: questionnaires.updatedAt,
@@ -96,8 +114,21 @@ export async function getForm(db: DbOrTx, key: FormKey, lock?: 'share' | 'update
     })
     .from(questionnaires)
     .leftJoin(users, eq(users.id, questionnaires.updatedBy))
-    .where(eq(questionnaires.key, key))
-    .limit(1)
+    .where(inArray(questionnaires.key, [...keys]))
+  const forms = keys.map(key => [
+    key,
+    formDto(
+      key,
+      rows.find(row => row.key === key),
+    ),
+  ])
+  return Object.fromEntries(forms) as Record<K, FormDto>
+}
+
+type FormRow = Pick<typeof questionnaires.$inferSelect, 'content' | 'revision' | 'updatedAt'> &
+  Parameters<typeof fullName>[0]
+
+function formDto(key: FormKey, row: FormRow | undefined): FormDto {
   if (!row) return { key, content: FORMS[key].content, revision: 0, updatedAt: null, updatedByName: null }
   const content = upgradeForm(key, upgradeContent(row.content))
   return {
@@ -110,12 +141,11 @@ export async function getForm(db: DbOrTx, key: FormKey, lock?: 'share' | 'update
 }
 
 /** The forms of the members' cards. */
-export async function getMemberForms(db: DbOrTx): Promise<Record<MemberFormKey, FormDto>> {
-  const forms = await Promise.all(MEMBER_FORMS.map(key => getForm(db, key)))
-  return byMemberForm(key => forms.find(form => form.key === key)!)
+export function getMemberForms(db: DbOrTx): Promise<Record<MemberFormKey, FormDto>> {
+  return getForms(db, MEMBER_FORMS)
 }
 
-/** What the families fill in: nothing taken out, and none of the words that are only the administration's. */
+/** What is filled in: nothing taken out, and none of the words that are only the administration's. */
 export function formView({ content, revision }: FormDto): FormView {
   const sections = content.sections.map(section => ({
     ...section,
@@ -129,7 +159,8 @@ export function formView({ content, revision }: FormDto): FormView {
 
 /** GET /api/admin/forms: all of them. */
 export async function listForms(db: DbOrTx): Promise<FormListItem[]> {
-  const forms = await Promise.all(FORM_KEYS.map(key => getForm(db, key)))
+  const all = await getForms(db, FORM_KEYS)
+  const forms = FORM_KEYS.map(key => all[key])
   return forms.map(({ key, content, updatedAt, updatedByName }) => {
     const questions = formQuestions(content.sections)
     const conditional = content.sections.flatMap(section =>
@@ -137,6 +168,27 @@ export async function listForms(db: DbOrTx): Promise<FormListItem[]> {
     )
     return { key, questions: questions.length, conditional: conditional.length, updatedAt, updatedByName }
   })
+}
+
+/**
+ * The answers to the questions shown, as they are stored: 400 with the first wrong one, or with the required ones
+ * missing. `text` fills in what the family reads in the questions ({nome}).
+ */
+export function checkedAnswers(
+  given: FormAnswers,
+  questions: readonly FormQuestion[],
+  text: (value: string) => string = value => value,
+): FormAnswers {
+  const named = ({ label }: FormQuestion) => `«${text(label)}»`
+  const { answers, invalid } = normalizeFormAnswers(given, questions)
+  if (invalid.length) throw new DomainError(400, `${named(invalid[0]!.question)}: ${invalid[0]!.message}`)
+  const missing = missingRequiredQuestions(answers, questions)
+  if (missing.length) {
+    throw new DomainError(400, `Rispondi alle domande obbligatorie: ${missing.map(named).join(', ')}`, {
+      missing: missing.map(question => question.id),
+    })
+  }
+  return answers
 }
 
 /** 409 when a family answered a form that changed meanwhile. */
@@ -162,7 +214,7 @@ function checkLocked(key: FormKey, next: Map<string, FormQuestion>, before: Map<
 function withRetiredOptions(question: FormQuestion, before: FormQuestion | undefined): FormQuestion {
   const { retiredOptions: _, ...rest } = question
   const here = new Set(question.options?.map(option => option.id))
-  const gone = [...(before?.options ?? []), ...(before?.retiredOptions ?? [])].filter(option => !here.has(option.id))
+  const gone = everyOption(before).filter(option => !here.has(option.id))
   const retiredOptions = gone.map(({ showIf: _, ...option }) => option)
   return retiredOptions.length ? { ...rest, retiredOptions } : rest
 }

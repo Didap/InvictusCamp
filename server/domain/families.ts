@@ -40,7 +40,7 @@ import {
 import { familyContext, memberContext } from '../../shared/content/forms'
 import { joinMemberAnswers, splitMemberAnswers } from '../../shared/content/member-form'
 import type { FileDto } from '../../shared/types/api'
-import { byMemberForm, type FormAnswers, type FormContext, type FormDto } from '../../shared/types/forms'
+import { MEMBER_FORMS, byMemberForm, type FormAnswers, type FormContext, type FormDto } from '../../shared/types/forms'
 import type {
   AdminFamilyDetail,
   AdminFamilyHealth,
@@ -56,12 +56,7 @@ import type {
   OwnFamilyMember,
   PersonalDocumentDto,
 } from '../../shared/types/families'
-import {
-  GUEST_AGE,
-  type GuestAgeStatus,
-  type ItalianRegion,
-  type MemberRelationship,
-} from '../../shared/utils/constants'
+import { GUEST_AGE, type ItalianRegion, type MemberRelationship } from '../../shared/utils/constants'
 import { addDays, ageOn, todayIso, type IsoDay } from '../../shared/utils/dates'
 import {
   familyNameOf,
@@ -73,9 +68,8 @@ import {
 } from '../../shared/utils/format'
 import {
   formQuestions,
+  hiddenQuestionIds,
   isAnswered,
-  missingRequiredQuestions,
-  normalizeFormAnswers,
   questionsToAnswer,
   retiredAnswers,
   visibleSections,
@@ -98,7 +92,7 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { FEEDBACK_REMINDER_DAYS, ownResponse, questionnaireOpen } from './feedback'
-import { formView, getForm, getMemberForms, requireRevision } from './questionnaires'
+import { checkedAnswers, formView, getForm, getForms, getMemberForms, requireRevision } from './questionnaires'
 import { deleteStoredFile } from './storage'
 import { createError } from './errors'
 
@@ -250,33 +244,22 @@ export async function updateFamilyDataByAdmin(
  * The answers to a form as they are stored: those to the questions shown for them, checked (400 with the first
  * wrong one, or with the required ones missing), and the stored ones to the questions taken out of the form.
  */
-function checkedAnswers(
+function answersToStore(
   form: FormDto,
-  input: { answers: FormAnswers; stored: FormAnswers; context: FormContext },
+  input: { answers: FormAnswers; stored: FormAnswers; context: FormContext; text?: (value: string) => string },
 ): FormAnswers {
   const { sections, retired } = form.content
   const questions = formQuestions(visibleSections(sections, input.answers, input.context))
-  const { answers, invalid } = normalizeFormAnswers(input.answers, questions)
-  if (invalid.length) {
-    const { question, message } = invalid[0]!
-    throw createError({ statusCode: 400, message: `«${question.label}»: ${message}` })
+  return {
+    ...retiredAnswers(input.stored, retired),
+    ...checkedAnswers(input.answers, questions, input.text),
   }
-  const missing = missingRequiredQuestions(answers, questions)
-  if (missing.length) {
-    throw createError({
-      statusCode: 400,
-      message: `Rispondi alle domande obbligatorie: ${missing.map(question => `«${question.label}»`).join(', ')}`,
-      data: { missing: missing.map(question => question.id) },
-    })
-  }
-  return { ...retiredAnswers(input.stored, retired), ...answers }
 }
 
 /** The questions a form does not ask for these answers and what the app knows: their conditions say no. */
 function hiddenQuestions(form: FormDto, answers: FormAnswers, context: FormContext): string[] {
   const { sections } = form.content
-  const shown = new Set(formQuestions(visibleSections(sections, answers, context)).map(question => question.id))
-  return formQuestions(sections).flatMap(question => (shown.has(question.id) ? [] : [question.id]))
+  return hiddenQuestionIds(sections, visibleSections(sections, answers, context))
 }
 
 /** How many required questions are still without an answer, for stored answers and what the app knows. */
@@ -303,7 +286,7 @@ export async function saveFamilyData(
   requireRevision(form, input.data.formRevision)
   // Locked: two saves at once (two tabs, a retry) would both count the same cards and both add the missing ones.
   const family = await requireFamilyRow(db, input.familyId, true)
-  const formAnswers = checkedAnswers(form, {
+  const formAnswers = answersToStore(form, {
     answers: input.data.answers,
     stored: family.formAnswers,
     context: familyContext(input.data),
@@ -465,7 +448,7 @@ function healthColumns(health: MemberHealth) {
   }
 }
 
-/** The health data a card asks to save, before the form of the cards has checked it: anything in it? */
+/** The health data a card asks to save, before the form of the card has checked it: anything in it? */
 function declaresHealth(health: MemberInput['health']): boolean {
   return !!health && (health.hasDisability || Object.values(joinMemberAnswers(health)).some(isAnswered))
 }
@@ -484,13 +467,30 @@ async function cardForm(db: DbOrTx, member: MemberInput): Promise<FormDto> {
  */
 function checkedHealth(form: FormDto, member: MemberInput, before: MemberHealth): MemberHealth {
   const hasDisability = Boolean(member.health?.hasDisability)
-  const answers = checkedAnswers(form, {
+  const answers = answersToStore(form, {
     answers: joinMemberAnswers(member.health ?? {}),
     stored: joinMemberAnswers(before),
     context: memberContext(member),
+    text: value => value.replaceAll('{nome}', member.firstName),
   })
   const { disability, ...columns } = splitMemberAnswers(answers)
   return { hasDisability, disability: hasDisability ? disability : null, ...columns }
+}
+
+/**
+ * The health data a save of a card leaves: checked under the consent, refused without it when it declares any, as it
+ * was when the save carries none.
+ */
+function healthToStore(
+  form: FormDto,
+  family: Pick<FamilyRow, 'healthDataConsentAt'>,
+  member: MemberInput,
+  before: MemberHealth,
+): MemberHealth {
+  if (!member.health) return before
+  if (family.healthDataConsentAt) return checkedHealth(form, member, before)
+  if (declaresHealth(member.health)) throw consentRequired()
+  return before
 }
 
 function listMemberRows(db: DbOrTx, familyId: string): Promise<MemberRow[]> {
@@ -547,7 +547,7 @@ export async function ownFamilyMembers(db: DbOrTx, familyId: string): Promise<Fa
 
 /**
  * The required questions a card already filled in still has to answer: the gender, asked later than the others, and
- * (with the consent) those of the form of the cards, after it changed.
+ * (with the consent) those of the form of the card, after it changed.
  */
 function cardQuestions(form: FormDto, row: MemberRow, consent: boolean): number {
   if (isCardToComplete(row)) return 0
@@ -616,9 +616,7 @@ export async function addFamilyMember(
       message: 'Prima conferma i dati della famiglia: creiamo noi una scheda per ogni persona',
     })
   }
-  const consent = Boolean(family.healthDataConsentAt)
-  if (!consent && declaresHealth(input.member.health)) throw consentRequired()
-  const health = consent && input.member.health ? checkedHealth(form, input.member, NO_HEALTH) : NO_HEALTH
+  const health = healthToStore(form, family, input.member, NO_HEALTH)
   const rows = await cardRows(db, family.id)
   assertRoomFor(rows, { kind: input.member.kind, hasDisability: health.hasDisability })
   const [row] = await db
@@ -649,11 +647,7 @@ export async function updateFamilyMember(
   const family = await requireFamilyRow(db, input.familyId)
   const row = await requireFamilyMember(db, family.id, input.memberId)
   const before = healthOf(row)
-  let after = before
-  if (input.member.health !== undefined) {
-    if (family.healthDataConsentAt) after = checkedHealth(form, input.member, before)
-    else if (declaresHealth(input.member.health)) throw consentRequired()
-  }
+  const after = healthToStore(form, family, input.member, before)
   const card = { kind: input.member.kind, hasDisability: after.hasDisability }
   if (compositionGroupOf(card) !== compositionGroupOf(row)) {
     const others = (await cardRows(db, family.id)).filter(other => other.id !== row.id)
@@ -953,8 +947,8 @@ export async function familyHome(
 ): Promise<FamilyHomeDto> {
   const family = await requireFamilyRow(db, input.familyId)
   const today = input.today ?? todayIso()
-  const [cards, [signatures], [next], [feedback], form, memberForms] = await Promise.all([
-    cardChecks(db, family.id),
+  const [cards, [signatures], [next], [feedback], forms] = await Promise.all([
+    listMemberRows(db, family.id),
     db
       .select({ total: count() })
       .from(signatureRequests)
@@ -998,24 +992,26 @@ export async function familyHome(
       .orderBy(desc(campSessions.startDate))
       .limit(1),
     // Only a family that confirmed its data can have questions left after a change of the form.
-    family.formStatus === 'submitted' ? getForm(db, 'family') : null,
-    family.formStatus === 'submitted' ? getMemberForms(db) : null,
+    family.formStatus === 'submitted' ? getForms(db, ['family', ...MEMBER_FORMS]) : null,
   ])
   const consent = Boolean(family.healthDataConsentAt)
-  const memberRows = memberForms ? await listMemberRows(db, family.id) : []
   return {
     firstName: input.firstName,
     familyName: family.name,
     formStatus: family.formStatus,
-    questionsToAnswer: form
-      ? toAnswer(form, family.formAnswers, familyContext({ composition: countCards(cards), region: family.region }))
+    questionsToAnswer: forms
+      ? toAnswer(
+          forms.family,
+          family.formAnswers,
+          familyContext({ composition: countCards(cards), region: family.region }),
+        )
       : 0,
     memberCount: cards.length,
     cardsToComplete: cards.filter(isCardToComplete).length,
-    cardsToUpdate: memberForms
-      ? memberRows.filter(row => cardQuestions(memberForms[compositionGroupOf(row)], row, consent) > 0).length
+    cardsToUpdate: forms
+      ? cards.filter(row => cardQuestions(forms[compositionGroupOf(row)], row, consent) > 0).length
       : 0,
-    healthConsent: Boolean(family.healthDataConsentAt),
+    healthConsent: consent,
     pendingSignatures: signatures?.total ?? 0,
     nextSession: next ?? null,
     openFeedback: feedback ?? null,
@@ -1244,12 +1240,15 @@ export async function adminFamilyDetail(db: DbOrTx, familyId: string): Promise<A
     .limit(1)
   if (!row) throw notFound('Famiglia non trovata')
   const { family, referent } = row
-  const members = await listMemberRows(db, family.id)
-  const form = await getForm(db, 'family')
-  const active = await db
-    .select({ sessionId: sessionFamilies.sessionId })
-    .from(sessionFamilies)
-    .where(and(eq(sessionFamilies.familyId, family.id), inArray(sessionFamilies.status, [...ACTIVE_STATUSES])))
+  const [members, form, uploaded, active] = await Promise.all([
+    listMemberRows(db, family.id),
+    getForm(db, 'family'),
+    listPersonalDocuments(db, family.userId),
+    db
+      .select({ sessionId: sessionFamilies.sessionId })
+      .from(sessionFamilies)
+      .where(and(eq(sessionFamilies.familyId, family.id), inArray(sessionFamilies.status, [...ACTIVE_STATUSES]))),
+  ])
   return {
     ...familyFields(family),
     privacyConsentAt: iso(family.privacyConsentAt),
@@ -1262,7 +1261,7 @@ export async function adminFamilyDetail(db: DbOrTx, familyId: string): Promise<A
       lastLoginAt: iso(referent.lastLoginAt),
     },
     members: members.map(toMember),
-    documents: await listPersonalDocuments(db, family.userId),
+    documents: uploaded,
     activeSessionIds: active.map(item => item.sessionId),
     form: form.content,
     hiddenQuestions: hiddenQuestions(
@@ -1276,10 +1275,12 @@ export async function adminFamilyDetail(db: DbOrTx, familyId: string): Promise<A
 /** GET /api/admin/families/:id/health: the reserved section; empty without the consent. */
 export async function adminFamilyHealth(db: DbOrTx, familyId: string): Promise<AdminFamilyHealth> {
   const family = await requireFamilyRow(db, familyId)
-  const dtos = await getMemberForms(db)
+  const [dtos, rows] = await Promise.all([
+    getMemberForms(db),
+    family.healthDataConsentAt ? listMemberRows(db, family.id) : [],
+  ])
   const forms = byMemberForm(key => dtos[key].content)
   if (!family.healthDataConsentAt) return { healthDataConsentAt: null, members: [], forms }
-  const rows = await listMemberRows(db, family.id)
   return {
     healthDataConsentAt: iso(family.healthDataConsentAt),
     members: rows.map(row => ({

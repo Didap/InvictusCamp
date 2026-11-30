@@ -403,6 +403,40 @@ describe('staff personal sheet', () => {
     expect(await sheetSignature(db, user.id)).toEqual(read.signature)
   })
 
+  it('keeps in force a sheet whose form changed, when the person did not change the answers', async () => {
+    const { user } = await person()
+    const pet: FormQuestion = {
+      id: 'pet',
+      label: 'Animali',
+      type: 'select',
+      options: [
+        { id: 'dog', label: 'Cane' },
+        { id: 'cat', label: 'Gatto' },
+      ],
+    }
+    await change('staff', sections => sections[0]!.questions.push(pet, { ...pet, id: 'other', label: 'Altri' }))
+    await save(user.id, { answers: { ...ANSWERS, pet: 'dog', other: 'cat' } })
+    expect(await prepare(user.id)).toHaveLength(1)
+    const signature = await sheetSignature(db, user.id)
+
+    // A choice that takes several answers now, an option taken out: the same answers, read with the new form.
+    await change('staff', sections => {
+      const of = (id: string) => formQuestions(sections).find(question => question.id === id)!
+      of('pet').type = 'multiselect'
+      of('other').options = [
+        ...of('other').options!.filter(option => option.id !== 'cat'),
+        { id: 'bird', label: 'Uccelli' },
+      ]
+    })
+    await save(user.id, { answers: { ...ANSWERS, pet: ['dog'] } })
+    expect(await prepare(user.id)).toEqual([])
+    expect(await sheetSignature(db, user.id)).toEqual(signature)
+
+    // A change of theirs makes it again.
+    await save(user.id, { answers: { ...ANSWERS, pet: ['dog', 'cat'] } })
+    expect(await prepare(user.id)).toHaveLength(1)
+  })
+
   it('keeps in force the sheets signed before the forms: the digest has the same shape', async () => {
     const { user } = await person()
     await save(user.id)

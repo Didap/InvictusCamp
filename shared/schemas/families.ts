@@ -79,18 +79,14 @@ export function guestsMin(formStatus: FamilyFormStatus): number {
   return formStatus === 'submitted' ? 0 : 1
 }
 
-/**
- * The three numbers of the composition: what a card of each group is, and how the form and the
- * messages name the group.
- */
+/** The three numbers of the composition: what a card of each group is, and how the messages name the group. */
 export const COMPOSITION_GROUPS = [
-  { key: 'adults', kind: 'adult', hasDisability: false, label: 'Adulti', help: 'Contando anche te.' },
+  { key: 'adults', kind: 'adult', hasDisability: false, label: 'Adulti' },
   {
     key: 'youngWithCondition',
     kind: 'young',
     hasDisability: true,
     label: 'Ragazzi e ragazze con patologie gravi o croniche, disturbi del neurosviluppo o disabilità',
-    help: 'Almeno uno/a: il camp è pensato per loro.',
   },
   {
     key: 'youngWithoutCondition',
@@ -103,7 +99,6 @@ export const COMPOSITION_GROUPS = [
   kind: MemberKind
   hasDisability: boolean
   label: string
-  help?: string
 }[]
 
 /** Which number of the composition a card counts in. */

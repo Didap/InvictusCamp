@@ -107,7 +107,9 @@ const enums = useEnums()
 const lock = computed(() => lockOf(props.formKey, state.id))
 const lockNote = computed(() => {
   if (!lock.value) return ''
-  const { reason, free, always } = lock.value
+  const { reason, free, always, closed } = lock.value
+  if (closed)
+    return `${reason} Puoi cambiare i testi: le opzioni restano queste, e non si toglie né si rende facoltativa.`
   const words = hasOptions(state.type) ? 'testi e opzioni' : 'i testi'
   if (free) return `${reason} Puoi cambiare ${words}, o toglierla; il tipo di risposta solo tra quelli proposti.`
   return `${reason} Puoi cambiare ${words}, non toglierla${always ? ' né renderla facoltativa o condizionale' : ''}.`
@@ -159,14 +161,12 @@ const startsAgain = computed(
     !keepsAnswers(props.saved, { type: type.value, scale: { min: state.scaleMin, max: state.scaleMax } }),
 )
 /** The canteen lists these options with words of its own. */
-const withCanteen = computed(
-  () => !['family', 'feedback'].includes(props.formKey) && ['allergies', 'diet'].includes(state.id),
-)
+const withCanteen = computed(() => !!lock.value?.canteen)
 const people = computed(() => FORMS[props.formKey].people)
 const requiredHelp = computed(() =>
   props.reserved
     ? 'Le domande sulla salute sono sempre facoltative.'
-    : `Senza risposta ${people.value.one} non può ${props.formKey === 'feedback' ? 'inviare' : 'salvare'}.`,
+    : `Senza risposta ${people.value.one} non può ${FORMS[props.formKey].once ? 'inviare' : 'salvare'}.`,
 )
 /** The two limits in words: how many options a family can pick, or which numbers it can write. */
 const limitsHelp = computed(() => {
@@ -199,7 +199,7 @@ function focusOption(index: number) {
   nextTick(() => optionInputs.value?.querySelectorAll<HTMLInputElement>('input[data-option]')[index]?.focus())
 }
 function addOption(index = state.options.length) {
-  if (state.options.length >= MAX_QUESTION_OPTIONS) return
+  if (state.options.length >= MAX_QUESTION_OPTIONS || lock.value?.closed) return
   state.options.splice(index, 0, row())
   focusOption(index)
 }
@@ -209,7 +209,7 @@ function pasteOptions(event: ClipboardEvent, index: number) {
     .split(/\r?\n/)
     .map(line => line.trim().slice(0, OPTION_MAX))
     .filter(Boolean)
-  if (lines.length < 2) return
+  if (lines.length < 2 || lock.value?.closed) return
   event.preventDefault()
   const current = state.options[index]!
   const rest = current.label.trim() ? lines : lines.slice(1)
@@ -527,7 +527,7 @@ function answersId(): string {
             </li>
           </ol>
           <UButton
-            v-if="state.options.length < MAX_QUESTION_OPTIONS"
+            v-if="state.options.length < MAX_QUESTION_OPTIONS && !lock?.closed"
             icon="i-lucide-plus"
             color="neutral"
             variant="outline"
@@ -536,10 +536,12 @@ function answersId(): string {
             @click="addOption()"
           />
           <UFormField
+            v-if="!lock?.closed"
             name="options"
             help="Invio aggiunge un’opzione; puoi anche incollarne un elenco, una per riga. Se ne rinomini una, vale anche per chi l’aveva scelta; se la togli, chi l’aveva scelta risponde di nuovo."
           />
           <UCheckbox
+            v-if="!lock?.closed"
             v-model="state.other"
             label="Aggiungi «Altro»"
             description="Con una riga per scrivere una risposta che non è nell’elenco."

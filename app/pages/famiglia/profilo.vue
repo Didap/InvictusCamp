@@ -14,6 +14,7 @@ import type { FormView } from '#shared/types/forms'
 import { residenceForm } from '#shared/schemas/common'
 import { questionsToAnswer } from '#shared/utils/forms'
 import { formatDateTime, plural, surnameOf } from '#shared/utils/format'
+import { QUESTION_UI } from '~/utils/form-answers'
 import { focusFirstError } from '~/utils/errors'
 
 // The family data (docs/spec.md, 3.8): the first form of the family, editable afterwards. Confirming it
@@ -27,8 +28,6 @@ const [{ data: profile }, { data: form, error: formError, refresh: refreshForm }
   useApiFetch<FormView>('/api/family/form'),
 ])
 const sections = computed(() => form.value?.sections ?? [])
-/** What helps to answer comes before the answer, with the line breaks it was written with (FamiliesFormQuestionField). */
-const TEXT_UI = { label: 'whitespace-pre-wrap', description: 'mb-2 max-w-prose whitespace-pre-wrap' }
 /** The words of a fixed field. */
 const words = (id: string) => formText('family', form.value?.texts, id)
 const residenceWords = computed(() => ({
@@ -216,7 +215,13 @@ async function save() {
     >
       <IcSection :title="words('family').label" :description="words('family').help">
         <div class="space-y-5">
-          <UFormField :label="words('name').label" name="name" required :description="words('name').help" :ui="TEXT_UI">
+          <UFormField
+            :label="words('name').label"
+            name="name"
+            required
+            :description="words('name').help"
+            :ui="QUESTION_UI"
+          >
             <UInput v-model="state.name" class="w-full" />
           </UFormField>
           <UFormField
@@ -224,7 +229,7 @@ async function save() {
             name="phone"
             required
             :description="words('phone').help"
-            :ui="TEXT_UI"
+            :ui="QUESTION_UI"
           >
             <UInput v-model="state.phone" type="tel" autocomplete="tel" class="w-full" />
           </UFormField>
@@ -241,7 +246,7 @@ async function save() {
             <UFormField
               :label="words(field.key).label"
               :description="fieldHelp(field)"
-              :ui="TEXT_UI"
+              :ui="QUESTION_UI"
               :name="`composition.${field.key}`"
               required
             >
