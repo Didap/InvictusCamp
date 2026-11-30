@@ -101,10 +101,10 @@ async function withdraw() {
       Per organizzare il soggiorno ci servono alcune informazioni sulla disabilità e sui bisogni di supporto dei
       ragazzi, e su allergie, intolleranze e preferenze alimentari di tutti. Sono dati particolari: nel gestionale li
       vedete solo voi e chi organizza il camp, non finiscono mai nelle email e ogni modifica viene registrata. Allergie,
-      intolleranze e preferenze alimentari, con il nome, arrivano anche al fornitore dei pasti della sessione, e chi vi
-      segue durante la sessione riceve solo le indicazioni che servono al suo compito. Il consenso serve anche per
-      caricare certificati medici e diagnosi. Puoi ritirarlo quando vuoi: i dati inseriti e i certificati e le diagnosi
-      caricati verranno cancellati.
+      intolleranze, preferenze alimentari, selettività alimentare e altre note da segnalare, con il nome, arrivano anche
+      a chi prepara i pasti della sessione, e chi vi segue durante la sessione riceve solo le indicazioni che servono al
+      suo compito. Il consenso serve anche per caricare certificati medici e diagnosi. Puoi ritirarlo quando vuoi: i
+      dati inseriti e i certificati e le diagnosi caricati verranno cancellati.
     </p>
     <UFormField name="accepted">
       <FamiliesHealthConsentCheckbox v-model="state.accepted" />

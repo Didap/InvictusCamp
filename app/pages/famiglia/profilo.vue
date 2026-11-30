@@ -271,10 +271,12 @@ async function save() {
           <div v-if="needsConsent" class="space-y-3 rounded-lg border border-default p-4">
             <p class="flex max-w-prose items-start gap-2 text-sm">
               <UIcon name="i-lucide-lock" class="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
-              Indicare ragazzi e ragazze con patologie o disabilità è un dato sulla salute: nel gestionale lo vedono
-              solo la tua famiglia e chi organizza il camp, e non finisce mai nelle email. Chi vi segue durante la
-              sessione riceve solo le indicazioni che servono al suo compito. Puoi ritirare il consenso quando vuoi
-              dalla pagina Componenti.
+              Che un ragazzo o una ragazza abbia una patologia o una disabilità è un dato sulla salute: nel gestionale
+              lo vedono solo la tua famiglia e chi organizza il camp, e non finisce mai nelle email. Lo stesso consenso
+              vale per le informazioni sulla salute che scriverai nelle schede dei componenti e per certificati e
+              diagnosi: quelle che servono per i pasti arrivano, con il nome, a chi li prepara, e chi vi segue durante
+              la sessione riceve solo le indicazioni che servono al suo compito. Puoi ritirarlo quando vuoi dalla pagina
+              Componenti: in quel caso cancelliamo questi dati e i certificati e le diagnosi caricati.
             </p>
             <UFormField name="healthConsent">
               <FamiliesHealthConsentCheckbox v-model="state.healthConsent" />

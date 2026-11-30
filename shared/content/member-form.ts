@@ -160,7 +160,7 @@ const DISABILITY_SECTION: FormSection = {
   id: 'disability',
   title: 'Patologie e disabilità',
   description:
-    'Scegli tutte le risposte che valgono: servono al camp per organizzare il soggiorno. Le vedete solo voi e chi organizza il camp, e non finiscono mai nelle email.',
+    'Scegli tutte le risposte che valgono: servono al camp per organizzare il soggiorno. Nel gestionale le vedete solo voi e chi organizza il camp, e non finiscono mai nelle email. La selettività alimentare arriva, con il nome, anche a chi prepara i pasti, e chi vi segue durante la sessione riceve solo le indicazioni che servono al suo compito.',
   questions: [
     ...DISABILITY_CHOICES.map(field => ({
       id: field.key,

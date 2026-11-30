@@ -367,7 +367,7 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
     where: 'Sessioni',
     intro: 'La famiglia vede queste sezioni dopo i voti alle attività, che vengono dal programma della sessione.',
     warning: {
-      title: 'Le risposte sono anonime e si inviano una volta',
+      title: 'Le risposte arrivano senza nome e si inviano una volta',
       description:
         'Le famiglie che hanno già inviato non vedono le domande nuove. Le scale da 1 a 5 finiscono nei voti della pagina Feedback, le altre risposte nei commenti.',
       icon: 'i-lucide-info',

@@ -53,9 +53,9 @@ export const PRIVACY_INTRO =
   'Quali dati raccogliamo con il gestionale di Invictus Camp, perché, chi li vede, per quanto tempo li teniamo e cosa puoi chiederci. È l’informativa prevista dagli articoli 13 e 14 del Regolamento (UE) 2016/679 (GDPR): gli articoli citati qui sotto, se non diciamo altro, sono i suoi.'
 
 export const PRIVACY_SUMMARY: string[] = [
-  `Il titolare dei dati è la ${CONTROLLER.name}, che organizza Invictus Camp.`,
+  `Il titolare del trattamento, cioè chi decide come usare i dati, è la ${CONTROLLER.name}, che organizza Invictus Camp.`,
   'Raccogliamo quello che serve a organizzare il camp: i dati delle famiglie, dello staff, del v-team e di chi resta in contatto con noi.',
-  'Le informazioni sulla salute le conserviamo solo con un consenso esplicito, che si può ritirare in ogni momento: in quel caso le cancelliamo.',
+  'I dati sulla salute li conserviamo solo con un consenso esplicito, che si può ritirare in ogni momento: in quel caso si cancellano.',
   'Non vendiamo i dati, non li usiamo per pubblicità mirata e non abbiamo cookie di tracciamento.',
   'Puoi chiederci quando vuoi di vedere, correggere o cancellare i tuoi dati.',
 ]
@@ -63,7 +63,7 @@ export const PRIVACY_SUMMARY: string[] = [
 export const PRIVACY_SECTIONS: PrivacySection[] = [
   {
     id: 'titolare',
-    title: 'Chi è il titolare dei dati',
+    title: 'Chi è il titolare del trattamento',
     blocks: [
       {
         text: `Il titolare del trattamento, cioè chi decide perché e come usare i dati, è la ${CONTROLLER.name}, che organizza Invictus Camp. Per ogni domanda su questa informativa o sui tuoi dati trovi qui come contattarci.`,
@@ -76,7 +76,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         ],
       },
       {
-        text: 'Questa informativa riguarda il gestionale. Il sito invictuscamp.it e i moduli che si aprono da lì hanno la loro.',
+        text: 'Questa informativa riguarda solo il gestionale, non il sito invictuscamp.it né i moduli che si aprono da lì.',
       },
     ],
   },
@@ -86,14 +86,14 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     blocks: [
       {
         list: [
-          'Le famiglie: chi apre l’account, sempre una persona maggiorenne, e tutti i componenti del nucleo, anche i minori.',
+          'Le famiglie: chi apre l’account, che dev’essere maggiorenne, e tutti i componenti del nucleo, anche i minori.',
           'Lo staff e il v-team (volontari e volontarie), comprese le persone che si candidano.',
           'Chi organizza il camp e usa il gestionale.',
           'Le persone e gli enti con cui restiamo in contatto anche senza un account, per esempio chi abbiamo incontrato a un evento o chi sostiene il camp.',
         ],
       },
       {
-        text: 'I dati dei minori li inserisce chi ne ha la responsabilità genitoriale o la tutela. Se scrivi i dati di un’altra persona adulta della tua famiglia, falle leggere questa informativa e indica le sue informazioni sulla salute solo se è d’accordo.',
+        text: 'I dati dei minori di una famiglia li deve inserire chi ne ha la responsabilità genitoriale o la tutela. Se scrivi i dati di un’altra persona adulta della tua famiglia, falle leggere questa informativa: indica le sue informazioni sulla salute e autorizza foto e video solo se è d’accordo o, se non può decidere da sola, se è d’accordo chi la rappresenta per legge.',
       },
     ],
   },
@@ -110,7 +110,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Account',
-            text: 'Ruolo, stato, quando hai confermato l’email, l’ultimo accesso e l’ultimo cambio di password; per le famiglie, quando hai letto questa informativa.',
+            text: 'Ruolo, stato, quando hai confermato l’email, l’ultimo accesso e l’ultimo cambio di password; per le famiglie, quando hai confermato di aver letto l’informativa privacy.',
           },
         ],
       },
@@ -131,7 +131,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Salute, solo con il consenso',
-            text: 'Patologia o disabilità (tipologia, bisogni di supporto, mobilità e ausili, comunicazione, terapie e attenzioni), selettività alimentare, allergie e intolleranze, preferenze alimentari, altre cose utili da sapere e la data del consenso.',
+            text: 'Patologia o disabilità (tipologia, bisogni di supporto, mobilità e ausili, comunicazione, terapie e attenzioni), selettività alimentare, allergie e intolleranze, preferenze alimentari, altre cose utili da sapere, le altre risposte delle schede dei componenti e la data del consenso.',
           },
           {
             label: 'Documenti caricati',
@@ -152,7 +152,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         details: [
           {
             label: 'Candidatura',
-            text: 'Nome, cognome, email, telefono, curriculum e squadra scelta. Nelle candidature inviate con il primo modulo anche data di nascita, città, ruoli, esperienze e motivazioni.',
+            text: 'Nome, cognome, email, telefono, curriculum e squadra scelta. Nelle candidature inviate con il primo modulo anche data di nascita, città, ruoli, titoli, esperienze e motivazioni.',
           },
           {
             label: 'Scheda personale',
@@ -184,8 +184,12 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
             text: 'Quando apri un documento o una risorsa che ti mettiamo a disposizione registriamo chi sei e quando.',
           },
           {
+            label: 'Conferma di lettura',
+            text: 'Quando confermi di aver letto un documento registriamo il tuo nome, data e ora, indirizzo IP, browser e un codice calcolato dal documento, o il suo indirizzo se è un link.',
+          },
+          {
             label: 'Firma elettronica',
-            text: 'Nome e cognome scritti da chi firma, email, data e ora, indirizzo IP, browser e impronta digitale del documento. Servono a dimostrare chi ha firmato, che cosa e quando.',
+            text: 'Nome e cognome scritti da chi firma, email, data e ora, indirizzo IP, browser e un codice calcolato dal documento, che cambia se il documento viene modificato. Servono a dimostrare chi ha firmato, che cosa e quando.',
           },
         ],
       },
@@ -203,11 +207,11 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         details: [
           {
             label: 'Registro delle azioni',
-            text: 'Chi ha fatto le operazioni delicate (letture di dati sulla salute, modifiche, firme, esportazioni, cambi di password), quando e da quale indirizzo IP.',
+            text: 'Chi ha fatto le operazioni delicate (letture di dati sulla salute, modifiche, firme, esportazioni, cambi di password), su chi o che cosa, quando e da quale indirizzo IP.',
           },
           {
             label: 'Email',
-            text: 'Destinatario, oggetto, testo ed esito delle email che partono dal gestionale. Di quelle con link di accesso o codici non conserviamo il testo.',
+            text: 'Destinatario, oggetto, testo ed esito delle email che partono dal gestionale. Di quelle con link di accesso o codici il gestionale non conserva il testo.',
           },
         ],
       },
@@ -221,13 +225,13 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       {
         list: [
           'per i componenti di una famiglia, da chi ha aperto l’account;',
-          'da chi organizza il camp, quando crea un account con un invito, registra una risposta data al telefono o scrive una nota;',
+          'da chi organizza il camp, per esempio quando crea un account con un invito, corregge un dato, registra una risposta data al telefono, assegna un ruolo, un alloggio o un gruppo, o scrive una nota;',
           'per i voti alle attività, dalle famiglie che rispondono al questionario;',
           'per i contatti, dagli elenchi raccolti agli eventi e negli anni passati.',
         ],
       },
       {
-        text: 'I campi con l’asterisco sono necessari: senza, non possiamo creare l’account o organizzare la partecipazione. Gli altri sono facoltativi.',
+        text: 'I campi con l’asterisco e i documenti che indichiamo come obbligatori sono necessari: senza, non possiamo creare l’account, valutare la candidatura o organizzare la partecipazione e la collaborazione. Alla domanda su foto e video bisogna rispondere, ma si può dire di no. Per il consenso sulla salute vale quello che spieghiamo in «I dati sulla salute». Il resto è facoltativo.',
       },
     ],
   },
@@ -248,12 +252,13 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           {
             label: 'Partecipazione delle famiglie',
             text: 'Valutare le richieste di partecipazione alle attività educative, ludico-ricreative e sportive del camp, riconoscere chi partecipa, invitare alle sessioni, assegnare posti, alloggi e gruppi, preparare il programma e dare supporto.',
-            basis: 'contratto o misure precontrattuali richieste da te (art. 6, par. 1, lett. b)',
+            basis:
+              'contratto o misure precontrattuali richieste da te (art. 6, par. 1, lett. b); per gli altri adulti della famiglia, interesse legittimo a organizzare il soggiorno chiesto anche per loro (lett. f)',
           },
           {
             label: 'Salute e alimentazione',
             text: 'Accogliere ogni persona in sicurezza, organizzare i bisogni di supporto e preparare i pasti.',
-            basis: 'consenso esplicito (art. 9, par. 2, lett. a)',
+            basis: 'consenso esplicito (art. 6, par. 1, lett. a, e art. 9, par. 2, lett. a)',
           },
           {
             label: 'Staff e v-team',
@@ -263,8 +268,9 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Documenti e firme',
-            text: 'Raccogliere liberatorie, contratti e prese visione, e poterli dimostrare.',
-            basis: 'contratto (art. 6, par. 1, lett. b) e interesse legittimo a conservarne la prova (lett. f)',
+            text: 'Raccogliere liberatorie, contratti e conferme di lettura, poterne dare prova e sapere chi ha aperto un documento o una risorsa.',
+            basis:
+              'contratto (art. 6, par. 1, lett. b) e interesse legittimo a conservarne la prova e a sapere chi ha ricevuto le informazioni (lett. f)',
           },
           {
             label: 'Email e avvisi',
@@ -283,8 +289,9 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Contatti',
-            text: 'Restare in contatto con chi segue il camp. Newsletter e comunicazioni promozionali partono solo con il consenso e ci si può cancellare quando si vuole.',
-            basis: 'interesse legittimo (art. 6, par. 1, lett. f); consenso per le promozioni (lett. a)',
+            text: 'Tenere un elenco di chi segue il camp e restare in contatto. Da questo elenco il gestionale non manda newsletter; le comunicazioni promozionali si mandano solo con il consenso, che si può ritirare quando si vuole.',
+            basis:
+              'interesse legittimo a restare in contatto con chi segue il camp (art. 6, par. 1, lett. f); consenso per le promozioni (lett. a)',
           },
           {
             label: 'Obblighi di legge',
@@ -305,7 +312,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         ],
       },
       {
-        text: 'Le decisioni su inviti, candidature e convocazioni le prende sempre una persona: non usiamo decisioni automatizzate né profilazione.',
+        text: 'Le decisioni su inviti, candidature e convocazioni le prende sempre una persona: non usiamo decisioni automatizzate.',
       },
     ],
   },
@@ -314,33 +321,33 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     title: 'I dati sulla salute',
     blocks: [
       {
-        text: 'Le informazioni su patologie, disabilità, terapie, allergie e intolleranze sono dati particolari (art. 9). Trattiamo allo stesso modo le preferenze alimentari, perché possono dire qualcosa sulla salute o sulle convinzioni religiose o filosofiche. Senza il consenso esplicito il gestionale non le salva.',
+        text: 'Le informazioni su patologie, disabilità, terapie, allergie e intolleranze sono dati particolari (art. 9). Trattiamo allo stesso modo le preferenze alimentari, perché possono dire qualcosa sulla salute o sulle convinzioni religiose o filosofiche. Senza il consenso esplicito il gestionale non salva queste risposte né, per le famiglie, i certificati medici e le diagnosi.',
       },
       {
         details: [
           {
             label: 'Famiglie',
-            text: 'Il consenso si dà in «Dati della famiglia» o in «Componenti» e vale per tutto il nucleo. Il camp è pensato per chi ha un ragazzo o una ragazza con patologia o disabilità: senza il consenso non possiamo completare i dati della famiglia né organizzare la partecipazione.',
+            text: 'Il consenso si dà in «Dati della famiglia» o in «Componenti» e vale per tutto il nucleo. Il camp è pensato per chi ha un ragazzo o una ragazza con patologia o disabilità: senza il consenso i dati della famiglia non si possono confermare e non possiamo organizzare la partecipazione.',
           },
           {
             label: 'Staff e v-team',
-            text: 'Il consenso si dà nella «Scheda personale» ed è facoltativo: senza, si può collaborare lo stesso, ma non possiamo tenere conto di allergie e altre esigenze. I certificati medici si caricano solo se si vuole e si tolgono da «Documenti».',
+            text: 'Il consenso si dà nella «Scheda personale» ed è facoltativo: senza, si può collaborare lo stesso, ma non possiamo tenere conto di allergie e altre esigenze. I certificati medici sono facoltativi: chi ne carica uno acconsente a farcelo conservare, e ritira il consenso eliminandolo da «Documenti».',
           },
           {
             label: 'Ritirare il consenso',
-            text: 'Si può fare in ogni momento: le famiglie in «Componenti», staff e v-team nella «Scheda personale». Il gestionale cancella subito queste informazioni e, per le famiglie, anche i certificati medici e le diagnosi caricati. Quello che abbiamo fatto prima del ritiro resta valido.',
+            text: 'Si può fare in ogni momento: le famiglie in «Componenti», staff e v-team nella «Scheda personale». Il gestionale cancella subito queste risposte e, per le famiglie, anche i file caricati come certificato medico o diagnosi; gli altri documenti si tolgono da «Documenti». Nel registro resta che il consenso è stato dato e ritirato e quali voci sono cambiate, non che cosa dicevano. Quello che abbiamo fatto prima del ritiro resta valido.',
           },
           {
             label: 'Chi le legge',
-            text: 'Nel gestionale, la persona o la famiglia a cui si riferiscono e chi organizza il camp. Le risposte sulla salute stanno in sezioni riservate: ogni volta che chi organizza il camp le apre, la lettura resta registrata.',
+            text: 'Nel gestionale, la persona o la famiglia a cui si riferiscono e chi organizza il camp. I dettagli stanno in sezioni riservate: ogni volta che chi organizza il camp le apre, la lettura resta registrata. Fuori da lì chi organizza il camp vede solo l’età dei ragazzi e delle ragazze con patologia o disabilità, nell’elenco delle famiglie, e i certificati e le diagnosi, tra i documenti caricati.',
           },
           {
             label: 'Durante la sessione',
-            text: 'Chi segue la famiglia o la persona al camp (collaboratori, accompagnatori, personale medico e paramedico incaricati da noi) riceve solo le indicazioni che servono al suo compito.',
+            text: 'Chi segue la famiglia al camp (collaboratori, accompagnatori, personale medico e paramedico incaricati da noi) riceve solo le indicazioni che servono al suo compito. Le allergie non alimentari e le altre informazioni di staff e v-team le legge solo chi organizza il camp.',
           },
           {
             label: 'Chi prepara i pasti',
-            text: 'Riceve, con il nome, allergie e intolleranze alimentari, preferenze alimentari, selettività alimentare e le note che le accompagnano. Non riceve le allergie non alimentari e le altre informazioni dello staff.',
+            text: 'Riceve, con il nome, allergie e intolleranze alimentari e preferenze alimentari. Delle famiglie riceve anche la selettività alimentare e tutto quello che è scritto nelle altre note da segnalare; dello staff e del v-team non riceve le allergie non alimentari e le altre informazioni.',
           },
           {
             label: 'Dove non compaiono',
@@ -348,7 +355,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Emergenze',
-            text: 'Per proteggere la vita di una persona che non può dare il consenso possiamo comunicare queste informazioni a medici e soccorritori (art. 9, par. 2, lett. c).',
+            text: 'Per proteggere la vita di una persona che non può dare il consenso possiamo comunicare queste informazioni a medici e soccorritori (art. 6, par. 1, lett. d, e art. 9, par. 2, lett. c).',
           },
         ],
       },
@@ -365,7 +372,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         details: PHOTO_USE.options!.map(({ id, label }) => ({ label, text: PHOTO_WORDS[id as PhotoUse] })),
       },
       {
-        text: 'Il testo completo di ogni scelta è accanto alla domanda e nella liberatoria da firmare, che raccoglie il consenso all’uso dell’immagine (art. 6, par. 1, lett. a, e art. 96 della legge 633/1941).',
+        text: 'Il testo completo di ogni scelta è accanto alla domanda. La scelta fatta compare nella liberatoria da firmare, che raccoglie il consenso all’uso dell’immagine (art. 6, par. 1, lett. a, e art. 96 della legge 633/1941).',
       },
       {
         text: 'La scelta si può cambiare quando si vuole in «Dati della famiglia»: vale da quel momento e prepariamo una nuova liberatoria. Una foto pubblicata sul web o sui social esce dal nostro controllo: se cambi idea smettiamo subito di usarla e la togliamo dai nostri canali, ma non possiamo fermare chi l’ha già ripresa.',
@@ -381,15 +388,19 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         details: [
           {
             label: 'Le persone interessate',
-            text: 'Ogni famiglia vede solo i propri dati, e così ogni persona dello staff e del v-team.',
+            text: 'Ogni famiglia vede solo i propri dati, e così ogni persona dello staff e del v-team, salvo i nomi di cui parliamo qui sotto.',
           },
           {
             label: 'Chi organizza il camp',
             text: 'Le persone autorizzate dalla Fondazione, con un account da admin.',
           },
           {
-            label: 'Chi partecipa alla stessa sessione',
-            text: 'Famiglie, staff e v-team leggono nel programma il nome di chi conduce le attività, e dopo la sessione ogni famiglia ritrova chi ha seguito il suo gruppo.',
+            label: 'Chi è della stessa sessione',
+            text: 'Le famiglie invitate o confermate e lo staff e il v-team che hanno accettato la convocazione leggono nel programma il nome di chi conduce le attività. Dopo la sessione ogni famiglia che ha partecipato ritrova chi ha seguito il suo gruppo.',
+          },
+          {
+            label: 'Chi vede foto e video',
+            text: 'Le altre famiglie della stessa sessione e chi segue i canali del camp, solo se la scelta della famiglia lo permette, come spiegato in «Foto e video».',
           },
           {
             label: 'Chi lavora al camp',
@@ -401,7 +412,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Fornitori tecnici',
-            text: 'Trattano i dati per nostro conto e secondo le nostre istruzioni (art. 28): Hetzner per il server e i file, Supabase per il database, Resend per le email, e chi sviluppa e mantiene il gestionale. L’elenco aggiornato è nel nostro registro dei trattamenti.',
+            text: 'Trattano i dati per nostro conto e secondo le nostre istruzioni (art. 28): Hetzner per il server e i file, Supabase per il database, Resend per le email, e chi sviluppa e mantiene il gestionale. Puoi chiederci l’elenco aggiornato.',
           },
           {
             label: 'WhatsApp',
@@ -409,7 +420,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Assicurazioni e autorità',
-            text: 'Assicurazioni, autorità giudiziarie e altri enti pubblici, solo quando serve alle attività del camp o lo chiede la legge.',
+            text: 'Le assicurazioni, quando serve alle attività del camp; le autorità giudiziarie e gli altri enti pubblici, quando lo chiede la legge o serve a difendere un diritto.',
           },
         ],
       },
@@ -449,15 +460,15 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         details: [
           {
             label: 'Account e dati della famiglia',
-            text: 'Finché l’account è attivo e nei cinque anni successivi, anche per considerare la richiesta nelle sessioni future. Se ci chiedi prima di chiuderlo, cancelliamo quello che la legge non ci obbliga a tenere.',
+            text: 'Finché durano i rapporti con noi e nei cinque anni successivi, anche per considerare la richiesta nelle sessioni future. Se ci chiedi di chiudere l’account prima, cancelliamo quello che la legge non ci obbliga a tenere.',
           },
           {
             label: 'Dati sulla salute',
-            text: 'Finché vale il consenso e mai oltre lo stesso termine. Se il consenso viene ritirato li cancelliamo subito.',
+            text: 'Finché vale il consenso e mai oltre cinque anni dalla fine dei rapporti. Se il consenso viene ritirato li cancelliamo subito. I certificati medici di staff e v-team restano finché non vengono tolti da «Documenti», mai oltre lo stesso termine.',
           },
           {
             label: 'Candidature',
-            text: 'Per la selezione e per le sessioni successive a cui potremmo chiamarti, nello stesso termine. Puoi chiederci prima di cancellare la tua.',
+            text: 'Per la selezione e per le sessioni successive a cui potremmo chiamarti, al massimo per cinque anni dalla fine dei rapporti. Puoi chiederci di cancellare la tua anche prima.',
           },
           {
             label: 'Staff e v-team',
@@ -467,15 +478,21 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
             label: 'Contratti, liberatorie e firme',
             text: 'Cinque anni dalla fine dei rapporti, salvo i termini più lunghi previsti dalla legge.',
           },
-          { label: 'Foto e video', text: 'Finché vale la scelta della famiglia.' },
+          {
+            label: 'Foto e video',
+            text: 'Finché la scelta della famiglia lo permette e mai oltre cinque anni dalla fine dei rapporti.',
+          },
           {
             label: 'Questionari',
             text: 'Finché esiste l’account della famiglia: con l’account si cancellano anche le risposte.',
           },
-          { label: 'Contatti', text: 'Finché ha senso restare in contatto. Li togliamo quando ce lo chiedi.' },
+          {
+            label: 'Contatti',
+            text: 'Finché restiamo in contatto e al massimo nei cinque anni successivi. Li togliamo prima se ce lo chiedi: nel registro delle azioni resta l’email, per dimostrare la cancellazione.',
+          },
           {
             label: 'Registro delle azioni ed email',
-            text: 'Per lo stesso termine: servono alla sicurezza e a dimostrare cosa è successo.',
+            text: 'Al massimo cinque anni dalla fine dei rapporti: servono alla sicurezza e a dimostrare cosa è successo.',
           },
         ],
       },
@@ -488,10 +505,10 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       {
         list: [
           'Trattiamo i dati con strumenti informatici e, quando serve alle sessioni, su carta.',
-          'La connessione è cifrata e le password non sono leggibili.',
+          'La connessione tra il tuo dispositivo e il gestionale è cifrata e le password non sono leggibili.',
           'Ognuno apre solo le pagine del suo ruolo, e il server lo controlla a ogni richiesta.',
           'I file non hanno un indirizzo pubblico: si aprono solo dopo l’accesso e con il permesso di vederli.',
-          'I link di accesso e i codici di firma scadono, valgono una volta sola e ne conserviamo solo l’impronta.',
+          'I link di accesso e i codici di firma scadono e valgono una volta sola: nel gestionale ne resta solo un’impronta.',
           'Le operazioni delicate restano registrate e i tentativi ripetuti di accesso vengono bloccati.',
         ],
       },
@@ -522,27 +539,37 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     id: 'diritti',
     title: 'I tuoi diritti',
     blocks: [
-      { text: 'In ogni momento puoi chiederci di (articoli da 15 a 22):' },
+      { text: 'In ogni momento puoi (articoli 7 e da 15 a 22):' },
       {
         list: [
           'sapere quali tuoi dati abbiamo e averne una copia, comprese le valutazioni e le note interne che ti riguardano;',
-          'correggerli o completarli;',
-          'cancellarli, quando la legge non ci obbliga a tenerli;',
-          'limitarne l’uso, o opporti a quello basato sul nostro interesse legittimo;',
+          'farli correggere o completare;',
+          'farli cancellare, quando la legge non ci obbliga a tenerli;',
+          'chiedere di limitarne l’uso;',
           'riceverli in un formato che puoi portare altrove;',
           'ritirare un consenso, senza effetti su quello che abbiamo fatto prima.',
         ],
       },
-      { text: 'Per i minori li esercita chi ne ha la responsabilità genitoriale o la tutela.' },
+      {
+        details: [
+          {
+            label: 'Diritto di opporti',
+            text: 'Puoi opporti in ogni momento, per motivi legati alla tua situazione, all’uso dei dati che in «Perché li usiamo» si basa sull’interesse legittimo (art. 21). Alle comunicazioni promozionali puoi opporti sempre, senza spiegare perché.',
+          },
+        ],
+      },
+      {
+        text: 'Per i minori, questi diritti li esercita chi ne ha la responsabilità genitoriale o la tutela; per una persona adulta che non può farlo da sola, chi la rappresenta per legge.',
+      },
       {
         details: [
           {
             label: 'Nel gestionale',
-            text: 'Le famiglie correggono i dati in «Dati della famiglia», «Componenti» e «Il mio account», e tolgono da «Documenti» quelli che hanno caricato. Staff e v-team usano «Scheda personale», «Documenti» e «Il mio account».',
+            text: 'Le famiglie correggono i dati in «Dati della famiglia», «Componenti» e «Il mio account», e tolgono da «Documenti» quelli che hanno caricato. Staff e v-team usano «Scheda personale», «Documenti» e «Il mio account»; finché la candidatura non è approvata c’è solo «Il mio account». Per l’email dell’account, il curriculum della candidatura e tutto il resto, scrivici.',
           },
           {
             label: 'Scrivendoci',
-            text: 'Ai recapiti qui sotto. Ti rispondiamo entro un mese (art. 12). Se serve, ti chiediamo di confermare chi sei.',
+            text: 'Ai recapiti qui sotto, anche se non hai un account. Ti rispondiamo entro un mese (art. 12). Se serve, ti chiediamo di confermare chi sei.',
           },
           ...CONTACTS,
           {
