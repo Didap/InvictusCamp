@@ -7,9 +7,7 @@ import { formatDay } from '#shared/utils/format'
 const route = useRoute()
 
 // Opened on a section (/privacy#foto): the text was not there yet when the browser looked for it.
-onMounted(() => {
-  if (route.hash) document.getElementById(route.hash.slice(1))?.scrollIntoView()
-})
+onMounted(() => document.getElementById(route.hash.slice(1))?.scrollIntoView())
 </script>
 
 <template>

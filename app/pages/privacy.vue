@@ -9,11 +9,12 @@ definePageMeta({
 })
 useHead({ title: 'Informativa privacy · Invictus Camp' })
 
-const { loggedIn } = useUserSession()
+// Chosen once, with the layout: signing out from here does not change the page under the dashboard.
+const inDashboard = useRoute().meta.layout === 'default'
 </script>
 
 <template>
-  <IcPage v-if="loggedIn" title="Informativa privacy" width="narrow">
+  <IcPage v-if="inDashboard" title="Informativa privacy" width="narrow">
     <PrivacyNotice />
   </IcPage>
   <article v-else>

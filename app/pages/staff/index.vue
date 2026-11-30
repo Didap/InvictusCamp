@@ -19,9 +19,9 @@ const documentsAlert = computed(() => {
 // The approval, or a move to the other team, may come while the tab is open: the session, and with it the menu and
 // the address to write to, catches up.
 watch(
-  () => [home.value?.status, home.value?.team] as const,
-  ([status, team]) => {
-    if (status && (status !== session.value?.staffStatus || team !== session.value?.staffTeam)) fetchSession()
+  home,
+  next => {
+    if (next && (next.status !== session.value?.staffStatus || next.team !== session.value?.staffTeam)) fetchSession()
   },
   // Also when coming back to the home: its data is already the new one when the page starts.
   { immediate: true },

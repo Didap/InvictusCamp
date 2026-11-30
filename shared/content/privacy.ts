@@ -1,11 +1,11 @@
-import { PHOTO_USE, type PhotoUse } from '#shared/content/family-form'
+import type { PhotoUse } from '#shared/content/family-form'
 
 // The privacy notice (/privacy, docs/spec.md 3.17): the information of articles 13 and 14 of the GDPR, in plain words.
 // It tells what the gestionale really keeps (server/db/schema.ts), who reads it, where it goes: when one of these
 // changes, change its text here and PRIVACY_UPDATED. Pages are named in «» as the menu shows them.
 
 /** A point of a section: what it is, then its words. */
-export interface PrivacyDetail {
+interface PrivacyDetail {
   label: string
   text: string
   /** The legal basis of a purpose, under its text. */
@@ -14,9 +14,9 @@ export interface PrivacyDetail {
   href?: string
 }
 
-export type PrivacyBlock = { heading: string } | { text: string } | { list: string[] } | { details: PrivacyDetail[] }
+type PrivacyBlock = { heading: string } | { text: string } | { list: string[] } | { details: PrivacyDetail[] }
 
-export interface PrivacySection {
+interface PrivacySection {
   /** The anchor of the section: /privacy#foto is linked by the question on photos (shared/content/family-form.ts). */
   id: string
   title: string
@@ -41,12 +41,20 @@ const CONTACTS: PrivacyDetail[] = [
   { label: 'Telefono', text: CONTROLLER.phone, href: `tel:${CONTROLLER.phone.replaceAll(' ', '')}` },
 ]
 
-/** What each choice on photos means, in short: the full words are the form's. */
-const PHOTO_WORDS: Record<PhotoUse, string> = {
-  none: 'Eliminiamo le foto in cui compare una persona della famiglia, tranne quelle di gruppo. Chi non vuole comparire nemmeno in quelle ce lo può scrivere.',
-  private:
-    'Mandiamo le foto alla famiglia e alle altre famiglie della stessa sessione. Non le usiamo per promuovere il camp.',
-  promotional: 'Oltre a mandare le foto alla famiglia, possiamo pubblicarle sui canali del camp.',
+/** Each choice on photos and what it means, in short: the full words are the form's. */
+const PHOTO_CHOICES: Record<PhotoUse, PrivacyDetail> = {
+  none: {
+    label: 'Nessuna foto',
+    text: 'Eliminiamo le foto in cui compare una persona della famiglia, tranne quelle di gruppo. Chi non vuole comparire nemmeno in quelle ce lo può scrivere.',
+  },
+  private: {
+    label: 'Uso privato',
+    text: 'Mandiamo le foto alla famiglia e alle altre famiglie della stessa sessione. Non le usiamo per promuovere il camp.',
+  },
+  promotional: {
+    label: 'Uso promozionale',
+    text: 'Oltre a mandare le foto alla famiglia, possiamo pubblicarle sui canali del camp.',
+  },
 }
 
 export const PRIVACY_INTRO =
@@ -369,7 +377,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         text: 'Durante le sessioni realizziamo foto e video. In «Dati della famiglia» si sceglie come possiamo usarli, per tutto il nucleo: autorizzarli è facoltativo e dire di no non cambia nulla nella partecipazione. In breve:',
       },
       {
-        details: PHOTO_USE.options!.map(({ id, label }) => ({ label, text: PHOTO_WORDS[id as PhotoUse] })),
+        details: Object.values(PHOTO_CHOICES),
       },
       {
         text: 'Il testo completo di ogni scelta è accanto alla domanda. La scelta fatta compare nella liberatoria da firmare, che raccoglie il consenso all’uso dell’immagine (art. 6, par. 1, lett. a, e art. 96 della legge 633/1941).',
