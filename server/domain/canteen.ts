@@ -3,7 +3,9 @@
 // Health data: the administration only, audited by the handlers. Explicit imports only, so the database
 // tests can load it.
 import { eq, sql } from 'drizzle-orm'
+import { compositionGroupOf } from '../../shared/schemas/families'
 import type { CanteenDto } from '../../shared/types/canteen'
+import { byMemberForm } from '../../shared/types/forms'
 import {
   canteenLists,
   canteenNotCounted,
@@ -17,14 +19,14 @@ import { familyMembers, families, sessionFamilies, sessionStaff, staffProfiles, 
 import { sessionCsv } from './csv'
 import type { DbOrTx } from './db'
 import { sessionPdf, type PdfBlock } from './pdf'
-import { getForm } from './questionnaires'
+import { getForm, getMemberForms } from './questionnaires'
 import { activeStaff, findSession, holdingPlace } from './sessions'
 
 /** GET /api/admin/sessions/:id/canteen */
 export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenDto> {
   const [session, forms, members, staff] = await Promise.all([
     findSession(db, sessionId),
-    Promise.all((['member', 'staff', 'volunteer'] as const).map(key => getForm(db, key))),
+    Promise.all([getMemberForms(db), getForm(db, 'staff'), getForm(db, 'volunteer')]),
     db
       .select({
         familyId: families.id,
@@ -32,6 +34,8 @@ export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenD
         cardId: familyMembers.id,
         firstName: familyMembers.firstName,
         lastName: familyMembers.lastName,
+        kind: familyMembers.kind,
+        hasDisability: familyMembers.hasDisability,
         info: familyMembers.usefulInfo,
         // Only this detail of the disability, not the others.
         foodSelectivity: sql<string | null>`${familyMembers.disability} ->> 'foodSelectivity'`,
@@ -52,25 +56,35 @@ export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenD
       .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
       .where(activeStaff(sessionId)),
   ])
+  // Each form names its options: a person's needs read as their own form has them.
+  const [cards, ...sheets] = forms
+  const lists = byMemberForm(key => canteenLists(cards[key].content.sections))
+  const [staffLists, volunteerLists] = sheets.map(form => canteenLists(form.content.sections))
   const people: CanteenPerson[] = [
     ...members.flatMap(row =>
-      row.cardId
+      row.cardId && row.kind
         ? [
             {
               // A card still to fill in eats too: it shows as its family.
               name: row.firstName ? fullName(row) : `${row.familyName}, scheda da compilare`,
               info: row.info,
               foodSelectivity: row.foodSelectivity,
+              lists: lists[compositionGroupOf({ kind: row.kind, hasDisability: row.hasDisability ?? false })],
             },
           ]
         : [],
     ),
-    ...staff.map(row => ({ name: fullName(row), info: row.info, foodSelectivity: null })),
+    ...staff.map(row => ({
+      name: fullName(row),
+      info: row.info,
+      foodSelectivity: null,
+      lists: row.team === 'volunteer' ? volunteerLists : staffLists,
+    })),
   ]
   const volunteers = staff.filter(row => row.team === 'volunteer').length
   return {
     session: { title: session.title, startDate: session.startDate, endDate: session.endDate },
-    ...canteenSummary(people, canteenLists(...forms.map(form => form.content.sections))),
+    ...canteenSummary(people),
     families: new Set(members.filter(row => row.cardId).map(row => row.familyId)).size,
     familyPeople: people.length - staff.length,
     staff: staff.length - volunteers,

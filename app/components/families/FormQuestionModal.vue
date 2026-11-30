@@ -111,7 +111,6 @@ const lockNote = computed(() => {
   if (free) return `${reason} Puoi cambiare testi e opzioni, o toglierla: il tipo di risposta resta questo.`
   return `${reason} Puoi cambiare testi e opzioni, non toglierla${always ? ' né renderla facoltativa o condizionale' : ''}.`
 })
-const gated = computed(() => Object.hasOwn(FORMS[props.formKey].gates, state.id))
 /** The kind of answer as it is stored: a menu that takes several is a multiple choice in a menu. */
 const type = computed(() => (state.type === 'dropdown' && state.many ? 'multiselect' : state.type))
 const several = computed(() => type.value === 'multiselect')
@@ -590,7 +589,6 @@ function answersId(): string {
             :sources="sources"
             label="Mostra la domanda solo in certi casi"
           />
-          <p v-if="gated" class="mt-2 text-sm text-muted">{{ FORMS[formKey].gateNote }}</p>
         </UFormField>
         <UFormField
           v-if="takesAnswers"

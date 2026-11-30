@@ -2,13 +2,15 @@
 // administration creates, renames and deletes them; deleting takes them away from profiles and convocations;
 // the coordinator stays. Names are unique per test: these tables survive truncateAll (migration 0023 fills them).
 import { randomUUID } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import {
   addConvocations,
   sessionStaffData,
+  setConvocationRole,
   setStaffRoles,
   setStaffTags,
+  setStaffTeam,
   staffDetail,
   staffList,
 } from '../../server/domain/staff'
@@ -43,7 +45,7 @@ describe('roles', () => {
       'other',
     ])
     const name = unique('Fotografo')
-    const id = await createStaffRole(db, { name }, { userId: admin.id })
+    const id = await createStaffRole(db, { name, team: 'staff' }, { userId: admin.id })
     const after = await staffLabels(db)
     expect(after.roles.at(-1)).toMatchObject({ id, name, people: 0, convocations: 0 })
     await deleteStaffLabel(db, 'role', id, { userId: admin.id })
@@ -52,8 +54,10 @@ describe('roles', () => {
   it('refuse a name already taken, whatever the case', async () => {
     const admin = await makeAdmin(db)
     const name = unique('Cuoco')
-    const id = await createStaffRole(db, { name }, { userId: admin.id })
-    await expect(createStaffRole(db, { name: name.toUpperCase() }, { userId: admin.id })).rejects.toMatchObject({
+    const id = await createStaffRole(db, { name, team: 'staff' }, { userId: admin.id })
+    await expect(
+      createStaffRole(db, { name: name.toUpperCase(), team: 'staff' }, { userId: admin.id }),
+    ).rejects.toMatchObject({
       statusCode: 409,
     })
     await expect(renameStaffRole(db, 'other', { name }, { userId: admin.id })).rejects.toMatchObject({
@@ -66,7 +70,7 @@ describe('roles', () => {
 
   it('deleting one takes it from profiles and convocations, with the count in the audit', async () => {
     const admin = await makeAdmin(db)
-    const id = await createStaffRole(db, { name: unique('Bagnino') }, { userId: admin.id })
+    const id = await createStaffRole(db, { name: unique('Bagnino'), team: 'staff' }, { userId: admin.id })
     const { user } = await makeStaff(db, 'approved')
     await db
       .update(t.staffProfiles)
@@ -115,6 +119,93 @@ describe('roles', () => {
         actor: { userId: admin.id },
       }),
     ).rejects.toMatchObject({ statusCode: 409 })
+  })
+})
+
+describe('roles of the v-team', () => {
+  /** A volunteer, approved. */
+  async function makeVolunteer() {
+    const { user } = await makeStaff(db, 'approved')
+    await db.update(t.staffProfiles).set({ team: 'volunteer' }).where(eq(t.staffProfiles.userId, user.id))
+    return user
+  }
+
+  it('are only its own: never «Responsabile» nor coordinator', async () => {
+    const admin = await makeAdmin(db)
+    const actor = { userId: admin.id }
+    expect((await staffLabels(db)).roles.filter(role => role.team === 'volunteer')).toMatchObject([
+      { id: 'volunteer_technical', name: 'V-team tecnico' },
+    ])
+    const user = await makeVolunteer()
+    for (const role of [COORDINATOR_ROLE, GROUP_LEAD_ROLE, 'activity_lead', 'other']) {
+      await expect(setStaffRoles(db, { userId: user.id, roles: [role], actor })).rejects.toMatchObject({
+        statusCode: 409,
+      })
+    }
+    await setStaffRoles(db, { userId: user.id, roles: ['volunteer_technical'], actor })
+    expect((await profile(user.id)).roles).toEqual(['volunteer_technical'])
+    // Nor the other way round.
+    const { user: staff } = await makeStaff(db, 'approved')
+    await expect(setStaffRoles(db, { userId: staff.id, roles: ['volunteer_technical'], actor })).rejects.toMatchObject({
+      statusCode: 409,
+      message: '«V-team tecnico» non è un ruolo dello staff',
+    })
+  })
+
+  it('in a session too, where the role can be none', async () => {
+    const admin = await makeAdmin(db)
+    const actor = { userId: admin.id }
+    const user = await makeVolunteer()
+    const session = await makeSession(db)
+    const add = (role: string | null) =>
+      addConvocations(db, { sessionId: session.id, people: [{ userId: user.id, role }], actor })
+    await expect(add(COORDINATOR_ROLE)).rejects.toMatchObject({ statusCode: 409 })
+    await add('volunteer_technical')
+    const row = async () => (await db.select().from(t.sessionStaff).where(eq(t.sessionStaff.userId, user.id)))[0]!
+    const { id } = await row()
+    await expect(setConvocationRole(db, { id, role: GROUP_LEAD_ROLE, actor })).rejects.toMatchObject({
+      statusCode: 409,
+    })
+    expect((await row()).role).toBe('volunteer_technical')
+    await setConvocationRole(db, { id, role: null, actor })
+    expect((await row()).role).toBeNull()
+  })
+
+  it('a name can be in both teams', async () => {
+    const admin = await makeAdmin(db)
+    const name = unique('Cucina')
+    const ids = [
+      await createStaffRole(db, { name, team: 'staff' }, { userId: admin.id }),
+      await createStaffRole(db, { name, team: 'volunteer' }, { userId: admin.id }),
+    ]
+    for (const id of ids) await deleteStaffLabel(db, 'role', id, { userId: admin.id })
+  })
+
+  it('a person who passes to the v-team loses the staff’s roles and the group, in the sessions still open', async () => {
+    const admin = await makeAdmin(db)
+    const actor = { userId: admin.id }
+    const { user } = await makeStaff(db, 'approved')
+    await setStaffRoles(db, { userId: user.id, roles: [GROUP_LEAD_ROLE], actor })
+    const open = await makeSession(db, { status: 'inviting' })
+    const closed = await makeSession(db, { status: 'completed' })
+    const values = {
+      userId: user.id,
+      status: 'accepted' as const,
+      role: GROUP_LEAD_ROLE,
+      activityGroup: 'red' as const,
+    }
+    await db.insert(t.sessionStaff).values([open, closed].map(session => ({ ...values, sessionId: session.id })))
+    await setStaffTeam(db, { userId: user.id, team: 'volunteer', actor })
+    expect((await profile(user.id)).roles).toEqual([])
+    const rows = await db.select().from(t.sessionStaff).where(eq(t.sessionStaff.userId, user.id))
+    const of = (sessionId: string) => rows.find(row => row.sessionId === sessionId)!
+    expect(of(open.id)).toMatchObject({ role: null, activityGroup: null })
+    expect(of(closed.id)).toMatchObject({ role: GROUP_LEAD_ROLE, activityGroup: 'red' })
+    const [audit] = await db
+      .select()
+      .from(t.auditLog)
+      .where(and(eq(t.auditLog.action, 'staff.team'), eq(t.auditLog.entityId, user.id)))
+    expect(audit!.data).toEqual({ from: 'staff', to: 'volunteer', dropped: [GROUP_LEAD_ROLE] })
   })
 })
 

@@ -1,27 +1,28 @@
 <script setup lang="ts">
+import type { RadioGroupItem } from '@nuxt/ui'
 import { formText, memberContext } from '#shared/content/forms'
 import { joinMemberAnswers, splitMemberAnswers } from '#shared/content/member-form'
-import { memberSchema } from '#shared/schemas/families'
+import { COMPOSITION_GROUPS, compositionGroupOf, memberSchema } from '#shared/schemas/families'
 import type { OwnFamilyMember } from '#shared/types/families'
-import type { FormView } from '#shared/types/forms'
-import { YES_NO_ITEMS, type MemberGender, type MemberKind, type MemberRelationship } from '#shared/utils/constants'
+import { MEMBER_FORMS, type FormAnswers, type FormView, type MemberFormKey } from '#shared/types/forms'
+import type { MemberGender, MemberKind, MemberRelationship } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
-import { fullName, isEmptyCard, isYoungWithCondition } from '#shared/utils/format'
+import { fullName, isEmptyCard } from '#shared/utils/format'
 import { focusFirstError } from '~/utils/errors'
 
-// Adds or edits a member of the signed-in family. The questions after the fixed fields are the form of the
-// cards, as the administration built it (docs/spec.md, 3.8): health data, so they appear only with the consent;
-// without it the request carries no health data at all.
+// Adds or edits a member of the signed-in family. It starts from who the card is about, which picks one of the
+// three forms the administration built (docs/spec.md, 3.8). Its questions, after the fixed fields, are health
+// data: they appear only with the consent; without it the request carries no health data at all.
 const props = defineProps<{
   member: OwnFamilyMember | null
   consent: boolean
   /** The first names of the young people with a condition, «Luca e Sara»: the relationship is to them. */
   reference: string
-  /** The form of the cards, with its revision. */
-  form: FormView
+  /** The forms of the cards, each with its revision. */
+  forms: Record<MemberFormKey, FormView>
 }>()
 const open = defineModel<boolean>('open', { default: false })
-/** `stale`: the form changed meanwhile, the page loads the new one. */
+/** `stale`: a form changed meanwhile, the page loads the new ones. */
 const emit = defineEmits<{ saved: []; stale: [] }>()
 
 interface State {
@@ -49,26 +50,40 @@ function initialState(member: OwnFamilyMember | null): State {
 }
 
 const state = reactive<State>(initialState(null))
+/** Who the card is about; undefined until a new card says it. */
+const group = computed<MemberFormKey | undefined>(() =>
+  state.kind ? compositionGroupOf({ kind: state.kind, hasDisability: state.health.hasDisability }) : undefined,
+)
+/** Only a young person can be the one with a condition, whom the others' relationship refers to: none of their own. */
+const withCondition = computed(() => group.value === 'youngWithCondition')
+const form = computed(() => (group.value ? props.forms[group.value] : null))
 const { fields, typed, visible, load, answers, problems } = useFormAnswers({
-  key: 'member',
-  sections: () => props.form.sections,
+  sections: () => form.value?.sections ?? [],
   context: () =>
     memberContext({
-      kind: state.kind,
-      hasDisability: state.health.hasDisability,
       birthDate: state.birthDate,
       gender: state.gender,
       relationship: withCondition.value ? null : state.relationship,
       isReferent: state.isReferent,
     }),
 })
+/** Everything typed in the forms picked so far: changing who the card is about and back loses nothing. */
+let written: FormAnswers = {}
+function choose(key: MemberFormKey) {
+  written = { ...written, ...typed.value }
+  const { kind, hasDisability } = COMPOSITION_GROUPS.find(item => item.key === key)!
+  state.kind = kind
+  state.health.hasDisability = hasDisability
+  load(written)
+}
 // What the form held when it opened: health details take time to write, so closing with changes asks first.
 const opened = ref('')
 const held = () => JSON.stringify([state, typed.value])
 watch(open, value => {
   if (!value) return
   Object.assign(state, initialState(props.member))
-  load(joinMemberAnswers(props.member?.health ?? {}))
+  written = joinMemberAnswers(props.member?.health ?? {})
+  load(written)
   opened.value = held()
 })
 const dirty = computed(() => open.value && held() !== opened.value)
@@ -90,18 +105,21 @@ async function close() {
 
 const { options } = useEnums()
 const relationships = options('memberRelationship')
-const kinds = options('memberKind')
 const genders = options('memberGender').map(({ value, label }) => ({ value, label }))
 const today = todayIso()
-/**
- * Only a young person can be the one with a condition (an adult's card asks none of it), and that is the
- * person the others' relationship refers to: no relationship of their own.
- */
-const withCondition = computed(() =>
-  isYoungWithCondition({ kind: state.kind ?? 'adult', hasDisability: state.health.hasDisability }),
+/** The choice the card starts with. Saying that someone has a condition is health data: it takes the consent. */
+const choices = computed(() =>
+  MEMBER_FORMS.map((key): RadioGroupItem => {
+    const { label, help } = formText(key, props.forms[key].texts, 'choice')
+    const locked = key === 'youngWithCondition' && !props.consent
+    const description = locked
+      ? 'Per sceglierlo serve il tuo consenso ai dati sulla salute: lo trovi in questa pagina, sotto l’elenco dei componenti.'
+      : help
+    return { value: key, label, description, disabled: locked }
+  }),
 )
-/** The words of a fixed field. */
-const words = (id: string) => formText('member', props.form.texts, id)
+/** The words of a fixed field, in the form picked. */
+const words = (id: string) => formText(group.value!, form.value!.texts, id)
 const relationshipLabel = computed(() => {
   const { label } = words('relationship')
   return props.reference
@@ -112,8 +130,6 @@ const relationshipLabel = computed(() => {
 })
 /** {nome} in the questions is who the card is about. */
 const personal = (value: string) => value.replaceAll('{nome}', state.firstName.trim() || 'questa persona')
-/** The young person's question comes before the form, which can depend on it. */
-const asksCondition = computed(() => state.kind === 'young')
 const api = useApi()
 const saving = ref(false)
 
@@ -137,7 +153,7 @@ async function save() {
     ...(props.consent
       ? {
           health: { hasDisability: withCondition.value, ...splitMemberAnswers(answers()) },
-          formRevision: props.form.revision,
+          formRevision: form.value?.revision,
         }
       : {}),
   }
@@ -154,9 +170,9 @@ async function save() {
   } catch (error) {
     notifyError(error, 'Dati non salvati')
     if (apiErrorData(error)?.reason === 'form_changed') {
-      const before = typed.value
+      const before = { ...written, ...typed.value }
       watch(
-        () => props.form.revision,
+        () => props.forms,
         () => load(before),
         { once: true },
       )
@@ -197,78 +213,60 @@ async function save() {
         @submit="save"
         @error="focusFirstError"
       >
-        <div class="grid gap-5 sm:grid-cols-2">
-          <UFormField :label="words('firstName').label" name="firstName" required>
-            <UInput v-model="state.firstName" autocomplete="off" class="w-full" />
-          </UFormField>
-          <UFormField :label="words('lastName').label" name="lastName" required>
-            <UInput v-model="state.lastName" autocomplete="off" class="w-full" />
-          </UFormField>
-          <UFormField :label="words('birthDate').label" name="birthDate" required>
-            <UInput v-model="state.birthDate" type="date" :max="today" min="1900-01-01" class="w-full" />
-          </UFormField>
-          <UFormField :label="words('gender').label" name="gender" :help="words('gender').help" required>
-            <USelect v-model="state.gender" :items="genders" value-key="value" placeholder="Scegli" class="w-full" />
-          </UFormField>
-          <UFormField v-if="!withCondition" :label="relationshipLabel" name="relationship" required>
-            <USelect
-              v-model="state.relationship"
-              :items="relationships"
-              value-key="value"
-              placeholder="Scegli"
-              class="w-full"
-            />
-          </UFormField>
-        </div>
         <UFormField name="kind" required>
           <URadioGroup
-            v-model="state.kind"
-            :items="kinds"
+            :model-value="group"
+            :items="choices"
             value-key="value"
-            :legend="words('kind').label"
-            orientation="horizontal"
+            legend="Di chi è questa scheda?"
+            variant="card"
+            required
+            @update:model-value="choose($event as MemberFormKey)"
           />
         </UFormField>
-        <UFormField name="isReferent">
-          <UCheckbox
-            v-model="state.isReferent"
-            :label="words('isReferent').label"
-            :description="words('isReferent').help"
-            :ui="{ description: 'whitespace-pre-wrap' }"
-          />
-        </UFormField>
-
-        <template v-if="consent">
-          <!-- Only a young person can be the one with a condition: adults and siblings are not asked. -->
-          <div v-if="asksCondition" class="rounded-lg border border-default p-4">
-            <URadioGroup
-              v-model="state.health.hasDisability"
-              :items="YES_NO_ITEMS"
-              value-key="value"
-              orientation="horizontal"
-            >
-              <template #legend>
-                <span class="block font-semibold whitespace-pre-wrap text-highlighted">{{
-                  words('hasDisability').label
-                }}</span>
-                <span
-                  v-if="words('hasDisability').help"
-                  class="mt-1 block max-w-prose font-normal whitespace-pre-wrap text-muted"
-                  >{{ words('hasDisability').help }}</span
-                >
-              </template>
-            </URadioGroup>
+        <template v-if="group">
+          <div class="grid gap-5 sm:grid-cols-2">
+            <UFormField :label="words('firstName').label" name="firstName" required>
+              <UInput v-model="state.firstName" autocomplete="off" class="w-full" />
+            </UFormField>
+            <UFormField :label="words('lastName').label" name="lastName" required>
+              <UInput v-model="state.lastName" autocomplete="off" class="w-full" />
+            </UFormField>
+            <UFormField :label="words('birthDate').label" name="birthDate" required>
+              <UInput v-model="state.birthDate" type="date" :max="today" min="1900-01-01" class="w-full" />
+            </UFormField>
+            <UFormField :label="words('gender').label" name="gender" :help="words('gender').help" required>
+              <USelect v-model="state.gender" :items="genders" value-key="value" placeholder="Scegli" class="w-full" />
+            </UFormField>
+            <UFormField v-if="!withCondition" :label="relationshipLabel" name="relationship" required>
+              <USelect
+                v-model="state.relationship"
+                :items="relationships"
+                value-key="value"
+                placeholder="Scegli"
+                class="w-full"
+              />
+            </UFormField>
           </div>
-          <FamiliesFormQuestions layout="groups" :sections="visible" :fields="fields" :text="personal" />
+          <UFormField name="isReferent">
+            <UCheckbox
+              v-model="state.isReferent"
+              :label="words('isReferent').label"
+              :description="words('isReferent').help"
+              :ui="{ description: 'whitespace-pre-wrap' }"
+            />
+          </UFormField>
+
+          <FamiliesFormQuestions v-if="consent" layout="groups" :sections="visible" :fields="fields" :text="personal" />
+          <UAlert
+            v-else
+            color="neutral"
+            variant="subtle"
+            icon="i-lucide-lock"
+            title="Dati sulla salute"
+            description="Per indicare allergie, intolleranze e, per i ragazzi, patologie e disabilità serve prima il tuo consenso: lo trovi in questa pagina, sotto l’elenco dei componenti."
+          />
         </template>
-        <UAlert
-          v-else
-          color="neutral"
-          variant="subtle"
-          icon="i-lucide-lock"
-          title="Dati sulla salute"
-          description="Per indicare allergie, intolleranze e, per i ragazzi, patologie e disabilità serve prima il tuo consenso: lo trovi in questa pagina, sotto l’elenco dei componenti."
-        />
 
         <div class="flex flex-wrap justify-end gap-2 pt-2">
           <UButton label="Annulla" color="neutral" variant="outline" class="pointer-coarse:min-h-11" @click="close" />

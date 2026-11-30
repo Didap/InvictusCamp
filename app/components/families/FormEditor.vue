@@ -2,14 +2,15 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { FORMS, changedFields, changedTexts, fieldMode, formText, lockOf } from '#shared/content/forms'
 import { formSaveSchema, MAX_FORM_SECTIONS, type FormSaveInput } from '#shared/schemas/questionnaires'
-import type {
-  FieldMode,
-  FormAnswers,
-  FormCondition,
-  FormDto,
-  FormQuestion,
-  FormRule,
-  FormSection,
+import {
+  isMemberForm,
+  type FieldMode,
+  type FormAnswers,
+  type FormCondition,
+  type FormDto,
+  type FormQuestion,
+  type FormRule,
+  type FormSection,
 } from '#shared/types/forms'
 import { enumLabel } from '#shared/utils/constants'
 import {
@@ -515,8 +516,6 @@ const tab = ref('edit')
 
 /** What the app would know, to try the conditions that read it. */
 const TRY: FormAnswers = {
-  '@kind': 'young',
-  '@withCondition': true,
   '@age': 10,
   '@isReferent': false,
   '@adults': 2,
@@ -524,10 +523,7 @@ const TRY: FormAnswers = {
   '@youngWithoutCondition': 0,
 }
 const trySources = computed(() => {
-  const gates = Object.values(definition.value.gates).flatMap(gate => gate.rules.map(rule => rule.question))
-  return definition.value.sources.filter(
-    source => gates.includes(source.id) || dependantsOf(source.id, draft.value) > 0,
-  )
+  return definition.value.sources.filter(source => dependantsOf(source.id, draft.value) > 0)
 })
 const tryFields = ref<AnswerFields>(emptyFields())
 const tryContext = computed(() =>
@@ -536,7 +532,6 @@ const tryContext = computed(() =>
   ),
 )
 const preview = useFormAnswers({
-  key: props.form.key,
   sections: () => draft.value,
   context: () => tryContext.value,
 })
@@ -655,7 +650,7 @@ function tried() {
 
       <p class="max-w-prose text-sm text-muted">
         {{ definition.intro }}
-        <template v-if="form.key === 'member'">Dove scrivi {nome}, la famiglia legge il nome della persona.</template>
+        <template v-if="isMemberForm(form.key)">Dove scrivi {nome}, la famiglia legge il nome della persona.</template>
       </p>
       <section
         v-for="(section, sectionIndex) in draft"

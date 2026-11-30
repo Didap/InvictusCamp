@@ -49,7 +49,6 @@ const sheetForm = (sheet: StaffSheet | undefined) => ({
 // Loaded once: a save updates `data` without overwriting what is being typed.
 const state = reactive({ ...sheetForm(data.value?.sheet), consent: false })
 const { fields, visible, typed, load, answers, problems } = useFormAnswers({
-  key: team,
   sections: () => form.value?.sections ?? [],
   context: () => sheetContext(state),
 })

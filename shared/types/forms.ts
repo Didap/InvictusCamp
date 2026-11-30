@@ -1,5 +1,5 @@
-// The forms the administration builds: those the families fill in (docs/spec.md 3.8: family data, member cards,
-// end-of-session questionnaire) and the personal sheet of each team (3.4: staff, v-team). One shape for all
+// The forms the administration builds: those the families fill in (docs/spec.md 3.8: family data, the card of each kind
+// of member, end-of-session questionnaire) and the personal sheet of each team (3.4: staff, v-team). One shape for all
 // (shared/content/forms.ts has them).
 import type { FormQuestionType, FormRuleOp } from '../utils/constants'
 
@@ -8,10 +8,22 @@ export type FormAnswer = string | string[] | boolean | number | null
 /** Answers by question id. */
 export type FormAnswers = Record<string, FormAnswer>
 
-export const FORM_KEYS = ['family', 'member', 'feedback', 'staff', 'volunteer'] as const
+/** The cards of the members, one form per group of the composition (compositionGroupOf): the family picks it. */
+export const MEMBER_FORMS = ['adults', 'youngWithCondition', 'youngWithoutCondition'] as const
+export type MemberFormKey = (typeof MEMBER_FORMS)[number]
+/** Something for each of them. */
+export const byMemberForm = <T>(of: (key: MemberFormKey) => T): Record<MemberFormKey, T> => ({
+  adults: of('adults'),
+  youngWithCondition: of('youngWithCondition'),
+  youngWithoutCondition: of('youngWithoutCondition'),
+})
+/** The forms of the families (/admin/famiglie/moduli). */
+export const FAMILY_FORMS = ['family', ...MEMBER_FORMS, 'feedback'] as const
+/** All of them: the families' and the sheets of the teams, by the id of the team. */
+export const FORM_KEYS = [...FAMILY_FORMS, 'staff', 'volunteer'] as const
 export type FormKey = (typeof FORM_KEYS)[number]
-/** Those of the families (/admin/famiglie/moduli); the others are the sheets of the teams, by the id of the team. */
-export const FAMILY_FORMS = ['family', 'member', 'feedback'] as const satisfies readonly FormKey[]
+/** Whether a form is the card of a member. */
+export const isMemberForm = (key: FormKey): key is MemberFormKey => (MEMBER_FORMS as readonly FormKey[]).includes(key)
 
 /** How a fixed field the administration chooses about is asked. */
 export const FIELD_MODES = ['required', 'optional', 'off'] as const

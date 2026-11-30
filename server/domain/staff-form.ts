@@ -4,7 +4,7 @@
 // the sheet (staff-sheets.ts); the food ones stay where the canteen reads them. Explicit imports only, so the database
 // tests can load it.
 import { eq, sql } from 'drizzle-orm'
-import { FORMS, formText, reservedIds, sheetContext } from '../../shared/content/forms'
+import { formText, reservedIds, sheetContext } from '../../shared/content/forms'
 import {
   HEALTH_SECTION,
   joinHealthAnswers,
@@ -51,7 +51,7 @@ const pick = (answers: FormAnswers, keep: (id: string) => boolean): FormAnswers 
 
 /** The sections, questions included, the form shows for these answers. */
 const shownSections = (form: FormDto, sheet: Partial<StaffSheet>, answers: FormAnswers): FormSection[] =>
-  visibleSections(form.content.sections, answers, sheetContext(sheet), FORMS[form.key].gates)
+  visibleSections(form.content.sections, answers, sheetContext(sheet))
 
 /** A stored sheet with the form of a team: what it answers, what it asks, what is left to fill in. */
 export function readSheet(form: FormDto, profile: SheetProfile) {

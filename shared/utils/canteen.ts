@@ -14,6 +14,8 @@ export interface CanteenPerson {
   info: UsefulInfo | null
   /** «Selettività alimentare» of a young person with a condition. */
   foodSelectivity: string | null
+  /** The lists of the form they filled in; those of the code when absent. */
+  lists?: CanteenLists
 }
 
 export interface CanteenSummary {
@@ -44,42 +46,55 @@ const merged = (first: CanteenNeed[], then: CanteenNeed[]) => [
 ]
 
 /**
- * The lists of the canteen: the options of the forms, the members' cards first, then the sheets of staff and v-team
- * (also those taken out, which an answer may still hold), then those of the code. An option of several forms goes by
- * the name the first gives it.
+ * The lists of the canteen for a form, of the cards or of the sheets: its options (also those taken out, which an answer
+ * may still hold), then those of the code.
  */
-export function canteenLists(...forms: (readonly FormSection[])[]): CanteenLists {
-  const asked = forms.map(formQuestions)
-  const ofForms = (id: string): CanteenNeed[] =>
-    asked
-      .map(questions => questions.find(item => item.id === id))
-      .map(question => [...(question?.options ?? []), ...(question?.retiredOptions ?? [])].map(need))
-      .reduce(merged, [])
+export function canteenLists(sections: readonly FormSection[] = []): CanteenLists {
+  const questions = formQuestions(sections)
+  const ofForm = (id: string): CanteenNeed[] => {
+    const question = questions.find(item => item.id === id)
+    return [...(question?.options ?? []), ...(question?.retiredOptions ?? [])].map(need)
+  }
   return {
-    allergies: merged(ofForms('allergies'), ALLERGIES),
-    diets: merged(ofForms('diet'), DIETS),
-    foodSelectivity: asked.flat().find(item => item.id === 'foodSelectivity')?.label ?? HEALTH_LABELS.foodSelectivity,
+    allergies: merged(ofForm('allergies'), ALLERGIES),
+    diets: merged(ofForm('diet'), DIETS),
+    foodSelectivity: questions.find(item => item.id === 'foodSelectivity')?.label ?? HEALTH_LABELS.foodSelectivity,
   }
 }
 
 /** What was written in «Altro»: the canteen reads it with the notes. */
 const otherText = (value: string | undefined) => (value?.startsWith(OTHER) ? value.slice(OTHER.length) : null)
 
-export function canteenSummary(people: CanteenPerson[], lists: CanteenLists = canteenLists()): CanteenSummary {
+const CODE_LISTS = canteenLists()
+
+export function canteenSummary(people: CanteenPerson[]): CanteenSummary {
   const sorted = [...people].sort((a, b) => a.name.localeCompare(b.name, 'it'))
-  const who = (has: (info: UsefulInfo) => boolean) => sorted.filter(p => p.info && has(p.info)).map(p => p.name)
+  const listsOf = (person: CanteenPerson) => person.lists ?? CODE_LISTS
+  /** One line per need, by its place in the lists: the same words in two forms are the same need. */
+  const needs = (list: 'allergies' | 'diets', chosen: (info: UsefulInfo) => readonly (string | undefined)[]) => {
+    const places = [...new Set(people.map(listsOf))]
+      .flatMap(lists => lists[list].map(({ canteen }, place) => ({ canteen, place })))
+      .sort((a, b) => a.place - b.place || a.canteen.localeCompare(b.canteen, 'it'))
+    const labels = new Set(places.map(item => item.canteen))
+    return [...labels].map(label => ({
+      label,
+      people: sorted
+        .filter(person =>
+          listsOf(person)[list].some(
+            item => item.canteen === label && !!person.info && chosen(person.info).includes(item.value),
+          ),
+        )
+        .map(person => person.name),
+    }))
+  }
   return {
     total: people.length,
-    needs: [
-      ...lists.allergies.map(item => ({
-        label: item.canteen,
-        people: who(info => !!info.allergies?.includes(item.value)),
-      })),
-      ...lists.diets.map(item => ({ label: item.canteen, people: who(info => info.diet === item.value) })),
-    ].filter(need => need.people.length),
+    needs: [...needs('allergies', info => info.allergies ?? []), ...needs('diets', info => [info.diet])].filter(
+      need => need.people.length,
+    ),
     notes: sorted.flatMap(person => [
       ...(person.foodSelectivity
-        ? [{ name: person.name, text: `${lists.foodSelectivity}: ${person.foodSelectivity}` }]
+        ? [{ name: person.name, text: `${listsOf(person).foodSelectivity}: ${person.foodSelectivity}` }]
         : []),
       ...[...(person.info?.allergies ?? []), person.info?.diet].flatMap(value => {
         const text = otherText(value)

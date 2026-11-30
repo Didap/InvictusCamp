@@ -1,5 +1,5 @@
 {
-  "id": "4ffd795f-32a8-452b-82d8-df10c747fd13",
+  "id": "3bbeb469-807f-4c25-b023-1aed9cbc236f",
   "prevId": "4696ec37-f243-4d67-ba18-507272f292f6",
   "version": "7",
   "dialect": "postgresql",
@@ -3579,13 +3579,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "form_answers": {
-          "name": "form_answers",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
         "roles": {
           "name": "roles",
           "type": "jsonb",
@@ -3641,13 +3634,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "health_answers": {
-          "name": "health_answers",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
         },
         "useful_info_consent_at": {
           "name": "useful_info_consent_at",
@@ -3796,6 +3782,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "team": {
+          "name": "team",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'staff'"
+        },
         "position": {
           "name": "position",
           "type": "integer",
@@ -3823,6 +3816,12 @@
           "name": "staff_roles_name_key",
           "columns": [
             {
+              "expression": "team",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "lower(\"name\")",
               "asc": true,
               "isExpression": true,
@@ -3839,7 +3838,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "staff_roles_team": {
+          "name": "staff_roles_team",
+          "value": "\"staff_roles\".\"team\" in ('staff', 'volunteer')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.staff_tags": {

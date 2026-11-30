@@ -21,9 +21,6 @@ export const OTHER_LABEL = 'Altro'
 
 export const TEXT_MAX = { text: 300, textarea: 4000, other: 1000 } as const
 
-/** A condition that shows its question by code, on top of the administration's, by question id. */
-export type FormGates = Readonly<Record<string, FormCondition>>
-
 export const hasOptions = (type: FormQuestionType): boolean =>
   type === 'select' || type === 'dropdown' || type === 'multiselect'
 /** A text to read: nothing to answer. */
@@ -157,13 +154,12 @@ export function visibleSections(
   sections: readonly FormSection[],
   answers: FormAnswers,
   context: FormContext = {},
-  gates: FormGates = {},
 ): FormSection[] {
   const known: FormAnswers = { ...context }
   return sections.flatMap(section => {
     if (!conditionMet(section.showIf, known)) return []
     const questions = section.questions.flatMap(question => {
-      if (!conditionMet(question.showIf, known) || !conditionMet(gates[question.id], known)) return []
+      if (!conditionMet(question.showIf, known)) return []
       const options = question.options?.filter(option => conditionMet(option.showIf, known))
       if (options && !options.length && !question.other && hasOptions(question.type)) return []
       const shown = options && options.length !== question.options!.length ? { ...question, options } : question
@@ -278,6 +274,47 @@ export function pruneConditions(
     return rules.length ? { ...condition, rules } : undefined
   })
   return { sections: next, pruned }
+}
+
+/**
+ * The form for people `known` says the same of (null: never an answer): without the rules on it, which are always or
+ * never met, and without what they never show. The questions to `keep` stay, shown always.
+ */
+export function settleConditions(
+  sections: readonly FormSection[],
+  known: FormContext,
+  keep: (question: FormQuestion) => boolean = () => false,
+): FormSection[] {
+  const settled: FormAnswers = { ...known }
+  /** Whether the item can show, and what is left of its condition. */
+  const settle = ({ match, rules }: FormCondition): { shows: boolean; showIf?: FormCondition } => {
+    const open = rules.filter(rule => !Object.hasOwn(settled, rule.question))
+    const met = rules.filter(rule => !open.includes(rule)).map(rule => ruleMet(rule, settled))
+    if (match === 'any' ? met.includes(true) : !open.length && !met.includes(false)) return { shows: true }
+    if (match === 'any' ? !open.length && rules.length > 0 : met.includes(false)) return { shows: false }
+    return { shows: true, ...(open.length ? { showIf: { match, rules: open } } : {}) }
+  }
+  const apply = <T extends { showIf?: FormCondition }>(item: T): { shows: boolean; item: T } => {
+    if (!item.showIf) return { shows: true, item }
+    const { showIf, ...rest } = item
+    const { shows, showIf: left } = settle(showIf)
+    return { shows, item: (left ? { ...rest, showIf: left } : rest) as T }
+  }
+  return sections.flatMap(section => {
+    const own = apply(section)
+    const questions = section.questions.flatMap(question => {
+      const { shows, item } = apply(question)
+      if (!(own.shows && shows) && !keep(question)) {
+        // Never asked: what depends on it reads no answer.
+        settled[question.id] = null
+        return []
+      }
+      if (!item.options) return [item]
+      const options = item.options.map(apply).flatMap(option => (option.shows ? [option.item] : []))
+      return [{ ...item, options }]
+    })
+    return questions.length ? [{ ...own.item, questions }] : []
+  })
 }
 
 /** The form with the conditions that read question `from` reading `to` in its place. */
@@ -439,9 +476,8 @@ export function questionsToAnswer(
   answers: FormAnswers,
   sections: readonly FormSection[],
   context: FormContext = {},
-  gates: FormGates = {},
 ): number {
-  const questions = formQuestions(visibleSections(sections, answers, context, gates))
+  const questions = formQuestions(visibleSections(sections, answers, context))
   return missingRequiredQuestions(fitAnswers(answers, questions), questions).length
 }
 

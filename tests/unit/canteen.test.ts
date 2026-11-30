@@ -56,19 +56,20 @@ describe('canteen', () => {
     expect(text).toContain('Matteo Rossi: Selettività alimentare: Solo cibi frullati')
   })
 
-  it('lists the needs of every form, each by the name the first gives it', () => {
-    const form = (id: string, options: FormOption[]): FormSection[] => [
-      { id: 's', title: 'S', questions: [{ id, label: id, type: 'multiselect', options }] },
-    ]
-    const lists = canteenLists(
-      form('allergies', [{ id: 'milk', label: 'Latte', canteen: 'niente latte' }]),
-      form('allergies', [
-        { id: 'milk', label: 'Latte', canteen: 'senza latticini' },
-        { id: 'kiwi', label: 'Kiwi' },
-      ]),
-    )
-    const named = (value: string) => lists.allergies.find(item => item.value === value)?.canteen
-    expect([named('milk'), named('kiwi'), named('gluten')]).toEqual(['niente latte', 'Kiwi', 'senza glutine'])
-    expect(lists.diets.map(item => item.value)).toContain('vegetarian')
+  it('reads each person with the lists of the form they filled in', () => {
+    const lists = (options: FormOption[]) => {
+      const sections: FormSection[] = [
+        { id: 's', title: 'S', questions: [{ id: 'allergies', label: 'A', type: 'multiselect', options }] },
+      ]
+      return canteenLists(sections)
+    }
+    const staff = lists([{ id: 'kiwi', label: 'Kiwi' }])
+    const volunteers = lists([{ id: 'milk', label: 'Latte', canteen: 'niente latte' }])
+    const { needs } = canteenSummary([
+      { name: 'Anna', info: { allergies: ['kiwi', 'milk'] }, foodSelectivity: null, lists: staff },
+      { name: 'Bruno', info: { allergies: ['kiwi', 'milk'] }, foodSelectivity: null, lists: volunteers },
+    ])
+    const who = (label: string) => needs.find(need => need.label === label)?.people
+    expect([who('Kiwi'), who('senza lattosio'), who('niente latte')]).toEqual([['Anna'], ['Anna'], ['Bruno']])
   })
 })

@@ -62,9 +62,10 @@ shared/
                   session-status, slots, routes
   schemas/        zod schemas shared by UForm and parseBody
   types/          DTOs of the API, jsonb shapes, the session user
-  content/        forms.ts (the forms the admin builds, table questionnaires: family, member, feedback, and the
-                  sheets of the teams, staff and volunteer), family-form.ts, member-form.ts, feedback-form.ts,
-                  staff-form.ts (the starting questions of each)
+  content/        forms.ts (the forms the admin builds, table questionnaires: family, feedback, the members' cards,
+                  one per group: adults, youngWithCondition, youngWithoutCondition, and the sheets of the teams:
+                  staff, volunteer), family-form.ts, member-form.ts, feedback-form.ts, staff-form.ts (the starting
+                  questions of each)
                   programme-template.ts (the model week: Nicola's 2027 draft)
 tests/unit, tests/db   vitest projects `unit` and `db`
 ```

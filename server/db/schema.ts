@@ -63,6 +63,7 @@ import {
   OPEN_CONVOCATIONS,
   RESOURCE_VISIBILITIES,
   STAFF_TAG_COLORS,
+  STAFF_TEAMS,
 } from '../../shared/utils/constants'
 import { ACTIVE_STATUSES } from '../../shared/utils/slots'
 
@@ -183,7 +184,7 @@ export const families = pgTable(
 )
 
 /**
- * A form of the families the administration builds, one row per key (FORM_KEYS): family data, member cards,
+ * A form of the families the administration builds, one row per key (FORM_KEYS): family data, members' cards,
  * end-of-session questionnaire (server/domain/questionnaires.ts). No row: the form of the code
  * (shared/content/forms.ts).
  * `revision` grows at every save: a save carrying an older one is refused (two people editing).
@@ -255,8 +256,8 @@ export const familyMembers = pgTable(
 // ─── Staff ─────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The roles of staff and v-team, created by the administration (docs/spec.md 3.4). The id is text: the first
- * four keep the keys they had as a fixed list (`coordinator` and `group_lead` mean something to the app, see
+ * The roles of staff and v-team, each with its own (`team`), created by the administration (docs/spec.md 3.4). The
+ * id is text: the first four keep the keys they had as a fixed list (`coordinator` and `group_lead` mean something to the app, see
  * COORDINATOR_ROLE), the new ones get a uuid. Profiles keep the ids in `staff_profiles.roles`.
  */
 export const staffRoles = pgTable(
@@ -266,12 +267,17 @@ export const staffRoles = pgTable(
       .primaryKey()
       .default(sql`gen_random_uuid()::text`),
     name: text().notNull(),
+    /** The team whose people can have it: the v-team is never «Responsabile» nor coordinator. */
+    team: text().$type<StaffTeam>().notNull().default('staff'),
     /** The order of the lists: the next free one for a new role. */
     position: integer().notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  t => [uniqueIndex('staff_roles_name_key').on(sql`lower(${t.name})`)],
+  t => [
+    uniqueIndex('staff_roles_name_key').on(t.team, sql`lower(${t.name})`),
+    check('staff_roles_team', sql`${t.team} in (${sqlList(STAFF_TEAMS)})`),
+  ],
 )
 
 /**

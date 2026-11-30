@@ -123,11 +123,11 @@ export function needsHealthConsent(answers: FormAnswers, stored: FormAnswers): b
 export const HEALTH_CONSENT_NEEDED = 'Per salvare questi dati serve il tuo consenso'
 
 /**
- * Where a person sits in the base of a session (spec 3.5): a coordinator (one per team), or one of the
- * staff (counted toward `staffNeeded`) or of the v-team.
+ * Where a person sits in the base of a session (spec 3.5): the coordinator of the staff, or one of the staff
+ * (counted toward `staffNeeded`) or of the v-team, which has no coordinator.
  */
 export function staffSlot(person: { team: StaffTeam; role: StaffRole | null }): 'coordinator' | StaffTeam {
-  return person.role === COORDINATOR_ROLE ? 'coordinator' : person.team
+  return person.team === 'staff' && person.role === COORDINATOR_ROLE ? 'coordinator' : person.team
 }
 
 /** `staffNeeded` counts the people of the staff team, the coordinators aside. */
@@ -175,9 +175,13 @@ export const staffRolesSchema = z.object({ roles: zRoles })
 /** PUT /api/admin/staff/:userId/tags: the «Valutazione», tags of `staff_tags`. */
 export const staffTagsSchema = z.object({ tags: z.array(zUuid).max(STAFF_LABELS_MAX) })
 
-/** POST /api/admin/staff/roles, PUT /api/admin/staff/roles/:id: a role of staff and v-team. */
+/** PUT /api/admin/staff/roles/:id: a role keeps its team. */
 export const staffRoleInputSchema = z.object({ name: zRequiredText(60) })
 export type StaffRoleInput = z.infer<typeof staffRoleInputSchema>
+
+/** POST /api/admin/staff/roles: a role of the staff or of the v-team. */
+export const staffRoleCreateSchema = staffRoleInputSchema.extend({ team: zStaffTeam })
+export type StaffRoleCreateInput = z.infer<typeof staffRoleCreateSchema>
 
 /** POST /api/admin/training, PUT /api/admin/training/:id: a training proposed in «Formazione». */
 export const trainingOptionSchema = z.object({ title: zRequiredText(120), description: zOptionalText(500) })
@@ -244,8 +248,8 @@ export const convocationSendSchema = z.object({
 })
 export type ConvocationSendInput = z.infer<typeof convocationSendSchema>
 
-/** PATCH /api/admin/convocations/:id */
-export const convocationRoleSchema = z.object({ role: zStaffRole })
+/** PATCH /api/admin/convocations/:id: null takes the role away. */
+export const convocationRoleSchema = z.object({ role: zStaffRole.nullable() })
 
 /** POST /api/staff/convocations/:id/decline */
 export const convocationDeclineSchema = z.object({ reason: zText(500).nullable().optional() })

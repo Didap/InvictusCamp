@@ -231,6 +231,15 @@ describe('the leaders', () => {
     expect(audits[2]!.data).toEqual({ group: 'red', from: bruno.id, to: anna.id, left: 'yellow' })
   })
 
+  it('are of the staff, never of the v-team', async () => {
+    const { session, lead } = await setup()
+    const { id: convocationId, user } = await convoke(session.id, 'Vera', { role: 'volunteer_technical' })
+    await db.update(t.staffProfiles).set({ team: 'volunteer' }).where(eq(t.staffProfiles.userId, user.id))
+    expect((await sessionGroupsOf(db, session.id)).staff.map(person => person.id)).not.toContain(convocationId)
+    await expect(lead('yellow', convocationId)).rejects.toMatchObject({ statusCode: 409 })
+    expect(await leaders(session.id)).toEqual({})
+  })
+
   it('refuses who is not in the session staff any more, or is in another session', async () => {
     const { session, lead } = await setup()
     const carla = await convoke(session.id, 'Carla', { status: 'declined' })

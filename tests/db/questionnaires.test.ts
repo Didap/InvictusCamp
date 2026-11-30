@@ -20,7 +20,7 @@ import { PHOTO_USE } from '../../shared/content/family-form'
 import { FORMS } from '../../shared/content/forms'
 import { memberSchema, type FamilyDataInput } from '../../shared/schemas/families'
 import { formSaveSchema } from '../../shared/schemas/questionnaires'
-import type { FormContent, FormKey, FormSection } from '../../shared/types/forms'
+import { MEMBER_FORMS, type FormContent, type FormKey, type FormSection } from '../../shared/types/forms'
 import { OTHER, formQuestions, optionOf } from '../../shared/utils/forms'
 import { makeAdmin, makeFamily, makeSession, t, useTestDb } from './helpers'
 
@@ -82,7 +82,9 @@ describe('family form', () => {
     // The other forms are still the code's.
     expect((await listForms(db)).map(item => [item.key, item.updatedAt === null])).toEqual([
       ['family', false],
-      ['member', true],
+      ['adults', true],
+      ['youngWithCondition', true],
+      ['youngWithoutCondition', true],
       ['feedback', true],
     ])
 
@@ -450,7 +452,7 @@ describe('member cards form', () => {
 
   it('asks the questions the administration built, with conditions, options of its own and canteen words', async () => {
     const { family, actor, user } = await familyWithConsent()
-    const form = sections('member')
+    const form = sections('youngWithCondition')
     question(form, 'conditions').options!.push({ id: 'rare', label: 'Malattia rara' })
     question(form, 'allergies').options!.push({ id: 'kiwi', label: 'Kiwi', canteen: 'senza kiwi' })
     question(form, 'allergies').other = true
@@ -467,7 +469,10 @@ describe('member cards form', () => {
       type: 'dropdown',
       options: [optionOf('S'), optionOf('M')],
     })
-    const { revision } = await save(form, 0, 'member')
+    const { revision } = await save(form, 0, 'youngWithCondition')
+    const adultForm = sections('adults')
+    adultForm[0]!.questions.push({ id: 'job', label: 'Professione', type: 'text' })
+    await save(adultForm, 0, 'adults')
 
     const add = (health: object) => addFamilyMember(db, { familyId: family.id, member: child(health), actor })
     await expect(add({ disability: { ...DETAILS, support: [] } })).rejects.toMatchObject({
@@ -512,7 +517,7 @@ describe('member cards form', () => {
     expect(canteen.needs).toEqual([{ label: 'senza kiwi', people: ['Matteo Prova'] }])
     expect(canteen.notes).toEqual([{ name: 'Matteo Prova', text: 'Fragole' }])
 
-    // An adult is asked neither the details nor the question that depends on them.
+    // An adult answers the adults' form only: none of the other's questions.
     const adult = await addFamilyMember(db, {
       familyId: family.id,
       member: memberSchema.parse({
@@ -522,27 +527,30 @@ describe('member cards form', () => {
         gender: 'female',
         kind: 'adult',
         relationship: 'parent',
-        health: { hasDisability: false, disability: DETAILS, answers: { crises: 'no', size: 'S' } },
+        health: { hasDisability: false, disability: DETAILS, answers: { crises: 'no', size: 'S', job: 'Maestra' } },
       }),
       actor,
     })
-    expect(adult.health).toEqual({ hasDisability: false, disability: null, info: null, answers: { size: 'S' } })
+    expect(adult.health).toEqual({ hasDisability: false, disability: null, info: null, answers: { job: 'Maestra' } })
 
     // A new required question: the card stays complete, the family is told.
     const more = structuredClone(form)
     question(more, 'size').required = true
     more[1]!.questions.push({ id: 'shoe', label: 'Numero di scarpe', type: 'number', required: true })
-    await save(more, revision, 'member')
+    await save(more, revision, 'youngWithCondition')
     const own = await ownFamilyMembers(db, family.id)
     const health = await adminFamilyHealth(db, family.id)
     expect(health.members.find(item => item.id === member.id)!.hiddenQuestions).toEqual([])
-    expect(health.members.find(item => item.id === adult.id)!.hiddenQuestions).toContain('support')
+    expect(health.members.find(item => item.id === adult.id)!.hiddenQuestions).toEqual([])
+    expect(formQuestions(health.forms.adults.sections).map(item => item.id)).toContain('job')
     const card = own.members.find(item => item.id === member.id)!
     expect(card).toMatchObject({ toComplete: false, questionsToAnswer: 1 })
-    expect(own.form.revision).toBe(revision + 1)
-    expect(JSON.stringify(own.form)).not.toContain('canteen')
+    expect(own.members.find(item => item.id === adult.id)).toMatchObject({ questionsToAnswer: 0 })
+    expect(own.forms.youngWithCondition.revision).toBe(revision + 1)
+    expect(own.forms.youngWithoutCondition.revision).toBe(0)
+    expect(JSON.stringify(own.forms)).not.toContain('canteen')
     const home = await familyHome(db, { userId: user.id, firstName: 'Anna', familyId: family.id })
-    expect(home.cardsToUpdate).toBe(2)
+    expect(home.cardsToUpdate).toBe(1)
   })
 
   it('asks the gender of everyone, also without the consent and of the cards filled in before it', async () => {
@@ -590,9 +598,9 @@ describe('member cards form', () => {
       member: child({ disability: { ...DETAILS, notes: 'Altro' } }),
       actor,
     })
-    const form = sections('member')
+    const form = sections('youngWithCondition')
     form[0]!.questions = form[0]!.questions.filter(item => item.id !== 'support')
-    await save(form, 0, 'member')
+    await save(form, 0, 'youngWithCondition')
     const { support: _, ...rest } = DETAILS
     const updated = await updateFamilyMember(db, {
       familyId: family.id,
@@ -604,9 +612,87 @@ describe('member cards form', () => {
   })
 
   it('keeps the questions the canteen and the list read', async () => {
-    const form = sections('member')
-    form[1]!.questions = form[1]!.questions.filter(item => item.id !== 'allergies')
-    await expect(save(form, 0, 'member')).rejects.toMatchObject({ statusCode: 400 })
+    for (const key of MEMBER_FORMS) {
+      const form = sections(key)
+      form.at(-1)!.questions = form.at(-1)!.questions.filter(item => item.id !== 'allergies')
+      await expect(save(form, 0, key), key).rejects.toMatchObject({ statusCode: 400 })
+    }
+  })
+
+  it('checks a card against the form of the group it goes to, and the canteen reads each form with its words', async () => {
+    const { family, actor } = await familyWithConsent()
+    const siblings = sections('youngWithoutCondition')
+    question(siblings, 'allergies').options!.find(option => option.id === 'gluten')!.canteen = 'celiaco'
+    siblings[0]!.questions.push({ id: 'school', label: 'Che scuola fa?', type: 'text', required: true })
+    const { revision } = await save(siblings, 0, 'youngWithoutCondition')
+
+    const member = await addFamilyMember(db, {
+      familyId: family.id,
+      member: child({ disability: DETAILS, info: { allergies: ['gluten'] } }, { formRevision: 0 }),
+      actor,
+    })
+    const asSibling = (answers: object, formRevision = revision) =>
+      updateFamilyMember(db, {
+        familyId: family.id,
+        memberId: member.id,
+        member: memberSchema.parse({
+          firstName: 'Matteo',
+          lastName: 'Prova',
+          birthDate: '2016-04-01',
+          gender: 'male',
+          kind: 'young',
+          relationship: 'sibling',
+          health: { hasDisability: false, disability: DETAILS, info: { allergies: ['gluten'] }, answers },
+          formRevision,
+        }),
+        actor,
+      })
+    await expect(asSibling({})).rejects.toMatchObject({ statusCode: 400, data: { missing: ['school'] } })
+    await expect(asSibling({ school: 'Media' }, 0)).rejects.toMatchObject({ statusCode: 409 })
+    expect((await asSibling({ school: 'Media' })).health).toEqual({
+      hasDisability: false,
+      disability: null,
+      info: { allergies: ['gluten'] },
+      answers: { school: 'Media' },
+    })
+
+    await addFamilyMember(db, {
+      familyId: family.id,
+      member: child({ disability: DETAILS, info: { allergies: ['gluten'] } }, { firstName: 'Luca' }),
+      actor,
+    })
+    const session = await makeSession(db)
+    await db
+      .insert(t.sessionFamilies)
+      .values({ sessionId: session.id, familyId: family.id, kind: 'slot', status: 'confirmed' })
+    expect((await canteenOf(db, session.id)).needs).toEqual([
+      { label: 'celiaco', people: ['Matteo Prova'] },
+      { label: 'senza glutine', people: ['Luca Prova'] },
+    ])
+  })
+
+  it('starts each group from the one form saved before', async () => {
+    const guest = FORMS.youngWithCondition.content
+    const admin = await makeAdmin(db)
+    const onlyGuests = {
+      match: 'all' as const,
+      rules: [{ question: '@withCondition', op: 'is' as const, values: ['true'] }],
+    }
+    const content: FormContent = {
+      sections: [{ ...guest.sections[0]!, showIf: onlyGuests }, guest.sections[1]!],
+      retired: [],
+      texts: { kind: { label: 'È' } },
+    }
+    // As the migration 0039 leaves them.
+    await db
+      .insert(t.questionnaires)
+      .values(MEMBER_FORMS.map(key => ({ key, content, revision: 4, updatedBy: admin.id })))
+    const adults = await getForm(db, 'adults')
+    expect(adults).toMatchObject({ revision: 4, updatedByName: 'Giulia Conte', content: { texts: {} } })
+    expect(adults.content.sections.map(section => section.id)).toEqual(['info'])
+    expect((await save(adults.content.sections, 4, 'adults')).revision).toBe(5)
+    expect((await getForm(db, 'youngWithCondition')).content.sections).toEqual(guest.sections)
+    expect((await getForm(db, 'youngWithCondition')).revision).toBe(4)
   })
 })
 

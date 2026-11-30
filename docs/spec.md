@@ -10,7 +10,7 @@ docs/BUILD.md who builds what. Data model: `server/db/schema.ts`; enumerations: 
 - **Riserva** (`kind: reserve`): a family waiting, in `reserveRank` order, for a place to free up.
 - **Invito**: a family is asked to confirm or decline its place. Sent when the session changes status.
 - **Candidatura**: a person's application to the staff. **Staff approvato**: an accepted application.
-- **Squadra**: the staff side has two teams, **Staff** and **V-team** (volunteers), each with its coordinator.
+- **Squadra**: the staff side has two teams, **Staff** and **V-team** (volunteers), each with its roles.
 - **Disponibilità**: a staff or v-team member says «Sono disponibile» for a whole session (never part of it).
 - **Convocazione**: a staff member called to a session. **Confermata** = accepted and, if the session
   has a contract, contract signed (derived, not stored).
@@ -190,11 +190,14 @@ from the dashboard when it chooses, with a message it can edit. Until approved, 
 availability or receive convocations. The administration can move a person to the other team from their page
 (audited).
 
-- **Roles** are a list the administration keeps ("Ruoli e valutazione" in `/admin/staff`, table `staff_roles`):
-  it creates, renames and deletes them, and gives them to people from their page once the application is
-  sent (audited, `staff.roles`). Deleting a role takes it away from every
+- **Roles** are two lists the administration keeps, one per team ("Ruoli e valutazione" in `/admin/staff` and
+  `/admin/v-team`, table `staff_roles`, column `team`): it creates, renames and deletes them, and gives them to
+  people of that team from their page once the application is sent (audited, `staff.roles`); a role of the other
+  team is refused, on a person and on a convocation. **The v-team is never «Responsabile» nor coordinator**: its
+  only role, optional, is «V-team tecnico» (`volunteer_technical`, migration 0038, which also took the staff's
+  roles away from the v-team, with the groups it led in the open sessions). Deleting a role takes it away from every
   person and convocation that has it. Migration 0023 keeps the four roles of the old fixed list with their keys:
-  `coordinator` is the coordinator of the base of a session (3.5), so it can be renamed but not deleted;
+  `coordinator` is the coordinator of the staff in a session (3.5), so it can be renamed but not deleted;
   `group_lead` comes first among the staff who can lead an activity group (3.12).
 - **Valutazione**: tags the administration creates in the same place (name and colour, table `staff_tags`;
   0023 brings the camp's examples: Staff tecnico, Leader, Animatore, Top, Energia moderata, Da guidare, In
@@ -206,8 +209,9 @@ availability or receive convocations. The administration can move a person to th
   status; it changes only for a mistake, with «Sposta nel v-team» / «Sposta nello staff» in the page's menu (⋯),
   after a confirmation that says what the sheet of the other team will miss and whether an email leaves (audited
   `staff.team`; the contract formula is dropped and the sheet's PDF made again; what
-  they still had to accept of the resources the new team does not see is cancelled, without emails, 3.6).
-  Roles and Valutazione are the same for both lists. The Panoramica has a tile of applications to review for
+  they still had to accept of the resources the new team does not see is cancelled, without emails, 3.6; the roles
+  of the old team go, also in the sessions still open, and who passes to the v-team leads no group).
+  The Valutazione is the same for both lists. The Panoramica has a tile of applications to review for
   each list.
 - A person's page (`/admin/staff/:userId`): beside, «Stato» (status, what it means, roles, «Approva la
   candidatura» / «Non selezionare» while the application waits: the admin decides, and approved the person
@@ -242,8 +246,8 @@ availability or receive convocations. The administration can move a person to th
   session, choosing only among the approved people of that team who said they are available for that session
   (the server does not refuse the others: the rule is about what is offered); the choice shows roles, age and
   Valutazione of each. The base of a session is `staffNeeded` people of the staff (10 by default) plus a
-  **coordinator** of the staff and one of the v-team (role `coordinator`); each list shows its coordinator, or
-  "da scegliere". Selecting and sending the convocations work across both lists.
+  **coordinator** of the staff (role `coordinator`), whom the Staff tab shows, or "da scegliere"; the v-team has
+  none, and its people can have no role. Selecting and sending the convocations work across both lists.
 - **Invia la convocazione** (one or many, optional message) → `sent` + `staff.convocation` email. Sending
   is always an explicit action ("puntualmente dalla dashboard").
 - The staff member accepts or declines (with reason) from `/staff/convocazioni`. On accept, when the
@@ -368,10 +372,15 @@ availability or receive convocations. The administration can move a person to th
   kennels nearby are at the family's expense), and the preference on photos and videos: none, private use or
   promotional use, each with what it means (Nicola's words, 30/11/2026), with a link to the privacy page. Answers in
   `families.formAnswers` by question id, a choice as the id of its option. Every save needs the whole form.
-- **The forms** (`/admin/famiglie/moduli`, from the Famiglie list): the administration builds the three forms
+- **The forms** (`/admin/famiglie/moduli`, from the Famiglie list): the administration builds the five forms
   the families fill in, with one editor (`FamiliesFormEditor`) and one engine (`shared/utils/forms.ts`): `family`
-  (the questions of the family data), `member` (the questions of the member cards, behind the consent) and
-  `feedback` (the end-of-session questionnaire, 3.13). Sections and questions are added, removed, ordered,
+  (the questions of the family data), three cards of the members, behind the consent, one per group of the
+  composition (`adults`, `youngWithCondition`, `youngWithoutCondition`), each edited on its own, and
+  `feedback` (the end-of-session questionnaire, 3.13). A card starts from «Di chi è questa scheda?», which picks its
+  form (set already on the cards made from the composition; without the consent the young person with a condition
+  cannot be picked); the name and the help of each choice are among the fixed texts of its form. A card that changes
+  group is checked against the new group's form, and answers only that. Until 30/11/2026 the cards had one form: each
+  of the three starts from it, with only what its group saw (`upgradeForm`, migration 0039). Sections and questions are added, removed, ordered,
   duplicated and edited; a question has its text, help, an optional short name for the administration, whether it
   is required, and one of eleven kinds of answer: short or long text, single choice (all in view or as a menu),
   multiple choice (all in view or as a menu: «Menu a tendina», «Più risposte», stored as a multiple choice with
@@ -384,8 +393,8 @@ availability or receive convocations. The administration can move a person to th
   A preview shows the form as the family sees it, conditions included; «Prova a salvare» says what is missing.
 - **Conditions** (`showIf`): a section, a question or a single option shows only when the answers before it say
   so: all the rules or at least one, each comparing a question (is, is not, at least, at most, has an answer,
-  has none) or something the app knows (`FORMS[key].sources`: the composition and the region; the kind, age,
-  relationship and condition of a member). A hidden question is not asked, is not required and its answer is
+  has none) or something the app knows (`FORMS[key].sources`: the composition and the region; the age,
+  gender and relationship of a member). A hidden question is not asked, is not required and its answer is
   not kept; a question that depends on it counts it as not answered. One made required («Rendi obbligatoria», in its
   menu or in the question) is so when it shows. A condition reads only what comes before
   it: the editor and the save say what does not work, and taking out a question or an option takes out the rules
@@ -395,10 +404,11 @@ availability or receive convocations. The administration can move a person to th
   the form before the save. A form saved when options were texts reads with each text as the option's id, so the
   answers given stay right. The rules that keep the answers:
   - the questions the code reads (`locks`: accommodation needs, read by the lodgings; the preference on photos, read
-    by the release; type of condition, allergies, diet, food selectivity and notes, read by the Famiglie filter and
-    by the canteen) stay in the form with the kinds of answer the code understands; texts, place and options are
+    by the release; allergies, diet and notes in the three cards, type of condition and food selectivity in that of the
+    young person with one, read by the Famiglie filter and by the canteen, which names each person's needs in the words
+    of their form) stay in the form with the kinds of answer the code understands; texts, place and options are
     the administration's (the accommodation needs keep their three options, the preference on photos its three, and stays required and
-    unconditional). The details of a condition are asked only to a young person with one (`gates`);
+    unconditional).
   - an option keeps its id: renaming it changes no answer. One taken out goes to the question's `retiredOptions`
     (the records still read it), and who chose it answers again;
   - the kind of answer changes freely among texts and among choices; any other change (also of the ends of a
@@ -565,8 +575,8 @@ rotate through the activities together.
 - **The Gruppi tab** of a session lists the families holding a place (titolari selected, invited or
   confirmed), each with its people: the first name, and the age at the start of the session for the young
   ones; never the health details. A family is in one group; the families without one are listed first.
-- **Each group** shows how many families and people it has, and its leader: one person of the session staff
-  (a convocation to send, sent or accepted). A person leads one group: choosing who leads another one moves
+- **Each group** shows how many families and people it has, and its leader: one person of the staff of the
+  session, not of the v-team (a convocation to send, sent or accepted). A person leads one group: choosing who leads another one moves
   them there.
 - **"Dividi le famiglie senza gruppo"** puts every family without a group into one, the largest family first
   into the group with the fewest people, so the groups stay even; the families already in a group stay.
