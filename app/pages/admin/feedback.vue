@@ -16,8 +16,17 @@ const yearItems = computed(() => (years.value ?? []).map(y => ({ label: String(y
 
 <template>
   <IcPage title="Feedback" description="Cosa hanno detto le famiglie alla fine della loro sessione.">
-    <template v-if="yearItems.length > 1" #actions>
-      <USelect v-model="year" :items="yearItems" aria-label="Anno" class="w-28" />
+    <template #actions>
+      <UButton
+        to="/admin/famiglie/moduli/feedback"
+        icon="i-lucide-clipboard-pen"
+        color="neutral"
+        variant="outline"
+        aria-label="Modifica il questionario"
+      >
+        <span class="hidden sm:inline">Modifica il questionario</span>
+      </UButton>
+      <USelect v-if="yearItems.length > 1" v-model="year" :items="yearItems" aria-label="Anno" class="w-28" />
     </template>
 
     <USkeleton v-if="status === 'pending' && !years" class="h-40 w-full" />

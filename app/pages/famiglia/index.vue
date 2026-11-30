@@ -38,14 +38,18 @@ const steps = computed<Step[]>(() => {
     { id: 'familyData', done: confirmed && !h.questionsToAnswer, to: '/famiglia/profilo', ...familyData },
     {
       id: 'cards',
-      done: confirmed && h.cardsToComplete === 0,
+      done: confirmed && h.cardsToComplete === 0 && h.cardsToUpdate === 0,
       title: !confirmed
         ? 'Completa le schede dei componenti'
         : h.cardsToComplete
           ? `Completa ${plural(h.cardsToComplete, 'scheda', 'schede')}`
-          : `Schede dei componenti compilate: ${h.memberCount}`,
+          : h.cardsToUpdate
+            ? `Rispondi alle domande nuove in ${plural(h.cardsToUpdate, 'scheda', 'schede')}`
+            : `Schede dei componenti compilate: ${h.memberCount}`,
       description: confirmed
-        ? 'Nome, parentela e data di nascita di ogni persona della famiglia.'
+        ? h.cardsToUpdate && !h.cardsToComplete
+          ? 'Abbiamo cambiato qualche domanda dopo che le hai compilate.'
+          : 'Nome, parentela e data di nascita di ogni persona della famiglia.'
         : 'Le creiamo noi, una per persona, quando confermi i dati della famiglia.',
       to: '/famiglia/membri',
       action: 'Compila',

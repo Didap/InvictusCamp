@@ -1,0 +1,112 @@
+// The forms the families fill in and the administration builds (docs/spec.md 3.8): family data, member
+// cards, end-of-session questionnaire. One shape for the three (shared/content/forms.ts has them all).
+import type { FormQuestionType, FormRuleOp } from '../utils/constants'
+
+/** An answer to a question, whatever its kind: a choice is the id of its option (or OTHER + a text). */
+export type FormAnswer = string | string[] | boolean | number | null
+/** Answers by question id. */
+export type FormAnswers = Record<string, FormAnswer>
+
+export const FORM_KEYS = ['family', 'member', 'feedback'] as const
+export type FormKey = (typeof FORM_KEYS)[number]
+
+/** One comparison with the answer to another question (or to a field of the app, whose id starts with @). */
+export interface FormRule {
+  question: string
+  op: FormRuleOp
+  /** Option ids; 'true' or 'false' for a yes/no; one number for a number or a scale. */
+  values?: string[]
+}
+
+/** When a section, a question or an option is shown: all the rules, or at least one. */
+export interface FormCondition {
+  match: 'all' | 'any'
+  rules: FormRule[]
+}
+
+export interface FormOption {
+  /** What the answers hold: it never changes, the label does. */
+  id: string
+  label: string
+  /** «Nessuno»: the only answer of a multiple choice when chosen. */
+  alone?: boolean
+  /** How the canteen lists it (allergies and diets of the member cards). */
+  canteen?: string
+  showIf?: FormCondition
+}
+
+export interface FormScale {
+  min: number
+  max: number
+  minLabel?: string
+  maxLabel?: string
+}
+
+export interface FormQuestion {
+  id: string
+  label: string
+  type: FormQuestionType
+  /** How the administration reads it, when the question is long. */
+  short?: string
+  help?: string
+  required?: boolean
+  options?: FormOption[]
+  /** A choice with «Altro» and a text of one's own. */
+  other?: boolean
+  /** The least and the most: of a number, or of the options picked in a multiple choice. */
+  min?: number
+  max?: number
+  scale?: FormScale
+  showIf?: FormCondition
+  /** Options taken out: the answers that chose them still read right (set by the server). */
+  retiredOptions?: FormOption[]
+}
+
+export interface FormSection {
+  id: string
+  title: string
+  description?: string
+  showIf?: FormCondition
+  questions: FormQuestion[]
+}
+
+/** The text of a field the app needs (name, phone…): its label and help are the administration's. */
+export interface FormText {
+  label: string
+  help?: string
+}
+
+/**
+ * A form as the administration last saved it. `retired` keeps the questions taken out, so the records still
+ * show what was answered; `texts` the words changed on the fields of the app, by field id.
+ */
+export interface FormContent {
+  sections: FormSection[]
+  retired: FormQuestion[]
+  texts: Record<string, FormText>
+}
+
+/** What the app knows while a form is filled in, by the id of the source ('@kind'): conditions read it. */
+export type FormContext = Readonly<FormAnswers>
+
+/** A form with its revision, for the editor (GET /api/admin/forms/:key). */
+export interface FormDto {
+  key: FormKey
+  content: FormContent
+  /** 0 while the form is still the starting one of the code. */
+  revision: number
+  updatedAt: string | null
+  updatedByName: string | null
+}
+
+/** What the family fills in, with the revision it comes from. */
+export type FormView = Pick<FormContent, 'sections' | 'texts'> & Pick<FormDto, 'revision'>
+
+/** GET /api/admin/forms: the forms, without their questions. */
+export interface FormListItem {
+  key: FormKey
+  questions: number
+  conditional: number
+  updatedAt: string | null
+  updatedByName: string | null
+}

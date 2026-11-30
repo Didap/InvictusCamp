@@ -1,6 +1,8 @@
 // What the families said at the end of their session (docs/spec.md 3.13). A year imported from outside (the
 // 2026 pages of Nicola) is kept whole in feedback_archives.data with this shape.
 
+import type { FormView } from './forms'
+
 /** Votes from 1 to 5, as the pages show them: how many 5, how many 4, how many from 1 to 3. */
 export interface VoteCounts {
   five: number
@@ -55,10 +57,10 @@ export type FeedbackState = 'open' | 'sent' | null
 /** GET /api/family/feedback/:sessionId: the questionnaire of a completed session, to fill in or sent. */
 export interface FamilyFeedbackForm {
   session: { id: string; title: string; startDate: string; endDate: string }
-  /** The votes: the activities of the session's programme, then reception, spaces and staff. */
-  items: FeedbackItem[]
-  /** The written questions, as the family reads them. */
-  questions: { id: string; prompt: string }[]
+  /** The activities of the session's programme, to vote from 1 to 5. */
+  activities: string[]
+  /** The questions after them, as the administration set them. */
+  form: FormView
   /** When the family sent it; null while it is still to fill in. */
   sentAt: string | null
 }

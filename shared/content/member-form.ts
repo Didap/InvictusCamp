@@ -1,7 +1,10 @@
-// The choices of a member's card (/famiglia/membri), behind the consent to health data (docs/spec.md, 3.8):
-// «Informazioni utili» for everyone (allergies, diet, notes: the canteen reads them) and, for the young
-// person with a condition, the details as multiple choices, with the food selectivity as the one text.
-// A draft for the camp to confirm. Values are stored by key: a label can change, a key cannot.
+// The starting form of a member's card (/famiglia/membri), behind the consent to health data (docs/spec.md,
+// 3.8): «Informazioni utili» for everyone (allergies, diet, notes: the canteen reads them) and, for the young
+// person with a condition, the details as multiple choices, with the food selectivity as a text. The
+// administration changes it from /admin/famiglie/moduli/member (server/domain/questionnaires.ts). Values are
+// stored by key: a label can change, a key cannot. The lists of allergies and diets are also the staff's.
+import type { DisabilityInfo, UsefulInfo } from '../types/domain'
+import type { FormAnswers, FormOption, FormSection } from '../types/forms'
 
 export interface Choice<K extends string = string> {
   value: K
@@ -141,15 +144,6 @@ export const INLINE_CHOICES_UI = { legend: 'sr-only', fieldset: 'flex-wrap gap-x
 /** The food preference as a form offers it: «Nessuna» first. */
 export const DIET_ITEMS: Choice[] = [{ value: '', label: 'Nessuna' }, ...DIETS]
 
-/** «Informazioni utili» as label and value, for the family's views. */
-export function usefulInfoItems(info: { allergies?: string[]; diet?: string; notes?: string } | null) {
-  return [
-    { label: HEALTH_LABELS.allergies, value: choicesWithOther(ALLERGIES, info?.allergies) },
-    dietItem(info),
-    { label: HEALTH_LABELS.infoNotes, value: info?.notes ?? null },
-  ]
-}
-
 /**
  * A staff member's health data as label and value: allergies with what they wrote in «Altro» (for food, the
  * notes of «Informazioni utili»), diet, the other details.
@@ -184,4 +178,94 @@ function choicesWithOther(options: readonly Choice[], chosen: string[] | undefin
 /** The label of a stored choice; an unknown key (an option removed since) shows as it is. */
 export function choiceLabel(options: readonly Choice[], value: string): string {
   return options.find(option => option.value === value)?.label ?? value
+}
+
+// ─── The form of the card ──────────────────────────────────────────────────────────────────────────
+
+/** The questions whose answers are in family_members.disability: only for a young person with a condition. */
+export const DISABILITY_IDS: readonly string[] = [
+  ...DISABILITY_CHOICES.map(field => field.key),
+  'foodSelectivity',
+  'notes',
+]
+
+/** The questions whose answers are in family_members.useful_info, with their key there. */
+const INFO_IDS = { allergies: 'allergies', diet: 'diet', infoNotes: 'notes' } as const
+
+const formOptions = (choices: readonly (Choice & { canteen?: string })[]): FormOption[] =>
+  choices.map(({ value, label, exclusive, canteen }) => ({
+    id: value,
+    label,
+    ...(exclusive ? { alone: true } : {}),
+    ...(canteen ? { canteen } : {}),
+  }))
+
+export const MEMBER_FORM_SECTIONS: FormSection[] = [
+  {
+    id: 'disability',
+    title: 'Patologie e disabilità',
+    description:
+      'Scegli tutte le risposte che valgono: servono al camp per organizzare il soggiorno. Le vedete solo voi e chi organizza il camp, e non finiscono mai nelle email.',
+    showIf: { match: 'all', rules: [{ question: '@withCondition', op: 'is', values: ['true'] }] },
+    questions: [
+      ...DISABILITY_CHOICES.map(field => ({
+        id: field.key,
+        label: field.label,
+        type: 'multiselect' as const,
+        options: formOptions(field.options),
+        required: true,
+      })),
+      {
+        id: 'foodSelectivity',
+        label: HEALTH_LABELS.foodSelectivity,
+        type: 'textarea',
+        help: 'Cosa mangia volentieri e cosa rifiuta, consistenze, temperature, abitudini a tavola.',
+      },
+      { id: 'notes', label: HEALTH_LABELS.notes, type: 'textarea' },
+    ],
+  },
+  {
+    id: 'info',
+    title: 'Informazioni utili su {nome}',
+    questions: [
+      { id: 'allergies', label: HEALTH_LABELS.allergies, type: 'multiselect', options: formOptions(ALLERGIES) },
+      { id: 'diet', label: HEALTH_LABELS.diet, type: 'select', options: formOptions(DIETS) },
+      { id: 'infoNotes', label: HEALTH_LABELS.infoNotes, type: 'textarea' },
+    ],
+  },
+]
+
+/** The health answers of a card where they are stored: two columns the app reads, one for the rest. */
+export interface MemberAnswerColumns {
+  disability: DisabilityInfo | null
+  info: UsefulInfo | null
+  answers: FormAnswers
+}
+
+/** The health answers of a card by question id, whatever column they are in. */
+export function joinMemberAnswers(stored: {
+  disability?: DisabilityInfo | null
+  info?: UsefulInfo | null
+  answers?: FormAnswers | null
+}): FormAnswers {
+  const joined: FormAnswers = { ...stored.answers, ...stored.disability }
+  for (const [id, key] of Object.entries(INFO_IDS)) {
+    const value = stored.info?.[key]
+    if (value !== undefined) joined[id] = value
+  }
+  return joined
+}
+
+/** The answers by question id, split into the columns; null for a column without answers. */
+export function splitMemberAnswers(answers: FormAnswers): MemberAnswerColumns {
+  const disability: FormAnswers = {}
+  const info: Record<string, unknown> = {}
+  const rest: FormAnswers = {}
+  for (const [id, value] of Object.entries(answers)) {
+    if (DISABILITY_IDS.includes(id)) disability[id] = value
+    else if (Object.hasOwn(INFO_IDS, id)) info[INFO_IDS[id as keyof typeof INFO_IDS]] = value
+    else rest[id] = value
+  }
+  const orNull = <T extends object>(value: object) => (Object.keys(value).length ? (value as T) : null)
+  return { disability: orNull<DisabilityInfo>(disability), info: orNull<UsefulInfo>(info), answers: rest }
 }

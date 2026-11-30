@@ -1,45 +1,61 @@
 <script setup lang="ts">
-import type { FormError } from '@nuxt/ui'
-import { lockedReason as reasonOf, type FormQuestion } from '#shared/content/family-form'
-import { formQuestionSchema, hasOptions, MAX_QUESTION_OPTIONS, typesFor } from '#shared/schemas/questionnaires'
-import type { FormQuestionType } from '#shared/utils/constants'
-import { moveAt, newId } from '#shared/utils/plain'
+import type { DropdownMenuItem, FormError, FormErrorEvent } from '@nuxt/ui'
+import { FORMS, lockOf } from '#shared/content/forms'
+import { formQuestionSchema, MAX_QUESTION_OPTIONS, OPTION_MAX, SCALE_MAX } from '#shared/schemas/questionnaires'
+import type { FormCondition, FormKey, FormOption, FormQuestion } from '#shared/types/forms'
+import { FORM_QUESTION_TYPES, type FormQuestionType } from '#shared/utils/constants'
+import { conditionProblems, hasOptions, keepsAnswers, optionLabel } from '#shared/utils/forms'
+import { copyOf, moveAt, newId } from '#shared/utils/plain'
+import { focusFirstError } from '~/utils/errors'
 
-// Adds a question (`question` null) or edits one of the questionnaire «Dati della famiglia». Every option
-// carries its `origin`, the text it has in the saved form (null when new): the editor turns the
-// differences into renames, which the server applies to the answers already given. `saved` is the
-// question as it is in the saved form, if it is there: its type stays (text and long text excepted).
-// The questions the code reads (LOCKED_QUESTIONS) change only in text and help.
+// Adds a question (`question` null) to a form of the families, or edits one: words, kind of answer, options,
+// conditions. `saved` is the question as it is in the saved form, if it is there: a kind of answer its answers
+// do not fit makes it a new question (`replaces`). The questions the code reads (locks) keep what it needs.
 export interface EditedQuestion {
   question: FormQuestion
-  origins: (string | null)[]
+  /** The question it takes the place of, when its kind of answer changed too much to keep the answers. */
+  replaces?: string
+  /** The option to ask more about: the editor opens a new question that depends on it. */
+  followUp?: string
 }
 
 const props = defineProps<{
+  formKey: FormKey
   question: FormQuestion | null
-  origins: (string | null)[]
   saved: FormQuestion | null
+  /** What its conditions can read: the questions before it and what the app knows. */
+  sources: FormQuestion[]
+  /** The condition a new question starts with. */
+  preset?: FormCondition
 }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ submit: [value: EditedQuestion] }>()
 
-interface OptionRow {
+interface OptionRow extends FormOption {
   key: number
-  label: string
-  origin: string | null
 }
 
 const formId = useId()
+const formRef = useTemplateRef<{ submit: () => Promise<void> }>('formRef')
 const state = reactive({
   id: '',
   label: '',
+  short: '',
   help: '',
   type: 'select' as FormQuestionType,
   required: false,
   options: [] as OptionRow[],
+  other: false,
+  min: undefined as number | null | undefined,
+  max: undefined as number | null | undefined,
+  scaleMin: 1,
+  scaleMax: 5,
+  minLabel: '',
+  maxLabel: '',
+  showIf: undefined as FormCondition | undefined,
 })
 let nextKey = 0
-const row = (label: string, origin: string | null): OptionRow => ({ key: nextKey++, label, origin })
+const row = (option: FormOption = { id: newId('o'), label: '' }): OptionRow => ({ ...copyOf(option), key: nextKey++ })
 
 watch(open, value => {
   if (!value) return
@@ -47,55 +63,202 @@ watch(open, value => {
   Object.assign(state, {
     id: question?.id ?? newId('q'),
     label: question?.label ?? '',
+    short: question?.short ?? '',
     help: question?.help ?? '',
     type: question?.type ?? 'select',
     required: question?.required ?? false,
-    options: question?.options?.map((label, i) => row(label, props.origins[i] ?? null)) ?? [
-      row('', null),
-      row('', null),
-    ],
+    options: question?.options?.map(option => row(option)) ?? [row(), row()],
+    other: question?.other ?? false,
+    min: question?.min,
+    max: question?.max,
+    scaleMin: question?.scale?.min ?? 1,
+    scaleMax: question?.scale?.max ?? 5,
+    minLabel: question?.scale?.minLabel ?? '',
+    maxLabel: question?.scale?.maxLabel ?? '',
+    showIf: copyOf(question ? (question.showIf ?? null) : (props.preset ?? null)) ?? undefined,
   })
+  followUp.value = undefined
 })
 
 const enums = useEnums()
-const lockedReason = computed(() => reasonOf(state.id))
-/** The kinds of answer this question can take: all for a new one, its own (or long text) for a saved one. */
-const typeItems = computed(() => enums.options('formQuestionType', typesFor(props.saved?.type ?? null)))
-const typeHelp = computed(() => {
-  if (lockedReason.value) return undefined
-  if (typeItems.value.length < 2) {
-    return 'Il tipo non si cambia: le famiglie potrebbero aver già risposto. Per un tipo diverso, togli la domanda e creane una nuova.'
-  }
-  return enums.meta('formQuestionType', state.type).description
-})
+const lock = computed(() => lockOf(props.formKey, state.id))
+const gated = computed(() => Object.hasOwn(FORMS[props.formKey].gates, state.id))
+const typeItems = computed(() => enums.options('formQuestionType', lock.value?.types ?? FORM_QUESTION_TYPES))
+const typeHelp = computed(() => enums.meta('formQuestionType', state.type).description)
 const withOptions = computed(() => hasOptions(state.type))
+const takesAnswers = computed(() => state.type !== 'info')
+/** The answers given do not fit the new kind: they stay in the records, and the question starts again. */
+const startsAgain = computed(
+  () =>
+    !!props.saved &&
+    !keepsAnswers(props.saved, { type: state.type, scale: { min: state.scaleMin, max: state.scaleMax } }),
+)
 const newlyRequired = computed(() => !!props.saved && !props.saved.required && state.required)
+/** The canteen lists these options with words of its own. */
+const withCanteen = computed(() => props.formKey === 'member' && ['allergies', 'diet'].includes(state.id))
+const limitLabels = computed(() =>
+  state.type === 'multiselect' ? ['Scelte, almeno', 'Scelte, al massimo'] : ['Numero minimo', 'Numero massimo'],
+)
+const scaleStarts = [
+  { value: 0, label: 'Da 0' },
+  { value: 1, label: 'Da 1' },
+]
+const scaleEnds = Array.from({ length: SCALE_MAX - 1 }, (_, i) => ({ value: i + 2, label: `a ${i + 2}` }))
 
-function moveOption(index: number, by: number) {
-  moveAt(state.options, index, by)
+// ─── Options ───────────────────────────────────────────────────────────────────────────────────────
+
+const optionInputs = useTemplateRef<HTMLElement>('optionInputs')
+function focusOption(index: number) {
+  nextTick(() => optionInputs.value?.querySelectorAll<HTMLInputElement>('input[data-option]')[index]?.focus())
+}
+function addOption(index = state.options.length) {
+  if (state.options.length >= MAX_QUESTION_OPTIONS) return
+  state.options.splice(index, 0, row())
+  focusOption(index)
+}
+/** Several lines pasted in an option become one option each. */
+function pasteOptions(event: ClipboardEvent, index: number) {
+  const lines = (event.clipboardData?.getData('text') ?? '')
+    .split(/\r?\n/)
+    .map(line => line.trim().slice(0, OPTION_MAX))
+    .filter(Boolean)
+  if (lines.length < 2) return
+  event.preventDefault()
+  const current = state.options[index]!
+  const rest = current.label.trim() ? lines : lines.slice(1)
+  if (!current.label.trim()) current.label = lines[0]!
+  const room = MAX_QUESTION_OPTIONS - state.options.length
+  state.options.splice(index + 1, 0, ...rest.slice(0, room).map(label => row({ id: newId('o'), label })))
 }
 
+const fixedOption = (option: OptionRow) => !!lock.value?.options?.includes(option.id)
+
+function optionItems(option: OptionRow, index: number): DropdownMenuItem[][] {
+  return [
+    [
+      {
+        label: 'Sposta su',
+        icon: 'i-lucide-arrow-up',
+        disabled: index === 0,
+        onSelect: () => moveAt(state.options, index, -1),
+      },
+      {
+        label: 'Sposta giù',
+        icon: 'i-lucide-arrow-down',
+        disabled: index === state.options.length - 1,
+        onSelect: () => moveAt(state.options, index, 1),
+      },
+    ],
+    [
+      {
+        label: 'Se la scelgono, chiedi altro',
+        icon: 'i-lucide-corner-down-right',
+        onSelect: () => submitWith(option.id),
+      },
+      ...(option.showIf || !props.sources.length || lock.value?.always
+        ? []
+        : [
+            {
+              label: 'Mostra solo in certi casi',
+              icon: 'i-lucide-split',
+              onSelect: () => {
+                const last = props.sources.at(-1)!
+                option.showIf = { match: 'all', rules: [{ question: last.id, op: 'answered' }] }
+              },
+            },
+          ]),
+      ...(state.type === 'multiselect'
+        ? [
+            {
+              label: option.alone ? 'Si può scegliere con altre' : 'Va scelta da sola',
+              icon: option.alone ? 'i-lucide-list-checks' : 'i-lucide-circle-dot',
+              onSelect: () => {
+                option.alone = !option.alone
+              },
+            },
+          ]
+        : []),
+    ],
+    [
+      {
+        label: fixedOption(option) ? 'Togli (il gestionale la usa)' : 'Togli',
+        icon: 'i-lucide-trash-2',
+        color: 'error',
+        disabled: fixedOption(option),
+        onSelect: () => {
+          state.options.splice(index, 1)
+        },
+      },
+    ],
+  ]
+}
+
+// ─── Submit ────────────────────────────────────────────────────────────────────────────────────────
+
 function draft() {
+  const limited = state.type === 'number' || state.type === 'multiselect'
   return {
     id: state.id,
     label: state.label,
+    short: state.short,
     help: state.help,
     type: state.type,
     required: state.required,
-    options: withOptions.value ? state.options.map(option => option.label) : undefined,
+    options: withOptions.value ? state.options.map(({ key: _, ...option }) => option) : undefined,
+    other: state.other,
+    min: limited ? (state.min ?? undefined) : undefined,
+    max: limited ? (state.max ?? undefined) : undefined,
+    scale:
+      state.type === 'scale'
+        ? { min: state.scaleMin, max: state.scaleMax, minLabel: state.minLabel, maxLabel: state.maxLabel }
+        : undefined,
+    showIf: state.showIf,
   }
 }
 
 function validate(): FormError[] {
-  const result = formQuestionSchema.safeParse(draft())
-  if (result.success) return []
-  return result.error.issues.map(issue => ({ name: String(issue.path[0] ?? 'label'), message: issue.message }))
+  const result = formQuestionSchema.safeParse(copyOf(draft()))
+  if (!result.success) {
+    followUp.value = undefined
+    return result.error.issues.map(issue => {
+      const option = issue.path[0] === 'options' && typeof issue.path[1] === 'number' ? issue.path[1] + 1 : null
+      return {
+        name: String(issue.path[0] ?? 'label'),
+        message: option ? `Opzione ${option}: ${issue.message.toLocaleLowerCase('it')}` : issue.message,
+      }
+    })
+  }
+  // The rules say what is missing under themselves: here the save waits for them.
+  const section = { id: 's', title: '', questions: [result.data] }
+  const problems = conditionProblems([section], props.sources)
+  if (problems.length) followUp.value = undefined
+  return problems.map(message => ({ name: 'showIf', message }))
+}
+
+/** To what is wrong, which in a long question is out of sight: a condition, an option, or a field. */
+function onError(event: FormErrorEvent) {
+  const name = event.errors[0]?.name
+  if (name === 'showIf') document.querySelector('[data-problem]')?.scrollIntoView({ block: 'center' })
+  else if (name === 'options') {
+    const empty = state.options.findIndex(option => !option.label.trim())
+    focusOption(Math.max(empty, 0))
+  } else focusFirstError(event)
+}
+
+const followUp = ref<string>()
+function submitWith(optionId: string) {
+  followUp.value = optionId
+  nextTick(() => formRef.value?.submit())
 }
 
 function onSubmit() {
-  const question = formQuestionSchema.parse(draft())
-  const origins = withOptions.value ? state.options.map(option => option.origin) : []
-  emit('submit', { question, origins })
+  const question = formQuestionSchema.parse(copyOf(draft()))
+  const replaces = startsAgain.value ? question.id : undefined
+  emit('submit', {
+    question: replaces ? { ...question, id: newId('q') } : question,
+    replaces,
+    followUp: followUp.value,
+  })
   open.value = false
 }
 </script>
@@ -104,29 +267,28 @@ function onSubmit() {
   <UModal
     v-model:open="open"
     :title="question ? 'Modifica la domanda' : 'Nuova domanda'"
-    :ui="{ wrapper: 'pe-12', close: 'pointer-coarse:size-11 pointer-coarse:justify-center' }"
+    :ui="{ content: 'sm:max-w-2xl', wrapper: 'pe-12', close: 'pointer-coarse:size-11 pointer-coarse:justify-center' }"
   >
     <template #body>
-      <UForm :id="formId" :state="state" :validate="validate" class="space-y-5" @submit="onSubmit">
+      <UForm
+        :id="formId"
+        ref="formRef"
+        :state="state"
+        :validate="validate"
+        class="space-y-5"
+        @submit="onSubmit"
+        @error="onError"
+      >
         <UAlert
-          v-if="lockedReason"
+          v-if="lock"
           color="neutral"
           variant="subtle"
           icon="i-lucide-lock"
           title="Il gestionale usa questa domanda"
-          :description="`${lockedReason} Puoi cambiare il testo e l’aiuto; tipo, opzioni e obbligatorietà restano questi.`"
+          :description="`${lock.reason} Puoi cambiare testi e opzioni, non toglierla${lock.always ? ' né renderla facoltativa o condizionale' : ''}.`"
         />
-        <UFormField
-          label="Domanda"
-          name="label"
-          required
-          :help="
-            saved
-              ? 'Le risposte già date restano. Se cambi il senso della domanda, meglio toglierla e crearne una nuova.'
-              : undefined
-          "
-        >
-          <UTextarea v-model="state.label" :rows="2" :maxlength="300" autoresize class="w-full" />
+        <UFormField label="Domanda" name="label" required>
+          <UTextarea v-model="state.label" :rows="2" :maxlength="500" autoresize class="w-full" />
         </UFormField>
         <UFormField
           label="Aiuto"
@@ -134,88 +296,157 @@ function onSubmit() {
           hint="Facoltativo"
           help="Una frase sotto la domanda, per spiegare cosa serve o perché lo chiediamo."
         >
-          <UTextarea v-model="state.help" :rows="2" :maxlength="500" autoresize class="w-full" />
+          <UTextarea v-model="state.help" :rows="2" :maxlength="1000" autoresize class="w-full" />
         </UFormField>
         <UFormField label="Tipo di risposta" name="type" :help="typeHelp">
-          <USelect
-            v-model="state.type"
-            :items="typeItems"
-            :disabled="!!lockedReason || typeItems.length < 2"
-            class="w-full"
-          />
+          <USelect v-model="state.type" :items="typeItems" :disabled="typeItems.length < 2" class="w-full" />
         </UFormField>
+        <UAlert
+          v-if="startsAgain"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          title="La domanda riparte da capo"
+          :description="`Le risposte già date non si possono leggere così: restano ${FORMS[formKey].keptIn}.`"
+        />
 
-        <UFormField
-          v-if="withOptions"
-          label="Opzioni"
-          name="options"
-          :help="
-            lockedReason
-              ? undefined
-              : 'Se rinomini un’opzione, cambiano anche le risposte di chi l’aveva scelta. Se la togli, chi l’aveva scelta risponde di nuovo.'
-          "
-        >
-          <ol class="space-y-2">
-            <li v-for="(option, index) in state.options" :key="option.key" class="flex items-center gap-1">
-              <UInput
-                v-model="option.label"
-                :maxlength="120"
-                :disabled="!!lockedReason"
-                :aria-label="`Opzione ${index + 1}`"
-                class="min-w-0 flex-1"
-              />
-              <template v-if="!lockedReason">
-                <UButton
-                  icon="i-lucide-arrow-up"
-                  color="neutral"
-                  variant="ghost"
-                  :disabled="index === 0"
-                  :aria-label="`Sposta su l’opzione ${index + 1}`"
-                  class="pointer-coarse:size-11 pointer-coarse:justify-center"
-                  @click="moveOption(index, -1)"
-                />
-                <UButton
-                  icon="i-lucide-arrow-down"
-                  color="neutral"
-                  variant="ghost"
-                  :disabled="index === state.options.length - 1"
-                  :aria-label="`Sposta giù l’opzione ${index + 1}`"
-                  class="pointer-coarse:size-11 pointer-coarse:justify-center"
-                  @click="moveOption(index, 1)"
-                />
+        <fieldset v-if="withOptions" class="space-y-3">
+          <legend class="mb-1 text-sm font-semibold text-default">Opzioni</legend>
+          <!-- Every input has a field of its own, or they would share the id of one. -->
+          <ol ref="optionInputs" class="space-y-2">
+            <li v-for="(option, index) in state.options" :key="option.key" class="space-y-2">
+              <div class="flex items-center gap-1">
+                <UFormField class="min-w-0 flex-1">
+                  <UInput
+                    v-model="option.label"
+                    data-option
+                    :maxlength="OPTION_MAX"
+                    :aria-label="`Opzione ${index + 1}`"
+                    :placeholder="`Opzione ${index + 1}`"
+                    class="w-full"
+                    @keydown.enter.prevent="addOption(index + 1)"
+                    @paste="pasteOptions($event, index)"
+                  />
+                </UFormField>
+                <UDropdownMenu :items="optionItems(option, index)" :content="{ align: 'end' }">
+                  <UButton
+                    icon="i-lucide-ellipsis-vertical"
+                    color="neutral"
+                    variant="ghost"
+                    :aria-label="`Azioni per l’opzione ${index + 1}`"
+                    class="pointer-coarse:size-11 pointer-coarse:justify-center"
+                  />
+                </UDropdownMenu>
                 <UButton
                   icon="i-lucide-x"
                   color="neutral"
                   variant="ghost"
+                  :disabled="fixedOption(option)"
                   :aria-label="`Togli l’opzione ${index + 1}`"
                   class="pointer-coarse:size-11 pointer-coarse:justify-center"
                   @click="state.options.splice(index, 1)"
                 />
-              </template>
+              </div>
+              <p v-if="option.alone && state.type === 'multiselect'" class="text-sm text-muted">
+                Va scelta da sola: toglie le altre.
+              </p>
+              <UFormField v-if="withCanteen" class="ps-4">
+                <UInput
+                  :model-value="option.canteen ?? ''"
+                  :maxlength="80"
+                  placeholder="Come la legge la mensa, per esempio «senza glutine»"
+                  :aria-label="`Opzione ${index + 1}: come la legge la mensa`"
+                  class="w-full"
+                  @update:model-value="option.canteen = String($event) || undefined"
+                />
+              </UFormField>
+              <FamiliesFormConditionEditor
+                v-if="option.showIf"
+                v-model="option.showIf"
+                :sources="sources"
+                label="Mostra l’opzione solo in certi casi"
+                class="ps-4"
+              />
             </li>
           </ol>
           <UButton
-            v-if="!lockedReason && state.options.length < MAX_QUESTION_OPTIONS"
+            v-if="state.options.length < MAX_QUESTION_OPTIONS"
             icon="i-lucide-plus"
             color="neutral"
             variant="outline"
             label="Aggiungi un’opzione"
-            class="mt-3 pointer-coarse:min-h-11"
-            @click="state.options.push(row('', null))"
+            class="pointer-coarse:min-h-11"
+            @click="addOption()"
           />
-        </UFormField>
+          <UFormField
+            name="options"
+            help="Invio aggiunge un’opzione; puoi anche incollarne un elenco, una per riga. Se ne rinomini una, vale anche per chi l’aveva scelta; se la togli, chi l’aveva scelta risponde di nuovo."
+          />
+          <UCheckbox
+            v-model="state.other"
+            label="Aggiungi «Altro»"
+            description="Con una riga per scrivere una risposta che non è nell’elenco."
+          />
+        </fieldset>
+        <p v-if="saved?.retiredOptions?.length" class="text-sm text-muted">
+          Opzioni tolte: {{ saved.retiredOptions.map(option => optionLabel(saved!, option.id)).join(', ') }}.
+        </p>
 
-        <UFormField name="required">
+        <div v-if="state.type === 'scale'" class="space-y-4">
+          <div class="flex flex-wrap gap-3">
+            <UFormField label="Inizio" name="scaleMin">
+              <USelect v-model="state.scaleMin" :items="scaleStarts" class="w-28" />
+            </UFormField>
+            <UFormField label="Fine" name="scaleMax">
+              <USelect v-model="state.scaleMax" :items="scaleEnds" class="w-28" />
+            </UFormField>
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <UFormField :label="`Cosa vuol dire ${state.scaleMin}`" name="minLabel" hint="Facoltativo">
+              <UInput v-model="state.minLabel" :maxlength="60" placeholder="Per niente" class="w-full" />
+            </UFormField>
+            <UFormField :label="`Cosa vuol dire ${state.scaleMax}`" name="maxLabel" hint="Facoltativo">
+              <UInput v-model="state.maxLabel" :maxlength="60" placeholder="Moltissimo" class="w-full" />
+            </UFormField>
+          </div>
+        </div>
+        <div v-if="state.type === 'number' || state.type === 'multiselect'" class="grid gap-4 sm:grid-cols-2">
+          <UFormField :label="limitLabels[0]" name="min" hint="Facoltativo">
+            <UInputNumber v-model="state.min" class="w-40" />
+          </UFormField>
+          <UFormField :label="limitLabels[1]" name="max" hint="Facoltativo">
+            <UInputNumber v-model="state.max" class="w-40" />
+          </UFormField>
+        </div>
+
+        <UFormField v-if="takesAnswers" name="required">
           <UCheckbox
             v-model="state.required"
-            :disabled="!!lockedReason"
+            :disabled="lock?.required !== undefined"
             label="Risposta obbligatoria"
             :description="
-              newlyRequired
-                ? 'Le famiglie che hanno già confermato i dati vedranno un avviso e dovranno rispondere la prossima volta che salvano.'
-                : 'Senza risposta la famiglia non può confermare i suoi dati.'
+              newlyRequired && formKey !== 'feedback'
+                ? 'Le famiglie che hanno già compilato vedranno un avviso e dovranno rispondere la prossima volta che salvano.'
+                : `Senza risposta la famiglia non può ${formKey === 'feedback' ? 'inviare' : 'salvare'}.`
             "
           />
+        </UFormField>
+        <UFormField v-if="!lock?.always" name="showIf">
+          <FamiliesFormConditionEditor
+            v-model="state.showIf"
+            :sources="sources"
+            label="Mostra la domanda solo in certi casi"
+          />
+          <p v-if="gated" class="mt-2 text-sm text-muted">{{ FORMS[formKey].gateNote }}</p>
+        </UFormField>
+        <UFormField
+          v-if="takesAnswers"
+          label="Nome breve"
+          name="short"
+          hint="Facoltativo"
+          help="Come la chiama il gestionale, quando la domanda è lunga. Le famiglie non lo vedono."
+        >
+          <UInput v-model="state.short" :maxlength="120" class="w-full" />
         </UFormField>
       </UForm>
     </template>

@@ -4,13 +4,25 @@
 // families as numbers. Explicit imports only, so the database tests can load this file.
 import { and, asc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm'
 import { calendarNumber } from '../../shared/content/calendar-2027'
-import { FEEDBACK_OTHER_ITEMS, FEEDBACK_QUESTIONS } from '../../shared/content/feedback-form'
-import type { FeedbackAnswerInput } from '../../shared/schemas/feedback'
+import { FEEDBACK_VOTES, VOTE_SCALE } from '../../shared/content/feedback-form'
+import { FORMS } from '../../shared/content/forms'
+import type { FeedbackAnswerInput } from '../../shared/schemas/feedback-answers'
 import type { ProgrammeContent } from '../../shared/types/domain'
 import type { FamilyFeedbackForm, FeedbackArchive, FeedbackItem, FeedbackTurn } from '../../shared/types/feedback'
+import type { FormAnswer, FormAnswers, FormContent, FormQuestion, FormSection } from '../../shared/types/forms'
 import { PROGRAMME_GROUPS, type ProgrammeGroup } from '../../shared/utils/constants'
 import { countVote } from '../../shared/utils/feedback'
 import { fullName } from '../../shared/utils/format'
+import {
+  displayAnswer,
+  formQuestions,
+  isAnswered,
+  missingRequiredQuestions,
+  normalizeFormAnswers,
+  scaleOf,
+  takesAnswer,
+  visibleSections,
+} from '../../shared/utils/forms'
 import {
   campSessions,
   feedbackArchives,
@@ -24,6 +36,7 @@ import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import type { Actor } from './families'
+import { formView, getForm, requireRevision } from './questionnaires'
 
 const NOT_AVAILABLE = 'Questionario non disponibile'
 const ALREADY_SENT = 'Hai già inviato il questionario di questa sessione'
@@ -65,16 +78,18 @@ export async function isYearArchived(db: DbOrTx, startDate: string): Promise<boo
   return rows.length > 0
 }
 
-/** The votes of a session: the activities of its programme, then reception, spaces and staff. */
-function feedbackItems(content: ProgrammeContent | null): FeedbackItem[] {
-  const activities = content?.activities ?? []
-  return [
-    ...activities.map(label => ({ label, kind: 'activity' as const })),
-    ...FEEDBACK_OTHER_ITEMS.filter(label => !activities.includes(label)).map(label => ({
-      label,
-      kind: 'other' as const,
-    })),
-  ]
+/** The form without the votes whose label is an activity of the session: the family votes it once. */
+function withoutActivities(sections: FormSection[], activities: string[]): FormSection[] {
+  return sections.map(section => ({
+    ...section,
+    questions: section.questions.filter(question => !isVote(question) || !activities.includes(question.label)),
+  }))
+}
+
+/** A scale from 1 to 5, summed up with the votes of the activities. */
+function isVote(question: FormQuestion): boolean {
+  const { min, max } = scaleOf(question)
+  return question.type === 'scale' && min === VOTE_SCALE.min && max === VOTE_SCALE.max
 }
 
 // ─── The family ────────────────────────────────────────────────────────────────────────────────────
@@ -104,18 +119,19 @@ async function requireQuestionnaire(db: DbOrTx, input: { familyId: string; sessi
     .limit(1)
   if (!row) throw new DomainError(404, NOT_AVAILABLE)
   const { content, ...questionnaire } = row
-  return { ...questionnaire, items: feedbackItems(content) }
+  return { ...questionnaire, activities: content?.activities ?? [] }
 }
 
 export async function familyFeedbackForm(
   db: DbOrTx,
   input: { familyId: string; sessionId: string },
 ): Promise<FamilyFeedbackForm> {
-  const { id, title, startDate, endDate, items, sentAt } = await requireQuestionnaire(db, input)
+  const { id, title, startDate, endDate, activities, sentAt } = await requireQuestionnaire(db, input)
+  const view = formView(await getForm(db, 'feedback'))
   return {
     session: { id, title, startDate, endDate },
-    items,
-    questions: FEEDBACK_QUESTIONS.map(({ id, prompt }) => ({ id, prompt })),
+    activities,
+    form: { ...view, sections: withoutActivities(view.sections, activities) },
     sentAt: sentAt?.toISOString() ?? null,
   }
 }
@@ -126,16 +142,28 @@ export async function submitFeedback(
   input: { familyId: string; sessionId: string; values: FeedbackAnswerInput; actor: Actor },
 ): Promise<void> {
   const { votes } = input.values
+  const form = await getForm(db, 'feedback', 'share')
   const questionnaire = await requireQuestionnaire(db, input)
   if (questionnaire.sentAt) throw new DomainError(409, ALREADY_SENT)
+  requireRevision(form, input.values.formRevision)
 
-  const labels = new Set(questionnaire.items.map(item => item.label))
+  const labels = new Set(questionnaire.activities)
   const unknownVote = Object.keys(votes).find(label => !labels.has(label))
   if (unknownVote) throw new DomainError(400, `«${unknownVote}» non è tra i voti del questionario`)
-  const ids = new Set(FEEDBACK_QUESTIONS.map(question => question.id))
-  const answers = Object.fromEntries(Object.entries(input.values.answers).filter(([, text]) => text))
-  if (Object.keys(answers).some(id => !ids.has(id))) {
+  const sections = withoutActivities(form.content.sections, questionnaire.activities)
+  const ids = new Set(formQuestions(sections).map(question => question.id))
+  if (Object.keys(input.values.answers).some(id => !ids.has(id))) {
     throw new DomainError(400, 'Una risposta non è tra le domande del questionario')
+  }
+  const questions = formQuestions(visibleSections(sections, input.values.answers))
+  const { answers, invalid } = normalizeFormAnswers(input.values.answers, questions)
+  if (invalid.length) throw new DomainError(400, `«${invalid[0]!.question.label}»: ${invalid[0]!.message}`)
+  const missing = missingRequiredQuestions(answers, questions)
+  if (missing.length) {
+    throw new DomainError(
+      400,
+      `Rispondi alle domande obbligatorie: ${missing.map(question => `«${question.label}»`).join(', ')}`,
+    )
   }
   if (!Object.keys(votes).length && !Object.keys(answers).length) {
     throw new DomainError(400, 'Dai almeno un voto o scrivi una risposta')
@@ -208,7 +236,8 @@ async function questionnaireYear(db: DbOrTx, year: number): Promise<FeedbackArch
   if (!responses.length) return null
 
   const answered = new Set(responses.map(r => r.sessionId))
-  const [contents, staff] = await Promise.all([
+  const [form, contents, staff] = await Promise.all([
+    getForm(db, 'feedback'),
     db
       .select({ sessionId: programmes.sessionId, content: programmes.content })
       .from(programmes)
@@ -223,6 +252,7 @@ async function questionnaireYear(db: DbOrTx, year: number): Promise<FeedbackArch
   const staffOf = Map.groupBy(staff, row => row.sessionId)
   const numbers = sessionNumbers(sessions)
   return summariseQuestionnaire({
+    form: form.content,
     sessions: sessions
       .filter(s => answered.has(s.id))
       .map(s => ({
@@ -270,7 +300,20 @@ interface QuestionnaireResponse {
   /** The family's activity group in the session: whose turn its votes go to. */
   group: ProgrammeGroup | null
   votes: Record<string, number>
-  answers: Record<string, string>
+  answers: FormAnswers
+}
+
+/** The vote a family gave to a question of the form: also one sent when the votes were stored by label. */
+function formVote(question: FormQuestion, response: QuestionnaireResponse, activities: string[]): number | null {
+  const answer = response.answers[question.id]
+  if (typeof answer === 'number') return answer
+  const label = Object.hasOwn(FEEDBACK_VOTES, question.id) ? FEEDBACK_VOTES[question.id]! : null
+  return (label && !activities.includes(label) && response.votes[label]) || null
+}
+
+/** A written answer, or any other as it reads. */
+function comment(question: FormQuestion, answer: FormAnswer | undefined): string | null {
+  return isAnswered(answer) ? (displayAnswer(question, answer)?.trim() ?? null) : null
 }
 
 /**
@@ -280,19 +323,41 @@ interface QuestionnaireResponse {
  * the same people.
  */
 export function summariseQuestionnaire(input: {
+  /** The form as it is now, with the questions taken out of it; without, the starting one. */
+  form?: FormContent
   sessions: QuestionnaireSession[]
   responses: QuestionnaireResponse[]
 }): FeedbackArchive {
   const bySession = Map.groupBy(input.responses, response => response.sessionId)
 
-  // The questions with at least one vote: activities in programme order, then the others.
+  const form = input.form ?? FORMS.feedback.content
+  const asked = [...formQuestions(form.sections), ...form.retired].filter(takesAnswer)
+  const activitiesOf = new Map(input.sessions.map(s => [s.id, s.content?.activities ?? []]))
+
+  // The questions with at least one vote: activities in programme order, then those of the form.
   const voted = new Set(input.responses.flatMap(r => Object.keys(r.votes)))
   const items: FeedbackItem[] = []
-  const addItem = (label: string, kind: FeedbackItem['kind']) => {
-    if (voted.has(label) && !items.some(item => item.label === label)) items.push({ label, kind })
+  /** The vote a response gave to each item, in the order of `items`. */
+  const voteOf: ((response: QuestionnaireResponse) => number | null)[] = []
+  const addItem = (item: FeedbackItem, vote: (response: QuestionnaireResponse) => number | null) => {
+    items.push(item)
+    voteOf.push(vote)
   }
-  for (const s of input.sessions) for (const label of s.content?.activities ?? []) addItem(label, 'activity')
-  for (const label of [...FEEDBACK_OTHER_ITEMS, ...voted]) addItem(label, 'other')
+  const activities = [...new Set(input.sessions.flatMap(s => s.content?.activities ?? []))]
+  for (const label of activities) {
+    if (voted.has(label)) addItem({ label, kind: 'activity' }, response => response.votes[label] ?? null)
+  }
+  for (const question of asked.filter(isVote)) {
+    const vote = (response: QuestionnaireResponse) =>
+      formVote(question, response, activitiesOf.get(response.sessionId) ?? [])
+    if (input.responses.some(vote)) addItem({ label: question.short ?? question.label, kind: 'other' }, vote)
+  }
+  // Votes to something the programme and the form no longer have.
+  const known = new Set([...activities, ...asked.map(q => FEEDBACK_VOTES[q.id])])
+  for (const label of voted) {
+    if (!known.has(label)) addItem({ label, kind: 'other' }, response => response.votes[label] ?? null)
+  }
+  const written = asked.filter(question => !isVote(question))
 
   const votes: FeedbackArchive['votes'] = []
   const comments: FeedbackArchive['comments']['items'] = []
@@ -304,12 +369,12 @@ export function summariseQuestionnaire(input: {
     const responses = bySession.get(s.id) ?? []
     responses.forEach((response, index) => {
       // In the order of the questions: jsonb keeps its keys in an order of its own.
-      items.forEach(({ label }, item) => {
-        const vote = response.votes[label]
+      voteOf.forEach((read, item) => {
+        const vote = read(response)
         if (vote) votes.push([s.number, item, vote])
       })
-      FEEDBACK_QUESTIONS.forEach((question, q) => {
-        const text = response.answers[question.id]?.trim()
+      written.forEach((question, q) => {
+        const text = comment(question, response.answers[question.id])
         if (text) comments.push({ session: s.number, family: index + 1, question: q, text })
       })
     })
@@ -338,7 +403,7 @@ export function summariseQuestionnaire(input: {
     items,
     votes,
     themes: [],
-    comments: { questions: FEEDBACK_QUESTIONS.map(question => question.title), items: comments },
+    comments: { questions: written.map(question => question.short ?? question.label), items: comments },
     staff: {
       note: null,
       people: [...people].map(([name, sessions]) => ({ name, sessions: [...sessions].sort((a, b) => a - b) })),

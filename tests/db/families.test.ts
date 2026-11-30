@@ -69,10 +69,15 @@ const familyData = (values: Partial<FamilyDataInput> = {}): FamilyDataInput => (
   ...values,
 })
 
-const withDisability = {
-  hasDisability: true,
-  disability: { conditions: ['autism'], notes: 'Descrizione riservata', mobility: [] },
+const DETAILS = {
+  conditions: ['autism'],
+  support: ['none'],
+  mobility: ['autonomous'],
+  communication: ['speaks'],
+  care: ['none'],
+  notes: 'Descrizione riservata',
 }
+const withDisability = { hasDisability: true, disability: DETAILS }
 
 /** A family with its account holder's card; its data already confirmed unless `formStatus` says otherwise. */
 async function familyWithReferent(values: Parameters<typeof makeFamily>[1] = {}) {
@@ -193,13 +198,14 @@ describe('health data consent', () => {
     const member = await addFamilyMember(db, { familyId: family.id, member: child({ health: withDisability }), actor })
     expect(member.health).toEqual({
       hasDisability: true,
-      disability: { conditions: ['autism'], notes: 'Descrizione riservata' },
+      disability: DETAILS,
       info: null,
+      answers: {},
     })
 
     const [audit] = await auditRows('member.health_update')
     expect(audit!.entityId).toBe(member.id)
-    expect(audit!.data).toEqual({ familyId: family.id, fields: ['hasDisability', 'conditions', 'notes'] })
+    expect(audit!.data).toEqual({ familyId: family.id, fields: ['hasDisability', ...Object.keys(DETAILS)] })
     expect(JSON.stringify(audit!.data)).not.toContain('Descrizione riservata')
 
     // Without `health` the details stay as they are, and nothing is audited.
@@ -211,7 +217,7 @@ describe('health data consent', () => {
     })
     const [row] = await db.select().from(t.familyMembers).where(eq(t.familyMembers.id, member.id))
     expect(row!.hasDisability).toBe(true)
-    expect(row!.disability).toEqual({ conditions: ['autism'], notes: 'Descrizione riservata' })
+    expect(row!.disability).toEqual(DETAILS)
     expect(await auditRows('member.health_update')).toHaveLength(1)
 
     // Turning the flag off drops the details too.
@@ -253,7 +259,7 @@ describe('health data consent', () => {
       .from(t.auditLog)
       .where(and(eq(t.auditLog.action, 'member.health_update'), eq(t.auditLog.entityType, 'family_member')))
     expect(withdrawn.map(row => (row.data as { reason?: string }).reason)).toContain('consent_withdrawn')
-    expect(await adminFamilyHealth(db, family.id)).toEqual({ healthDataConsentAt: null, members: [] })
+    expect(await adminFamilyHealth(db, family.id)).toMatchObject({ healthDataConsentAt: null, members: [] })
   })
 })
 

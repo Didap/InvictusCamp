@@ -12,7 +12,7 @@ const api = useApi()
 async function load() {
   const url: string = `/api/admin/families/${props.familyId}/health`
   const health = await api<AdminFamilyHealth>(url)
-  return { members: health.members, withHealth: health.members.filter(hasHealthData) }
+  return { members: health.members, withHealth: health.members.filter(hasHealthData), form: health.form }
 }
 </script>
 
@@ -30,7 +30,11 @@ async function load() {
       class="border-t border-default pt-5 first:border-t-0 first:pt-0"
     >
       <h3 class="mb-3 font-bold text-highlighted">{{ memberName(member, data.members) }}</h3>
-      <FamiliesHealthDetails :health="member" />
+      <FamiliesHealthDetails
+        :health="member"
+        :form="data.form"
+        :name="member.firstName ?? memberName(member, data.members)"
+      />
     </div>
     <p v-if="data.withHealth.length && data.withHealth.length < data.members.length" class="text-sm text-muted">
       Gli altri componenti non hanno dati sulla salute.

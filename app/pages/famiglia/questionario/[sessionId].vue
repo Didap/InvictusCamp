@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { FEEDBACK_ANSWER_MAX, feedbackAnswerSchema } from '#shared/schemas/feedback'
+import { formText } from '#shared/content/forms'
+import { feedbackAnswerSchema } from '#shared/schemas/feedback-answers'
 import type { FamilyFeedbackForm } from '#shared/types/feedback'
+import { isAnswered } from '#shared/utils/forms'
 import { formatDateTime, formatDayRange } from '#shared/utils/format'
+import { focusFirstError } from '~/utils/errors'
 
-// The end-of-session questionnaire (docs/spec.md 3.13): a vote from 1 to 5 for each activity of the
-// session and for reception, spaces and staff, then six written questions. Everything is optional, but
-// something must be filled in; once sent it cannot be changed.
+// The end-of-session questionnaire (docs/spec.md 3.13): a vote from 1 to 5 for each activity of the session,
+// then the questions as the administration set them. Something must be filled in; once sent it cannot be changed.
 const route = useRoute()
 const sessionId = String(route.params.sessionId)
 const { data, error, refresh } = await useApiFetch<FamilyFeedbackForm>(`/api/family/feedback/${sessionId}`)
@@ -13,32 +15,19 @@ const { data, error, refresh } = await useApiFetch<FamilyFeedbackForm>(`/api/fam
 const api = useApi()
 const confirm = useConfirm()
 
-// No vote: an activity the family did not do, or something it cannot judge.
+const words = (id: string) => formText('feedback', data.value?.form.texts, id)
+// No vote: an activity the family did not do.
 const NO_VOTE = 'none'
-const voteItems = (none: string) => [
-  { label: none, value: NO_VOTE },
+const voteItems = computed(() => [
+  { label: words('notDone').label, value: NO_VOTE },
   ...[1, 2, 3, 4, 5].map(vote => ({ label: String(vote), value: String(vote) })),
-]
-const SCALE = 'Un voto da 1 (per niente) a 5 (moltissimo).'
+])
 const votes = reactive<Record<string, string | undefined>>({})
-const answers = reactive<Record<string, string>>({})
-
-const groups = computed(() =>
-  [
-    {
-      title: 'Le attività',
-      description: `${SCALE} Se la tua famiglia non l’ha fatta, scegli «Non fatta».`,
-      options: voteItems('Non fatta'),
-      items: data.value?.items.filter(item => item.kind === 'activity') ?? [],
-    },
-    {
-      title: 'Il resto del camp',
-      description: `${SCALE} Se non sai cosa rispondere, scegli «Non so».`,
-      options: voteItems('Non so'),
-      items: data.value?.items.filter(item => item.kind === 'other') ?? [],
-    },
-  ].filter(group => group.items.length),
-)
+const { fields, typed, visible, load, answers, problems } = useFormAnswers({
+  key: 'feedback',
+  sections: () => data.value?.form.sections ?? [],
+})
+load()
 
 const payload = computed(() => ({
   votes: Object.fromEntries(
@@ -46,11 +35,8 @@ const payload = computed(() => ({
       .filter(([, vote]) => vote && vote !== NO_VOTE)
       .map(([label, vote]) => [label, Number(vote)]),
   ),
-  answers: Object.fromEntries(
-    Object.entries(answers)
-      .map(([id, text]) => [id, text.trim()])
-      .filter(([, text]) => text),
-  ),
+  answers: Object.fromEntries(Object.entries(answers()).filter(([, answer]) => isAnswered(answer))),
+  formRevision: data.value?.form.revision,
 }))
 const filled = computed(
   () => Object.keys(payload.value.votes).length > 0 || Object.keys(payload.value.answers).length > 0,
@@ -74,8 +60,10 @@ async function send() {
     await refresh()
   } catch (error) {
     notifyError(error, 'Risposte non inviate')
-    // Sent meanwhile from another device: the page turns to the thanks.
+    // Sent meanwhile from another device: the page turns to the thanks. The questions changed: the new ones.
+    const before = typed.value
     await refresh()
+    load(before)
   } finally {
     sending.value = false
   }
@@ -109,19 +97,20 @@ async function send() {
         :actions="[{ label: 'Torna alle sessioni', color: 'neutral', variant: 'outline', to: '/famiglia/sessioni' }]"
       />
 
-      <form v-else class="grid gap-10" @submit.prevent="send">
-        <p class="text-pretty">
-          Raccontaci com’è andata. Ogni domanda è facoltativa: rispondi solo a quelle che vuoi. Le risposte ci arrivano
-          senza il nome della tua famiglia e, una volta inviate, non si possono cambiare.
-        </p>
+      <UForm v-else :state="fields" :validate="problems" class="grid gap-10" @submit="send" @error="focusFirstError">
+        <p class="text-pretty whitespace-pre-line">{{ words('intro').label }}</p>
 
-        <IcSection v-for="group in groups" :key="group.title" :title="group.title" :description="group.description">
+        <IcSection
+          v-if="data.activities.length"
+          :title="words('activities').label"
+          :description="words('activities').help"
+        >
           <ul class="divide-y divide-default rounded-lg border border-default bg-elevated">
-            <li v-for="item in group.items" :key="item.label" class="p-4">
+            <li v-for="activity in data.activities" :key="activity" class="p-4">
               <URadioGroup
-                v-model="votes[item.label]"
-                :legend="item.label"
-                :items="group.options"
+                v-model="votes[activity]"
+                :legend="activity"
+                :items="voteItems"
                 orientation="horizontal"
                 :ui="{ legend: 'mb-2 font-medium text-highlighted', fieldset: 'flex-wrap gap-y-2' }"
               />
@@ -129,25 +118,13 @@ async function send() {
           </ul>
         </IcSection>
 
-        <IcSection title="Raccontaci">
-          <div class="grid gap-6">
-            <UFormField v-for="question in data.questions" :key="question.id" :label="question.prompt">
-              <UTextarea
-                v-model="answers[question.id]"
-                :rows="3"
-                autoresize
-                :maxlength="FEEDBACK_ANSWER_MAX"
-                class="w-full"
-              />
-            </UFormField>
-          </div>
-        </IcSection>
+        <FamiliesFormQuestions :sections="visible" :fields="fields" />
 
         <div class="flex flex-wrap items-center gap-4">
           <UButton type="submit" label="Invia le risposte" :loading="sending" :disabled="!filled" />
           <p v-if="!filled" class="text-sm text-muted">Dai almeno un voto o scrivi una risposta.</p>
         </div>
-      </form>
+      </UForm>
     </template>
   </IcPage>
 </template>

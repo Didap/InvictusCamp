@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { TableColumn, TableRow } from '@nuxt/ui'
 import {
-  CONDITIONS,
   DISABILITY_COUNT_FILTERS,
   FAMILY_LIST_SORTS,
   GUEST_AGE_FILTERS,
@@ -9,6 +8,8 @@ import {
   type FamilyListSort,
 } from '#shared/schemas/families'
 import type { FamilyListItem, FamilyListResponse } from '#shared/types/families'
+import type { FormDto } from '#shared/types/forms'
+import { formQuestions } from '#shared/utils/forms'
 import { formatAges, formatDayRange, fullName, plural } from '#shared/utils/format'
 
 // The families of the camp for the administration: search, filters (questionnaire, region and province,
@@ -95,7 +96,13 @@ const asItems = (values: string[] = []) => values.map(value => ({ value, label: 
 const provinceItems = computed(() => allOf(asItems(data.value?.provinces)))
 const regionItems = computed(() => allOf(asItems(data.value?.regions)))
 const disabilityItems = allOf(DISABILITY_COUNT_FILTERS, 'Tutti/e')
-const conditionItems = allOf(CONDITIONS)
+/** The types of condition, as the form of the member cards has them now (and once had). */
+const { data: memberForm } = await useApiFetch<FormDto>('/api/admin/forms/member')
+const conditionItems = computed(() => {
+  const question = formQuestions(memberForm.value?.content.sections ?? []).find(item => item.id === 'conditions')
+  const options = [...(question?.options ?? []), ...(question?.retiredOptions ?? [])]
+  return allOf(options.map(({ id, label }) => ({ value: id, label })))
+})
 const ageItems = allOf(GUEST_AGE_FILTERS, 'Tutti/e')
 const membersItems = allOf(
   Array.from({ length: MEMBERS_FILTER_MAX }, (_, i) => ({
@@ -160,13 +167,13 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
   <IcPage title="Famiglie" width="wide">
     <template #actions>
       <UButton
-        to="/admin/famiglie/modulo"
+        to="/admin/famiglie/moduli"
         icon="i-lucide-clipboard-pen"
         color="neutral"
         variant="outline"
-        aria-label="Modifica il modulo «Dati della famiglia»"
+        aria-label="Modifica i moduli delle famiglie"
       >
-        <span class="hidden sm:inline">Modulo dati famiglia</span>
+        <span class="hidden sm:inline">Moduli</span>
       </UButton>
       <UButton
         to="/admin/famiglie/liberatoria"

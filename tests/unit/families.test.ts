@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { registerFamilySchema, registerStaffSchema } from '#shared/schemas/auth'
-import { DISABILITY_CHOICES } from '#shared/content/member-form'
-import { adminFamilyListQuerySchema, guestsMin, memberSchema, normalizeHealth } from '#shared/schemas/families'
+import { DISABILITY_CHOICES, joinMemberAnswers, splitMemberAnswers } from '#shared/content/member-form'
+import { FORMS, memberContext } from '#shared/content/forms'
+import { adminFamilyListQuerySchema, guestsMin, memberSchema } from '#shared/schemas/families'
+import type { FormAnswers } from '#shared/types/forms'
+import { fitAnswers, formProblems, formQuestions, visibleSections } from '#shared/utils/forms'
 import { familyNameOf, guestAgeStatus, isCardToComplete, surnameOf } from '#shared/utils/format'
 
 /** The names of the fields a parse refuses, as the form shows them. */
@@ -124,40 +127,39 @@ describe('family member', () => {
   })
 
   it('needs every health detail of a person with a condition, none without', () => {
-    expect(memberSchema.safeParse({ ...young, health: { hasDisability: false, disability: null } }).success).toBe(true)
-    expect(memberSchema.safeParse({ ...young, health: { hasDisability: true, disability: details } }).success).toBe(
-      true,
-    )
-    const partial = { ...details, mobility: [], care: undefined }
-    expect(refused(memberSchema.safeParse({ ...young, health: { hasDisability: true, disability: partial } }))).toEqual(
-      ['health.disability.mobility', 'health.disability.care'],
-    )
-    expect(
-      refused(memberSchema.safeParse({ ...young, health: { hasDisability: true, disability: null } })),
-    ).toHaveLength(DISABILITY_CHOICES.length)
-    const unknown = { ...details, conditions: ['nessuna-di-queste'] }
-    expect(refused(memberSchema.safeParse({ ...young, health: { hasDisability: true, disability: unknown } }))).toEqual(
-      ['health.disability.conditions.0'],
-    )
+    expect(problems({ hasDisability: false }, {})).toEqual([])
+    expect(problems({ hasDisability: true }, details)).toEqual([])
+    const { care: _, ...partial } = { ...details, mobility: [] }
+    expect(problems({ hasDisability: true }, partial)).toEqual(['mobility', 'care'])
+    expect(problems({ hasDisability: true }, {})).toHaveLength(DISABILITY_CHOICES.length)
+    // A choice that is not there does not count: the question is still to answer.
+    expect(problems({ hasDisability: true }, { ...details, conditions: ['nessuna-di-queste'] })).toEqual(['conditions'])
   })
 
   it('keeps «none» alone and the condition to young people', () => {
-    const withNone = { ...details, care: ['none', 'daily_meds'] }
-    expect(
-      refused(memberSchema.safeParse({ ...young, health: { hasDisability: true, disability: withNone } })),
-    ).toEqual(['health.disability.care'])
+    expect(problems({ hasDisability: true }, { ...details, care: ['none', 'daily_meds'] })).toEqual(['care'])
     expect(refused(memberSchema.safeParse({ ...adult, health: { hasDisability: true, disability: details } }))).toEqual(
       ['kind'],
     )
   })
 
-  it('stores the choices in the order of the options, and the useful info of anyone', () => {
-    const health = normalizeHealth({
-      hasDisability: false,
-      disability: { conditions: ['autism'] },
-      info: { allergies: ['nuts', 'gluten', 'nuts'], diet: '', notes: '  ' },
+  it('stores the answers in their columns and reads them back', () => {
+    const answers = { ...details, allergies: ['gluten'], diet: 'vegan', infoNotes: 'Porta il pane', shirt: 'M' }
+    const columns = splitMemberAnswers(answers)
+    expect(columns).toEqual({
+      disability: details,
+      info: { allergies: ['gluten'], diet: 'vegan', notes: 'Porta il pane' },
+      answers: { shirt: 'M' },
     })
-    expect(health).toEqual({ hasDisability: false, disability: null, info: { allergies: ['gluten', 'nuts'] } })
-    expect(normalizeHealth({ hasDisability: true, disability: { care: ['none'] } }).info).toBeNull()
+    expect(joinMemberAnswers(columns)).toEqual(answers)
+    expect(splitMemberAnswers({})).toEqual({ disability: null, info: null, answers: {} })
   })
 })
+
+/** The questions of a young person's card with something wrong, for these answers. */
+function problems(member: { hasDisability: boolean }, answers: FormAnswers): string[] {
+  const { content, gates } = FORMS.member
+  const context = memberContext({ kind: 'young', ...member })
+  const questions = formQuestions(visibleSections(content.sections, answers, context, gates))
+  return formProblems(fitAnswers(answers, questions), questions).map(problem => problem.question.id)
+}

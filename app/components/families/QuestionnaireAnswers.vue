@@ -1,37 +1,46 @@
 <script setup lang="ts">
-import type { FamilyFormContent, FormQuestion } from '#shared/content/family-form'
-import { isAnswered } from '#shared/schemas/families'
-import type { FormAnswers } from '#shared/types/domain'
+import type { FormAnswers, FormContent, FormQuestion } from '#shared/types/forms'
+import { displayAnswer, isAnswered, takesAnswer } from '#shared/utils/forms'
 
-// The questionnaire answers of a family, section by section as the form is now (admin record).
-// Unanswered: "Non indicato". The answers to questions taken out of the form follow under a heading of
-// their own; the family no longer sees them.
-const props = defineProps<{ answers: FormAnswers; form: FamilyFormContent }>()
-
-function display(question: FormQuestion): string | null {
-  const value = props.answers[question.id]
-  if (!isAnswered(value)) return null
-  if (typeof value === 'boolean') return value ? 'Sì' : 'No'
-  if (Array.isArray(value)) return value.join(', ')
-  return String(value)
-}
+// The answers to a form, section by section as the form is now (admin record). Asked and unanswered: "Non
+// indicato"; not asked (`hidden`, its conditions say no): left out. The answers to questions taken out of the
+// form follow under a heading of their own; the family no longer sees them.
+const props = withDefaults(
+  defineProps<{
+    answers: FormAnswers
+    form: Pick<FormContent, 'sections' | 'retired'>
+    hidden?: readonly string[]
+    text?: (value: string) => string
+  }>(),
+  { hidden: () => [], text: (value: string) => value },
+)
 
 const items = (questions: FormQuestion[]) =>
-  questions.map(question => ({ label: question.label, value: display(question) }))
+  questions.map(question => ({
+    label: question.short ?? props.text(question.label),
+    value: displayAnswer(question, props.answers[question.id]),
+  }))
+const answered = (question: FormQuestion) => isAnswered(props.answers[question.id])
 
-const sections = computed(() => [
-  ...props.form.sections.map(section => ({ id: section.id, title: section.title, items: items(section.questions) })),
-  {
-    id: 'retired',
-    title: 'Domande non più nel modulo',
-    items: items(props.form.retired.filter(question => isAnswered(props.answers[question.id]))),
-  },
-])
+const sections = computed(() =>
+  [
+    ...props.form.sections.map(section => ({
+      id: section.id,
+      title: props.text(section.title),
+      items: items(
+        section.questions.filter(
+          question => takesAnswer(question) && (answered(question) || !props.hidden.includes(question.id)),
+        ),
+      ),
+    })),
+    { id: 'retired', title: 'Domande non più nel modulo', items: items(props.form.retired.filter(answered)) },
+  ].filter(section => section.items.length),
+)
 </script>
 
 <template>
   <div class="space-y-8">
-    <div v-for="section in sections.filter(section => section.items.length)" :key="section.id">
+    <div v-for="section in sections" :key="section.id">
       <h3 class="mb-4 font-bold text-highlighted">{{ section.title }}</h3>
       <IcDataList :items="section.items" :columns="2" />
     </div>

@@ -17,7 +17,7 @@ import type {
   StaffTeam,
 } from '../../shared/utils/constants'
 import { CALENDAR_2027, calendarTitle, sessionName } from '../../shared/content/calendar-2027'
-import { FEEDBACK_OTHER_ITEMS } from '../../shared/content/feedback-form'
+import { FEEDBACK_VOTES } from '../../shared/content/feedback-form'
 import { programmeTemplate } from '../../shared/content/programme-template'
 import { DEFAULT_FAMILY_SLOTS, DEFAULT_LOCATION, DEFAULT_STAFF_NEEDED } from '../../shared/utils/constants'
 import { familyNameOf } from '../../shared/utils/format'
@@ -272,7 +272,7 @@ const DEMO_ACTIVITY_LEADS: Record<string, string> = {
 }
 
 /** Four families' answers to the questionnaire of the completed session, invented. 0: not done. */
-function demoAnswers(activities: string[]): { votes: Record<string, number>; answers: Record<string, string> }[] {
+function demoAnswers(activities: string[]): { votes: Record<string, number>; answers: FormAnswers }[] {
   const activityVotes = [
     [5, 5, 4, 5, 3, 5],
     [5, 4, 5, 4, 5, 4],
@@ -300,11 +300,8 @@ function demoAnswers(activities: string[]): { votes: Record<string, number>; ans
   const votesOf = (labels: readonly string[], values: number[]) =>
     labels.flatMap((label, index) => (values[index] ? [[label, values[index]] as const] : []))
   return answers.map((written, index) => ({
-    votes: Object.fromEntries([
-      ...votesOf(activities, activityVotes[index]!),
-      ...votesOf(FEEDBACK_OTHER_ITEMS, otherVotes[index]!),
-    ]),
-    answers: written,
+    votes: Object.fromEntries(votesOf(activities, activityVotes[index]!)),
+    answers: { ...Object.fromEntries(votesOf(Object.keys(FEEDBACK_VOTES), otherVotes[index]!)), ...written },
   }))
 }
 

@@ -273,7 +273,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         'La settimana tipo dell’anno, blocco per blocco. Ogni sessione usa quella del suo anno, a meno che non abbia una copia sua.',
       '/admin/alloggi': 'I posti letto del camp: li inserisci una volta e li assegni in ogni sessione.',
       '/admin/famiglie':
-        'Tutte le famiglie con i loro dati, le schede e i documenti. Da qui modifichi anche il modulo «Dati della famiglia» e il testo della liberatoria.',
+        'Tutte le famiglie con i loro dati, le schede e i documenti. Da qui modifichi anche i moduli che le famiglie compilano e il testo della liberatoria.',
       '/admin/staff': 'Le persone dello staff: candidature da valutare, schede, ruoli, valutazione e disponibilità.',
       '/admin/v-team': 'Come lo staff, per i volontari del v-team.',
       '/admin/formazione': 'Le formazioni che proponi a staff e v-team, e chi è interessato a ognuna.',
@@ -374,9 +374,14 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Solo gli admin: nella pagina della famiglia, in quella di ogni persona dello staff e nella scheda «Mensa» della sessione, e ogni lettura resta registrata. L’elenco e il CSV delle famiglie non li mostrano. Il PDF e il CSV della mensa sì, con i nomi, e così i certificati caricati dalle famiglie: mandali solo a chi deve averli.',
       },
       {
-        question: 'Come cambio le domande del modulo «Dati della famiglia»?',
+        question: 'Come cambio le domande che le famiglie compilano?',
         answer:
-          'Da «Famiglie» apri il modulo: aggiungi, togli e riordini domande e sezioni, con l’anteprima come la vede la famiglia. I dati sulla salute non vanno lì: stanno nelle schede dei componenti, con il consenso.',
+          'Da «Famiglie» apri «Moduli» e scegli: dati della famiglia, scheda del componente o questionario di fine sessione. Aggiungi, togli e riordini domande e sezioni, cambi testi, opzioni e tipo di risposta, e nell’anteprima provi a rispondere come una famiglia. I dati sulla salute vanno solo nella scheda del componente, che chiede il consenso.',
+      },
+      {
+        question: 'Come chiedo qualcosa solo a chi ha dato una certa risposta?',
+        answer:
+          'Nel modulo apri il menu della domanda e premi «Aggiungi una domanda collegata», oppure, nelle opzioni, «Se la scelgono, chiedi altro». Puoi mostrare solo in certi casi anche una sezione intera o una singola opzione: la condizione legge le domande che vengono prima.',
       },
       {
         question: 'Come cambio il testo della liberatoria?',

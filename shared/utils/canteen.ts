@@ -3,8 +3,10 @@
 import { ALLERGIES, DIETS, HEALTH_LABELS } from '../content/member-form'
 import type { CanteenDto } from '../types/canteen'
 import type { UsefulInfo } from '../types/domain'
+import type { FormOption, FormSection } from '../types/forms'
 import { OF_TEAM } from './constants'
 import { andList, formatDayRange, plural } from './format'
+import { OTHER, formQuestions } from './forms'
 
 /** Someone who eats at the camp in the session: a member of a family holding a place, or of the staff. */
 export interface CanteenPerson {
@@ -23,19 +25,64 @@ export interface CanteenSummary {
   notes: { name: string; text: string }[]
 }
 
-export function canteenSummary(people: CanteenPerson[]): CanteenSummary {
+/** What the canteen lists: the allergies and the diets, by option id, with how it names each. */
+export interface CanteenLists {
+  allergies: CanteenNeed[]
+  diets: CanteenNeed[]
+  /** How the form of the cards calls the food selectivity. */
+  foodSelectivity: string
+}
+interface CanteenNeed {
+  value: string
+  canteen: string
+}
+
+const need = (option: FormOption): CanteenNeed => ({ value: option.id, canteen: option.canteen ?? option.label })
+const merged = (first: CanteenNeed[], then: CanteenNeed[]) => [
+  ...first,
+  ...then.filter(item => !first.some(other => other.value === item.value)),
+]
+
+/**
+ * The lists of the canteen: the options of the form of the cards (also those taken out, which a card may still
+ * hold), then those of the code, which are the staff's.
+ */
+export function canteenLists(sections: readonly FormSection[] = []): CanteenLists {
+  const questions = formQuestions(sections)
+  const ofForm = (id: string): CanteenNeed[] => {
+    const question = questions.find(item => item.id === id)
+    return [...(question?.options ?? []), ...(question?.retiredOptions ?? [])].map(need)
+  }
+  return {
+    allergies: merged(ofForm('allergies'), ALLERGIES),
+    diets: merged(ofForm('diet'), DIETS),
+    foodSelectivity: questions.find(item => item.id === 'foodSelectivity')?.label ?? HEALTH_LABELS.foodSelectivity,
+  }
+}
+
+/** What was written in «Altro»: the canteen reads it with the notes. */
+const otherText = (value: string | undefined) => (value?.startsWith(OTHER) ? value.slice(OTHER.length) : null)
+
+export function canteenSummary(people: CanteenPerson[], lists: CanteenLists = canteenLists()): CanteenSummary {
   const sorted = [...people].sort((a, b) => a.name.localeCompare(b.name, 'it'))
   const who = (has: (info: UsefulInfo) => boolean) => sorted.filter(p => p.info && has(p.info)).map(p => p.name)
   return {
     total: people.length,
     needs: [
-      ...ALLERGIES.map(item => ({ label: item.canteen, people: who(info => !!info.allergies?.includes(item.value)) })),
-      ...DIETS.map(item => ({ label: item.canteen, people: who(info => info.diet === item.value) })),
+      ...lists.allergies.map(item => ({
+        label: item.canteen,
+        people: who(info => !!info.allergies?.includes(item.value)),
+      })),
+      ...lists.diets.map(item => ({ label: item.canteen, people: who(info => info.diet === item.value) })),
     ].filter(need => need.people.length),
     notes: sorted.flatMap(person => [
       ...(person.foodSelectivity
-        ? [{ name: person.name, text: `${HEALTH_LABELS.foodSelectivity}: ${person.foodSelectivity}` }]
+        ? [{ name: person.name, text: `${lists.foodSelectivity}: ${person.foodSelectivity}` }]
         : []),
+      ...[...(person.info?.allergies ?? []), person.info?.diet].flatMap(value => {
+        const text = otherText(value)
+        return text ? [{ name: person.name, text }] : []
+      }),
       ...(person.info?.notes ? [{ name: person.name, text: person.info.notes }] : []),
     ]),
   }

@@ -14,7 +14,8 @@ import {
 } from '../../server/domain/feedback'
 import { familySessions, transitionSession } from '../../server/domain/sessions'
 import type { EmailContext } from '../../server/emails/types'
-import { FEEDBACK_OTHER_ITEMS, FEEDBACK_QUESTIONS } from '../../shared/content/feedback-form'
+import { FEEDBACK_FORM_SECTIONS } from '../../shared/content/feedback-form'
+import type { FormAnswers } from '../../shared/types/forms'
 import type { ProgrammeContent } from '../../shared/types/domain'
 import type { FeedbackArchive } from '../../shared/types/feedback'
 import type { ParticipationKind, ParticipationStatus, ProgrammeGroup } from '../../shared/utils/constants'
@@ -88,7 +89,7 @@ async function completed() {
   return { ...setup, result }
 }
 
-const answer = (votes: Record<string, number>, answers: Record<string, string> = {}) => ({ votes, answers })
+const answer = (votes: Record<string, number>, answers: FormAnswers = {}) => ({ votes, answers })
 
 describe('opening the questionnaire', () => {
   it('reaches only the titolari who came, when the session is marked completed', async () => {
@@ -131,19 +132,20 @@ describe('opening the questionnaire', () => {
     await closedAt(31)
     expect(await home()).toBeNull()
     await closedAt(1)
-    await submitFeedback(db, { familyId: came.family.id, sessionId: session.id, actor, values: answer({ Staff: 5 }) })
+    await submitFeedback(db, {
+      familyId: came.family.id,
+      sessionId: session.id,
+      actor,
+      values: answer({}, { staff: 5 }),
+    })
     expect(await home()).toBeNull()
   })
 
   it('asks for the activities of the session programme, then the other votes and the questions', async () => {
     const { session, came } = await completed()
     const form = await familyFeedbackForm(db, { familyId: came.family.id, sessionId: session.id })
-    expect(form.items).toEqual([
-      { label: 'Spiaggia', kind: 'activity' },
-      { label: 'Piscina / Spa', kind: 'activity' },
-      ...FEEDBACK_OTHER_ITEMS.map(label => ({ label, kind: 'other' })),
-    ])
-    expect(form.questions.map(q => q.id)).toEqual(FEEDBACK_QUESTIONS.map(q => q.id))
+    expect(form.activities).toEqual(['Spiaggia', 'Piscina / Spa'])
+    expect(form.form).toEqual({ sections: FEEDBACK_FORM_SECTIONS, texts: {}, revision: 0 })
     expect(form.sentAt).toBeNull()
   })
 })
@@ -154,9 +156,9 @@ describe('answering', () => {
     const input = { familyId: came.family.id, sessionId: session.id, actor }
     expect((await familySessions(db, came.family.id))[0]!.feedback).toBe('open')
 
-    await submitFeedback(db, { ...input, values: answer({ Spiaggia: 5, Staff: 4 }, { meaning: 'Casa', final: '' }) })
+    await submitFeedback(db, { ...input, values: answer({ Spiaggia: 5 }, { staff: 4, meaning: 'Casa', final: '' }) })
     const [row] = await db.select().from(t.feedbackResponses)
-    expect(row).toMatchObject({ votes: { Spiaggia: 5, Staff: 4 }, answers: { meaning: 'Casa' } })
+    expect(row).toMatchObject({ votes: { Spiaggia: 5 }, answers: { staff: 4, meaning: 'Casa' } })
     expect((await familySessions(db, came.family.id))[0]!.feedback).toBe('sent')
     expect((await familyFeedbackForm(db, input)).sentAt).not.toBeNull()
     const audit = await db.select().from(t.auditLog).where(eq(t.auditLog.action, 'feedback.submit'))
@@ -190,8 +192,10 @@ describe('reading a year', () => {
       familyId: came.family.id,
       sessionId: session.id,
       actor,
-      values: answer({ Spiaggia: 5, 'Piscina / Spa': 3, Staff: 5 }, { meaning: 'Una famiglia' }),
+      values: answer({ Spiaggia: 5, 'Piscina / Spa': 3 }, { meaning: 'Una famiglia' }),
     })
+    // As sent before the form could be changed: the votes of the form under their label.
+    await db.update(t.feedbackResponses).set({ votes: { Spiaggia: 5, 'Piscina / Spa': 3, Staff: 5 } })
     await submitFeedback(db, {
       familyId: other.family.id,
       sessionId: session.id,
@@ -213,7 +217,7 @@ describe('reading a year', () => {
       [2, 2, 5],
       [2, 0, 4],
     ])
-    const meaning = FEEDBACK_QUESTIONS.findIndex(q => q.id === 'meaning')
+    const meaning = year.comments.questions.indexOf('Che cos’è Invictus Camp per te')
     expect(year.comments.items).toEqual([
       { session: 2, family: 1, question: meaning, text: 'Una famiglia' },
       { session: 2, family: 2, question: 0, text: 'Più spiaggia' },

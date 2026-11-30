@@ -4,19 +4,27 @@
 // tests can load it.
 import { eq, sql } from 'drizzle-orm'
 import type { CanteenDto } from '../../shared/types/canteen'
-import { canteenNotCounted, canteenSummary, canteenWho, type CanteenPerson } from '../../shared/utils/canteen'
+import {
+  canteenLists,
+  canteenNotCounted,
+  canteenSummary,
+  canteenWho,
+  type CanteenPerson,
+} from '../../shared/utils/canteen'
 import { ENUM_META } from '../../shared/utils/constants'
 import { NO_CARDS, fullName } from '../../shared/utils/format'
 import { familyMembers, families, sessionFamilies, sessionStaff, staffProfiles, users } from '../db/schema'
 import { sessionCsv } from './csv'
 import type { DbOrTx } from './db'
 import { sessionPdf, type PdfBlock } from './pdf'
+import { getForm } from './questionnaires'
 import { activeStaff, findSession, holdingPlace } from './sessions'
 
 /** GET /api/admin/sessions/:id/canteen */
 export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenDto> {
-  const [session, members, staff] = await Promise.all([
+  const [session, form, members, staff] = await Promise.all([
     findSession(db, sessionId),
+    getForm(db, 'member'),
     db
       .select({
         familyId: families.id,
@@ -62,7 +70,7 @@ export async function canteenOf(db: DbOrTx, sessionId: string): Promise<CanteenD
   const volunteers = staff.filter(row => row.team === 'volunteer').length
   return {
     session: { title: session.title, startDate: session.startDate, endDate: session.endDate },
-    ...canteenSummary(people),
+    ...canteenSummary(people, canteenLists(form.content.sections)),
     families: new Set(members.filter(row => row.cardId).map(row => row.familyId)).size,
     familyPeople: people.length - staff.length,
     staff: staff.length - volunteers,

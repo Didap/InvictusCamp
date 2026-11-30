@@ -1,0 +1,1 @@
+ALTER TABLE "family_members" ADD COLUMN "form_answers" jsonb DEFAULT '{}'::jsonb NOT NULL;
