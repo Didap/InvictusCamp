@@ -1,5 +1,5 @@
 // How a resource of the administration reads (docs/spec.md 3.6). Pure functions, shared by its pages.
-import { enumLabel, type DocumentAudience, type DocumentFormat, type ResourceVisibility } from './constants'
+import { VISIBLE_TO, enumLabel, type DocumentAudience, type DocumentFormat, type ResourceVisibility } from './constants'
 
 /** What it asks of the people it is for: to sign, to read and confirm, or (only in «Risorse») nothing. */
 export type ResourceAsk = 'sign' | 'read' | 'consult'
@@ -32,16 +32,14 @@ export function answerLabel(document: { format: DocumentFormat; requiresSignatur
 export function whoSees(resource: { visibility: ResourceVisibility | null; audiences: DocumentAudience[] }): string[] {
   const { visibility, audiences } = resource
   if (!visibility) return audiences.map(audience => enumLabel('documentAudience', audience))
-  const others = audiences.filter(
-    audience => audience === 'family' || (visibility !== 'both' && audience !== visibility),
-  )
+  const others = audiences.filter(audience => !VISIBLE_TO[visibility].includes(audience))
   return [
     enumLabel('resourceVisibility', visibility),
     ...others.map(audience => enumLabel('documentAudience', audience)),
   ]
 }
 
-/** The sentences about who sees a resource: one team is singular, both are plural. */
+/** The sentences about who sees a resource: one team is singular, both and the families are plural. */
 export const VISIBILITY_TEXT: Record<
   ResourceVisibility,
   Record<'changed' | 'added' | 'archiving' | 'restored', string>
@@ -63,5 +61,11 @@ export const VISIBILITY_TEXT: Record<
     added: 'Il v-team la trova già tra le sue risorse',
     archiving: 'Il v-team non la troverà più nelle sue risorse.',
     restored: 'Il v-team la ritrova subito nelle sue risorse.',
+  },
+  family: {
+    changed: 'Ora la vedono solo le famiglie',
+    added: 'Le famiglie la trovano già tra le loro risorse',
+    archiving: 'Le famiglie non la troveranno più nelle loro risorse.',
+    restored: 'Le famiglie la ritrovano subito nelle loro risorse.',
   },
 }

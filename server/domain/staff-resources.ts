@@ -1,15 +1,16 @@
-// «Risorse» of staff and v-team (docs/spec.md 3.6): the documents and links the administration puts there, for one
-// team or both, to read and accept or only to consult. To accept: every approved person of the teams that see it is
-// asked as with «Assegna» (assignDocument, one email each); whoever has no request yet (approved later, re-enabled,
-// moved to the team, after a restore) gets it when they open the resource. Who no longer sees it, because its
-// visibility or their team changed, loses the request still to answer. Explicit imports only, so the database tests
-// can load it.
+// «Risorse» (docs/spec.md 3.6): the documents and links the administration puts there, for one team, both or the
+// families, to read and accept or only to consult. To accept: every approved person of the teams that see it, or every
+// family, is asked as with «Assegna» (assignDocument, one email each); whoever has no request yet (approved or
+// registered later, re-enabled, moved to the team, after a restore) gets it when they open the resource. Who no longer
+// sees it, because its visibility or their team changed, loses the request still to answer. Explicit imports only, so
+// the database tests can load it.
 import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, not, notInArray, or, type SQL } from 'drizzle-orm'
 import type { MyStaffResource, VisibilityResult } from '../../shared/types/documents'
 import {
   STAFF_STATUSES,
-  VISIBLE_TEAMS,
+  VISIBLE_TO,
   inStaffArea,
+  type DocumentAudience,
   type ResourceVisibility,
   type StaffResourceMode,
   type StaffTeam,
@@ -25,6 +26,12 @@ import type { Actor } from './users'
 
 const NOT_FOUND = 'Risorsa non trovata'
 const STAFF_AREA = STAFF_STATUSES.filter(inStaffArea)
+
+/** Who is asking: what they see depends on their role, and for the staff on their team. */
+interface Viewer {
+  id: string
+  role: string
+}
 
 // ─── Who sees it ────────────────────────────────────────────────────────────────────────────────────
 
@@ -47,38 +54,60 @@ function seenBy(db: DbOrTx, userId: string): SQL {
   )
 }
 
-/** Requests of staff and v-team still to answer, but for the contracts their sessions need. */
-function staffPending(db: DbOrTx): SQL | undefined {
-  return and(
-    eq(signatureRequests.status, 'pending'),
-    inArray(signatureRequests.userId, db.select({ id: users.id }).from(users).where(eq(users.role, 'staff'))),
-    not(neededContract(db)),
-  )
+/** The resource is in the «Risorse» of the families. */
+const forFamilies = (): SQL | undefined =>
+  and(eq(documents.visibility, 'family'), isNotNull(documents.staffResource), isNull(documents.archivedAt))
+
+/** What lets a person open the file or the link of a resource because of who it is for; none for other roles. */
+function visibleTo(db: DbOrTx, viewer: Viewer): SQL | undefined {
+  if (viewer.role === 'staff') return seenBy(db, viewer.id)
+  return viewer.role === 'family' ? forFamilies() : undefined
 }
 
-/** The requests that go when only `teams` are asked to accept the document: whoever is of none of them. */
-function pendingOutside(db: DbOrTx, documentId: string, teams: readonly StaffTeam[]): SQL | undefined {
+const pendingOf = (db: DbOrTx, role: 'staff' | 'family'): SQL | undefined =>
+  and(
+    eq(signatureRequests.status, 'pending'),
+    inArray(signatureRequests.userId, db.select({ id: users.id }).from(users).where(eq(users.role, role))),
+  )
+
+/**
+ * The requests that go when the `left` groups are no longer asked to accept the document, and only `asked` are: of the
+ * staff, whoever is of none of the teams asked, but for the contracts their sessions need.
+ */
+function pendingOutside(
+  db: DbOrTx,
+  documentId: string,
+  left: readonly DocumentAudience[],
+  asked: readonly DocumentAudience[],
+): SQL | undefined {
+  const isTeam = (group: DocumentAudience): group is StaffTeam => group !== 'family'
+  const teams = asked.filter(isTeam)
   return and(
     eq(signatureRequests.documentId, documentId),
-    staffPending(db),
-    teams.length
-      ? notInArray(
-          signatureRequests.userId,
-          db
-            .select({ id: staffProfiles.userId })
-            .from(staffProfiles)
-            .where(inArray(staffProfiles.team, [...teams])),
-        )
-      : undefined,
+    or(
+      left.some(isTeam)
+        ? and(
+            pendingOf(db, 'staff'),
+            not(neededContract(db)),
+            teams.length
+              ? notInArray(
+                  signatureRequests.userId,
+                  db.select({ id: staffProfiles.userId }).from(staffProfiles).where(inArray(staffProfiles.team, teams)),
+                )
+              : undefined,
+          )
+        : undefined,
+      left.includes('family') ? pendingOf(db, 'family') : undefined,
+    ),
   )
 }
 
 // ─── The administration ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Puts a resource in the «Risorse» of the teams that see it, to accept or to consult, or takes it out (both null).
- * To accept, the approved people of the teams that did not have to before are asked. Leaving «to accept», or leaving
- * out a team, cancels the requests of that team still to answer. `dryRun` only counts both.
+ * Puts a resource in the «Risorse» of who sees it (one team, both, the families), to accept or to consult, or takes it
+ * out (both null). To accept, those who did not have to before are asked: the approved people of a team, every family.
+ * Leaving «to accept», or leaving out a group, cancels its requests still to answer. `dryRun` only counts both.
  */
 export async function setStaffResource(
   db: DbOrTx,
@@ -99,26 +128,28 @@ export async function setStaffResource(
   const nothing = { result: { asked: null, cancelled: 0, dryRun }, messages: [] }
   if (document.staffResource === input.mode && document.visibility === input.visibility) return nothing
 
-  const teamsAsked = (mode: StaffResourceMode | null, visibility: ResourceVisibility | null): readonly StaffTeam[] =>
-    mode === 'accept' && visibility ? VISIBLE_TEAMS[visibility] : []
-  const before = teamsAsked(document.staffResource, document.visibility)
-  const after = teamsAsked(input.mode, input.visibility)
-  // Only the teams that did not have to: the others were asked already, and who was let off by hand stays so.
-  const gained = after.filter(team => !before.includes(team))
+  const groupsAsked = (mode: StaffResourceMode | null, visibility: ResourceVisibility | null) =>
+    mode === 'accept' && visibility ? VISIBLE_TO[visibility] : []
+  const before = groupsAsked(document.staffResource, document.visibility)
+  const after = groupsAsked(input.mode, input.visibility)
+  // Only the groups that did not have to: the others were asked already, and who was let off by hand stays so.
+  const gained = after.filter(group => !before.includes(group))
+  const teams = gained.filter(group => group !== 'family')
   const asked = gained.length
     ? await assignDocument(db, input.ctx, {
         documentId: document.id,
-        target: { type: 'all_staff', teams: gained },
+        // Families and teams never see the same resource: one target says it all.
+        target: teams.length ? { type: 'all_staff', teams } : { type: 'all_families' },
         dryRun,
         actor: input.actor,
       })
     : null
-  // Asking first is safe: whoever was just asked is of a team that stays.
-  const leaving = before.some(team => !after.includes(team))
-  const outside = pendingOutside(db, document.id, after)
+  // Asking first is safe: whoever was just asked is of a group that stays.
+  const left = before.filter(group => !after.includes(group))
+  const outside = pendingOutside(db, document.id, left, after)
   let cancelled = 0
-  if (leaving && dryRun) cancelled = await db.$count(signatureRequests, outside)
-  else if (leaving) {
+  if (left.length && dryRun) cancelled = await db.$count(signatureRequests, outside)
+  else if (left.length) {
     const rows = await db
       .update(signatureRequests)
       .set(CANCELLED_REQUEST)
@@ -150,51 +181,51 @@ export async function setStaffResource(
   return { result, messages: asked?.messages ?? [] }
 }
 
-// ─── Staff and v-team ───────────────────────────────────────────────────────────────────────────────
+// ─── Who it is for ──────────────────────────────────────────────────────────────────────────────────
 
-/** «Leggi il documento» on a resource without a request yet: made (or reopened) now, no email; its id, for /firma. */
-export async function openStaffResource(db: DbOrTx, input: { userId: string; documentId: string }): Promise<string> {
-  // Both rows locked: a change of visibility, or of team, waits for this request and then finds it.
-  const [document] = await db
-    .select({ id: documents.id })
-    .from(documents)
-    .innerJoin(staffProfiles, eq(staffProfiles.userId, input.userId))
-    .where(
-      and(
-        eq(documents.id, input.documentId),
-        eq(documents.staffResource, 'accept'),
-        inArray(staffProfiles.status, STAFF_AREA),
-        ofTheirTeam(),
-      ),
-    )
-    .for('share')
+/**
+ * «Leggi il documento» on a resource without a request yet: made (or reopened) now, no email; its id, for /firma. The
+ * rows that say it is theirs are locked: a change of visibility, or of team, waits for this request and then finds it.
+ */
+export async function openResource(db: DbOrTx, input: { viewer: Viewer; documentId: string }): Promise<string> {
+  const { viewer, documentId } = input
+  const toAccept = and(eq(documents.id, documentId), eq(documents.staffResource, 'accept'))
+  const [document] =
+    viewer.role === 'family'
+      ? await db.select({ id: documents.id }).from(documents).where(and(toAccept, forFamilies())).for('share')
+      : await db
+          .select({ id: documents.id })
+          .from(documents)
+          .innerJoin(staffProfiles, eq(staffProfiles.userId, viewer.id))
+          .where(and(toAccept, inArray(staffProfiles.status, STAFF_AREA), ofTheirTeam()))
+          .for('share')
   if (!document) throw new DomainError(404, NOT_FOUND)
-  const [created] = await requestSignatures(db, { documentId: document.id, userIds: [input.userId] })
+  const [created] = await requestSignatures(db, { documentId, userIds: [viewer.id] })
   if (created) return created.id
   const [request] = await db
     .select({ id: signatureRequests.id })
     .from(signatureRequests)
-    .where(and(eq(signatureRequests.documentId, document.id), eq(signatureRequests.userId, input.userId)))
+    .where(and(eq(signatureRequests.documentId, documentId), eq(signatureRequests.userId, viewer.id)))
   return request!.id
 }
 
-/** The «Risorse» of the signed-in person: each with their request, for those to accept. */
-export async function myStaffResources(db: DbOrTx, userId: string): Promise<MyStaffResource[]> {
+/** The «Risorse» of the signed-in person, or family: each with their request, for those to accept. */
+export async function myResources(db: DbOrTx, viewer: Viewer): Promise<MyStaffResource[]> {
   const rows = await db
     .select({ document: documents, file: files, request: signatureRequests })
     .from(documents)
-    .innerJoin(staffProfiles, eq(staffProfiles.userId, userId))
+    .leftJoin(staffProfiles, eq(staffProfiles.userId, viewer.id))
     .leftJoin(files, eq(files.id, documents.fileId))
     .leftJoin(
       signatureRequests,
       and(
         eq(signatureRequests.documentId, documents.id),
-        eq(signatureRequests.userId, userId),
+        eq(signatureRequests.userId, viewer.id),
         ne(signatureRequests.status, 'cancelled'),
         eq(documents.staffResource, 'accept'),
       ),
     )
-    .where(ofTheirTeam())
+    .where(viewer.role === 'family' ? forFamilies() : ofTheirTeam())
     .orderBy(asc(documents.title))
   return rows.map(({ document, file, request }) => ({
     id: document.id,
@@ -208,25 +239,24 @@ export async function myStaffResources(db: DbOrTx, userId: string): Promise<MySt
   }))
 }
 
-/** A staff member in the staff area may open the file of a resource of their team (GET /api/files/:id). */
-export async function isStaffResourceFile(db: DbOrTx, userId: string, fileId: string): Promise<boolean> {
+/** The person sees the resource the file is of: a family, or a staff member in the staff area (GET /api/files/:id). */
+export async function isResourceFile(db: DbOrTx, viewer: Viewer, fileId: string): Promise<boolean> {
+  const visible = visibleTo(db, viewer)
+  if (!visible) return false
   const [row] = await db
     .select({ id: documents.id })
     .from(documents)
-    .where(and(eq(documents.fileId, fileId), seenBy(db, userId)))
+    .where(and(eq(documents.fileId, fileId), visible))
     .limit(1)
   return Boolean(row)
 }
 
 /**
  * The address of a link for someone who may open it, by the rules of a file (GET /api/files/:id): the
- * administration, whoever it is assigned to (also archived), the teams that see it; 404 for anyone else. Rule and
- * address come from one query: a change in between cannot give the address to who no longer sees it.
+ * administration, whoever it is assigned to (also archived), the teams or the families that see it; 404 for anyone
+ * else. Rule and address come from one query: a change in between cannot give the address to who no longer sees it.
  */
-export async function linkFor(
-  db: DbOrTx,
-  input: { documentId: string; user: { id: string; role: string } },
-): Promise<string> {
+export async function linkFor(db: DbOrTx, input: { documentId: string; user: Viewer }): Promise<string> {
   const { id: userId, role } = input.user
   const assigned = inArray(
     documents.id,
@@ -242,7 +272,7 @@ export async function linkFor(
       and(
         eq(documents.id, input.documentId),
         isNotNull(documents.url),
-        role === 'admin' ? undefined : or(assigned, role === 'staff' ? seenBy(db, userId) : undefined),
+        role === 'admin' ? undefined : or(assigned, visibleTo(db, input.user)),
       ),
     )
     .limit(1)

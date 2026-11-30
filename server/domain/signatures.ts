@@ -24,6 +24,7 @@ import {
   LOCALE,
   TIME_ZONE,
   VISIBLE_TEAMS,
+  VISIBLE_TO,
   type DocumentAudience,
   type DocumentCategory,
   type DocumentFormat,
@@ -1256,8 +1257,7 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
     progress: { assigned: row.assigned, signed: row.signed },
     audiences: DOCUMENT_AUDIENCES.filter(
       audience =>
-        row.audiences.includes(audience) ||
-        (audience !== 'family' && row.visibility && VISIBLE_TEAMS[row.visibility].includes(audience)),
+        row.audiences.includes(audience) || (row.visibility && VISIBLE_TO[row.visibility].includes(audience)),
     ),
     generated: row.generated,
     visibility: row.visibility,
