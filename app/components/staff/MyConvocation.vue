@@ -87,7 +87,7 @@ async function decline(reason: string | null) {
 
     <div v-if="c.message" class="max-w-prose rounded-lg bg-muted px-4 py-3">
       <p class="text-sm font-semibold text-muted">Il nostro messaggio</p>
-      <p class="whitespace-pre-line">{{ c.message }}</p>
+      <IcRichText :html="c.message" class="mt-1" />
     </div>
 
     <p v-if="c.contractTitle" class="text-sm text-muted">

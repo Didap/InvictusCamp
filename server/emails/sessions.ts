@@ -40,6 +40,15 @@ export type SessionEmailKey = Extract<AutomaticEmailKey, `session.${string}`>
 
 const FAMILY_SESSIONS_PATH = '/famiglia/sessioni'
 
+/** What the fields of a session email become for a person. */
+export function sessionValues(
+  firstName: string,
+  session: Pick<SessionEmailFacts, 'title' | 'location' | 'startDate' | 'endDate'>,
+) {
+  const date = formatDayRange(session.startDate, session.endDate, 'long')
+  return { nome: firstName, sessione: session.title, date, luogo: session.location }
+}
+
 /** The rows of a session's facts an email shows; the deadline only where an answer is expected. */
 export function sessionFacts(
   session: Omit<SessionEmailFacts, 'id' | 'responseDeadline'> & { responseDeadline?: string | null },
@@ -70,12 +79,7 @@ export function familySessionEmail(
   return automaticEmail(ctx, key, {
     to: recipient.to,
     toUserId: recipient.toUserId,
-    values: {
-      nome: recipient.firstName,
-      sessione: session.title,
-      date: formatDayRange(session.startDate, session.endDate, 'long'),
-      luogo: session.location,
-    },
+    values: sessionValues(recipient.firstName, session),
     details: sessionFacts(session, { deadline: answers }),
     actionUrl: appLink(ctx, key === 'session.feedback' ? `/famiglia/questionario/${session.id}` : FAMILY_SESSIONS_PATH),
     sessionId: session.id,

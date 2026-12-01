@@ -4,11 +4,10 @@
 // shared/utils/automatic-emails.ts.
 import type { StaffOutcomeTemplate } from '../../shared/types/staff'
 import { fillEmailFields, fillEmailNodes, type EmailTextsByKey } from '../../shared/utils/automatic-emails'
-import { formatDayRange } from '../../shared/utils/format'
 import { parseRichText, richTextHtml } from '../../shared/utils/rich-text'
-import { automaticEmail, emailTexts } from './automatic'
+import { automaticEmail, emailTexts, filledNodes } from './automatic'
 import { appLink } from './layout'
-import { sessionFacts } from './sessions'
+import { sessionFacts, sessionValues } from './sessions'
 import type { EmailContext, EmailMessage } from './types'
 
 interface Recipient {
@@ -53,6 +52,15 @@ export function staffOutcomeEmail(
   })
 }
 
+/** The message of a convocation as the person reads it in the gestionale: as in its email. */
+export function convocationMessage(
+  message: string,
+  firstName: string,
+  session: Parameters<typeof sessionValues>[1],
+): string {
+  return richTextHtml(filledNodes('staff.convocation', message, sessionValues(firstName, session)))
+}
+
 function sessionEmail(
   ctx: EmailContext,
   key: 'staff.convocation' | 'staff.convocation_cancelled' | 'staff.session_cancelled',
@@ -60,13 +68,12 @@ function sessionEmail(
   path: string,
 ): EmailMessage {
   const { session } = input
-  const dates = formatDayRange(session.startDate, session.endDate, 'long')
   const details = sessionFacts(session)
   if (input.roleName) details.push({ label: 'Ruolo', value: input.roleName })
   return automaticEmail(ctx, key, {
     to: input.to,
     toUserId: input.toUserId,
-    values: { nome: input.firstName, sessione: session.title, date: dates, luogo: session.location },
+    values: sessionValues(input.firstName, session),
     details,
     actionUrl: appLink(ctx, path),
     extra: input.message,

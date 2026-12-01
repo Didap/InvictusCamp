@@ -183,15 +183,19 @@
   & :is(p, li) {
     line-height: 1.6;
   }
-  & h2 {
+  & :is(h2, h4) {
     margin-block: 1.25rem 0.5rem;
     font-size: var(--text-xl);
     font-weight: 700;
   }
-  & h3 {
+  & :is(h3, h5) {
     margin-block: 1rem 0.5rem;
     font-size: var(--text-lg);
     font-weight: 700;
+  }
+  /* A blank line left on purpose, as in the email. */
+  & p:empty {
+    min-height: 1.6em;
   }
   & ul {
     list-style: disc;
@@ -219,5 +223,8 @@
   }
   & > :first-child {
     margin-block-start: 0;
+  }
+  & > :last-child {
+    margin-block-end: 0;
   }
 }

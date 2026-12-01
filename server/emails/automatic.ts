@@ -12,7 +12,7 @@ import {
   type EmailTexts,
   type EmailTextsByKey,
 } from '../../shared/utils/automatic-emails'
-import { linkAddresses, parseRichText, plainNodes, type RichNode } from '../../shared/utils/rich-text'
+import { linkAddresses, parseRichText, type RichNode } from '../../shared/utils/rich-text'
 import { oneLine, renderEmail } from './layout'
 import { firstWords, formattedText } from './rich-text'
 import type { EmailContext, EmailMessage } from './types'
@@ -27,7 +27,7 @@ export interface AutomaticEmailInput {
   actionUrl?: string
   /** Replaces the body for this one email, formatted too (the outcome the administration wrote when sending it). */
   body?: string
-  /** A plain text written for this one email (a convocation's message), after the body. */
+  /** Written for this one email (a convocation's message), formatted too, after the body. */
   extra?: string | null
   sessionId?: string | null
   sensitive?: boolean
@@ -39,11 +39,16 @@ export function emailTexts(texts: EmailTextsByKey | undefined, key: AutomaticEma
   return texts?.[key] ?? automaticEmailDefinition(key).defaults
 }
 
+/** A formatted text of an email: the addresses written in it become links, then its fields are filled. */
+export function filledNodes(key: AutomaticEmailKey, html: string, values: EmailFieldValues): RichNode[] {
+  return fillEmailNodes(key, linkAddresses(parseRichText(html)), values)
+}
+
 export function automaticEmail(ctx: EmailContext, key: AutomaticEmailKey, input: AutomaticEmailInput): EmailMessage {
   const texts = emailTexts(ctx.texts, key)
   const line = (text: string) => oneLine(fillEmailFields(key, text, input.values))
-  const filled = (nodes: RichNode[]) => fillEmailNodes(key, linkAddresses(nodes), input.values)
-  const body = filled([...parseRichText(input.body ?? texts.body), ...plainNodes(input.extra ?? '')])
+  const filled = (html: string) => filledNodes(key, html, input.values)
+  const body = [...filled(input.body ?? texts.body), ...filled(input.extra ?? '')]
   const actionLabel = line(texts.actionLabel)
 
   const { html, text } = renderEmail(ctx, {
@@ -53,7 +58,7 @@ export function automaticEmail(ctx: EmailContext, key: AutomaticEmailKey, input:
     body: formattedText(body),
     details: input.details,
     action: input.actionUrl && actionLabel ? { label: actionLabel, url: input.actionUrl } : undefined,
-    after: formattedText(filled(parseRichText(texts.after))),
+    after: formattedText(filled(texts.after)),
     footnote: line(texts.footnote) || undefined,
   })
   return {

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { sessionName } from '#shared/content/calendar-2027'
+import { convocationSendSchema } from '#shared/schemas/convocations'
 import type { DeliveryReport } from '#shared/types/communications'
 import type { SessionConvocation } from '#shared/types/staff'
+import { automaticEmailDefinition, emailFieldsHelp } from '#shared/utils/automatic-emails'
 import type { StaffTeam } from '#shared/utils/constants'
 import { fullName } from '#shared/utils/format'
 
@@ -17,11 +19,14 @@ const emit = defineEmits<{ sent: [] }>()
 
 const api = useApi()
 const { roleName } = useStaffLabels(() => props.team)
-const message = ref('')
+const formId = useId()
+const state = reactive({ message: '' })
+const schema = convocationSendSchema.pick({ message: true })
+const fields = automaticEmailDefinition('staff.convocation').fields
 const sending = ref(false)
 
 watch(open, value => {
-  if (value) message.value = ''
+  if (value) state.message = ''
 })
 
 const count = computed(() => props.convocations.length)
@@ -44,7 +49,7 @@ async function send() {
       body: {
         sessionId: props.sessionId,
         ids: props.convocations.map(convocation => convocation.id),
-        message: message.value.trim() || null,
+        message: state.message,
       },
     })
     const notes = [
@@ -67,9 +72,9 @@ async function send() {
 </script>
 
 <template>
-  <IcScreen v-model:open="open" :title="title" :description="description">
+  <IcScreen v-model:open="open" :values="state" :title="title" :description="description">
     <template #body>
-      <div class="space-y-5">
+      <UForm :id="formId" :schema="schema" :state="state" class="space-y-5" @submit="send">
         <div>
           <p class="text-sm font-semibold text-muted">{{ count === 1 ? 'Destinatario' : 'Destinatari' }}</p>
           <ul class="mt-1 space-y-1">
@@ -81,24 +86,31 @@ async function send() {
         </div>
         <UFormField
           label="Messaggio"
+          name="message"
           hint="Facoltativo"
-          help="Compare nella email e nel gestionale, insieme a sessione, date, luogo e ruolo."
+          :help="`Compare nella email e nel gestionale, insieme a sessione, date, luogo e ruolo. ${emailFieldsHelp('staff.convocation')}`"
         >
-          <UTextarea
-            v-model="message"
-            :rows="4"
-            :maxlength="2000"
+          <LazyIcRichEditor
+            v-model="state.message"
+            label="Messaggio"
+            :fields="fields"
             :placeholder="placeholder"
-            autoresize
-            class="w-full"
+            short
           />
         </UFormField>
-      </div>
+      </UForm>
     </template>
 
     <template #footer>
       <IcScreenCancel />
-      <UButton class="pointer-coarse:min-h-11" icon="i-lucide-send" :label="title" :loading="sending" @click="send" />
+      <UButton
+        class="pointer-coarse:min-h-11"
+        type="submit"
+        :form="formId"
+        icon="i-lucide-send"
+        :label="title"
+        :loading="sending"
+      />
     </template>
   </IcScreen>
 </template>

@@ -162,16 +162,28 @@ function trimBlocks(nodes: RichNode[]): RichNode[] {
   return first < 0 ? [] : nodes.slice(first, nodes.findLastIndex(node => !isBlank(node)) + 1)
 }
 
-function serialize(node: RichNode): string {
+function serialize(node: RichNode, shown: boolean): string {
   if ('text' in node) return escape(node.text)
   if (!isRichParent(node)) return `<${node.tag}>`
-  const inner = node.children.map(serialize).join('')
-  if (node.tag === 'a') return `<a href="${escape(node.href).replaceAll('"', '&quot;')}">${inner}</a>`
+  const inner = richTextHtml(node.children, shown)
+  if (node.tag === 'a') {
+    const newTab = shown && /^https?:/i.test(node.href) ? ' target="_blank" rel="noopener"' : ''
+    return `<a href="${escape(node.href).replaceAll('"', '&quot;')}"${newTab}>${inner}</a>`
+  }
   const start = node.start ? ` start="${node.start}"` : ''
-  return MARKS.includes(node.tag) && !inner ? '' : `<${node.tag}${start}>${inner}</${node.tag}>`
+  const tag = (shown && SHOWN_HEADINGS[node.tag]) || node.tag
+  return MARKS.includes(node.tag) && !inner ? '' : `<${tag}${start}>${inner}</${tag}>`
 }
 
-export const richTextHtml = (nodes: RichNode[]) => nodes.map(serialize).join('')
+/** Under the headings of the page around the text. */
+const SHOWN_HEADINGS: Record<string, string> = { h2: 'h4', h3: 'h5' }
+
+/** `shown`: as a page shows it, not as it is kept (shownRichText). */
+export const richTextHtml = (nodes: RichNode[], shown = false): string =>
+  nodes.map(node => serialize(node, shown)).join('')
+
+/** A formatted text for a page (IcRichText): its headings under those around it, its web links in a new tab. */
+export const shownRichText = (html: string) => richTextHtml(parseRichText(html), true)
 
 /** Any HTML as the HTML kept here; '' when it says nothing. */
 export const cleanRichText = (html: string) => richTextHtml(parseRichText(html))

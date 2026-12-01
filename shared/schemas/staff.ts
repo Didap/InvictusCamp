@@ -245,14 +245,6 @@ export const convocationAddSchema = z.object({
 })
 export type ConvocationAddInput = z.infer<typeof convocationAddSchema>
 
-/** POST /api/admin/convocations/send */
-export const convocationSendSchema = z.object({
-  sessionId: zUuid,
-  ids: z.array(zUuid).min(1, { error: 'Scegli almeno una convocazione' }).max(200),
-  message: zText(2000).nullable().optional(),
-})
-export type ConvocationSendInput = z.infer<typeof convocationSendSchema>
-
 /** PATCH /api/admin/convocations/:id: null takes the role away. */
 export const convocationRoleSchema = z.object({ role: zStaffRole.nullable() })
 
