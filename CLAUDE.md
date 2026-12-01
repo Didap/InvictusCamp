@@ -87,7 +87,8 @@ tests/unit, tests/db   vitest projects `unit` and `db`
 - **Health data** (`family_members.disability`, `.useful_info`, `.form_answers`; of the staff `staff_profiles.useful_info`,
   `.non_food_allergies`, `.other_info`, `.health_answers`): only after the explicit consent, only in the family's (or
   the person's) pages, the admin family page and the Mensa tab of a session (allergies, diets, food selectivity
-  with names, reading audited), audited on change. The admin family list shows only the ages
+  with names, reading audited), audited on change. The administration opening a certificate or a diagnosis is audited
+  too (`document.health_view`). The admin family list shows only the ages
   of the members with a condition (`hasDisability`), never the details (the type of condition is an audited
   filter, never a column); the CSV export shows neither.
 - **Resources**: a `documents` row is a PDF (`fileId`) or a link (`url`), exactly one, with who sees it
