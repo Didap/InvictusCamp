@@ -52,14 +52,8 @@ function onSubmit(event: FormSubmitEvent<ProgrammeDayNameValues>) {
         </UFormField>
       </UForm>
     </template>
-    <template #footer>
-      <UButton
-        color="neutral"
-        variant="outline"
-        label="Annulla"
-        class="pointer-coarse:min-h-11"
-        @click="open = false"
-      />
+    <template #footer="{ back }">
+      <UButton color="neutral" variant="outline" label="Annulla" class="pointer-coarse:min-h-11" @click="back" />
       <UButton
         type="submit"
         :form="formId"

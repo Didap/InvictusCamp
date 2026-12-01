@@ -114,7 +114,7 @@ inputs, badges); panels are `rounded-lg` (8px). No shadows on panels; floating l
 - **Files**: `<IcFileUpload endpoint>`, `<IcFileLink :file>`, `<IcPdfViewer src title>`.
 - **Full-screen forms**: `<IcScreen v-model:open title description>` for a form or a detail opened from a page:
   the whole window, «Indietro» at the top left (the browser's and the phone's back button do the same), slots
-  `body` and `footer`. Leaving asks first when something was typed, or when `unsaved` says so.
+  `body` and `footer`. Leaving, with «Annulla» (`back`) too, asks first when `values` changed, or something was typed, or `unsaved` says so.
 - **Confirmation**: `useConfirm()` before actions that send emails, cancel or remove; the description
   says what happens and how many people receive an email.
 - **Feedback**: `notifySuccess` / `notifyError` toasts (top right); inline `UAlert` for states that

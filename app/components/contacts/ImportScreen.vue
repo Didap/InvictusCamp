@@ -99,10 +99,11 @@ async function onImport() {
 <template>
   <IcScreen
     v-model:open="open"
+    :values="[text, file, kind, groupIds, update]"
     title="Importa un elenco"
     description="Incolla le righe o scegli un file CSV: prima di salvare vedi cosa entra. Non parte nessuna email."
   >
-    <template #body>
+    <template #body="{ back }">
       <div class="space-y-5">
         <UFormField
           label="Elenco"
@@ -214,7 +215,7 @@ async function onImport() {
         </template>
 
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
+          <UButton color="neutral" variant="outline" label="Annulla" @click="back" />
           <UButton
             icon="i-lucide-upload"
             :label="contacts.length ? `Importa ${plural(contacts.length, 'contatto', 'contatti')}` : 'Importa'"

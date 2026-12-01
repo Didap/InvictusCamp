@@ -39,7 +39,7 @@ function submit() {
 </script>
 
 <template>
-  <IcScreen v-model:open="open" :title="title" :description="description">
+  <IcScreen v-model:open="open" :values="[answer, reason]" :title="title" :description="description">
     <template v-if="$slots.description" #description><slot name="description" /></template>
     <template #body>
       <form :id="formId" class="space-y-5" @submit.prevent="submit">
@@ -49,14 +49,8 @@ function submit() {
         </UFormField>
       </form>
     </template>
-    <template #footer>
-      <UButton
-        color="neutral"
-        variant="outline"
-        label="Torna indietro"
-        class="pointer-coarse:min-h-11"
-        @click="open = false"
-      />
+    <template #footer="{ back }">
+      <UButton color="neutral" variant="outline" label="Torna indietro" class="pointer-coarse:min-h-11" @click="back" />
       <UButton
         type="submit"
         :form="formId"

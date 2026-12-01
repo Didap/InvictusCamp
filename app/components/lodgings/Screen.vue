@@ -53,10 +53,11 @@ async function onSubmit(event: FormSubmitEvent<LodgingValues>) {
 <template>
   <IcScreen
     v-model:open="open"
+    :values="state"
     :title="lodging ? 'Modifica l’alloggio' : 'Nuovo alloggio'"
     description="Vale per tutte le sessioni: le famiglie già assegnate restano dove sono."
   >
-    <template #body>
+    <template #body="{ back }">
       <UForm :schema="lodgingSchema" :state="state" class="space-y-5" @submit="onSubmit">
         <UFormField label="Località" name="location" required>
           <USelect v-model="state.location" :items="locationItems" placeholder="Scegli" class="w-full" />
@@ -97,7 +98,7 @@ async function onSubmit(event: FormSubmitEvent<LodgingValues>) {
           <UInput v-model="state.description" maxlength="300" autocomplete="off" class="w-full" />
         </UFormField>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
+          <UButton color="neutral" variant="outline" label="Annulla" @click="back" />
           <UButton type="submit" icon="i-lucide-save" label="Salva l’alloggio" :loading="saving" />
         </div>
       </UForm>

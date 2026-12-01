@@ -132,7 +132,7 @@ async function create(event: { data: z.output<typeof formSchema> }) {
       </ul>
     </template>
 
-    <IcScreen v-model:open="createOpen" title="Nuovo programma">
+    <IcScreen v-model:open="createOpen" :values="[state, from]" title="Nuovo programma">
       <template #body>
         <UForm :id="formId" :schema="formSchema" :state="state" class="space-y-6" @submit="create">
           <UFormField label="Anno" name="year" required>
@@ -141,14 +141,8 @@ async function create(event: { data: z.output<typeof formSchema> }) {
           <URadioGroup v-model="from" :items="fromItems" legend="Parti da" variant="card" />
         </UForm>
       </template>
-      <template #footer>
-        <UButton
-          color="neutral"
-          variant="outline"
-          label="Annulla"
-          class="pointer-coarse:min-h-11"
-          @click="createOpen = false"
-        />
+      <template #footer="{ back }">
+        <UButton color="neutral" variant="outline" label="Annulla" class="pointer-coarse:min-h-11" @click="back" />
         <UButton
           type="submit"
           :form="formId"

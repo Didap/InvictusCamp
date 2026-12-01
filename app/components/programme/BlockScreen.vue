@@ -59,7 +59,7 @@ function onSubmit(event: FormSubmitEvent<z.output<typeof programmeBlockSchema>>)
 </script>
 
 <template>
-  <IcScreen v-model:open="open" :title="block ? 'Modifica il blocco' : 'Nuovo blocco'">
+  <IcScreen v-model:open="open" :values="[state, day]" :title="block ? 'Modifica il blocco' : 'Nuovo blocco'">
     <template #body>
       <UForm :id="formId" :schema="programmeBlockSchema" :state="state" class="space-y-5" @submit="onSubmit">
         <UFormField label="Titolo" name="title" required>
@@ -129,14 +129,8 @@ function onSubmit(event: FormSubmitEvent<z.output<typeof programmeBlockSchema>>)
         />
       </UForm>
     </template>
-    <template #footer>
-      <UButton
-        color="neutral"
-        variant="outline"
-        label="Annulla"
-        class="pointer-coarse:min-h-11"
-        @click="open = false"
-      />
+    <template #footer="{ back }">
+      <UButton color="neutral" variant="outline" label="Annulla" class="pointer-coarse:min-h-11" @click="back" />
       <UButton
         type="submit"
         :form="formId"

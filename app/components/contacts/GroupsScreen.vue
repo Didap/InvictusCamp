@@ -62,6 +62,9 @@ async function remove(group: { id: string; name: string; count: number }) {
 }
 
 const fresh = ref('')
+watch(open, () => {
+  fresh.value = ''
+})
 async function add() {
   const name = fresh.value.trim()
   if (!name) return
@@ -75,7 +78,7 @@ async function add() {
   <!-- Each name is saved as soon as it is written. -->
   <IcScreen
     v-model:open="open"
-    :unsaved="false"
+    :unsaved="Boolean(fresh.trim())"
     title="Gruppi"
     description="Per tenere insieme i contatti: un contatto può stare in più gruppi. Un nome si salva quando esci dal campo."
   >

@@ -23,11 +23,12 @@ import { focusFirstError } from '~/utils/errors'
 // composition never goes below the cards filled in (the inputs stop at them): that person leaves by
 // removing their card.
 const api = useApi()
-const [{ data: profile }, { data: form, error: formError, refresh: refreshForm }] = await Promise.all([
-  useApiFetch<FamilyProfileDto>('/api/family/profile'),
-  // The questions and the words as the administration set them (/admin/moduli), with their revision.
-  useApiFetch<FormView>('/api/family/form'),
-])
+const [{ data: profile, refresh: refreshProfile }, { data: form, error: formError, refresh: refreshForm }] =
+  await Promise.all([
+    useApiFetch<FamilyProfileDto>('/api/family/profile'),
+    // The questions and the words as the administration set them (/admin/moduli), with their revision.
+    useApiFetch<FormView>('/api/family/form'),
+  ])
 const sections = computed(() => form.value?.sections ?? [])
 /** The words of a fixed field. */
 const words = (id: string) => formText('family', form.value?.texts, id)
@@ -77,11 +78,16 @@ function loadGuestNames() {
   guestNames.value = Object.fromEntries((profile.value?.guests ?? []).map(card => [card.id, card.firstName]))
 }
 loadGuestNames()
+/** The rows whose name was written here. */
+const written = () => guests.value.filter(({ key, card }) => guestNames.value[key] !== card?.firstName)
 /** The names to send: of those with a card only the ones changed here, or an old one would undo a correction. */
-function guestsToSend() {
-  return guests.value
-    .filter(({ key, card }) => guestNames.value[key] !== card?.firstName)
-    .map(({ key, card }) => ({ id: card?.id, firstName: guestNames.value[key] }))
+const guestsToSend = () => written().map(({ key, card }) => ({ id: card?.id, firstName: guestNames.value[key] }))
+/** The cards changed meanwhile: theirs are the rows, keeping the names written here. */
+async function reloadGuests() {
+  const names = Object.fromEntries(written().map(({ key }) => [key, guestNames.value[key]!]))
+  await refreshProfile()
+  loadGuestNames()
+  Object.assign(guestNames.value, names)
 }
 
 const { fields, typed, visible, load, answers, problems } = useFormAnswers({
@@ -177,7 +183,9 @@ async function save() {
     } else notifySuccess(title, removed || (firstTime ? undefined : 'Vediamo già i dati nuovi.'))
   } catch (error) {
     notifyError(error, 'Dati non salvati')
-    if (apiErrorData(error)?.reason === 'form_changed') await reloadQuestions()
+    const { reason, missing } = apiErrorData(error) ?? {}
+    if (reason === 'form_changed') await reloadQuestions()
+    if (reason === 'guests_changed' || missing?.includes('guests')) await reloadGuests()
   } finally {
     saving.value = false
   }

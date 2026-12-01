@@ -74,15 +74,18 @@ export default defineNuxtPlugin(async () => {
     else if (depth) go(-depth)
   }
 
-  router.beforeResolve(async (to, from) => {
-    // They go with their page.
-    if (to.path !== from.path) screens.clear()
+  // After the router's: a page left and come back to («Resta qui») gets the entries of its screens again.
+  window.addEventListener('popstate', sync)
+
+  router.beforeResolve(async () => {
     routing = true
     sync()
     await settled()
   })
-  router.afterEach((_to, _from, failure) => {
+  router.afterEach((to, from, failure) => {
     if (!failure) page = pages.state.position
+    // They go with their page.
+    if (!failure && to.path !== from.path) screens.clear()
     routing = false
     sync()
   })

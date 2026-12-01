@@ -211,10 +211,10 @@ async function saveNotes() {
         title="Modifica i dati della famiglia"
         description="Per conto della famiglia: la modifica viene registrata. Email e nome del referente sono dell’account (Utenti)."
       >
-        <template #body>
+        <template #body="{ back }">
           <FamiliesFamilyDataForm :family="family" @saved="onDataSaved">
             <template #cancel>
-              <UButton label="Annulla" color="neutral" variant="outline" @click="editOpen = false" />
+              <UButton label="Annulla" color="neutral" variant="outline" @click="back" />
             </template>
           </FamiliesFamilyDataForm>
         </template>

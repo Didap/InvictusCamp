@@ -161,7 +161,7 @@ async function submit() {
         </div>
       </div>
     </template>
-    <template #footer>
+    <template #footer="{ back }">
       <div class="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm" :class="tooMany ? 'font-semibold text-error' : 'text-muted'" aria-live="polite">
           <template v-if="tooMany">
@@ -170,7 +170,7 @@ async function submit() {
           <template v-else>{{ plural(selected.length, 'famiglia scelta', 'famiglie scelte') }}</template>
         </p>
         <div class="flex flex-wrap justify-end gap-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
+          <UButton color="neutral" variant="outline" label="Annulla" @click="back" />
           <UButton
             :label="selected.length ? `Aggiungi ${plural(selected.length, 'famiglia', 'famiglie')}` : 'Aggiungi'"
             :disabled="!selected.length || tooMany"

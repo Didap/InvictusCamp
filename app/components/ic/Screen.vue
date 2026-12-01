@@ -6,7 +6,9 @@ const props = withDefaults(
   defineProps<{
     title: string
     description?: string
-    /** Whether leaving loses something. Left out: whether something was typed since it opened. */
+    /** What is filled in: leaving asks when it is not as it was when the screen opened. Left out: when something was typed. */
+    values?: unknown
+    /** Whether leaving loses something, from a screen that knows it. */
     unsaved?: boolean
   }>(),
   { unsaved: undefined },
@@ -15,14 +17,23 @@ const open = defineModel<boolean>('open', { default: false })
 const slots = defineSlots<{
   description?(): unknown
   body?(props: { back: () => void }): unknown
-  footer?(): unknown
+  footer?(props: { back: () => void }): unknown
 }>()
 
 const typed = ref(false)
-const dirty = computed(() => open.value && (props.unsaved ?? typed.value))
+/** An emptied field is as one never filled in; of a file, only which one. */
+const snapshot = () =>
+  JSON.stringify(props.values, (_, value) =>
+    value instanceof File ? value.name : value === '' || value === null ? undefined : value,
+  )
+const opened = ref<string>()
+const changed = computed(() => (props.values === undefined ? typed.value : snapshot() !== opened.value))
+const dirty = computed(() => open.value && (props.unsaved ?? changed.value))
 const canLeave = useLeaveGuard(dirty)
 
 async function back() {
+  // A name saved when its field is left is saved by leaving the screen too.
+  if (!dirty.value && document.activeElement instanceof HTMLElement) document.activeElement.blur()
   if (await canLeave()) open.value = false
 }
 
@@ -31,6 +42,7 @@ watch(
   open,
   (value, _, onCleanup) => {
     typed.value = false
+    opened.value = snapshot()
     if (value) onCleanup($screens.open({ back, asks: () => dirty.value }))
   },
   { immediate: true },
@@ -73,7 +85,7 @@ const content = computed(() => ({
       </div>
     </template>
     <template v-if="$slots.footer" #footer>
-      <div class="mx-auto flex w-full max-w-3xl flex-wrap justify-end gap-2"><slot name="footer" /></div>
+      <div class="mx-auto flex w-full max-w-3xl flex-wrap justify-end gap-2"><slot name="footer" :back="back" /></div>
     </template>
   </UModal>
 </template>

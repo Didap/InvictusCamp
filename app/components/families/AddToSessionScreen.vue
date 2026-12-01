@@ -126,6 +126,7 @@ async function add() {
 <template>
   <IcScreen
     v-model:open="open"
+    :values="[sessionId, kind]"
     title="Aggiungi a una sessione"
     :description="`Scegli la sessione e il ruolo di ${familyName}.`"
   >
@@ -171,8 +172,8 @@ async function add() {
         </template>
       </div>
     </template>
-    <template #footer>
-      <UButton label="Annulla" color="neutral" variant="outline" @click="open = false" />
+    <template #footer="{ back }">
+      <UButton label="Annulla" color="neutral" variant="outline" @click="back" />
       <UButton
         :label="kind === 'slot' ? 'Aggiungi come titolare' : 'Aggiungi come riserva'"
         :disabled="!chosen"

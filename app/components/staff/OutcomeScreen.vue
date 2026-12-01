@@ -82,14 +82,8 @@ async function send() {
       </UForm>
     </template>
 
-    <template #footer>
-      <UButton
-        class="pointer-coarse:min-h-11"
-        color="neutral"
-        variant="outline"
-        label="Annulla"
-        @click="open = false"
-      />
+    <template #footer="{ back }">
+      <UButton class="pointer-coarse:min-h-11" color="neutral" variant="outline" label="Annulla" @click="back" />
       <UButton
         class="pointer-coarse:min-h-11"
         type="submit"

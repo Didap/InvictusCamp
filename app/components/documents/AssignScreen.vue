@@ -239,6 +239,7 @@ async function submit() {
 <template>
   <IcScreen
     v-model:open="open"
+    :values="[state.documentId, state.userIds, state.sessionId, state.dueDate]"
     title="Assegna la risorsa"
     :description="
       userIds
@@ -246,7 +247,7 @@ async function submit() {
         : 'Scegli chi deve firmarla o leggerla. Ognuno riceve un’email con il link.'
     "
   >
-    <template #body>
+    <template #body="{ back }">
       <form class="space-y-5" @submit.prevent="submit">
         <UFormField v-if="!props.documentId" label="Risorsa" :error="documentError || undefined" required>
           <USelectMenu
@@ -310,7 +311,7 @@ async function submit() {
         </p>
 
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
+          <UButton color="neutral" variant="outline" label="Annulla" @click="back" />
           <UButton
             type="submit"
             icon="i-lucide-send"

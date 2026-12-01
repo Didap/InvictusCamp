@@ -4,7 +4,7 @@ import type { ApiIssue } from '#shared/types/api'
 interface ApiErrorBody {
   message?: string
   statusMessage?: string
-  data?: { issues?: ApiIssue[]; reason?: string }
+  data?: { issues?: ApiIssue[]; reason?: string; missing?: string[] }
 }
 
 interface FetchErrorLike {

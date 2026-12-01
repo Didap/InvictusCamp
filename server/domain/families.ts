@@ -329,8 +329,19 @@ export async function saveFamilyData(
   const corrected = new Map(input.data.guests.map(guest => [guest.id, guest.firstName]))
   const guests = kept.filter(isYoungWithCondition)
   const added = input.data.guests.filter(guest => !guest.id)
+  const missing = Math.max(0, composition.youngWithCondition - guests.length)
+  // The page has names of cards that are no longer there, or adds someone whose card is already there.
+  const known = new Set(rows.filter(isYoungWithCondition).map(card => card.id))
+  if (added.length > missing || input.data.guests.some(({ id }) => id && !known.has(id))) {
+    throw createError({
+      statusCode: 409,
+      message:
+        'Nel frattempo i ragazzi e le ragazze della tua famiglia sono cambiati: ricontrolla numero e nomi e salva di nuovo.',
+      data: { reason: 'guests_changed' },
+    })
+  }
   const unnamed = guests.some(card => !card.firstName && !corrected.has(card.id))
-  if (unnamed || guests.length + added.length < composition.youngWithCondition) {
+  if (unnamed || added.length < missing) {
     throw createError({
       statusCode: 400,
       message: 'Scrivi il nome di ogni ragazzo o ragazza con patologie o disabilità',

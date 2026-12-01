@@ -520,6 +520,12 @@ describe('family data', () => {
     })
     const [named] = await db.select().from(t.familyMembers).where(eq(t.familyMembers.id, card.id))
     expect(named).toMatchObject({ firstName: 'Mattia', lastName: 'Prova' })
+    // A page left open: it adds someone whose card came meanwhile, or names a card that went away.
+    for (const guests of [[{ firstName: 'Luca' }], [{ id: crypto.randomUUID(), firstName: 'Luca' }]]) {
+      await expect(
+        saveFamilyData(db, { familyId: family.id, data: { ...data, composition: two, guests }, actor }),
+      ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'guests_changed' } })
+    }
     // The last one leaves, and an id that is not among the cards left changes nobody.
     const sara = renamed.cards.find(row => row.firstName === 'Sara')!
     const back = await saveFamilyData(db, {

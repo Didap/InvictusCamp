@@ -377,7 +377,7 @@ function answersId(): string {
 </script>
 
 <template>
-  <IcScreen v-model:open="open" :title="question ? 'Modifica la domanda' : 'Nuova domanda'">
+  <IcScreen v-model:open="open" :values="state" :title="question ? 'Modifica la domanda' : 'Nuova domanda'">
     <template #body>
       <UForm
         :id="formId"
@@ -600,7 +600,7 @@ function answersId(): string {
         </UFormField>
       </UForm>
     </template>
-    <template #footer>
+    <template #footer="{ back }">
       <div class="flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <!-- Always in sight, as it is for a question of any length. -->
         <UCheckbox
@@ -611,13 +611,7 @@ function answersId(): string {
           :description="requiredHelp"
         />
         <div class="ms-auto flex flex-wrap justify-end gap-2">
-          <UButton
-            color="neutral"
-            variant="outline"
-            label="Annulla"
-            class="pointer-coarse:min-h-11"
-            @click="open = false"
-          />
+          <UButton color="neutral" variant="outline" label="Annulla" class="pointer-coarse:min-h-11" @click="back" />
           <UButton
             type="submit"
             :form="formId"
