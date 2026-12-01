@@ -342,10 +342,11 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
                 }}
               </p>
               <p v-if="summary.unsubscribed" class="mt-1 text-sm text-muted">
-                {{ plural(summary.unsubscribed, 'contatto escluso', 'contatti esclusi') }}: non vogliono messaggi.
+                {{ plural(summary.unsubscribed, 'contatto escluso', 'contatti esclusi') }}:
+                {{ summary.unsubscribed === 1 ? 'non vuole' : 'non vogliono' }} messaggi.
               </p>
               <p v-if="unnamed" class="mt-1 text-sm text-muted">
-                {{ plural(unnamed, 'contatto', 'contatti') }} senza nome: nella loro email «Ciao {nome},» diventa
+                {{ plural(unnamed, 'contatto', 'contatti') }} senza nome: per chi non ce l’ha «Ciao {nome},» diventa
                 «Ciao,».
               </p>
               <UCollapsible v-if="summary.count" class="mt-3">
