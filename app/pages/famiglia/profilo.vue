@@ -63,12 +63,11 @@ const guestCount = computed(() => state.composition.youngWithCondition ?? 0)
  * away, and those this save adds, whose cards are born with it.
  */
 const guests = computed(() => {
-  const { kept } = cardsWithin(profile.value?.guests ?? [], guestCount.value)
-  const added = Array.from({ length: Math.max(0, guestCount.value - kept.length) }, (_, i) => ({
-    key: `new${i}`,
-    card: undefined,
+  const kept = cardsWithin(profile.value?.guests ?? [], guestCount.value)
+  return Array.from({ length: Math.max(kept.length, guestCount.value) }, (_, i) => ({
+    key: kept[i]?.id ?? `new${i}`,
+    card: kept[i],
   }))
-  return [...kept.map(card => ({ key: card.id, card })), ...added]
 })
 const guestLabel = (i: number) =>
   guests.value.length > 1 ? `${words('guestName').label} ${i + 1}` : words('guestName').label
@@ -80,11 +79,9 @@ function loadGuestNames() {
 loadGuestNames()
 /** The names to send: of those with a card only the ones changed here, or an old one would undo a correction. */
 function guestsToSend() {
-  return guests.value.flatMap(guest => {
-    const firstName = guestNames.value[guest.key]
-    if (!guest.card) return [{ firstName }]
-    return firstName === guest.card.firstName ? [] : [{ id: guest.card.id, firstName }]
-  })
+  return guests.value
+    .filter(({ key, card }) => guestNames.value[key] !== card?.firstName)
+    .map(({ key, card }) => ({ id: card?.id, firstName: guestNames.value[key] }))
 }
 
 const { fields, typed, visible, load, answers, problems } = useFormAnswers({

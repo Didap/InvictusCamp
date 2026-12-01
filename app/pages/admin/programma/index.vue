@@ -142,22 +142,20 @@ async function create(event: { data: z.output<typeof formSchema> }) {
         </UForm>
       </template>
       <template #footer>
-        <div class="flex w-full flex-wrap justify-end gap-2">
-          <UButton
-            color="neutral"
-            variant="outline"
-            label="Annulla"
-            class="pointer-coarse:min-h-11"
-            @click="createOpen = false"
-          />
-          <UButton
-            type="submit"
-            :form="formId"
-            label="Crea il programma"
-            :loading="creating"
-            class="pointer-coarse:min-h-11"
-          />
-        </div>
+        <UButton
+          color="neutral"
+          variant="outline"
+          label="Annulla"
+          class="pointer-coarse:min-h-11"
+          @click="createOpen = false"
+        />
+        <UButton
+          type="submit"
+          :form="formId"
+          label="Crea il programma"
+          :loading="creating"
+          class="pointer-coarse:min-h-11"
+        />
       </template>
     </IcScreen>
   </IcPage>

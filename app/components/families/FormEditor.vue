@@ -319,7 +319,7 @@ const editing = ref<{ sectionIndex: number; index: number; question: FormQuestio
   index: 0,
   question: null,
 })
-const modalSources = computed(() => questionSources(editing.value.sectionIndex, editing.value.index))
+const editingSources = computed(() => questionSources(editing.value.sectionIndex, editing.value.index))
 
 function editQuestion(sectionIndex: number, index: number) {
   editing.value = { sectionIndex, index, question: draft.value[sectionIndex]!.questions[index]! }
@@ -797,7 +797,7 @@ function tried() {
       :form-key="form.key"
       :question="editing.question"
       :saved="editing.question ? savedOf(editing.question.id) : null"
-      :sources="modalSources"
+      :sources="editingSources"
       :preset="editing.preset"
       :reserved="isReserved(draft[editing.sectionIndex])"
       @submit="applyQuestion"

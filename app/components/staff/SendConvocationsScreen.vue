@@ -97,16 +97,14 @@ async function send() {
     </template>
 
     <template #footer>
-      <div class="flex w-full flex-wrap justify-end gap-2">
-        <UButton
-          class="pointer-coarse:min-h-11"
-          color="neutral"
-          variant="outline"
-          label="Annulla"
-          @click="open = false"
-        />
-        <UButton class="pointer-coarse:min-h-11" icon="i-lucide-send" :label="title" :loading="sending" @click="send" />
-      </div>
+      <UButton
+        class="pointer-coarse:min-h-11"
+        color="neutral"
+        variant="outline"
+        label="Annulla"
+        @click="open = false"
+      />
+      <UButton class="pointer-coarse:min-h-11" icon="i-lucide-send" :label="title" :loading="sending" @click="send" />
     </template>
   </IcScreen>
 </template>

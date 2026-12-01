@@ -1,7 +1,7 @@
 import type { ContactGroupItem } from '#shared/types/contacts'
 
 /**
- * The groups of the «Anagrafica» (spec 3.16): one request shared by the page and its modals, refreshed after a
+ * The groups of the «Anagrafica» (spec 3.16): one request shared by the page and its screens, refreshed after a
  * change. `create` adds a group from a picker and returns its id.
  */
 export function useContactGroups() {

@@ -15,22 +15,15 @@ const open = defineModel<boolean>('open', { default: false })
 const slots = defineSlots<{
   description?(): unknown
   body?(props: { back: () => void }): unknown
-  footer?(props: { back: () => void }): unknown
+  footer?(): unknown
 }>()
 
 const typed = ref(false)
 const dirty = computed(() => open.value && (props.unsaved ?? typed.value))
 const canLeave = useLeaveGuard(dirty)
 
-let asking = false
 async function back() {
-  if (asking) return
-  asking = true
-  try {
-    if (await canLeave()) open.value = false
-  } finally {
-    asking = false
-  }
+  if (await canLeave()) open.value = false
 }
 
 const { $screens } = useNuxtApp()
@@ -46,14 +39,7 @@ watch(
 const descriptionId = useId()
 const content = computed(() => ({
   ...(props.description || slots.description ? { 'aria-describedby': descriptionId } : {}),
-  onEscapeKeyDown(event: Event) {
-    event.preventDefault()
-    back()
-  },
-  // Only a toast is outside of it.
-  onInteractOutside(event: Event) {
-    event.preventDefault()
-  },
+  onEscapeKeyDown: back,
 }))
 </script>
 
@@ -63,17 +49,18 @@ const content = computed(() => ({
     fullscreen
     :title="title"
     :close="false"
+    :dismissible="false"
     :content="content"
     :ui="{ header: 'gap-3', title: 'text-xl font-bold', body: 'sm:py-8' }"
   >
-    <!-- Not the built-in close: it would close at once, without asking. -->
+    <!-- Not the built-in close, Esc or click outside (a toast): they would close at once, without asking. -->
     <template #actions>
       <UButton
         icon="i-lucide-arrow-left"
         label="Indietro"
         color="neutral"
         variant="ghost"
-        class="order-first self-start pointer-coarse:min-h-11"
+        class="order-first self-start"
         @click="back"
       />
     </template>
@@ -86,7 +73,7 @@ const content = computed(() => ({
       </div>
     </template>
     <template v-if="$slots.footer" #footer>
-      <div class="mx-auto w-full max-w-3xl"><slot name="footer" :back="back" /></div>
+      <div class="mx-auto flex w-full max-w-3xl flex-wrap justify-end gap-2"><slot name="footer" /></div>
     </template>
   </UModal>
 </template>

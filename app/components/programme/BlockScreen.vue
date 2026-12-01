@@ -130,21 +130,19 @@ function onSubmit(event: FormSubmitEvent<z.output<typeof programmeBlockSchema>>)
       </UForm>
     </template>
     <template #footer>
-      <div class="flex w-full flex-wrap justify-end gap-2">
-        <UButton
-          color="neutral"
-          variant="outline"
-          label="Annulla"
-          class="pointer-coarse:min-h-11"
-          @click="open = false"
-        />
-        <UButton
-          type="submit"
-          :form="formId"
-          :label="block ? 'Applica' : 'Aggiungi il blocco'"
-          class="pointer-coarse:min-h-11"
-        />
-      </div>
+      <UButton
+        color="neutral"
+        variant="outline"
+        label="Annulla"
+        class="pointer-coarse:min-h-11"
+        @click="open = false"
+      />
+      <UButton
+        type="submit"
+        :form="formId"
+        :label="block ? 'Applica' : 'Aggiungi il blocco'"
+        class="pointer-coarse:min-h-11"
+      />
     </template>
   </IcScreen>
 </template>

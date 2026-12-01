@@ -46,18 +46,11 @@ async function accept() {
 }
 
 const declineOpen = ref(false)
-const reason = ref('')
 const declining = ref(false)
-watch(declineOpen, value => {
-  if (value) reason.value = ''
-})
-async function decline() {
+async function decline(reason: string | null) {
   declining.value = true
   try {
-    await api(`/api/staff/convocations/${c.value.id}/decline`, {
-      method: 'POST',
-      body: { reason: reason.value.trim() || null },
-    })
+    await api(`/api/staff/convocations/${c.value.id}/decline`, { method: 'POST', body: { reason } })
     notifySuccess('Convocazione rifiutata', 'Grazie per averci avvisato.')
     declineOpen.value = false
     emit('changed')
@@ -123,34 +116,15 @@ async function decline() {
       Il tuo profilo non è attivo: <IcContactLine as="span" lead="per rispondere" />
     </p>
 
-    <IcScreen
+    <SessionsAnswerScreen
       v-model:open="declineOpen"
       title="Rifiuti la convocazione?"
       :description="`«${c.session.title}», ${dates}. Se vuoi, scrivici il motivo.`"
-    >
-      <template #body>
-        <UFormField label="Motivo" hint="Facoltativo" help="Lo leggono solo gli organizzatori del camp.">
-          <UTextarea v-model="reason" :rows="3" :maxlength="500" autoresize class="w-full" />
-        </UFormField>
-      </template>
-      <template #footer>
-        <div class="flex w-full flex-wrap justify-end gap-2">
-          <UButton
-            class="pointer-coarse:min-h-11"
-            color="neutral"
-            variant="outline"
-            label="Torna indietro"
-            @click="declineOpen = false"
-          />
-          <UButton
-            class="pointer-coarse:min-h-11"
-            color="error"
-            label="Rifiuta la convocazione"
-            :loading="declining"
-            @click="decline"
-          />
-        </div>
-      </template>
-    </IcScreen>
+      :answers="['declined']"
+      submit-label="Rifiuta la convocazione"
+      reason-help="Lo leggono solo gli organizzatori del camp."
+      :loading="declining"
+      @submit="decline($event.reason)"
+    />
   </article>
 </template>

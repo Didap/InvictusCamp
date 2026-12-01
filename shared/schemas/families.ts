@@ -114,13 +114,11 @@ export function countCards(cards: { kind: MemberKind; hasDisability: boolean }[]
   return counts
 }
 
-/** The cards of a group (in order) when the form says `count`: a lower number takes away the last ones not filled in. */
-export function cardsWithin<T extends { filled: boolean }>(cards: readonly T[], count: number) {
-  const removed = cards
-    .filter(card => !card.filled)
-    .reverse()
-    .slice(0, Math.max(0, cards.length - count))
-  return { kept: cards.filter(card => !removed.includes(card)), removed }
+/** The cards of a group (in order) left when the form says `count`: a lower number takes away the last ones not filled in. */
+export function cardsWithin<T extends { filled: boolean }>(cards: readonly T[], count: number): T[] {
+  const excess = cards.length - count
+  const removed = excess > 0 ? cards.filter(card => !card.filled).slice(-excess) : []
+  return cards.filter(card => !removed.includes(card))
 }
 
 /**

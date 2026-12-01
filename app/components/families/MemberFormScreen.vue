@@ -86,7 +86,7 @@ watch(open, value => {
   load(written)
   opened.value = held()
 })
-const dirty = computed(() => open.value && held() !== opened.value)
+const dirty = computed(() => held() !== opened.value)
 
 const { options } = useEnums()
 const relationships = options('memberRelationship')

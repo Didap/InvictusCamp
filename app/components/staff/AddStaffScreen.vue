@@ -130,23 +130,21 @@ async function add() {
     </template>
 
     <template #footer>
-      <div class="flex w-full flex-wrap items-center justify-end gap-2">
-        <UButton
-          class="pointer-coarse:min-h-11"
-          color="neutral"
-          variant="outline"
-          label="Annulla"
-          @click="open = false"
-        />
-        <UButton
-          class="pointer-coarse:min-h-11"
-          icon="i-lucide-user-plus"
-          :label="count === 1 ? 'Aggiungi una persona' : `Aggiungi ${count} persone`"
-          :disabled="!count"
-          :loading="saving"
-          @click="add"
-        />
-      </div>
+      <UButton
+        class="pointer-coarse:min-h-11"
+        color="neutral"
+        variant="outline"
+        label="Annulla"
+        @click="open = false"
+      />
+      <UButton
+        class="pointer-coarse:min-h-11"
+        icon="i-lucide-user-plus"
+        :label="count === 1 ? 'Aggiungi una persona' : `Aggiungi ${count} persone`"
+        :disabled="!count"
+        :loading="saving"
+        @click="add"
+      />
     </template>
   </IcScreen>
 </template>

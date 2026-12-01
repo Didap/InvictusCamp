@@ -172,15 +172,13 @@ async function add() {
       </div>
     </template>
     <template #footer>
-      <div class="flex w-full flex-wrap justify-end gap-2">
-        <UButton label="Annulla" color="neutral" variant="outline" @click="open = false" />
-        <UButton
-          :label="kind === 'slot' ? 'Aggiungi come titolare' : 'Aggiungi come riserva'"
-          :disabled="!chosen"
-          :loading="saving"
-          @click="add"
-        />
-      </div>
+      <UButton label="Annulla" color="neutral" variant="outline" @click="open = false" />
+      <UButton
+        :label="kind === 'slot' ? 'Aggiungi come titolare' : 'Aggiungi come riserva'"
+        :disabled="!chosen"
+        :loading="saving"
+        @click="add"
+      />
     </template>
   </IcScreen>
 </template>

@@ -83,23 +83,21 @@ async function send() {
     </template>
 
     <template #footer>
-      <div class="flex w-full flex-wrap justify-end gap-2">
-        <UButton
-          class="pointer-coarse:min-h-11"
-          color="neutral"
-          variant="outline"
-          label="Annulla"
-          @click="open = false"
-        />
-        <UButton
-          class="pointer-coarse:min-h-11"
-          type="submit"
-          :form="formId"
-          icon="i-lucide-send"
-          label="Invia l’email"
-          :loading="sending"
-        />
-      </div>
+      <UButton
+        class="pointer-coarse:min-h-11"
+        color="neutral"
+        variant="outline"
+        label="Annulla"
+        @click="open = false"
+      />
+      <UButton
+        class="pointer-coarse:min-h-11"
+        type="submit"
+        :form="formId"
+        icon="i-lucide-send"
+        label="Invia l’email"
+        :loading="sending"
+      />
     </template>
   </IcScreen>
 </template>

@@ -21,70 +21,54 @@ export default defineNuxtPlugin(async () => {
   const router = useRouter()
   const pages = router.options.history
   const { history } = window
-  const screens: Screen[] = []
-  /** The confirmations open over them: the back button says no to those first. */
-  const dialogs: (() => void)[] = []
+  const screens = new Set<Screen>()
+  /** The confirmations (useConfirm): the back button says no to one open over a screen. */
+  const { overlays, close } = useOverlay()
 
   /** The entry of the page shown, as the router numbers them. */
   let page = pages.state.position
   /** The router is about to move: the entries of the screens go. */
   let routing = false
-  /** A move of ours through the history, until the browser has arrived. */
-  let move: { arrived: Promise<void>; end: () => void } | undefined
+  /** A move of ours through the history, until the browser arrives: one that stays where it is must not hold the router. */
+  const moving = refAutoReset(false, 1000)
 
   const depthOf = (state: HistoryState) => state?.screens ?? 0
   /** The entry is the page's or one of its screens', and the router is not on its way to another. */
   const isHere = (state: HistoryState) => state?.position === page && pages.state.position === page
 
   function go(delta: number) {
-    let end = () => {}
-    const arrived = new Promise<void>(resolve => (end = resolve))
-    const started = { arrived, end }
-    move = started
+    moving.value = true
     history.go(delta)
-    // A browser that does not move must not hold the router.
-    setTimeout(() => move === started && arrive(), 1000)
   }
-  function arrive() {
-    move?.end()
-    move = undefined
-  }
-
   async function settled() {
-    while (move) await move.arrived
+    while (moving.value) await until(moving).toBe(false)
   }
 
   /** Brings the history to the screens open now, an entry each. */
   function sync() {
-    if (move || !isHere(history.state)) return
+    if (moving.value || !isHere(history.state)) return
     const depth = depthOf(history.state)
-    const wanted = routing ? 0 : screens.length
+    const wanted = routing ? 0 : screens.size
     if (depth > wanted) go(wanted - depth)
     for (let i = depth; i < wanted; i++) history.pushState({ ...history.state, screens: i + 1 }, '')
   }
 
   function closeTop(depth: number) {
-    const dialog = dialogs.at(-1)
-    const top = screens.at(-1)!
-    if (dialog || top.asks()) {
-      // Still open until the answer: its entry comes back.
-      go(screens.length - depth)
-      if (dialog) dialog()
-      else top.back()
-    } else {
-      screens.pop()
-      top.back()
-      sync()
-    }
+    const dialog = overlays.findLast(overlay => overlay.isOpen)
+    const top = [...screens].at(-1)!
+    // Still open until the answer: its entry comes back.
+    if (dialog || top.asks()) go(screens.size - depth)
+    if (dialog) close(dialog.id, false)
+    else top.back()
   }
 
   onPopstate = event => {
-    const ours = Boolean(move)
-    arrive()
+    const ours = moving.value
+    moving.value = false
     const depth = depthOf(event.state)
     const here = isHere(event.state)
     if (here || depth) event.stopImmediatePropagation()
-    if (here && !ours && depth < screens.length) closeTop(depth)
+    if (here && !ours && depth < screens.size) closeTop(depth)
     else if (here) sync()
     // The entry of a screen closed long ago: its page is underneath.
     else if (depth) go(-depth)
@@ -92,7 +76,7 @@ export default defineNuxtPlugin(async () => {
 
   router.beforeResolve(async (to, from) => {
     // They go with their page.
-    if (to.path !== from.path) screens.length = 0
+    if (to.path !== from.path) screens.clear()
     routing = true
     sync()
     await settled()
@@ -114,22 +98,14 @@ export default defineNuxtPlugin(async () => {
     pages.replace(pages.location)
   }
 
-  function add<T>(list: T[], item: T) {
-    list.push(item)
+  /** A screen opened; the function returned says it closed. */
+  function open(screen: Screen) {
+    screens.add(screen)
     sync()
     return () => {
-      if (list.includes(item)) list.splice(list.indexOf(item), 1)
+      screens.delete(screen)
       sync()
     }
   }
-  return {
-    provide: {
-      screens: {
-        /** A screen opened; the function returned says it closed. */
-        open: (screen: Screen) => add(screens, screen),
-        /** The same for a confirmation over it, which `dismiss` answers with a no. */
-        openDialog: (dismiss: () => void) => add(dialogs, dismiss),
-      },
-    },
-  }
+  return { provide: { screens: { open } } }
 })

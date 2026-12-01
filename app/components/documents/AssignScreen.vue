@@ -11,7 +11,7 @@ import { formatDayRange, plural } from '#shared/utils/format'
 const props = defineProps<{
   documentId?: string
   userIds?: string[]
-  /** Who `userIds` are, for the sentence of the dialog. */
+  /** Who `userIds` are, for the sentence of the screen. */
   peopleLabel?: string
   sessionId?: string
 }>()

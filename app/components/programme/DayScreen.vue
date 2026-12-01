@@ -53,21 +53,19 @@ function onSubmit(event: FormSubmitEvent<ProgrammeDayNameValues>) {
       </UForm>
     </template>
     <template #footer>
-      <div class="flex w-full flex-wrap justify-end gap-2">
-        <UButton
-          color="neutral"
-          variant="outline"
-          label="Annulla"
-          class="pointer-coarse:min-h-11"
-          @click="open = false"
-        />
-        <UButton
-          type="submit"
-          :form="formId"
-          :label="day ? 'Applica' : 'Aggiungi il giorno'"
-          class="pointer-coarse:min-h-11"
-        />
-      </div>
+      <UButton
+        color="neutral"
+        variant="outline"
+        label="Annulla"
+        class="pointer-coarse:min-h-11"
+        @click="open = false"
+      />
+      <UButton
+        type="submit"
+        :form="formId"
+        :label="day ? 'Applica' : 'Aggiungi il giorno'"
+        class="pointer-coarse:min-h-11"
+      />
     </template>
   </IcScreen>
 </template>

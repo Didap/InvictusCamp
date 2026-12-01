@@ -159,10 +159,8 @@ async function remove(option: TrainingOptionDto) {
         </UForm>
       </template>
       <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <UButton label="Annulla" color="neutral" variant="ghost" @click="open = false" />
-          <UButton type="submit" form="training-form" label="Salva" :loading="saving" />
-        </div>
+        <UButton label="Annulla" color="neutral" variant="ghost" @click="open = false" />
+        <UButton type="submit" form="training-form" label="Salva" :loading="saving" />
       </template>
     </IcScreen>
   </IcPage>

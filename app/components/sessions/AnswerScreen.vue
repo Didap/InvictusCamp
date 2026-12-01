@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The answer to an invitation: recorded by the administration after a phone call (Conferma or Rinuncia)
-// or given by the family when it gives up its place (Rinuncia, with an optional reason). A decline frees
-// the place, so its button is red and never looks like Conferma. Slot `description`: richer text than the prop.
+// or given by the family when it gives up its place (Rinuncia, with an optional reason); also the refusal of a
+// convocation (staff/MyConvocation). A decline frees the place, so its button is red and never looks like Conferma. Slot `description`: richer text than the prop.
 type Answer = 'confirmed' | 'declined'
 
 const props = defineProps<{
@@ -50,23 +50,21 @@ function submit() {
       </form>
     </template>
     <template #footer>
-      <div class="flex w-full flex-wrap justify-end gap-2">
-        <UButton
-          color="neutral"
-          variant="outline"
-          label="Torna indietro"
-          class="pointer-coarse:min-h-11"
-          @click="open = false"
-        />
-        <UButton
-          type="submit"
-          :form="formId"
-          :color="answer === 'declined' ? 'error' : 'primary'"
-          :label="submitLabel"
-          :loading="loading"
-          class="pointer-coarse:min-h-11"
-        />
-      </div>
+      <UButton
+        color="neutral"
+        variant="outline"
+        label="Torna indietro"
+        class="pointer-coarse:min-h-11"
+        @click="open = false"
+      />
+      <UButton
+        type="submit"
+        :form="formId"
+        :color="answer === 'declined' ? 'error' : 'primary'"
+        :label="submitLabel"
+        :loading="loading"
+        class="pointer-coarse:min-h-11"
+      />
     </template>
   </IcScreen>
 </template>
