@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
+import { AUDIENCE_CONTACTS_MAX } from '#shared/schemas/communications'
 import type { ContactBulkInput, ContactFilter } from '#shared/schemas/contacts'
 import type { Paginated } from '#shared/types/api'
 import type { ContactListItem } from '#shared/types/contacts'
 import type { ConfirmOptions } from '~/composables/useConfirm'
-import { type ContactKind, enumLabel } from '#shared/utils/constants'
+import { CONTACT_KINDS, type ContactKind, enumLabel } from '#shared/utils/constants'
 import { fullName, plural } from '#shared/utils/format'
 
 // The «Anagrafica» (docs/spec.md 3.16): every person the camp keeps in touch with, with an account or without.
 // Search, filter by type and group, add one by hand or import a pasted list, put many in a group at once
-// (the ones ticked, or every one the filters find), export the CSV for a mailing list.
+// (the ones ticked, or every one the filters find), write to them, export the CSV for a mailing list.
 const PAGE_SIZE = 50
 const route = useRoute()
 const router = useRouter()
@@ -130,6 +131,32 @@ async function runBulk(action: BulkAction, done: (count: number) => string, ask?
   }
 }
 
+/**
+ * The composer on the selection: the ticked contacts or, with every one found, the type or the group of the
+ * filters. Null when the message has no way to say who they are (a search, more filters): a group does.
+ */
+const writeTo = computed(() => {
+  const path = '/admin/comunicazioni/nuova'
+  if (!allFound.value) {
+    return selected.value.size <= AUDIENCE_CONTACTS_MAX
+      ? { path, query: { contactIds: [...selected.value].join(',') } }
+      : null
+  }
+  const { q: text, kind: type, group: id } = filter.value
+  if (type && !text && !id) return { path, query: { kinds: type } }
+  if (id && id !== 'none' && !text && !type) return { path, query: { groupIds: id } }
+  return filtered.value ? null : { path, query: { kinds: CONTACT_KINDS.join(',') } }
+})
+function writeToSelection() {
+  if (writeTo.value) return navigateTo(writeTo.value)
+  useToast().add({
+    title: 'Mettili prima in un gruppo',
+    description: 'Con «Aggiungi a un gruppo» li tieni insieme, poi scrivi al gruppo.',
+    color: 'info',
+    icon: 'i-lucide-folder-plus',
+  })
+}
+
 function addToGroup(groupId: string) {
   const name = groupName(groupId)
   return runBulk({ action: 'add_to_group', groupId }, count =>
@@ -206,7 +233,15 @@ const kindChoices = options('contactKind').map(option => ({
   onSelect: () => setKind(option.value as ContactKind),
 }))
 const rowActions = (contact: ContactListItem): DropdownMenuItem[][] => [
-  [{ label: 'Modifica', icon: 'i-lucide-pencil', onSelect: () => openContact(contact) }],
+  [
+    { label: 'Modifica', icon: 'i-lucide-pencil', onSelect: () => openContact(contact) },
+    {
+      label: 'Scrivi un messaggio',
+      icon: 'i-lucide-pen-line',
+      disabled: contact.unsubscribed,
+      to: { path: '/admin/comunicazioni/nuova', query: { contactIds: contact.id } },
+    },
+  ],
   [{ label: 'Elimina', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => deleteOne(contact) }],
 ]
 const groupsOf = (contact: ContactListItem) => contact.groupIds.flatMap(id => groupName(id) ?? [])
@@ -290,6 +325,7 @@ const columns: TableColumn<ContactListItem>[] = [
         {{ selectionLabel }} {{ selectedCount === 1 ? 'selezionato' : 'selezionati' }}
       </p>
       <UButton color="neutral" variant="link" label="Annulla la selezione" class="me-auto" @click="clearSelection" />
+      <UButton icon="i-lucide-pen-line" color="neutral" variant="outline" label="Scrivi" @click="writeToSelection" />
       <UDropdownMenu :items="addItems">
         <UButton icon="i-lucide-folder-plus" color="neutral" variant="outline" label="Aggiungi a un gruppo" />
       </UDropdownMenu>
@@ -366,6 +402,14 @@ const columns: TableColumn<ContactListItem>[] = [
         <template #person-cell="{ row }">
           <p class="font-semibold text-highlighted">{{ nameOf(row.original) }}</p>
           <p v-if="fullName(row.original)" class="text-muted">{{ row.original.email }}</p>
+          <UBadge
+            v-if="row.original.unsubscribed"
+            label="Non vuole messaggi"
+            icon="i-lucide-bell-off"
+            color="warning"
+            variant="subtle"
+            class="mt-1"
+          />
         </template>
         <template #kind-cell="{ row }">
           <IcStatusBadge kind="contactKind" :value="row.original.kind" />
@@ -415,6 +459,13 @@ const columns: TableColumn<ContactListItem>[] = [
               <div class="mt-2 flex flex-wrap gap-2">
                 <IcStatusBadge kind="contactKind" :value="contact.kind" />
                 <IcStatusBadge v-if="contact.accountRole" kind="userRole" :value="contact.accountRole" />
+                <UBadge
+                  v-if="contact.unsubscribed"
+                  label="Non vuole messaggi"
+                  icon="i-lucide-bell-off"
+                  color="warning"
+                  variant="subtle"
+                />
                 <UBadge v-for="name in groupsOf(contact)" :key="name" :label="name" color="neutral" variant="subtle" />
               </div>
             </div>

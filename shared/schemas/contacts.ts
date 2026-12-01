@@ -1,7 +1,7 @@
 // The «Anagrafica» (docs/spec.md 3.16): contacts, their groups, the bulk import and the bulk actions.
 import { z } from 'zod'
 import { CONTACT_KINDS } from '../utils/constants'
-import { zEmail, zListQuery, zOptional, zRequiredText, zText, zUuid } from './common'
+import { zEmail, zIdList, zListQuery, zOptional, zRequiredText, zText, zUuid } from './common'
 
 /** A name can be missing: many lists hold only the address. */
 const zContactName = zText(100)
@@ -17,6 +17,8 @@ export const contactInputSchema = z.object({
   lastName: zContactName,
   email: zEmail,
   groupIds: zGroupIds,
+  /** Asked for no more messages. */
+  unsubscribed: z.boolean(),
 })
 export type ContactInput = z.infer<typeof contactInputSchema>
 
@@ -28,7 +30,8 @@ export const contactFilterSchema = z.object({
 })
 export type ContactFilter = z.infer<typeof contactFilterSchema>
 
-export const contactListQuery = zListQuery.extend(contactFilterSchema.shape)
+/** `ids`: those contacts only, e.g. to name the ones a message was written for. */
+export const contactListQuery = zListQuery.extend(contactFilterSchema.shape).extend({ ids: zOptional(zIdList) })
 export type ContactListQuery = z.infer<typeof contactListQuery>
 
 export const contactImportSchema = z.object({

@@ -1,7 +1,7 @@
 // Accounts managed by the administration (/admin/utenti, docs/spec.md 3.1).
 import { z } from 'zod'
 import { USER_ROLES, USER_STATUSES } from '../utils/constants'
-import { zEmail, zListQuery, zOptional, zPersonName, zPhone, zText } from './common'
+import { zEmail, zIdList, zListQuery, zOptional, zPersonName, zPhone, zText } from './common'
 
 /** Who starts a staff account invited by the administration: to apply, or already approved. */
 export const INVITE_STAFF_STATUSES = ['registered', 'approved'] as const
@@ -30,13 +30,7 @@ export const userListQuery = zListQuery.extend({
   sort: zOptional(z.enum(USER_LIST_SORTS)),
   order: zOptional(z.enum(['asc', 'desc'])),
   /** Comma-separated ids: the composer asks for the names of the people it was opened with. */
-  ids: zOptional(
-    z
-      .string()
-      .max(40 * 200)
-      .transform(value => value.split(',').filter(Boolean))
-      .pipe(z.array(z.uuid()).max(200)),
-  ),
+  ids: zOptional(zIdList),
   pageSize: z.coerce.number().int().min(1).max(200).default(25),
 })
 export type UserListQuery = z.infer<typeof userListQuery>

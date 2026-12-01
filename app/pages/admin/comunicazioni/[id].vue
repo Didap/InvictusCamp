@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
+import { AUDIENCE_CONTACTS_MAX } from '#shared/schemas/communications'
 import type { CommunicationDetail, CommunicationRecipient } from '#shared/types/communications'
 import { EMAIL_STATUSES } from '#shared/utils/constants'
 import { formatDateTime, plural } from '#shared/utils/format'
@@ -30,8 +31,11 @@ const details = computed(() =>
 
 /** The composer with these people chosen (at most 200: the composer loads their names by id). */
 function writeTo(recipients: CommunicationRecipient[]) {
-  const ids = [...new Set(recipients.flatMap(r => (r.userId ? [r.userId] : [])))]
-  return ids.length && ids.length <= 200 ? `/admin/comunicazioni/nuova?userIds=${ids.join(',')}` : null
+  const key = data.value?.audience.type === 'contacts' ? 'contactId' : 'userId'
+  const ids = [...new Set(recipients.flatMap(r => r[key] ?? []))]
+  return ids.length && ids.length <= AUDIENCE_CONTACTS_MAX
+    ? `/admin/comunicazioni/nuova?${key}s=${ids.join(',')}`
+    : null
 }
 const writeAgain = computed(() => (data.value ? writeTo(data.value.recipients) : null))
 const writeFailed = computed(() =>

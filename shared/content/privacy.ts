@@ -23,7 +23,7 @@ interface PrivacySection {
   blocks: PrivacyBlock[]
 }
 
-export const PRIVACY_UPDATED = '2026-11-30'
+export const PRIVACY_UPDATED = '2026-12-01'
 
 /** Who decides why and how the data is used, and where to write: as invictuscamp.it says it (30/11/2026). */
 const CONTROLLER = {
@@ -206,7 +206,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         details: [
           {
             label: 'Anagrafica',
-            text: 'Nome, cognome, email, tipo di contatto (per esempio famiglia, staff, sostenitore, ente) e gruppi di cui fa parte.',
+            text: 'Nome, cognome, email, tipo di contatto (per esempio famiglia, staff, sostenitore, ente), gruppi di cui fa parte e, se non vuoi ricevere messaggi, da quando.',
           },
         ],
       },
@@ -235,7 +235,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           'per i componenti di una famiglia, da chi ha aperto l’account;',
           'da chi organizza il camp, per esempio quando crea un account con un invito, corregge un dato, registra una risposta data al telefono, assegna un ruolo, un alloggio o un gruppo, o scrive una nota;',
           'per i voti alle attività, dalle famiglie che rispondono al questionario;',
-          'per i contatti, dagli elenchi raccolti agli eventi e negli anni passati.',
+          'per i contatti, dagli elenchi raccolti agli eventi e negli anni passati, e dagli account delle famiglie, dello staff e del v-team.',
         ],
       },
       {
@@ -297,7 +297,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Contatti',
-            text: 'Tenere un elenco di chi segue il camp e restare in contatto. Da questo elenco il gestionale non manda newsletter; le comunicazioni promozionali si mandano solo con il consenso, che si può ritirare quando si vuole.',
+            text: 'Tenere un elenco di chi segue il camp e scrivergli per restare in contatto. In fondo a ogni messaggio c’è il link per non riceverne più. Le comunicazioni promozionali si mandano solo con il consenso, che si può ritirare quando si vuole.',
             basis:
               'interesse legittimo a restare in contatto con chi segue il camp (art. 6, par. 1, lett. f); consenso per le promozioni (lett. a)',
           },
@@ -562,7 +562,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         details: [
           {
             label: 'Diritto di opporti',
-            text: 'Puoi opporti in ogni momento, per motivi legati alla tua situazione, all’uso dei dati che in «Perché li usiamo» si basa sull’interesse legittimo (art. 21). Alle comunicazioni promozionali puoi opporti sempre, senza spiegare perché.',
+            text: 'Puoi opporti in ogni momento, per motivi legati alla tua situazione, all’uso dei dati che in «Perché li usiamo» si basa sull’interesse legittimo (art. 21). Alle comunicazioni promozionali, e ai messaggi che mandiamo ai contatti del camp, puoi opporti sempre, senza spiegare perché: basta il link in fondo all’email.',
           },
         ],
       },

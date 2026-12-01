@@ -2,6 +2,7 @@ import { and, eq, ne, sql } from 'drizzle-orm'
 import { acceptInviteSchema } from '#shared/schemas/auth'
 import { familyNameOf } from '#shared/utils/format'
 import { ROLE_HOME } from '#shared/utils/routes'
+import { enterRegistry } from '../../domain/contacts'
 import { consumeToken } from '../../domain/tokens'
 
 /** The invited user chooses a password: the account becomes active and signs in. */
@@ -38,6 +39,7 @@ export default defineEventHandler(async event => {
     if (user.role === 'staff') {
       await tx.insert(tables.staffProfiles).values({ userId: user.id, status: 'registered' }).onConflictDoNothing()
     }
+    await enterRegistry(tx, [user.id])
     return user
   })
   await audit(event, { actorUserId: user.id, action: 'user.accept_invite', entityType: 'user', entityId: user.id })

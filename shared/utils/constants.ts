@@ -179,6 +179,8 @@ export const EMAIL_DAILY_LIMIT = 100
 export const EMAIL_ACCESS_RESERVE = 20
 /** Ordinary emails leave up to here; over it they wait in the queue. */
 export const EMAIL_ORDINARY_LIMIT = EMAIL_DAILY_LIMIT - EMAIL_ACCESS_RESERVE
+/** The messages to the contacts of the «Anagrafica» stop here by day, so a long list never holds up the others. */
+export const EMAIL_MAILING_LIMIT = 50
 /** The queue leaves between these hours, plus one last round at 23:59. */
 export const EMAIL_QUEUE_START_HOUR = 8
 export const EMAIL_QUEUE_END_HOUR = 20

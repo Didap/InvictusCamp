@@ -1,5 +1,6 @@
 import { Resend } from 'resend'
 import type { DeliveryReport } from '#shared/types/communications'
+import { unsubscribeApiPath } from '#shared/utils/routes'
 import {
   claimEmailSlots,
   claimQueuedEmails,
@@ -45,6 +46,14 @@ export function logEmailError(label: string, error: unknown) {
   console.error(`[email] ${label}:`, error instanceof Error ? error.message : error)
 }
 
+/** The «Annulla iscrizione» mail clients show next to the sender (RFC 8058). */
+function unsubscribeHeaders(appUrl: string, contactId: string): Record<string, string> {
+  return {
+    'List-Unsubscribe': `<${new URL(unsubscribeApiPath(contactId), appUrl)}>`,
+    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+  }
+}
+
 /**
  * Hands the emails to Resend in batches of 100, each address judged on its own (`permissive`), so one
  * bad address does not stop the others. Without an API key they are "simulated" and, in development,
@@ -75,6 +84,7 @@ async function dispatch(items: EmailToSend[]): Promise<EmailOutcome[]> {
           html: item.html,
           text: item.text,
           ...(config.emailReplyTo ? { replyTo: config.emailReplyTo } : {}),
+          ...(item.contactId ? { headers: unsubscribeHeaders(config.appUrl, item.contactId) } : {}),
         })),
         { batchValidation: 'permissive' },
       )

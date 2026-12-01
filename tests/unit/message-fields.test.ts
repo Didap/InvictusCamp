@@ -15,7 +15,15 @@ describe('message fields', () => {
     expect(fillMessageFields('{nome} {sessione} {cognome} {constructor}', noSession)).toBe(
       'Anna {sessione} {cognome} {constructor}',
     )
-    expect(fillMessageFields('Ciao {nome}', messageFieldValues('', null))).toBe('Ciao {nome}')
+    expect(fillMessageFields('Ciao {nome}', messageFieldValues(undefined, null))).toBe('Ciao {nome}')
+  })
+
+  it('go without the name a contact does not have', () => {
+    const values = messageFieldValues('', session)
+    expect(fillMessageFields('Ciao {nome},\n{nome}, è arrivata {sessione}!', values)).toBe(
+      'Ciao,\nÈ arrivata Sessione 6!',
+    )
+    expect(fillMessageFields('{nome}', values)).toBe('')
   })
 
   it('stop a message with parts to complete, unknown fields, or session fields without a session', () => {
@@ -36,7 +44,7 @@ describe('message fields', () => {
     const sent = communicationSchema.safeParse({
       subject: 'Ti aspettiamo a {sessione}',
       body: 'Ritrovo [orario]',
-      audience: { type: 'all_staff' },
+      audience: { type: 'contacts', groupIds: [], kinds: ['staff'], contactIds: [] },
     })
     expect(sent.success).toBe(false)
     expect(sent.error?.issues.map(issue => issue.path.join('.')).sort()).toEqual(['body', 'subject'])

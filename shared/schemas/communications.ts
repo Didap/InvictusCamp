@@ -1,45 +1,39 @@
 // Communications (docs/spec.md, 3.7): the audience of a message, the message itself, the filters of
 // the email log. The same schemas feed the composer's UForm and the API.
 import { z } from 'zod'
-import type { Audience, AudienceType } from '../types/domain'
+import type { Audience, AudienceType, PastAudience, SavedAudience } from '../types/domain'
 import {
+  CONTACT_KINDS,
   CONVOCATION_STATUSES,
   EMAIL_STATUSES,
   enumLabel,
   PARTICIPATION_KINDS,
   PARTICIPATION_STATUSES,
   STAFF_TEAMS,
+  type ContactKind,
   type ConvocationStatus,
   type ParticipationKind,
   type ParticipationStatus,
   type StaffTeam,
 } from '../utils/constants'
 import { AUTOMATIC_EMAIL_KEYS, AUTOMATIC_EMAILS } from '../utils/automatic-emails'
-import { orList, plural } from '../utils/format'
+import { andList, orList, plural } from '../utils/format'
 import { fieldIssue, messageIssue } from '../utils/message-fields'
 import { zListQuery, zOptional, zRequiredText, zText } from './common'
 
 export const AUDIENCE_TYPES = [
-  'all_families',
-  'all_staff',
-  'staff_candidates',
+  'contacts',
   'session_families',
   'session_staff',
   'users',
 ] as const satisfies readonly AudienceType[]
 
-/** The choices of the composer, in the order they are shown. */
+/** The choices of the composer; `users` only when it is opened from the page of a person. */
 export const AUDIENCE_TYPE_META: Record<AudienceType, { label: string; description: string; icon: string }> = {
-  all_families: {
-    label: 'Tutte le famiglie',
-    description: 'Ogni famiglia con l’account attivo',
-    icon: 'i-lucide-heart-handshake',
-  },
-  all_staff: { label: 'Tutto lo staff approvato', description: 'Chi può essere convocato', icon: 'i-lucide-id-card' },
-  staff_candidates: {
-    label: 'Candidature da valutare',
-    description: 'Chi ha inviato la candidatura e aspetta l’esito',
-    icon: 'i-lucide-inbox',
+  contacts: {
+    label: 'Contatti dell’anagrafica',
+    description: 'Gruppi, tipi di contatto o singole persone',
+    icon: 'i-lucide-book-user',
   },
   session_families: {
     label: 'Le famiglie di una sessione',
@@ -51,8 +45,21 @@ export const AUDIENCE_TYPE_META: Record<AudienceType, { label: string; descripti
     description: 'Per squadra e stato della convocazione',
     icon: 'i-lucide-calendar-check',
   },
-  users: { label: 'Persone scelte', description: 'Cerca per nome o email', icon: 'i-lucide-user-search' },
+  users: {
+    label: 'Persone scelte',
+    description: 'Le persone da cui hai aperto il messaggio',
+    icon: 'i-lucide-user-check',
+  },
 }
+
+const PAST_AUDIENCE_LABELS: Record<PastAudience['type'], string> = {
+  all_families: 'Tutte le famiglie',
+  all_staff: 'Tutto lo staff approvato',
+  staff_candidates: 'Candidature da valutare',
+}
+
+/** The most contacts picked one by one: over it, a group. */
+export const AUDIENCE_CONTACTS_MAX = 200
 
 /** Families of a session written to unless the administration chooses otherwise: those who know about it. */
 export const DEFAULT_FAMILY_STATUSES: ParticipationStatus[] = ['invited', 'confirmed']
@@ -62,9 +69,14 @@ export const DEFAULT_STAFF_STATUSES: ConvocationStatus[] = ['sent', 'accepted']
 const zSessionId = z.uuid({ error: 'Scegli una sessione' })
 
 export const zAudience = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('all_families') }),
-  z.object({ type: z.literal('all_staff') }),
-  z.object({ type: z.literal('staff_candidates') }),
+  z.object({
+    type: z.literal('contacts'),
+    groupIds: z.array(z.uuid()).max(100),
+    kinds: z.array(z.enum(CONTACT_KINDS)).max(CONTACT_KINDS.length),
+    contactIds: z.array(z.uuid()).max(AUDIENCE_CONTACTS_MAX, {
+      error: `Al massimo ${AUDIENCE_CONTACTS_MAX} contatti scelti uno per uno: per scrivere a di più usa un gruppo`,
+    }),
+  }),
   z.object({
     type: z.literal('session_families'),
     sessionId: zSessionId,
@@ -119,7 +131,8 @@ export type CommunicationInput = z.infer<typeof communicationSchema>
 export const communicationDraftSchema = communicationFields.extend({ body: zText(20_000) })
 export type CommunicationDraftInput = z.infer<typeof communicationDraftSchema>
 
-export const emailPreviewSchema = z.object({ subject: zText(200), body: zText(20_000) })
+/** `mailing`: to the contacts of the «Anagrafica», with the link to stop receiving the messages. */
+export const emailPreviewSchema = z.object({ subject: zText(200), body: zText(20_000), mailing: z.boolean() })
 
 /** A saved message to start from. Its parts in square brackets are completed in each message. */
 export const messageTemplateSchema = z
@@ -161,6 +174,9 @@ export function emailTemplateLabel(template: string): string {
 /** Every control of the audience picker, whatever the chosen type. */
 export interface AudienceDraft {
   type: AudienceType
+  groupIds: string[]
+  contactKinds: ContactKind[]
+  contactIds: string[]
   sessionId?: string
   kinds: ParticipationKind[]
   familyStatuses: ParticipationStatus[]
@@ -169,9 +185,12 @@ export interface AudienceDraft {
   userIds: string[]
 }
 
-export function emptyAudienceDraft(type: AudienceType = 'all_families'): AudienceDraft {
+export function emptyAudienceDraft(type: AudienceType = 'contacts'): AudienceDraft {
   return {
     type,
+    groupIds: [],
+    contactKinds: [],
+    contactIds: [],
     kinds: [...PARTICIPATION_KINDS],
     familyStatuses: [...DEFAULT_FAMILY_STATUSES],
     staffTeams: [...STAFF_TEAMS],
@@ -183,6 +202,13 @@ export function emptyAudienceDraft(type: AudienceType = 'all_families'): Audienc
 /** The audience the picker describes; a session type without a session keeps an empty id (invalid). */
 export function audienceFromDraft(draft: AudienceDraft): Audience {
   switch (draft.type) {
+    case 'contacts':
+      return {
+        type: draft.type,
+        groupIds: [...draft.groupIds],
+        kinds: [...draft.contactKinds],
+        contactIds: [...draft.contactIds],
+      }
     case 'session_families':
       return {
         type: draft.type,
@@ -199,14 +225,25 @@ export function audienceFromDraft(draft: AudienceDraft): Audience {
       }
     case 'users':
       return { type: draft.type, userIds: [...draft.userIds] }
-    default:
-      return { type: draft.type }
   }
 }
 
-export function draftFromAudience(audience: Audience): AudienceDraft {
+/** A draft of the audiences of accounts starts again from the contacts of the same type. */
+export function draftFromAudience(audience: SavedAudience): AudienceDraft {
+  if (isPastAudience(audience)) {
+    const kinds: Record<PastAudience['type'], ContactKind[]> = {
+      all_families: ['family'],
+      all_staff: ['staff', 'volunteer'],
+      staff_candidates: [],
+    }
+    return { ...emptyAudienceDraft(), contactKinds: kinds[audience.type] }
+  }
   const draft = emptyAudienceDraft(audience.type)
-  if (audience.type === 'session_families') {
+  if (audience.type === 'contacts') {
+    draft.groupIds = [...audience.groupIds]
+    draft.contactKinds = [...audience.kinds]
+    draft.contactIds = [...audience.contactIds]
+  } else if (audience.type === 'session_families') {
     draft.sessionId = audience.sessionId
     if (audience.kinds) draft.kinds = [...audience.kinds]
     if (audience.statuses) draft.familyStatuses = [...audience.statuses]
@@ -220,20 +257,54 @@ export function draftFromAudience(audience: Audience): AudienceDraft {
   return draft
 }
 
+function isPastAudience(audience: SavedAudience): audience is PastAudience {
+  return Object.hasOwn(PAST_AUDIENCE_LABELS, audience.type)
+}
+
+/** Whether the composer still has to choose someone: no group, no type, no contact. */
+export function isEmptyAudience(audience: Audience): boolean {
+  if (audience.type === 'contacts') {
+    return !audience.groupIds.length && !audience.kinds.length && !audience.contactIds.length
+  }
+  return audience.type === 'users' && !audience.userIds.length
+}
+
 /** The session an audience belongs to, if any. */
-export function audienceSessionId(audience: Audience): string | null {
+export function audienceSessionId(audience: SavedAudience): string | null {
   return audience.type === 'session_families' || audience.type === 'session_staff' ? audience.sessionId : null
 }
 
-/** "a, b o c". */
-/** One line that says who receives a message: "Famiglie di «Sessione 1» (titolari e riserve; invitata o confermata)". */
-export function describeAudience(audience: Audience, sessionTitle?: string | null): string {
-  const session = sessionTitle ? `«${sessionTitle}»` : 'una sessione'
+/** What describeAudience needs to name what an audience holds by id. */
+export interface AudienceNames {
+  sessionTitle?: string | null
+  /** The name of a group of the «Anagrafica»; null when it was deleted. */
+  groupName?: (id: string) => string | null
+}
+
+/**
+ * One line that says who receives a message: "Famiglie di «Sessione 1» (titolari e riserve; invitata o confermata)",
+ * "Anagrafica: gruppo «Donatori», tipo Famiglia, 2 contatti scelti".
+ */
+export function describeAudience(audience: SavedAudience, names: AudienceNames = {}): string {
+  if (isPastAudience(audience)) return PAST_AUDIENCE_LABELS[audience.type]
+  const session = names.sessionTitle ? `«${names.sessionTitle}»` : 'una sessione'
   switch (audience.type) {
-    case 'all_families':
-    case 'all_staff':
-    case 'staff_candidates':
-      return AUDIENCE_TYPE_META[audience.type].label
+    case 'contacts': {
+      const groupIds = [...new Set(audience.groupIds)]
+      const kinds = [...new Set(audience.kinds)]
+      if (kinds.length === CONTACT_KINDS.length) return 'Tutta l’anagrafica'
+      const groups = groupIds.map(id => {
+        const name = names.groupName?.(id)
+        return name ? `«${name}»` : 'uno eliminato'
+      })
+      const parts = [
+        groups.length && `${groups.length === 1 ? 'gruppo' : 'gruppi'} ${andList(groups)}`,
+        kinds.length &&
+          `${kinds.length === 1 ? 'tipo' : 'tipi'} ${andList(kinds.map(kind => enumLabel('contactKind', kind)))}`,
+        audience.contactIds.length && plural(new Set(audience.contactIds).size, 'contatto scelto', 'contatti scelti'),
+      ].filter(Boolean)
+      return parts.length ? `Anagrafica: ${parts.join(', ')}` : 'Anagrafica (nessuno scelto)'
+    }
     case 'session_families': {
       const parts: string[] = []
       const kinds = audience.kinds ?? [...PARTICIPATION_KINDS]

@@ -107,6 +107,13 @@ export const zListQuery = z.object({
 })
 export type ListQuery = z.infer<typeof zListQuery>
 
+/** Comma-separated ids in a query, at most 200. */
+export const zIdList = z
+  .string()
+  .max(40 * 200)
+  .transform(value => value.split(',').filter(Boolean))
+  .pipe(z.array(z.uuid()).max(200))
+
 // ─── Residence and identity ────────────────────────────────────────────────────────────────────────
 
 /** An Italian province as its two-letter code ("TA"); empty is allowed. */

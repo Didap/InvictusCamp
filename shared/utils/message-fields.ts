@@ -1,5 +1,6 @@
 // The fields of a written message filled for each recipient (docs/spec.md, 3.7), and the parts in square
 // brackets that a template leaves to complete by hand before sending.
+import { LOCALE } from './constants'
 import type { DayRange } from './dates'
 import { formatDayRange } from './format'
 import { FIELD, textFields } from './plain-text'
@@ -17,21 +18,28 @@ export const MESSAGE_FIELDS_HELP =
 
 const TO_COMPLETE = /\[[^\]\n]+\]/
 
-/** The values of the fields for one recipient; a field without a value stays as written. */
+/** The values of the fields for one recipient: '' is a contact without a name; without a value a field stays. */
 export function messageFieldValues(
-  firstName: string | null | undefined,
+  firstName: string | undefined,
   session: FieldSession | null | undefined,
 ): Partial<Record<MessageField, string>> {
   return {
-    nome: firstName || undefined,
+    nome: firstName,
     sessione: session?.title,
     date: session ? formatDayRange(session.startDate, session.endDate, 'long') : undefined,
   }
 }
 
-/** Writes the values in; fields without a value, and anything else in braces, stay as they are. */
+/**
+ * Writes the values in; fields without a value, and anything else in braces, stay as they are. For a contact
+ * without a name «Ciao {nome},» becomes «Ciao,», and «{nome}, ti aspettiamo» starts from «Ti aspettiamo».
+ */
 export function fillMessageFields(text: string, values: Partial<Record<MessageField, string>>): string {
-  return fields.fill(text, values)
+  if (values.nome !== '') return fields.fill(text, values)
+  const unnamed = text
+    .replace(/^\{nome\}[,:;.!]?[ \t]*(.?)/gmu, (_, next: string) => next.toLocaleUpperCase(LOCALE))
+    .replace(/[ \t]*\{nome\}/g, '')
+  return fields.fill(unnamed, values)
 }
 
 /**

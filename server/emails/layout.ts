@@ -29,6 +29,8 @@ export interface EmailContent {
   after?: string[]
   /** Small print under the card (why you received this, what to do if it was not you). */
   footnote?: string
+  /** For a contact of the «Anagrafica», who may have no account: the link to receive no more messages. */
+  unsubscribeUrl?: string
 }
 
 export function escapeHtml(value: string): string {
@@ -48,6 +50,10 @@ export function appLink(ctx: EmailContext, path: string): string {
 function paragraph(text: string): string {
   return `<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:1.6;color:${C.ink}">${escapeHtml(text)}</p>`
 }
+
+/** Why the email arrived, last line of the small print. */
+const ACCOUNT_REASON = 'Ricevi questa email perché hai un account sul gestionale del camp.'
+const CONTACT_REASON = 'Ricevi questa email perché sei tra i contatti del camp.'
 
 export function renderEmail(ctx: EmailContext, content: EmailContent): { html: string; text: string } {
   const details = content.details?.length
@@ -90,7 +96,11 @@ ${action}
 ${(content.after ?? []).map(paragraph).join('\n')}
 </td></tr>
 <tr><td style="padding:20px 8px 0;font-family:${FONT};font-size:13px;line-height:1.5;color:${C.muted}">
-${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}Invictus Camp, Maruggio (TA). Ricevi questa email perché hai un account sul gestionale del camp.
+${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}Invictus Camp, Maruggio (TA). ${
+    content.unsubscribeUrl
+      ? `${CONTACT_REASON} <a href="${escapeHtml(content.unsubscribeUrl)}" style="color:${C.muted};text-decoration:underline">Non voglio più ricevere questi messaggi</a>.`
+      : ACCOUNT_REASON
+  }
 </td></tr>
 </table>
 </td></tr>
@@ -109,6 +119,9 @@ ${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}Invictus Cam
     ...(content.after ?? []).flatMap(p => [p, '']),
     ...(content.footnote ? [content.footnote, ''] : []),
     'Invictus Camp, Maruggio (TA)',
+    ...(content.unsubscribeUrl
+      ? ['', CONTACT_REASON, `Per non ricevere più questi messaggi: ${content.unsubscribeUrl}`]
+      : []),
   ].join('\n')
 
   return { html, text }

@@ -17,7 +17,12 @@ export const PUBLIC_PATHS = [
   '/invito',
   '/verifica-email',
   '/privacy',
+  '/disiscrizione',
 ] as const
+
+/** The page, and the address mail clients call by themselves, that stop the messages to a contact (spec 3.16). */
+export const unsubscribePath = (contactId: string) => `/disiscrizione/${contactId}`
+export const unsubscribeApiPath = (contactId: string) => `/api/unsubscribe/${contactId}`
 
 /**
  * The name of each team in the addresses (docs/spec.md 3.4): the two lists of the administration,

@@ -10,13 +10,13 @@ const reserveLeft = computed(() => Math.max(0, Math.min(EMAIL_ACCESS_RESERVE, EM
 const share = (value: number) => `${(Math.min(value, EMAIL_DAILY_LIMIT) / EMAIL_DAILY_LIMIT) * 100}%`
 
 const summary = computed(() => {
-  const { queued, ordinaryLeft, departures, used } = props.quota
+  const { queued, ordinaryLeft, mailingLeft, departures, used } = props.quota
   if (queued) {
     const next = departures[0]
     return `${plural(queued, 'email', 'email')} in coda.${next ? ` Prossima partenza: ${departureLabel(next).toLowerCase()}.` : ''}`
   }
   if (ordinaryLeft) {
-    return `Puoi inviarne ancora ${ordinaryLeft}. Le ultime ${reserveLeft.value} restano per password e codici.`
+    return `Puoi inviarne ancora ${ordinaryLeft} (${mailingLeft} ai contatti dell’anagrafica). Le ultime ${reserveLeft.value} restano per password e codici.`
   }
   if (used < EMAIL_DAILY_LIMIT)
     return `I prossimi invii vanno in coda. Le ultime ${reserveLeft.value} restano per password e codici.`

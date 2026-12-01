@@ -2,7 +2,8 @@
 // blank lines separate paragraphs, a single line break stays a line break. Not sensitive: the log
 // keeps its content.
 import { textParagraphs } from '../../shared/utils/plain-text'
-import { renderEmail, type EmailContent } from './layout'
+import { unsubscribePath } from '../../shared/utils/routes'
+import { appLink, renderEmail, type EmailContent } from './layout'
 import type { EmailContext, EmailMessage } from './types'
 
 /** Stands for a line break inside a paragraph while the layout escapes the text. */
@@ -30,6 +31,8 @@ export interface CommunicationEmailInput {
   body: string
   communicationId?: string | null
   sessionId?: string | null
+  /** A contact of the «Anagrafica»: the email carries its link to unsubscribe. */
+  contactId?: string | null
 }
 
 export function communicationEmail(ctx: EmailContext, input: CommunicationEmailInput): EmailMessage {
@@ -41,6 +44,7 @@ export function communicationEmail(ctx: EmailContext, input: CommunicationEmailI
     title: subject,
     paragraphs,
     footnote: 'Messaggio di Invictus Camp.',
+    ...(input.contactId ? { unsubscribeUrl: appLink(ctx, unsubscribePath(input.contactId)) } : {}),
   })
   return {
     to: input.to,
@@ -51,5 +55,6 @@ export function communicationEmail(ctx: EmailContext, input: CommunicationEmailI
     text: rendered.text,
     communicationId: input.communicationId ?? null,
     sessionId: input.sessionId ?? null,
+    contactId: input.contactId ?? null,
   }
 }

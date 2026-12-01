@@ -21,7 +21,7 @@ export interface SessionEmailFacts {
 /** The family's account. */
 export interface FamilyRecipient {
   to: string
-  toUserId: string
+  toUserId: string | null
   firstName: string
 }
 

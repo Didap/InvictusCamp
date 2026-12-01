@@ -3,6 +3,7 @@ import { emailTemplateLabel } from '#shared/schemas/communications'
 import type { EmailQueueOverview } from '#shared/types/communications'
 import {
   EMAIL_DAILY_LIMIT,
+  EMAIL_MAILING_LIMIT,
   EMAIL_ORDINARY_LIMIT,
   EMAIL_QUEUE_END_HOUR,
   EMAIL_QUEUE_START_HOUR,
@@ -37,7 +38,8 @@ const laterCount = computed(() =>
       <h2 id="queue-plan-title" class="font-medium text-highlighted">Quando partono</h2>
       <p class="mt-1 text-sm text-muted">
         Ogni giorno partono fino a {{ EMAIL_ORDINARY_LIMIT }} email dalle {{ EMAIL_QUEUE_START_HOUR }} alle
-        {{ EMAIL_QUEUE_END_HOUR }}. Alle 23:59 parte anche quello che resta, fino a {{ EMAIL_DAILY_LIMIT }}.
+        {{ EMAIL_QUEUE_END_HOUR }}; i messaggi ai contatti dell’anagrafica partono per ultimi e si fermano a
+        {{ EMAIL_MAILING_LIMIT }}. Alle 23:59 parte anche quello che resta, fino a {{ EMAIL_DAILY_LIMIT }}.
       </p>
       <ol class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <li
