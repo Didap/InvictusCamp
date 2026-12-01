@@ -55,7 +55,7 @@ async function onSubmit() {
     :title="contact ? 'Modifica il contatto' : 'Aggiungi un contatto'"
     description="Resta nell’anagrafica: non parte nessuna email."
   >
-    <template #body="{ back }">
+    <template #body>
       <UForm :schema="contactInputSchema" :state="state" class="space-y-5" @submit="onSubmit">
         <UFormField label="Tipo" name="kind" required>
           <USelect v-model="state.kind" :items="kindItems" class="w-full" />
@@ -75,7 +75,7 @@ async function onSubmit() {
           <ContactsGroupSelect v-model="state.groupIds" aria-label="Gruppi del contatto" />
         </UFormField>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="back" />
+          <IcScreenCancel />
           <UButton type="submit" icon="i-lucide-check" :label="contact ? 'Salva' : 'Aggiungi'" :loading="saving" />
         </div>
       </UForm>

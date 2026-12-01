@@ -74,7 +74,7 @@ async function onSubmit() {
     title="Invita una persona"
     description="Partirà 1 email con il link per scegliere la password. Il link vale 7 giorni."
   >
-    <template #body="{ back }">
+    <template #body>
       <UForm :schema="inviteUserSchema" :state="state" class="space-y-5" @submit="onSubmit">
         <URadioGroup
           v-model="state.role"
@@ -115,7 +115,7 @@ async function onSubmit() {
           :ui="{ legend: 'mb-2 text-sm font-semibold text-default', fieldset: 'gap-2' }"
         />
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="back" />
+          <IcScreenCancel />
           <UButton type="submit" icon="i-lucide-send" label="Invia l’invito" :loading="saving" />
         </div>
       </UForm>

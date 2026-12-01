@@ -98,11 +98,8 @@ async function upload() {
         <template v-if="!healthConsent" #help>
           Per certificati medici e diagnosi serve il consenso ai dati sulla salute, che si dà in
           <!-- With a preset it is a screen over that page: a link would move it underneath. -->
-          <template v-if="preset">«Componenti».</template>
-          <template v-else
-            ><ULink to="/famiglia/membri#consenso" class="font-semibold text-primary underline">Componenti</ULink
-            >.</template
-          >
+          <template v-if="preset">«Componenti»</template>
+          <ULink v-else to="/famiglia/membri#consenso" class="font-semibold text-primary underline">Componenti</ULink>.
         </template>
       </UFormField>
       <UFormField label="Riguarda" name="member">

@@ -76,17 +76,12 @@ function choose(key: MemberFormKey) {
   state.health.hasDisability = hasDisability
   load(written)
 }
-// What the form held when it opened: health details take time to write, so any change counts, not only what is typed.
-const opened = ref('')
-const held = () => JSON.stringify([state, typed.value])
 watch(open, value => {
   if (!value) return
   Object.assign(state, initialState(props.member))
   written = joinMemberAnswers(props.member?.health ?? {})
   load(written)
-  opened.value = held()
 })
-const dirty = computed(() => held() !== opened.value)
 
 const { options } = useEnums()
 const relationships = options('memberRelationship')
@@ -170,8 +165,13 @@ async function save() {
 </script>
 
 <template>
-  <IcScreen v-model:open="open" :title="title" description="I campi con l’asterisco sono obbligatori." :unsaved="dirty">
-    <template #body="{ back }">
+  <IcScreen
+    v-model:open="open"
+    :title="title"
+    description="I campi con l’asterisco sono obbligatori."
+    :values="[state, typed]"
+  >
+    <template #body>
       <UForm
         :schema="memberSchema"
         :state="state"
@@ -236,7 +236,7 @@ async function save() {
         </template>
 
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton label="Annulla" color="neutral" variant="outline" class="pointer-coarse:min-h-11" @click="back" />
+          <IcScreenCancel />
           <UButton
             type="submit"
             :loading="saving"

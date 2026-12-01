@@ -329,7 +329,7 @@ export async function saveFamilyData(
   const corrected = new Map(input.data.guests.map(guest => [guest.id, guest.firstName]))
   const guests = kept.filter(isYoungWithCondition)
   const added = input.data.guests.filter(guest => !guest.id)
-  const missing = Math.max(0, composition.youngWithCondition - guests.length)
+  const missing = composition.youngWithCondition - guests.length
   // The page has names of cards that are no longer there, or adds someone whose card is already there.
   const known = new Set(rows.filter(isYoungWithCondition).map(card => card.id))
   if (added.length > missing || input.data.guests.some(({ id }) => id && !known.has(id))) {
@@ -345,7 +345,8 @@ export async function saveFamilyData(
     throw createError({
       statusCode: 400,
       message: 'Scrivi il nome di ogni ragazzo o ragazza con patologie o disabilità',
-      data: { missing: ['guests'] },
+      // Of a page that asks them all: a card it knew went away.
+      data: { reason: 'guests_changed', missing: ['guests'] },
     })
   }
   if (needsConsent) await setHealthConsent(db, { familyId: family.id, given: true, actor: input.actor })

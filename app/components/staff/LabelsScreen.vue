@@ -118,7 +118,7 @@ const usage = (item: { people: number; convocations?: number }) => holders(item)
   <!-- The names there are saved as soon as they are written. -->
   <IcScreen
     v-model:open="open"
-    :unsaved="Boolean(fresh.name.trim())"
+    :values="fresh.name.trim()"
     title="Ruoli e valutazione"
     description="I ruoli li dai tu, e ogni squadra ha i suoi. La valutazione è la stessa per staff e v-team e la vedi solo tu. Un nome si salva quando esci dal campo."
   >

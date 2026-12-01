@@ -58,7 +58,7 @@ async function save() {
       <UInput v-model="state.phone" type="tel" autocomplete="tel" class="w-full" />
     </UFormField>
     <div class="flex flex-wrap justify-end gap-2">
-      <slot name="cancel" />
+      <IcScreenCancel />
       <UButton type="submit" label="Salva" :loading="saving" class="pointer-coarse:min-h-11" />
     </div>
   </UForm>

@@ -22,8 +22,6 @@ const { data: options } = useApiFetch<DocumentOptions>('/api/admin/documents/opt
   lazy: true,
 })
 
-/** Not in the template: vue-tsc takes its slashes for a comment and loses the slot. */
-const LINK_PLACEHOLDER = 'https://'
 const NO_SESSION = 'none'
 /** The value of «Solo a chi la assegno», which the API takes as no visibility. */
 const NOBODY = 'nobody'
@@ -193,7 +191,7 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
         : 'Un PDF o un link per staff, v-team e famiglie.'
     "
   >
-    <template #body="{ back }">
+    <template #body>
       <UForm
         :schema="documentFieldsSchema"
         :state="state"
@@ -238,7 +236,7 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
             v-model="state.url"
             inputmode="url"
             icon="i-lucide-link"
-            :placeholder="LINK_PLACEHOLDER"
+            placeholder="https://"
             autocomplete="off"
             :disabled="locked"
             class="w-full"
@@ -276,7 +274,7 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
           <URadioGroup v-model="kind" :items="kindItems" variant="card" :disabled="locked" class="w-full" />
         </UFormField>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="back" />
+          <IcScreenCancel />
           <UButton
             type="submit"
             :loading="saving"

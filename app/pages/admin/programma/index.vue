@@ -141,8 +141,8 @@ async function create(event: { data: z.output<typeof formSchema> }) {
           <URadioGroup v-model="from" :items="fromItems" legend="Parti da" variant="card" />
         </UForm>
       </template>
-      <template #footer="{ back }">
-        <UButton color="neutral" variant="outline" label="Annulla" class="pointer-coarse:min-h-11" @click="back" />
+      <template #footer>
+        <IcScreenCancel />
         <UButton
           type="submit"
           :form="formId"

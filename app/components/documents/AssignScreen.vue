@@ -247,7 +247,7 @@ async function submit() {
         : 'Scegli chi deve firmarla o leggerla. Ognuno riceve un’email con il link.'
     "
   >
-    <template #body="{ back }">
+    <template #body>
       <form class="space-y-5" @submit.prevent="submit">
         <UFormField v-if="!props.documentId" label="Risorsa" :error="documentError || undefined" required>
           <USelectMenu
@@ -311,7 +311,7 @@ async function submit() {
         </p>
 
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="back" />
+          <IcScreenCancel />
           <UButton
             type="submit"
             icon="i-lucide-send"

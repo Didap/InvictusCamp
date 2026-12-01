@@ -82,8 +82,8 @@ async function send() {
       </UForm>
     </template>
 
-    <template #footer="{ back }">
-      <UButton class="pointer-coarse:min-h-11" color="neutral" variant="outline" label="Annulla" @click="back" />
+    <template #footer>
+      <IcScreenCancel />
       <UButton
         class="pointer-coarse:min-h-11"
         type="submit"

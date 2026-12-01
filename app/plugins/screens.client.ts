@@ -83,9 +83,11 @@ export default defineNuxtPlugin(async () => {
     await settled()
   })
   router.afterEach((to, from, failure) => {
-    if (!failure) page = pages.state.position
-    // They go with their page.
-    if (!failure && to.path !== from.path) screens.clear()
+    if (!failure) {
+      page = pages.state.position
+      // They go with their page.
+      if (to.path !== from.path) screens.clear()
+    }
     routing = false
     sync()
   })

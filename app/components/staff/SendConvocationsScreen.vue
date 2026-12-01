@@ -96,8 +96,8 @@ async function send() {
       </div>
     </template>
 
-    <template #footer="{ back }">
-      <UButton class="pointer-coarse:min-h-11" color="neutral" variant="outline" label="Annulla" @click="back" />
+    <template #footer>
+      <IcScreenCancel />
       <UButton class="pointer-coarse:min-h-11" icon="i-lucide-send" :label="title" :loading="sending" @click="send" />
     </template>
   </IcScreen>

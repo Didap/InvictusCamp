@@ -183,9 +183,9 @@ async function save() {
     } else notifySuccess(title, removed || (firstTime ? undefined : 'Vediamo già i dati nuovi.'))
   } catch (error) {
     notifyError(error, 'Dati non salvati')
-    const { reason, missing } = apiErrorData(error) ?? {}
+    const reason = apiErrorData(error)?.reason
     if (reason === 'form_changed') await reloadQuestions()
-    if (reason === 'guests_changed' || missing?.includes('guests')) await reloadGuests()
+    if (reason === 'guests_changed') await reloadGuests()
   } finally {
     saving.value = false
   }

@@ -600,7 +600,7 @@ function answersId(): string {
         </UFormField>
       </UForm>
     </template>
-    <template #footer="{ back }">
+    <template #footer>
       <div class="flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <!-- Always in sight, as it is for a question of any length. -->
         <UCheckbox
@@ -611,7 +611,7 @@ function answersId(): string {
           :description="requiredHelp"
         />
         <div class="ms-auto flex flex-wrap justify-end gap-2">
-          <UButton color="neutral" variant="outline" label="Annulla" class="pointer-coarse:min-h-11" @click="back" />
+          <IcScreenCancel />
           <UButton
             type="submit"
             :form="formId"

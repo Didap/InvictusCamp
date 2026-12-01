@@ -81,7 +81,7 @@ async function add() {
 <template>
   <IcScreen
     v-model:open="open"
-    :unsaved="count > 0"
+    :values="count"
     :title="`Aggiungi persone ${OF_TEAM[team]}`"
     description="Qui trovi solo chi ha indicato la disponibilità per tutta la sessione. Scegli le persone e il ruolo che avranno: le aggiungi come convocazioni da inviare, nessuna email parte adesso."
   >
@@ -129,8 +129,8 @@ async function add() {
       </template>
     </template>
 
-    <template #footer="{ back }">
-      <UButton class="pointer-coarse:min-h-11" color="neutral" variant="outline" label="Annulla" @click="back" />
+    <template #footer>
+      <IcScreenCancel />
       <UButton
         class="pointer-coarse:min-h-11"
         icon="i-lucide-user-plus"

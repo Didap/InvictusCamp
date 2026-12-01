@@ -172,8 +172,8 @@ async function add() {
         </template>
       </div>
     </template>
-    <template #footer="{ back }">
-      <UButton label="Annulla" color="neutral" variant="outline" @click="back" />
+    <template #footer>
+      <IcScreenCancel />
       <UButton
         :label="kind === 'slot' ? 'Aggiungi come titolare' : 'Aggiungi come riserva'"
         :disabled="!chosen"

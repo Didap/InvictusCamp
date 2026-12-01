@@ -49,8 +49,8 @@ function submit() {
         </UFormField>
       </form>
     </template>
-    <template #footer="{ back }">
-      <UButton color="neutral" variant="outline" label="Torna indietro" class="pointer-coarse:min-h-11" @click="back" />
+    <template #footer>
+      <IcScreenCancel label="Torna indietro" />
       <UButton
         type="submit"
         :form="formId"
