@@ -17,8 +17,8 @@ export const contactInputSchema = z.object({
   lastName: zContactName,
   email: zEmail,
   groupIds: zGroupIds,
-  /** Asked for no more messages. */
-  unsubscribed: z.boolean(),
+  /** Asked for no more messages; missing when the form does not change it. */
+  unsubscribed: z.boolean().optional(),
 })
 export type ContactInput = z.infer<typeof contactInputSchema>
 

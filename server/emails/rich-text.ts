@@ -27,7 +27,8 @@ function render(node: RichNode, inside: { tight?: boolean; linked?: boolean } = 
   const style = inside.tight && tag === 'p' ? 'margin:0 0 6px' : BLOCKS[tag]
   // A blank line is a paragraph without words: it keeps its height.
   const inner = renderAll(node.children, { tight: tag === 'li' }) || (tag === 'p' ? '<br>' : '')
-  return `<${tag} style="${style}">${inner}</${tag}>`
+  const start = node.start ? ` start="${node.start}"` : ''
+  return `<${tag}${start} style="${style}">${inner}</${tag}>`
 }
 
 const renderAll = (nodes: RichNode[], inside?: Parameters<typeof render>[1]): string =>

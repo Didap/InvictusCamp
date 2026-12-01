@@ -4,7 +4,8 @@
 // The last 20 are kept for access emails (links, codes), which expire and so never wait. At 23:59 Italian
 // time whatever is left goes to the queue. A row counts against the limit from the moment it has `sent_at`.
 // The messages to the contacts of the «Anagrafica» (`contact_id`) come last and by day use only the first 50,
-// so a list of hundreds, which takes days, never holds up an invitation or a document to sign.
+// so a list of hundreds, which takes days, never holds up an invitation or a document to sign; at 23:59 they
+// go up to 80.
 import { randomUUID } from 'node:crypto'
 import { and, asc, eq, gte, inArray, isNotNull, like, lt, or, sql, type SQL } from 'drizzle-orm'
 import type { EmailDeparture, EmailQueueOverview, EmailQuotaSummary } from '../../shared/types/communications'
@@ -18,7 +19,7 @@ import {
   type EmailStatus,
 } from '../../shared/utils/constants'
 import { addDays, todayIso } from '../../shared/utils/dates'
-import { contacts, emailLog, users } from '../db/schema'
+import { contacts, emailLog, mailingOptOuts, users } from '../db/schema'
 import type { EmailMessage } from '../emails/types'
 import type { Db, DbOrTx, Tx } from './db'
 
@@ -86,7 +87,8 @@ interface Ceilings {
   mailing: number
 }
 const BY_DAY: Ceilings = { ordinary: EMAIL_ORDINARY_LIMIT, mailing: EMAIL_MAILING_LIMIT }
-const LAST_MINUTE: Ceilings = { ordinary: EMAIL_DAILY_LIMIT, mailing: EMAIL_DAILY_LIMIT }
+/** A list that takes days must not eat the places of the access emails every night, until the count restarts. */
+const LAST_MINUTE: Ceilings = { ordinary: EMAIL_DAILY_LIMIT, mailing: EMAIL_ORDINARY_LIMIT }
 
 /** The ceilings of the queue at this moment; null while it is closed. */
 function queueCeilings(now: Date): Ceilings | null {
@@ -166,6 +168,27 @@ const logColumns = (message: EmailMessage) => ({
   contactId: message.contactId ?? null,
 })
 
+/** A message can go to thousands of contacts: rows are written a few hundred at a time (65535 parameters at most). */
+function chunks<T>(items: T[], size = 500): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
+    items.slice(index * size, (index + 1) * size),
+  )
+}
+
+/**
+ * The contacts of the messages still in the registry, kept there until the messages are recorded: one deleted since
+ * the audience was read must not stop the others.
+ */
+async function keptContacts(tx: Tx, messages: EmailMessage[]): Promise<Set<string>> {
+  const ids = [...new Set(messages.flatMap(message => message.contactId ?? []))]
+  const kept = new Set<string>()
+  for (const part of chunks(ids)) {
+    const rows = await tx.select({ id: contacts.id }).from(contacts).where(inArray(contacts.id, part)).for('key share')
+    for (const { id } of rows) kept.add(id)
+  }
+  return kept
+}
+
 /**
  * Decides the fate of new messages and records them: `toSend` have their place in today's limit,
  * the others wait in the queue (behind the emails already there that come before them), or are refused when they are access
@@ -176,7 +199,11 @@ export async function claimEmailSlots(db: Db, messages: EmailMessage[], now: Dat
     await lockQuota(tx)
     let used = await usedToday(tx, now)
     const queue = await queueSize(tx)
+    const kept = await keptContacts(tx, messages)
     const plan = messages.map(message => {
+      if (message.contactId && !kept.has(message.contactId)) {
+        return { id: randomUUID(), message: { ...message, contactId: null }, status: 'withdrawn' as EmailStatus }
+      }
       const { ceiling, lineAhead } = message.sensitive
         ? { ceiling: EMAIL_DAILY_LIMIT, lineAhead: 0 }
         : message.contactId
@@ -189,19 +216,22 @@ export async function claimEmailSlots(db: Db, messages: EmailMessage[], now: Dat
       }
       return { id: randomUUID(), message, status }
     })
-    await tx.insert(emailLog).values(
-      plan.map(({ id, message, status }) => ({
-        ...logColumns(message),
-        id,
-        textBody: message.sensitive ? null : message.text,
-        status,
-        error:
-          status === 'failed'
-            ? `Limite di ${EMAIL_DAILY_LIMIT} email al giorno raggiunto: il conteggio riparte alle ${emailQuotaResetTime(now)}.`
-            : null,
-        sentAt: status === 'sending' ? now : null,
-      })),
-    )
+    const errors: Partial<Record<EmailStatus, string>> = {
+      failed: `Limite di ${EMAIL_DAILY_LIMIT} email al giorno raggiunto: il conteggio riparte alle ${emailQuotaResetTime(now)}.`,
+      withdrawn: CONTACT_DELETED,
+    }
+    for (const part of chunks(plan)) {
+      await tx.insert(emailLog).values(
+        part.map(({ id, message, status }) => ({
+          ...logColumns(message),
+          id,
+          textBody: message.sensitive || status === 'withdrawn' ? null : message.text,
+          status,
+          error: errors[status] ?? null,
+          sentAt: status === 'sending' ? now : null,
+        })),
+      )
+    }
     const toSend: EmailToSend[] = plan
       .filter(item => item.status === 'sending')
       .map(({ id, message }) => ({ ...message, id }))
@@ -227,7 +257,7 @@ export async function claimQueuedEmails(db: Db, now: Date = new Date()): Promise
         toEmail: emailLog.toEmail,
         contactId: emailLog.contactId,
         contactEmail: contacts.email,
-        unsubscribedAt: contacts.unsubscribedAt,
+        optedOut: mailingOptOuts.email,
         template: emailLog.template,
         subject: emailLog.subject,
         html: emailLog.html,
@@ -238,13 +268,14 @@ export async function claimQueuedEmails(db: Db, now: Date = new Date()): Promise
       .from(emailLog)
       .leftJoin(users, eq(users.id, emailLog.toUserId))
       .leftJoin(contacts, eq(contacts.id, emailLog.contactId))
+      .leftJoin(mailingOptOuts, eq(mailingOptOuts.email, contacts.email))
       .where(eq(emailLog.status, 'queued'))
       .orderBy(...QUEUE_ORDER)
       .limit(room.ordinary + room.mailing)
 
     const stops = [
       { reason: ACCOUNT_DISABLED, rows: rows.filter(row => row.userStatus === 'disabled') },
-      { reason: UNSUBSCRIBED, rows: rows.filter(row => row.userStatus !== 'disabled' && row.unsubscribedAt) },
+      { reason: UNSUBSCRIBED, rows: rows.filter(row => row.userStatus !== 'disabled' && row.optedOut) },
     ]
     for (const stop of stops.filter(stop => stop.rows.length)) {
       await tx
@@ -257,7 +288,7 @@ export async function claimQueuedEmails(db: Db, now: Date = new Date()): Promise
           ),
         )
     }
-    const leaving = rows.filter(row => row.userStatus !== 'disabled' && !row.unsubscribedAt)
+    const leaving = rows.filter(row => row.userStatus !== 'disabled' && !row.optedOut)
     if (leaving.length) {
       await tx
         .update(emailLog)
@@ -313,14 +344,17 @@ export async function recordEmailOutcomes(db: Db, outcomes: EmailOutcome[]) {
 
 /** Records messages that could not be claimed, so the log still shows them. */
 export async function recordUndelivered(db: Db, messages: EmailMessage[], reason: string) {
-  if (!messages.length) return
-  await db.insert(emailLog).values(
-    messages.map(message => ({
-      ...logColumns(message),
-      status: 'failed' as const,
-      error: reason.slice(0, 500),
-    })),
-  )
+  for (const part of chunks(messages)) {
+    await db.insert(emailLog).values(
+      part.map(message => ({
+        ...logColumns(message),
+        // What went wrong may be a contact just deleted: the row keeps the address.
+        contactId: null,
+        status: 'failed' as const,
+        error: reason.slice(0, 500),
+      })),
+    )
+  }
 }
 
 /** Records the emails whose automatic email is switched off: they never leave and never count. */

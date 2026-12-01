@@ -192,7 +192,7 @@ describe('messages to contacts', () => {
   const addContact = async (email: string) =>
     (await db.insert(t.contacts).values({ kind: 'supporter', email }).returning())[0]!.id
 
-  it('use the first 50 by day, come after the others and leave at 23:59 with what is left', async () => {
+  it('use the first 50 by day, come after the others and go up to 80 at 23:59', async () => {
     const contactId = await addContact('teresa@example.it')
     const mailing = await claimEmailSlots(db, messages(120, { contactId }), MONDAY_10)
     expect(mailing).toMatchObject({ queued: 70 })
@@ -202,18 +202,27 @@ describe('messages to contacts', () => {
     const queue = await getEmailQueue(db, MONDAY_10)
     expect(queue).toMatchObject({ used: 51, ordinaryLeft: 29, mailingLeft: 0, queued: 70 })
     expect(queue.departures).toEqual([
-      { day: '2026-11-23', time: 'last', count: 49 },
-      { day: '2026-11-24', time: 'opening', count: 21 },
+      { day: '2026-11-23', time: 'last', count: 29 },
+      { day: '2026-11-24', time: 'opening', count: 41 },
     ])
     expect(await claimQueuedEmails(db, MONDAY_10)).toHaveLength(0)
 
     await claimEmailSlots(db, messages(40, { template: 'session.invite' }), MONDAY_10)
     const last = await claimQueuedEmails(db, MONDAY_2359)
-    expect(last.map(item => item.template)).toEqual([
-      ...Array(11).fill('session.invite'),
-      ...Array(9).fill('communication'),
-    ])
-    expect(last[11]).toMatchObject({ to: 'teresa@example.it', contactId })
+    expect(last.map(item => item.template)).toEqual(Array(11).fill('session.invite'))
+    const tuesday = await claimQueuedEmails(db, TUESDAY_09)
+    expect(tuesday).toHaveLength(50)
+    expect(tuesday[0]).toMatchObject({ to: 'teresa@example.it', contactId })
+  })
+
+  it('to thousands are recorded together, but the one of a contact deleted meanwhile', async () => {
+    const contactId = await addContact('teresa@example.it')
+    const deleted = messages(1, { to: 'via@example.it', contactId: '00000000-0000-4000-8000-000000000000' })
+    const claim = await claimEmailSlots(db, [...deleted, ...messages(6000, { contactId })], MONDAY_10)
+    expect(claim).toMatchObject({ queued: 5950, refused: 0 })
+    expect(claim.toSend).toHaveLength(50)
+    const [row] = await db.select().from(t.emailLog).where(eq(t.emailLog.status, 'withdrawn'))
+    expect(row).toMatchObject({ toEmail: 'via@example.it', contactId: null })
   })
 
   it('do not leave when the contact unsubscribes or is deleted while they wait', async () => {
@@ -263,13 +272,13 @@ describe('planDepartures', () => {
     ])
   })
 
-  it('a mailing takes 50 in the morning and the rest of the 100 at 23:59, after the ordinary emails', () => {
+  it('a mailing takes 50 in the morning and up to 80 at 23:59, after the ordinary emails', () => {
     expect(planDepartures({ ordinary: 60, mailing: 150 }, 100, MONDAY_10)).toEqual([
       { day: '2026-11-24', time: 'opening', count: 60 },
-      { day: '2026-11-24', time: 'last', count: 40 },
+      { day: '2026-11-24', time: 'last', count: 20 },
       { day: '2026-11-25', time: 'opening', count: 50 },
-      { day: '2026-11-25', time: 'last', count: 50 },
-      { day: '2026-11-26', time: 'opening', count: 10 },
+      { day: '2026-11-25', time: 'last', count: 30 },
+      { day: '2026-11-26', time: 'opening', count: 50 },
     ])
   })
 

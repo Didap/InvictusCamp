@@ -1,6 +1,6 @@
 {
-  "id": "7427440c-4581-4dd9-8ce0-f09bfc899696",
-  "prevId": "4bee4092-9e99-4d81-8d56-11b423950c24",
+  "id": "0d45671c-6bfe-4be8-9f00-851b9250cff3",
+  "prevId": "64f60d67-1509-4d2f-8f74-217508a5b183",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -851,12 +851,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "unsubscribed_at": {
-          "name": "unsubscribed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_by": {
           "name": "created_by",
@@ -2279,6 +2273,32 @@
         }
       },
       "isRLSEnabled": false
+    },
+    "public.mailing_opt_outs": {
+      "name": "mailing_opt_outs",
+      "schema": "",
+      "columns": {
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
     },
     "public.message_templates": {
       "name": "message_templates",

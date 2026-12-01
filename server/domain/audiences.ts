@@ -24,6 +24,7 @@ import {
   contacts,
   emailLog,
   families,
+  mailingOptOuts,
   sessionFamilies,
   sessionStaff,
   staffProfiles,
@@ -155,10 +156,11 @@ async function resolveContacts(db: DbOrTx, audience: ContactAudience): Promise<R
           accountFirstName: users.firstName,
           accountLastName: users.lastName,
           accountStatus: users.status,
-          unsubscribedAt: contacts.unsubscribedAt,
+          optedOut: mailingOptOuts.email,
         })
         .from(contacts)
         .leftJoin(users, eq(users.email, contacts.email))
+        .leftJoin(mailingOptOuts, eq(mailingOptOuts.email, contacts.email))
         .where(
           or(
             audience.kinds.length ? inArray(contacts.kind, audience.kinds) : undefined,
@@ -174,9 +176,9 @@ async function resolveContacts(db: DbOrTx, audience: ContactAudience): Promise<R
               : undefined,
           ),
         )
-  for (const { accountFirstName, accountLastName, accountStatus, unsubscribedAt, ...row } of rows) {
+  for (const { accountFirstName, accountLastName, accountStatus, optedOut, ...row } of rows) {
     if (accountStatus === 'disabled') excluded++
-    else if (unsubscribedAt) unsubscribed++
+    else if (optedOut) unsubscribed++
     else if (row.firstName || row.lastName || !accountFirstName) recipients.push(row)
     else recipients.push({ ...row, firstName: accountFirstName, lastName: accountLastName ?? '' })
   }

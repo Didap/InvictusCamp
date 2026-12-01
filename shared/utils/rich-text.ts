@@ -8,7 +8,7 @@ export type RichBlock = 'p' | 'h2' | 'h3' | 'ul' | 'ol' | 'li' | 'blockquote'
 export type RichNode =
   | { text: string }
   | { tag: 'br' | 'hr' }
-  | { tag: RichMark | RichBlock; children: RichNode[] }
+  | { tag: RichMark | RichBlock; children: RichNode[]; start?: number }
   | { tag: 'a'; href: string; children: RichNode[] }
 type RichParent = Extract<RichNode, { children: RichNode[] }>
 
@@ -26,6 +26,7 @@ const MAX_DEPTH = 20
 
 const TOKEN = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:[^<>"']|"[^"<>]*"|'[^'<>]*')*)>|[^<]+|</g
 const HREF = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i
+const START = /\bstart\s*=\s*["']?(\d{1,4})\b/i
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
 
 function decode(text: string): string {
@@ -40,8 +41,12 @@ const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '
 
 /** An address that can be linked (web, email, phone), completed when it has no scheme; null for anything else. */
 export function safeHref(value: string): string | null {
-  // Browsers ignore control characters and spaces inside a scheme: "java\nscript:".
-  const href = [...value].filter(char => char > ' ' && char !== '\u007f').join('')
+  // Browsers ignore control characters inside a scheme: "java\nscript:".
+  const href = [...value]
+    .filter(char => char >= ' ' && char !== '\u007f')
+    .join('')
+    .trim()
+    .replaceAll(' ', '%20')
   if (/^(?:https?:\/\/|mailto:|tel:)./i.test(href)) return href
   if (!href || /^[a-z][a-z\d+.-]*:(?!\d)/i.test(href) || /^[/#?.]/.test(href)) return null
   if (/^[^@/]+@[^@/]+\.[^@/]+$/.test(href)) return `mailto:${href}`
@@ -114,7 +119,7 @@ export function parseRichText(html: string): RichNode[] {
       continue
     }
     if (tag === 'hr') {
-      leave(node => node.tag !== 'blockquote')
+      leave(node => node.tag !== 'blockquote' && node.tag !== 'li')
       add({ tag })
       continue
     }
@@ -136,7 +141,9 @@ export function parseRichText(html: string): RichNode[] {
     } else {
       leaveLine()
       if (top() && LISTS.includes(top()!.tag) && !LISTS.includes(tag)) open({ tag: 'li', children: [] })
-      open({ tag, children: [] })
+      // A list taken up again after a paragraph keeps its numbers.
+      const start = tag === 'ol' ? Number(START.exec(attributes ?? '')?.[1] ?? 1) : 1
+      open(start > 1 ? { tag, children: [], start } : { tag, children: [] })
     }
   }
   return trimBlocks(root)
@@ -160,7 +167,8 @@ function serialize(node: RichNode): string {
   if (!isRichParent(node)) return `<${node.tag}>`
   const inner = node.children.map(serialize).join('')
   if (node.tag === 'a') return `<a href="${escape(node.href).replaceAll('"', '&quot;')}">${inner}</a>`
-  return MARKS.includes(node.tag) && !inner ? '' : `<${node.tag}>${inner}</${node.tag}>`
+  const start = node.start ? ` start="${node.start}"` : ''
+  return MARKS.includes(node.tag) && !inner ? '' : `<${node.tag}${start}>${inner}</${node.tag}>`
 }
 
 export const richTextHtml = (nodes: RichNode[]) => nodes.map(serialize).join('')
@@ -305,7 +313,7 @@ export function richTextPlain(nodes: RichNode[]): string {
     if (!isRichParent(node)) blocks.push('---')
     else if (LISTS.includes(node.tag)) {
       const items = node.children.filter(isRichParent).map((item, index) => {
-        const bullet = node.tag === 'ol' ? `${index + 1}. ` : '- '
+        const bullet = node.tag === 'ol' ? `${(node.start ?? 1) + index}. ` : '- '
         return bullet + richTextPlain(item.children).replaceAll(/\n+/g, `\n${' '.repeat(bullet.length)}`)
       })
       if (items.length) blocks.push(items.join('\n'))

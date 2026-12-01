@@ -206,7 +206,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         details: [
           {
             label: 'Anagrafica',
-            text: 'Nome, cognome, email, tipo di contatto (per esempio famiglia, staff, sostenitore, ente), gruppi di cui fa parte e, se non vuoi ricevere messaggi, da quando.',
+            text: 'Nome, cognome, email, tipo di contatto (per esempio famiglia, staff, sostenitore, ente), gruppi di cui fa parte e, se non vuoi ricevere messaggi, il tuo indirizzo e da quando.',
           },
         ],
       },
@@ -496,7 +496,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Contatti',
-            text: 'Finché restiamo in contatto e al massimo nei cinque anni successivi. Li togliamo prima se ce lo chiedi: nel registro delle azioni resta l’email, per dimostrare la cancellazione.',
+            text: 'Finché restiamo in contatto e al massimo nei cinque anni successivi. Li togliamo prima se ce lo chiedi: nel registro delle azioni resta l’email, per dimostrare la cancellazione. Se hai chiesto di non ricevere messaggi, l’indirizzo resta in un elenco a parte, per non scriverti più.',
           },
           {
             label: 'Registro delle azioni ed email',

@@ -18,6 +18,7 @@ import {
   updateContact,
 } from '../../server/domain/contacts'
 import { approveApplications, changeStaffStatus, setStaffTeam } from '../../server/domain/staff'
+import { setUserEnabled } from '../../server/domain/users'
 import { contactListQuery } from '../../shared/schemas/contacts'
 import { makeAdmin, makeFamily, makeStaff, makeUser, t, useTestDb } from './helpers'
 
@@ -207,6 +208,19 @@ describe('the contacts of the accounts', () => {
   })
 })
 
+describe('a disabled account', () => {
+  it('enters when it is enabled again', async () => {
+    const actor = await setup()
+    const { user } = await makeFamily(db)
+    await db.update(t.users).set({ passwordHash: 'x' }).where(eq(t.users.id, user.id))
+    await setUserEnabled(db, user.id, false, actor)
+    await enterRegistry(db, [user.id])
+    expect(await emails()).toEqual([])
+    await setUserEnabled(db, user.id, true, actor)
+    expect(await emails()).toEqual([user.email])
+  })
+})
+
 describe('unsubscribing', () => {
   const row = (email: string) => ({ firstName: 'Mario', lastName: 'Rossi', email, kind: null })
 
@@ -221,6 +235,14 @@ describe('unsubscribing', () => {
     expect(await contactSubscription(db, id)).toMatchObject({ unsubscribed: true })
     expect((await list()).items[0]!.unsubscribed).toBe(true)
     expect((await contactsForExport(db, {}))[0]!.unsubscribed).toBe(true)
+    // A form opened before the click does not undo it: it sends the choice only when changed.
+    await updateContact(
+      db,
+      id,
+      { kind: 'family', firstName: 'M', lastName: '', email: 'mario@example.it', groupIds: [] },
+      actor,
+    )
+    expect(await contactSubscription(db, id)).toMatchObject({ unsubscribed: true })
     await setUnsubscribed(db, id, false, {})
     expect(await contactSubscription(db, id)).toMatchObject({ unsubscribed: false })
     const audited = await db.select().from(t.auditLog).where(eq(t.auditLog.entityId, id))
@@ -229,5 +251,15 @@ describe('unsubscribing', () => {
       ['contact.unsubscribe', null],
     ])
     await expect(contactSubscription(db, actor.userId)).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it('is remembered for the address when the contact is deleted and imported again', async () => {
+    const actor = await setup()
+    const input = { rows: [row('mario@example.it')], kind: 'family' as const, groupIds: [], update: false }
+    await importContacts(db, input, actor)
+    await setUnsubscribed(db, (await list()).items[0]!.id, true, {})
+    await bulkContacts(db, { action: 'delete', selection: { filter: {} } }, actor)
+    await importContacts(db, input, actor)
+    expect((await list()).items).toMatchObject([{ email: 'mario@example.it', unsubscribed: true }])
   })
 })

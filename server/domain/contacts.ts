@@ -21,7 +21,7 @@ import type {
 } from '../../shared/types/contacts'
 import { STAFF_TEAMS, type StaffTeam } from '../../shared/utils/constants'
 import { maskEmail } from '../../shared/utils/format'
-import { contactGroupMembers, contactGroups, contacts, staffProfiles, users } from '../db/schema'
+import { contactGroupMembers, contactGroups, contacts, mailingOptOuts, staffProfiles, users } from '../db/schema'
 import { writeAudit } from './audit'
 import { isUniqueViolation, type DbOrTx } from './db'
 import { withdrawContactEmails } from './email-quota'
@@ -50,6 +50,11 @@ async function unique<T>(write: Promise<T>, conflict: () => Error): Promise<T> {
     throw error
   }
 }
+
+/** Whether a contact asked for no more messages. */
+const optedOut = sql<boolean>`exists (
+  select 1 from ${mailingOptOuts} where ${mailingOptOuts.email} = ${contacts.email}
+)`
 
 /** The ids of the contacts in a group, or in any group when none is given. */
 function membersOf(group?: string): SQL {
@@ -102,7 +107,7 @@ export async function listContacts(db: DbOrTx, query: ContactListQuery): Promise
           where ${contactGroupMembers.contactId} = ${contacts.id}
         )`,
         accountRole: users.role,
-        unsubscribed: isNotNull(contacts.unsubscribedAt).mapWith(Boolean),
+        unsubscribed: optedOut,
       })
       .from(contacts)
       .leftJoin(users, eq(users.email, contacts.email))
@@ -155,10 +160,12 @@ export async function createContact(db: DbOrTx, input: ContactInput, actor: Acto
   const [row] = await unique(
     db
       .insert(contacts)
-      .values({ ...fields, unsubscribedAt: unsubscribed ? new Date() : null, createdBy: actor.userId })
+      .values({ ...fields, createdBy: actor.userId })
       .returning({ id: contacts.id }),
     duplicateContact,
   )
+  // An address that had asked for no more messages keeps its choice: here it can only be added.
+  if (unsubscribed) await setUnsubscribed(db, row!.id, true, actor)
   await addToGroups(db, eq(contacts.id, row!.id), groupIds)
   return row!.id
 }
@@ -172,7 +179,8 @@ export async function updateContact(db: DbOrTx, id: string, input: ContactInput,
     duplicateContact,
   )
   if (!row) throw httpError(404, 'Contatto non trovato')
-  await setUnsubscribed(db, id, unsubscribed, actor)
+  // Only when the administration changed it: the form may be older than a click on the link.
+  if (unsubscribed !== undefined) await setUnsubscribed(db, id, unsubscribed, actor)
   await db.delete(contactGroupMembers).where(eq(contactGroupMembers.contactId, id))
   await addToGroups(db, eq(contacts.id, id), groupIds)
 }
@@ -305,7 +313,7 @@ export function contactsForExport(db: DbOrTx, filter: ContactFilter) {
       lastName: contacts.lastName,
       email: contacts.email,
       kind: contacts.kind,
-      unsubscribed: isNotNull(contacts.unsubscribedAt).mapWith(Boolean),
+      unsubscribed: optedOut,
       groups: sql<string>`coalesce(string_agg(${contactGroups.name}, ', ' order by lower(${contactGroups.name})), '')`,
     })
     .from(contacts)
@@ -320,8 +328,8 @@ export function contactsForExport(db: DbOrTx, filter: ContactFilter) {
 
 /**
  * The accounts enter the registry by themselves, with their type and name: a family with its address confirmed,
- * staff and v-team approved too (a candidate turned down is not someone to write to). An address already in the
- * registry stays as it is.
+ * staff and v-team approved too (a candidate turned down is not someone to write to); a disabled one when it is enabled
+ * again. An address already in the registry stays as it is.
  */
 export async function enterRegistry(db: DbOrTx, userIds: string[]): Promise<void> {
   if (!userIds.length) return
@@ -372,7 +380,7 @@ export async function moveContactTeam(db: DbOrTx, userId: string, team: StaffTea
 /** What the page of the unsubscribe link shows; its id is in the link of every message to a contact. */
 export async function contactSubscription(db: DbOrTx, id: string): Promise<ContactSubscription> {
   const [row] = await db
-    .select({ email: contacts.email, unsubscribed: isNotNull(contacts.unsubscribedAt).mapWith(Boolean) })
+    .select({ email: contacts.email, unsubscribed: optedOut })
     .from(contacts)
     .where(eq(contacts.id, id))
   if (!row) throw httpError(404, 'Questo indirizzo non è più tra i nostri contatti: non riceverà altri messaggi')
@@ -389,20 +397,19 @@ export async function setUnsubscribed(
   unsubscribed: boolean,
   actor: { userId?: string; ip?: string | null },
 ): Promise<void> {
-  const [row] = await db
-    .update(contacts)
-    .set({ unsubscribedAt: unsubscribed ? new Date() : null })
-    .where(
-      and(eq(contacts.id, id), unsubscribed ? isNull(contacts.unsubscribedAt) : isNotNull(contacts.unsubscribedAt)),
-    )
-    .returning({ email: contacts.email })
+  const [contact] = await db.select({ email: contacts.email }).from(contacts).where(eq(contacts.id, id))
+  if (!contact) return
+  const { email } = contact
+  const [row] = unsubscribed
+    ? await db.insert(mailingOptOuts).values({ email }).onConflictDoNothing().returning()
+    : await db.delete(mailingOptOuts).where(eq(mailingOptOuts.email, email)).returning()
   if (!row) return
   await writeAudit(db, {
     actorUserId: actor.userId,
     action: unsubscribed ? 'contact.unsubscribe' : 'contact.resubscribe',
     entityType: 'contact',
     entityId: id,
-    data: { email: row.email },
+    data: { email },
     ip: actor.ip,
   })
 }

@@ -45,6 +45,7 @@ const TABLES = [
   'contact_group_members',
   'contact_groups',
   'contacts',
+  'mailing_opt_outs',
   'email_log',
   'feedback_archives',
   'feedback_responses',

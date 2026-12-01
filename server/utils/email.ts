@@ -1,6 +1,6 @@
 import { Resend } from 'resend'
 import type { DeliveryReport } from '#shared/types/communications'
-import { unsubscribeApiPath } from '#shared/utils/routes'
+import { unsubscribeMailPath } from '#shared/utils/routes'
 import {
   claimEmailSlots,
   claimQueuedEmails,
@@ -49,7 +49,7 @@ export function logEmailError(label: string, error: unknown) {
 /** The «Annulla iscrizione» mail clients show next to the sender (RFC 8058). */
 function unsubscribeHeaders(appUrl: string, contactId: string): Record<string, string> {
   return {
-    'List-Unsubscribe': `<${new URL(unsubscribeApiPath(contactId), appUrl)}>`,
+    'List-Unsubscribe': `<${new URL(unsubscribeMailPath(contactId), appUrl)}>`,
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
   }
 }

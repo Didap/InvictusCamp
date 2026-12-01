@@ -45,7 +45,9 @@ async function onSubmit() {
   try {
     const id = props.contact?.id
     const url: string = id ? `/api/admin/contacts/${id}` : '/api/admin/contacts'
-    await api(url, { method: id ? 'PUT' : 'POST', body: { ...state } })
+    // A choice made meanwhile with the link of a message is not undone by a form opened before.
+    const unsubscribed = state.unsubscribed === (props.contact?.unsubscribed ?? false) ? undefined : state.unsubscribed
+    await api(url, { method: id ? 'PUT' : 'POST', body: { ...state, unsubscribed } })
     notifySuccess(id ? 'Contatto salvato' : 'Contatto aggiunto', state.email.trim())
     emit('saved')
     open.value = false

@@ -18,7 +18,13 @@ import type {
   EmailPreview,
   MessageTemplate,
 } from '#shared/types/communications'
-import { CONTACT_KINDS, EMAIL_DAILY_LIMIT, EMAIL_MAILING_LIMIT, STAFF_TEAMS } from '#shared/utils/constants'
+import {
+  CONTACT_KINDS,
+  EMAIL_DAILY_LIMIT,
+  EMAIL_MAILING_LIMIT,
+  EMAIL_ORDINARY_LIMIT,
+  STAFF_TEAMS,
+} from '#shared/utils/constants'
 import { TEAM_SLUG } from '#shared/utils/routes'
 import { plural } from '#shared/utils/format'
 import {
@@ -223,7 +229,7 @@ async function send() {
     const quota = await api<EmailQuotaSummary>('/api/admin/email-log/quota')
     const leavingNow = Math.min(fresh.count, mailing.value ? quota.mailingLeft : quota.ordinaryLeft)
     const limit = mailing.value
-      ? `Di giorno ai contatti partono ${EMAIL_MAILING_LIMIT} email, alle 23:59 il resto delle ${EMAIL_DAILY_LIMIT} del giorno`
+      ? `Ai contatti partono al massimo ${EMAIL_MAILING_LIMIT} email di giorno e, alle 23:59, fino a ${EMAIL_ORDINARY_LIMIT} in tutto`
       : `Limite di ${EMAIL_DAILY_LIMIT} email al giorno`
     const limitNote =
       leavingNow < fresh.count

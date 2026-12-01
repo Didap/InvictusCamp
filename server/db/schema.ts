@@ -904,8 +904,6 @@ export const contacts = pgTable(
     lastName: text().notNull().default(''),
     /** Always lowercase: one contact per address. */
     email: text().notNull(),
-    /** When they asked for no more messages (the link in every one of them, or the administration for them). */
-    unsubscribedAt: timestamp(tz),
     createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -916,6 +914,16 @@ export const contacts = pgTable(
     check('contacts_kind', sql`${t.kind} in (${sqlList(CONTACT_KINDS)})`),
   ],
 )
+
+/**
+ * The addresses that asked for no more messages (the link in every message to a contact, or the administration for
+ * them). By address, not on the contact: one deleted and imported again is still not written to.
+ */
+export const mailingOptOuts = pgTable('mailing_opt_outs', {
+  /** Always lowercase. */
+  email: text().primaryKey(),
+  createdAt: createdAt(),
+}).enableRLS()
 
 /** A group of contacts the administration makes («Famiglie 2026», «Donatori»): a contact can be in many. */
 export const contactGroups = pgTable(

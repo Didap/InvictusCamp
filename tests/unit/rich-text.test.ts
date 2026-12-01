@@ -61,6 +61,15 @@ describe('what is kept', () => {
     )
   })
 
+  it('a line inside an item and the number a list starts from stay', () => {
+    const html = '<ol start="3"><li><p>a</p><hr><p>b</p></li><li><p>c</p></li></ol>'
+    expect(cleanRichText(html)).toBe(html)
+    expect(richTextPlain(parseRichText(html))).toBe('3. a\n   ---\n   b\n4. c')
+    expect(cleanRichText('<ol start="1"><li>a</li></ol><ul start="4"><li>b</li></ul>')).toBe(
+      '<ol><li>a</li></ol><ul><li>b</li></ul>',
+    )
+  })
+
   it('a text that says nothing is empty, blank lines at the edges go', () => {
     expect(cleanRichText('<p></p><p> <strong> </strong><br></p>')).toBe('')
     expect(cleanRichText('<p></p><p>a</p><p></p><p>b</p><p></p>')).toBe('<p>a</p><p></p><p>b</p>')
@@ -82,6 +91,8 @@ describe('links', () => {
     expect(safeHref('www.x.it:8080')).toBe('https://www.x.it:8080')
     expect(safeHref('info@x.it')).toBe('mailto:info@x.it')
     expect(safeHref('tel:+39353')).toBe('tel:+39353')
+    expect(safeHref('mailto:a@b.it?subject=ciao mondo')).toBe('mailto:a@b.it?subject=ciao%20mondo')
+    expect(safeHref('https://x.it/a b')).toBe('https://x.it/a%20b')
     for (const bad of [
       '',
       'ciao',
