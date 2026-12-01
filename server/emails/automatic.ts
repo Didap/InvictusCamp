@@ -39,11 +39,16 @@ export function emailTexts(texts: EmailTextsByKey | undefined, key: AutomaticEma
   return texts?.[key] ?? automaticEmailDefinition(key).defaults
 }
 
+/** A formatted text of an email: the addresses written in it become links, then its fields are filled. */
+export function filledNodes(key: AutomaticEmailKey, html: string, values: EmailFieldValues): RichNode[] {
+  return fillEmailNodes(key, linkAddresses(parseRichText(html)), values)
+}
+
 export function automaticEmail(ctx: EmailContext, key: AutomaticEmailKey, input: AutomaticEmailInput): EmailMessage {
   const texts = emailTexts(ctx.texts, key)
   const line = (text: string) => oneLine(fillEmailFields(key, text, input.values))
-  const filled = (nodes: RichNode[]) => fillEmailNodes(key, linkAddresses(nodes), input.values)
-  const body = filled([...parseRichText(input.body ?? texts.body), ...parseRichText(input.extra ?? '')])
+  const filled = (html: string) => filledNodes(key, html, input.values)
+  const body = [...filled(input.body ?? texts.body), ...filled(input.extra ?? '')]
   const actionLabel = line(texts.actionLabel)
 
   const { html, text } = renderEmail(ctx, {
@@ -53,7 +58,7 @@ export function automaticEmail(ctx: EmailContext, key: AutomaticEmailKey, input:
     body: formattedText(body),
     details: input.details,
     action: input.actionUrl && actionLabel ? { label: actionLabel, url: input.actionUrl } : undefined,
-    after: formattedText(filled(parseRichText(texts.after))),
+    after: formattedText(filled(texts.after)),
     footnote: line(texts.footnote) || undefined,
   })
   return {

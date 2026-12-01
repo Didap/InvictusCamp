@@ -21,12 +21,7 @@ const api = useApi()
 const { roleName } = useStaffLabels(() => props.team)
 const formId = useId()
 const state = reactive({ message: '' })
-/** What is sent, checked by the form as the server does. */
-const input = computed(() => ({
-  sessionId: props.sessionId,
-  ids: props.convocations.map(convocation => convocation.id),
-  message: state.message || null,
-}))
+const schema = convocationSendSchema.pick({ message: true })
 const fields = automaticEmailDefinition('staff.convocation').fields
 const sending = ref(false)
 
@@ -51,7 +46,11 @@ async function send() {
       { sent: number; skipped: number } & Pick<DeliveryReport, 'failed' | 'queued' | 'disabled'>
     >('/api/admin/convocations/send', {
       method: 'POST',
-      body: input.value,
+      body: {
+        sessionId: props.sessionId,
+        ids: props.convocations.map(convocation => convocation.id),
+        message: state.message,
+      },
     })
     const notes = [
       result.failed ? `${result.failed} email non recapitate: controlla il registro delle email.` : '',
@@ -75,7 +74,7 @@ async function send() {
 <template>
   <IcScreen v-model:open="open" :values="state" :title="title" :description="description">
     <template #body>
-      <UForm :id="formId" :schema="convocationSendSchema" :state="input" class="space-y-5" @submit="send">
+      <UForm :id="formId" :schema="schema" :state="state" class="space-y-5" @submit="send">
         <div>
           <p class="text-sm font-semibold text-muted">{{ count === 1 ? 'Destinatario' : 'Destinatari' }}</p>
           <ul class="mt-1 space-y-1">

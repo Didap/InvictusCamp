@@ -4,11 +4,10 @@
 // shared/utils/automatic-emails.ts.
 import type { StaffOutcomeTemplate } from '../../shared/types/staff'
 import { fillEmailFields, fillEmailNodes, type EmailTextsByKey } from '../../shared/utils/automatic-emails'
-import { formatDayRange } from '../../shared/utils/format'
-import { linkAddresses, parseRichText, richTextHtml } from '../../shared/utils/rich-text'
-import { automaticEmail, emailTexts } from './automatic'
+import { parseRichText, richTextHtml } from '../../shared/utils/rich-text'
+import { automaticEmail, emailTexts, filledNodes } from './automatic'
 import { appLink } from './layout'
-import { sessionFacts } from './sessions'
+import { sessionFacts, sessionValues } from './sessions'
 import type { EmailContext, EmailMessage } from './types'
 
 interface Recipient {
@@ -53,20 +52,13 @@ export function staffOutcomeEmail(
   })
 }
 
-/** What the fields of a session email become for a person. */
-function sessionValues(firstName: string, session: Omit<ConvocationSession, 'id'>) {
-  const date = formatDayRange(session.startDate, session.endDate, 'long')
-  return { nome: firstName, sessione: session.title, date, luogo: session.location }
-}
-
 /** The message of a convocation as the person reads it in the gestionale: as in its email. */
 export function convocationMessage(
   message: string,
   firstName: string,
-  session: Omit<ConvocationSession, 'id'>,
+  session: Parameters<typeof sessionValues>[1],
 ): string {
-  const nodes = linkAddresses(parseRichText(message))
-  return richTextHtml(fillEmailNodes('staff.convocation', nodes, sessionValues(firstName, session)))
+  return richTextHtml(filledNodes('staff.convocation', message, sessionValues(firstName, session)))
 }
 
 function sessionEmail(
