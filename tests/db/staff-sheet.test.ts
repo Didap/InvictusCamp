@@ -6,12 +6,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { and, eq, isNull } from 'drizzle-orm'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { canteenOf } from '../../server/domain/canteen'
 import { getForm, saveForm } from '../../server/domain/questionnaires'
 import { assignDocument, documentDetail, setDocumentArchived } from '../../server/domain/signatures'
 import { myStaffSheet, savedSheet, setStaffTeam, sheetSignature, staffHome } from '../../server/domain/staff'
 import { saveStaffSheet, sheetVersion, staffHealthDetail, withdrawHealth } from '../../server/domain/staff-form'
+import { staffSheetPdf } from '../../server/domain/staff-sheet-pdf'
 import { staffSheetDetail, staffSheetDocument } from '../../server/domain/staff-sheets'
 import { formSaveSchema } from '../../shared/schemas/questionnaires'
 import { sheetModes, staffSheetFormSchema } from '../../shared/schemas/staff'
@@ -20,6 +21,9 @@ import type { StaffTeam } from '../../shared/utils/constants'
 import { OTHER, formQuestions } from '../../shared/utils/forms'
 import { copyOf } from '../../shared/utils/plain'
 import { makeAdmin, makeSession, makeStaff, t, useTestDb } from './helpers'
+
+// Drawn as it is, and what is drawn can be read.
+vi.mock('../../server/domain/staff-sheet-pdf', { spy: true })
 
 const db = useTestDb()
 const uploadsDir = mkdtempSync(join(tmpdir(), 'invictus-staff-sheet-'))
@@ -401,6 +405,58 @@ describe('staff personal sheet', () => {
     // «Salva» in /account with nothing changed writes nothing new: what is signed stays.
     expect(await prepare(user.id)).toEqual([])
     expect(await sheetSignature(db, user.id)).toEqual(read.signature)
+  })
+
+  it('writes in the PDF what is asked and answered, in the words of the template, and no health data', async () => {
+    const { user } = await person()
+    await change(
+      'staff',
+      sections => {
+        sections[0]!.title = 'Con noi'
+        sections.splice(1, 0, { id: 'more', title: 'Esperienze', questions: [text('q1'), text('q2')] })
+      },
+      { birthPlace: 'off' },
+    )
+    await save(user.id, { answers: { ...ANSWERS, ...HEALTH, q1: 'Nuoto' }, consent: true })
+    await prepare(user.id)
+    const [title, drawn] = vi.mocked(staffSheetPdf).mock.lastCall!
+    expect(title).toBe(`Scheda personale · ${user.firstName} ${user.lastName}`)
+    expect(drawn).toEqual({
+      name: `${user.firstName} ${user.lastName}`,
+      team: 'staff',
+      personal: [
+        { label: 'Nome e cognome', value: `${user.firstName} ${user.lastName}` },
+        { label: 'Data di nascita', value: '10 dicembre 1985' },
+        { label: 'Codice fiscale', value: 'RSSMRA85T10A562S', look: 'code' },
+        { label: 'Telefono', value: user.phone ?? 'Non indicato' },
+        { label: 'Email', value: user.email, look: 'email' },
+      ],
+      cards: [
+        {
+          title: 'Residenza',
+          fields: [
+            { label: 'Via e numero civico', value: 'Via dei Mille 4' },
+            { label: 'Città', value: '74020 Maruggio' },
+            { label: 'Regione', value: 'Puglia' },
+          ],
+        },
+        {
+          title: 'Dati per la collaborazione',
+          fields: [
+            { label: 'Taglia della maglietta', value: 'L', look: 'pill' },
+            { label: 'Formula contrattuale', value: 'Ho partita IVA' },
+          ],
+        },
+        { title: 'Esperienze', fields: [{ label: 'q1', value: 'Nuoto' }] },
+      ],
+    })
+
+    const volunteer = await person('volunteer')
+    await save(volunteer.user.id, { answers: { shirtSize: 'M' } })
+    await prepare(volunteer.user.id)
+    const { team, cards } = vi.mocked(staffSheetPdf).mock.lastCall![1]
+    expect(team).toBe('volunteer')
+    expect(cards.at(-1)!.fields).toEqual([{ label: 'Taglia della maglietta', value: 'M', look: 'pill' }])
   })
 
   it('keeps in force a sheet whose form changed, when the person did not change the answers', async () => {

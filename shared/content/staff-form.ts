@@ -10,11 +10,13 @@ import { ALLERGIES, DIETS, HEALTH_LABELS, NON_FOOD_ALLERGIES, formOptions } from
 
 /** The section of the sheet behind the consent to health data: the last one, always there. */
 export const HEALTH_SECTION = 'health'
-/** The others: what they ask goes in the PDF of the sheet. */
+/** The section the form starts with: the PDF of the sheet has its own title for it. */
+export const COLLABORATION_SECTION = 'collaboration'
+/** All but the health one: what they ask goes in the PDF of the sheet. */
 export const openSections = (sections: readonly FormSection[]): FormSection[] =>
   sections.filter(section => section.id !== HEALTH_SECTION)
 
-const SHIRT_SIZE: FormQuestion = {
+export const SHIRT_SIZE: FormQuestion = {
   id: 'shirtSize',
   label: 'Qual è la taglia che ti senti più comoda?',
   short: 'Taglia della maglietta',
@@ -74,7 +76,7 @@ const HEALTH: FormSection = {
 }
 
 const sheetSections = (questions: FormQuestion[]): FormSection[] => [
-  { id: 'collaboration', title: 'Info utili per la nostra collaborazione', questions },
+  { id: COLLABORATION_SECTION, title: 'Info utili per la nostra collaborazione', questions },
   HEALTH,
 ]
 export const STAFF_FORM_SECTIONS = sheetSections([SHIRT_SIZE, CONTRACT_TYPE])

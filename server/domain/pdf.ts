@@ -1,8 +1,10 @@
 // Plain text PDFs: a title, paragraphs and headings that wrap, a footer, on as many A4 pages as they need. The
 // demo documents of the seed, the families' releases and the sheets of a session (sessionPdf: canteen,
-// lodgings, groups, programme); the WinAnsi and wrapping helpers serve the signed copies too (signatures.ts).
+// lodgings, groups, programme); the WinAnsi and wrapping helpers serve the signed copies (signatures.ts) and the
+// personal sheet of the staff (staff-sheet-pdf.ts) too.
 // Explicit imports only.
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib'
+import { LOCALE } from '../../shared/utils/constants'
 import { todayIso, type DayRange } from '../../shared/utils/dates'
 import { formatDay, formatDayRange } from '../../shared/utils/format'
 import { sessionFileName } from './csv'
@@ -22,7 +24,7 @@ function characterSet(font: PDFFont): Set<number> {
 }
 
 /**
- * Text the standard fonts can draw (WinAnsi): accented letters outside it lose the accent ("ł" stays
+ * Text `font` can draw (WinAnsi for the standard ones): accented letters outside it lose the accent ("ł" stays
  * "?", "ș" becomes "s"), control characters and every kind of space become spaces (Intl puts thin spaces
  * around the dash of "28 giugno – 2 luglio"), anything else becomes "?".
  */
@@ -40,22 +42,30 @@ export function toWinAnsi(font: PDFFont, text: string): string {
   return out
 }
 
-/** Lines of at most `width` points; words longer than a line are cut. */
-export function wrap(font: PDFFont, text: string, size: number, width: number): string[] {
+/** How wide a text is. */
+type Measure = (text: string) => number
+
+/** Lines of at most `width`, in the unit of `measure`; words longer than a line are cut. */
+function wrapWords(measure: Measure, text: string, width: number): string[] {
   const lines: string[] = []
   let line = ''
   for (const word of text.split(/\s+/).filter(Boolean)) {
     let piece = word
-    while (font.widthOfTextAtSize(piece, size) > width) {
-      let cut = piece.length - 1
-      while (cut > 1 && font.widthOfTextAtSize(piece.slice(0, cut), size) > width) cut--
+    while (measure(piece) > width) {
+      // The longest part that fits, at least a letter: looked for by halves, a word can be thousands of letters.
+      let cut = 1
+      for (let beyond = piece.length; beyond - cut > 1;) {
+        const middle = (cut + beyond) >> 1
+        if (measure(piece.slice(0, middle)) > width) beyond = middle
+        else cut = middle
+      }
       if (line) lines.push(line)
       lines.push(piece.slice(0, cut))
       line = ''
       piece = piece.slice(cut)
     }
     const next = line ? `${line} ${piece}` : piece
-    if (font.widthOfTextAtSize(next, size) > width) {
+    if (measure(next) > width) {
       lines.push(line)
       line = piece
     } else line = next
@@ -64,9 +74,29 @@ export function wrap(font: PDFFont, text: string, size: number, width: number): 
   return lines.length ? lines : ['']
 }
 
-/** The lines a block draws: a line break starts a new line ("\r\n" too), each line wraps at `width`. */
+/** Lines of at most `width` points. */
+export function wrap(font: PDFFont, text: string, size: number, width: number): string[] {
+  return wrapWords(part => font.widthOfTextAtSize(part, size), text, width)
+}
+
+/** Text as lines `font` can draw: a line break starts a new one ("\r\n" too), each wraps at `width` in the unit of `measure`. */
+export function textLines(font: PDFFont, text: string, width: number, measure: Measure): string[] {
+  return text.split('\n').flatMap(part => wrapWords(measure, toWinAnsi(font, part), width))
+}
+
+/** The lines a block draws, of at most `width` points. */
 export function blockLines(font: PDFFont, text: string, size: number, width: number): string[] {
-  return text.split('\n').flatMap(part => wrap(font, toWinAnsi(font, part), size, width))
+  return textLines(font, text, width, part => font.widthOfTextAtSize(part, size))
+}
+
+/** An empty PDF of the gestionale, with its title. */
+export async function newPdf(title: string): Promise<PDFDocument> {
+  const pdf = await PDFDocument.create()
+  pdf.setTitle(title)
+  pdf.setAuthor('Invictus Camp')
+  pdf.setCreator('Gestionale Invictus Camp')
+  pdf.setLanguage(LOCALE)
+  return pdf
 }
 
 /**
@@ -89,10 +119,7 @@ function blockOf(block: PdfBlock): [keyof typeof STYLES, string] {
 }
 
 export async function textPdf(title: string, blocks: PdfBlock[], footer: string): Promise<Uint8Array> {
-  const pdf = await PDFDocument.create()
-  pdf.setTitle(title)
-  pdf.setAuthor('Invictus Camp')
-  pdf.setCreator('Gestionale Invictus Camp')
+  const pdf = await newPdf(title)
   const font = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
   let page = pdf.addPage(PAGE)
