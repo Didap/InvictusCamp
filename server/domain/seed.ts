@@ -23,6 +23,7 @@ import { programmeTemplate } from '../../shared/content/programme-template'
 import { DEFAULT_FAMILY_SLOTS, DEFAULT_LOCATION, DEFAULT_STAFF_NEEDED } from '../../shared/utils/constants'
 import { familyNameOf } from '../../shared/utils/format'
 import * as t from '../db/schema'
+import { enterRegistry } from './contacts'
 import type { Db, DbOrTx } from './db'
 import { textPdf } from './pdf'
 import { staffSheetDocument } from './staff-sheets'
@@ -44,6 +45,7 @@ const TABLES = [
   'contact_group_members',
   'contact_groups',
   'contacts',
+  'mailing_opt_outs',
   'email_log',
   'feedback_archives',
   'feedback_responses',
@@ -1301,7 +1303,7 @@ export async function seedDemo(
     .insert(t.communications)
     .values({
       subject: 'Le iscrizioni per l’estate 2027 sono aperte',
-      body: 'Care famiglie,\n\nsono aperte le iscrizioni per le sessioni dell’estate 2027. Completate i dati della famiglia nel gestionale: vi contatteremo noi per le sessioni.\n\nA presto,\nlo staff di Invictus Camp',
+      body: '<p>Care famiglie,</p><p>sono <strong>aperte le iscrizioni</strong> per le sessioni dell’estate 2027. Completate i dati della famiglia nel gestionale: vi contatteremo noi per le sessioni.</p><p>A presto,<br>lo staff di Invictus Camp</p>',
       audience: { type: 'all_families' },
       recipientCount: families.length,
       sentBy: admin.id,
@@ -1355,6 +1357,28 @@ export async function seedDemo(
       createdAt: new Date('2026-07-20T08:00:00Z'),
     },
   ])
+
+  // The registry: the accounts, and who follows the camp without one
+  await enterRegistry(
+    db,
+    [...families, ...staff].map(person => person.userId),
+  )
+  const [families2026, donors] = await db
+    .insert(t.contactGroups)
+    .values([{ name: 'Famiglie 2026' }, { name: 'Donatori' }])
+    .returning({ id: t.contactGroups.id })
+  const friends = await db
+    .insert(t.contacts)
+    .values([
+      { kind: 'supporter', firstName: 'Teresa', lastName: 'Greco', email: 'teresa.greco@example.it' },
+      { kind: 'supporter', firstName: '', lastName: '', email: 'amici.del.mare@example.it' },
+      { kind: 'partner', firstName: 'Istituto', lastName: 'Comprensivo Maruggio', email: 'scuola@example.it' },
+    ])
+    .returning({ id: t.contacts.id })
+  await db.insert(t.contactGroupMembers).values(friends.map(({ id }) => ({ contactId: id, groupId: donors!.id })))
+  await db.execute(sql`
+    insert into ${t.contactGroupMembers} (contact_id, group_id)
+    select ${t.contacts.id}, ${families2026!.id} from ${t.contacts} where ${t.contacts.kind} = 'family'`)
 
   return {
     users: 2 + families.length + staff.length,

@@ -77,6 +77,7 @@ import {
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { loadEmailSettings } from './automatic-emails'
 import { writeAudit } from './audit'
+import { enterRegistry, moveContactTeam } from './contacts'
 import type { DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
@@ -297,6 +298,7 @@ export async function changeStaffStatus(
     data: { from: profile.status, to: input.status },
     ip: input.actor.ip ?? null,
   })
+  if (input.status === 'approved') await enterRegistry(db, [input.userId])
   return updated!
 }
 
@@ -331,6 +333,10 @@ export async function approveApplications(
         ip: input.actor.ip ?? null,
       })
     }
+    await enterRegistry(
+      db,
+      waiting.map(row => row.userId),
+    )
   }
   return { approved: waiting.length, skipped: userIds.length - waiting.length }
 }
@@ -354,6 +360,7 @@ export async function setStaffTeam(
     .set({ team: input.team, contractType: null, roles })
     .where(eq(staffProfiles.id, profile.id))
   await leaveTeamRoles(db, input)
+  await moveContactTeam(db, input.userId, input.team)
   const dropped = profile.roles.filter(id => !roles.includes(id))
   const cancelled = await cancelUnseenResources(db, input)
   await writeAudit(db, {

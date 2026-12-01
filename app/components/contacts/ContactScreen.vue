@@ -2,7 +2,8 @@
 import { contactInputSchema, type ContactInput } from '#shared/schemas/contacts'
 import type { ContactListItem } from '#shared/types/contacts'
 
-// A contact of the «Anagrafica» added by hand or changed (spec 3.16): type, names, email, groups. No email leaves.
+// A contact of the «Anagrafica» added by hand or changed (spec 3.16): type, names, email, groups, and whether they
+// want no more messages. No email leaves.
 const open = defineModel<boolean>('open', { default: false })
 const props = defineProps<{ contact?: ContactListItem | null }>()
 const emit = defineEmits<{ saved: [] }>()
@@ -11,7 +12,14 @@ const api = useApi()
 const { options } = useEnums()
 const kindItems = options('contactKind')
 
-const blank = (): ContactInput => ({ kind: 'family', firstName: '', lastName: '', email: '', groupIds: [] })
+const blank = (): ContactInput => ({
+  kind: 'family',
+  firstName: '',
+  lastName: '',
+  email: '',
+  groupIds: [],
+  unsubscribed: false,
+})
 const state = reactive<ContactInput>(blank())
 watch(open, value => {
   if (!value) return
@@ -25,6 +33,7 @@ watch(open, value => {
           lastName: contact.lastName,
           email: contact.email,
           groupIds: [...contact.groupIds],
+          unsubscribed: contact.unsubscribed,
         }
       : blank(),
   )
@@ -36,7 +45,9 @@ async function onSubmit() {
   try {
     const id = props.contact?.id
     const url: string = id ? `/api/admin/contacts/${id}` : '/api/admin/contacts'
-    await api(url, { method: id ? 'PUT' : 'POST', body: { ...state } })
+    // A choice made meanwhile with the link of a message is not undone by a form opened before.
+    const unsubscribed = state.unsubscribed === (props.contact?.unsubscribed ?? false) ? undefined : state.unsubscribed
+    await api(url, { method: id ? 'PUT' : 'POST', body: { ...state, unsubscribed } })
     notifySuccess(id ? 'Contatto salvato' : 'Contatto aggiunto', state.email.trim())
     emit('saved')
     open.value = false
@@ -73,6 +84,13 @@ async function onSubmit() {
         </UFormField>
         <UFormField label="Gruppi" name="groupIds" hint="Facoltativo">
           <ContactsGroupSelect v-model="state.groupIds" aria-label="Gruppi del contatto" />
+        </UFormField>
+        <UFormField name="unsubscribed">
+          <UCheckbox
+            v-model="state.unsubscribed"
+            label="Non vuole ricevere messaggi"
+            description="Non riceve i messaggi scritti all’anagrafica. Si attiva anche dal link in fondo a ogni messaggio: toglilo solo se te lo chiede."
+          />
         </UFormField>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
           <IcScreenCancel />

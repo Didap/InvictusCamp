@@ -1,6 +1,7 @@
-import { eq, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { verifyEmailSchema } from '#shared/schemas/auth'
 import { ROLE_HOME } from '#shared/utils/routes'
+import { confirmAddress } from '../../domain/contacts'
 import { applyWithCv } from '../../domain/staff'
 import { consumeToken } from '../../domain/tokens'
 
@@ -13,12 +14,12 @@ export default defineEventHandler(async event => {
   const user = await useDb().transaction(async tx => {
     const userId = await consumeToken(tx, token, 'verify_email')
     if (!userId) throw invalid()
+    await confirmAddress(tx, userId)
     const [user] = await tx
-      .update(tables.users)
-      .set({ emailVerifiedAt: sql`coalesce(${tables.users.emailVerifiedAt}, now())` })
-      .where(eq(tables.users.id, userId))
-      .returning()
-    if (!user || user.status !== 'active') throw invalid()
+      .select()
+      .from(tables.users)
+      .where(and(eq(tables.users.id, userId), eq(tables.users.status, 'active')))
+    if (!user) throw invalid()
     // A candidate's application, CV included, reaches the administration with the confirmed address.
     if (user.role === 'staff') await applyWithCv(tx, user.id, { ip: clientIp(event) })
     return user

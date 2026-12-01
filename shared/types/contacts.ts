@@ -10,6 +10,15 @@ export interface ContactListItem {
   groupIds: string[]
   /** The role of the account with the same email, if there is one. */
   accountRole: UserRole | null
+  /** They asked for no more messages. */
+  unsubscribed: boolean
+}
+
+/** GET /api/unsubscribe/:id, the page of the link in every message to a contact. */
+export interface ContactSubscription {
+  /** Masked: the link may have been forwarded. */
+  email: string
+  unsubscribed: boolean
 }
 
 export interface ContactGroupItem {

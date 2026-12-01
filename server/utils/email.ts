@@ -1,5 +1,6 @@
 import { Resend } from 'resend'
 import type { DeliveryReport } from '#shared/types/communications'
+import { unsubscribeMailPath } from '#shared/utils/routes'
 import {
   claimEmailSlots,
   claimQueuedEmails,
@@ -14,6 +15,7 @@ import {
 } from '../domain/email-quota'
 import { loadEmailSettings } from '../domain/automatic-emails'
 import type { DbOrTx } from '../domain/db'
+import { appLink } from '../emails/layout'
 import type { EmailContext, EmailMessage } from '../emails/types'
 
 /** After a provider problem the queue waits this long, so an outage does not burn through it. */
@@ -43,6 +45,14 @@ export function appEmailContext(): EmailContext {
 
 export function logEmailError(label: string, error: unknown) {
   console.error(`[email] ${label}:`, error instanceof Error ? error.message : error)
+}
+
+/** The «Annulla iscrizione» mail clients show next to the sender (RFC 8058). */
+function unsubscribeHeaders(appUrl: string, contactId: string): Record<string, string> {
+  return {
+    'List-Unsubscribe': `<${appLink({ appUrl }, unsubscribeMailPath(contactId))}>`,
+    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+  }
 }
 
 /**
@@ -75,6 +85,7 @@ async function dispatch(items: EmailToSend[]): Promise<EmailOutcome[]> {
           html: item.html,
           text: item.text,
           ...(config.emailReplyTo ? { replyTo: config.emailReplyTo } : {}),
+          ...(item.contactId ? { headers: unsubscribeHeaders(config.appUrl, item.contactId) } : {}),
         })),
         { batchValidation: 'permissive' },
       )

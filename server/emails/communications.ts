@@ -1,8 +1,11 @@
-// The message written in the dashboard (template `communication`). Plain text from the composer:
-// blank lines separate paragraphs, a single line break stays a line break. Not sensitive: the log
-// keeps its content.
+// The message written in the dashboard (template `communication`), its text formatted in the composer
+// (shared/utils/rich-text.ts). Not sensitive: the log keeps its content. Here too what the automatic emails, whose
+// texts are plain, share with it.
 import { textParagraphs } from '../../shared/utils/plain-text'
-import { renderEmail, type EmailContent } from './layout'
+import { parseRichText, richTextContent, richTextPlain } from '../../shared/utils/rich-text'
+import { unsubscribePath } from '../../shared/utils/routes'
+import { appLink, renderEmail, type EmailContent } from './layout'
+import { richTextEmailHtml } from './rich-text'
 import type { EmailContext, EmailMessage } from './types'
 
 /** Stands for a line break inside a paragraph while the layout escapes the text. */
@@ -23,24 +26,42 @@ export function renderTextEmail(ctx: EmailContext, content: EmailContent): { htm
   return { html: rendered.html.replaceAll(LINE_BREAK, '<br>'), text: rendered.text.replaceAll(LINE_BREAK, '\n') }
 }
 
+/** A message ready for its emails: the same for every recipient its fields read the same for. */
+export interface MessageContent {
+  subject: string
+  preheader: string
+  body: { html: string; text: string }
+}
+
+export function messageContent(subject: string, html: string): MessageContent {
+  const nodes = parseRichText(html)
+  const preview = oneLine(richTextContent(nodes))
+  return {
+    subject: oneLine(subject),
+    preheader: preview.length > 140 ? `${preview.slice(0, 139)}…` : preview,
+    body: { html: richTextEmailHtml(nodes), text: richTextPlain(nodes) },
+  }
+}
+
 export interface CommunicationEmailInput {
   to: string
   toUserId?: string | null
-  subject: string
-  body: string
+  content: MessageContent
   communicationId?: string | null
   sessionId?: string | null
+  /** A contact of the «Anagrafica»: the email carries its link to unsubscribe. */
+  contactId?: string | null
 }
 
 export function communicationEmail(ctx: EmailContext, input: CommunicationEmailInput): EmailMessage {
-  const subject = oneLine(input.subject)
-  const paragraphs = bodyParagraphs(input.body)
-  const preview = oneLine((paragraphs[0] ?? '').replaceAll(LINE_BREAK, ' '))
-  const rendered = renderTextEmail(ctx, {
-    preheader: preview.length > 140 ? `${preview.slice(0, 139)}…` : preview,
+  const { subject, preheader, body } = input.content
+  const rendered = renderEmail(ctx, {
+    preheader,
     title: subject,
-    paragraphs,
+    paragraphs: [],
+    body,
     footnote: 'Messaggio di Invictus Camp.',
+    ...(input.contactId ? { unsubscribeUrl: appLink(ctx, unsubscribePath(input.contactId)) } : {}),
   })
   return {
     to: input.to,
@@ -51,5 +72,6 @@ export function communicationEmail(ctx: EmailContext, input: CommunicationEmailI
     text: rendered.text,
     communicationId: input.communicationId ?? null,
     sessionId: input.sessionId ?? null,
+    contactId: input.contactId ?? null,
   }
 }

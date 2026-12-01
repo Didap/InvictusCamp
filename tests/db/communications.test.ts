@@ -9,6 +9,8 @@ import {
   sendCommunication,
   updateDraft,
 } from '../../server/domain/audiences'
+import { setUnsubscribed } from '../../server/domain/contacts'
+import { claimEmailSlots } from '../../server/domain/email-quota'
 import {
   createMessageTemplate,
   deleteMessageTemplate,
@@ -18,15 +20,42 @@ import {
 import { inviteUser, listUsers, resendInvite, sendPasswordReset, setUserEnabled } from '../../server/domain/users'
 import { issueToken } from '../../server/domain/tokens'
 import { bodyParagraphs } from '../../server/emails/communications'
-import { describeAudience } from '../../shared/schemas/communications'
+import { describeAudience, draftFromAudience } from '../../shared/schemas/communications'
 import type { Audience } from '../../shared/types/domain'
+import { CONTACT_KINDS } from '../../shared/utils/constants'
+import { cleanRichText } from '../../shared/utils/rich-text'
 import { makeAdmin, makeFamily, makeSession, makeStaff, makeUser, t, useTestDb } from './helpers'
 
 const db = useTestDb()
 const ctx = { appUrl: 'http://localhost:3080' }
 
-const ids = (resolved: { recipients: { userId: string }[] }) => resolved.recipients.map(r => r.userId).sort()
+const ids = (resolved: { recipients: { userId: string | null }[] }) => resolved.recipients.map(r => r.userId).sort()
 const sorted = (...values: string[]) => [...values].sort()
+
+const contactAudience = (chosen: Partial<Extract<Audience, { type: 'contacts' }>>): Audience => ({
+  type: 'contacts',
+  groupIds: [],
+  kinds: [],
+  contactIds: [],
+  ...chosen,
+})
+
+async function addGroup(name: string) {
+  const [group] = await db.insert(t.contactGroups).values({ name }).returning()
+  return group!.id
+}
+
+async function addContact(
+  values: Partial<typeof t.contacts.$inferInsert> & { email: string },
+  groupIds: string[] = [],
+) {
+  const [contact] = await db
+    .insert(t.contacts)
+    .values({ kind: 'family', ...values })
+    .returning()
+  for (const groupId of groupIds) await db.insert(t.contactGroupMembers).values({ contactId: contact!.id, groupId })
+  return contact!.id
+}
 
 async function participate(
   sessionId: string,
@@ -40,43 +69,45 @@ async function participate(
 }
 
 describe('audiences', () => {
-  it('all families: active accounts with a confirmed address, nobody else', async () => {
+  it('contacts: in any group, of any type or picked, each once, with an account or without', async () => {
+    const group = await addGroup('Donatori')
+    const teresa = await addContact({ email: 'teresa@example.it', kind: 'supporter', lastName: 'Greco' }, [group])
+    const school = await addContact({ email: 'scuola@example.it', kind: 'partner', lastName: 'Scuola' })
     const anna = await makeFamily(db)
-    const luca = await makeFamily(db)
-    const disabled = await makeFamily(db)
-    await db.update(t.users).set({ status: 'disabled' }).where(eq(t.users.id, disabled.user.id))
+    const family = await addContact({ email: anna.user.email, kind: 'family' })
+    await addContact({ email: 'altro@example.it', kind: 'other' })
+
+    const resolved = await resolveAudience(db, contactAudience({ groupIds: [group], kinds: ['supporter', 'family'] }))
+    expect(resolved.recipients.map(r => r.contactId)).toEqual(expect.arrayContaining([teresa, family]))
+    expect(resolved.recipients).toHaveLength(2)
+    // Without a name of its own, the contact takes the one of its account.
+    expect(resolved.recipients.find(r => r.contactId === family)).toMatchObject({
+      userId: anna.user.id,
+      firstName: anna.user.firstName,
+      lastName: anna.user.lastName,
+    })
+    expect(resolved.recipients.find(r => r.contactId === teresa)).toMatchObject({
+      userId: null,
+      email: 'teresa@example.it',
+    })
+
+    const picked = await resolveAudience(db, contactAudience({ contactIds: [school, teresa, school] }))
+    expect(picked.recipients.map(r => r.lastName)).toEqual(['Greco', 'Scuola'])
+    expect((await resolveAudience(db, contactAudience({}))).recipients).toEqual([])
+  })
+
+  it('contacts: not who unsubscribed, nor who has the account disabled', async () => {
+    const gone = await addContact({ email: 'gone@example.it' })
+    await setUnsubscribed(db, gone, true, {})
+    const disabled = await makeUser(db, { role: 'family', status: 'disabled' })
+    await addContact({ email: disabled.email })
+    // An invitation not accepted yet is no reason: the administration chose to keep the contact.
     const invited = await makeUser(db, { role: 'family', status: 'invited', emailVerifiedAt: null })
-    await makeUser(db, { role: 'family', emailVerifiedAt: null })
-    await makeStaff(db)
-    await makeAdmin(db)
+    const kept = await addContact({ email: invited.email })
 
-    const resolved = await resolveAudience(db, { type: 'all_families' })
-    expect(ids(resolved)).toEqual(sorted(anna.user.id, luca.user.id))
-    expect(resolved.excluded).toBe(3)
-    expect(resolved.recipients.map(r => r.userId)).not.toContain(invited.id)
-  })
-
-  it('all staff: approved profiles only', async () => {
-    const approved = await makeStaff(db, 'approved')
-    const disabled = await makeStaff(db, 'approved')
-    await db.update(t.users).set({ status: 'disabled' }).where(eq(t.users.id, disabled.user.id))
-    for (const status of ['registered', 'applied', 'rejected', 'inactive'] as const) await makeStaff(db, status)
-    await makeFamily(db)
-
-    const resolved = await resolveAudience(db, { type: 'all_staff' })
-    expect(ids(resolved)).toEqual([approved.user.id])
-    expect(resolved.excluded).toBe(1)
-  })
-
-  it('staff candidates: applications to review only', async () => {
-    const first = await makeStaff(db, 'applied')
-    const second = await makeStaff(db, 'applied')
-    await makeStaff(db, 'approved')
-    await makeStaff(db, 'registered')
-
-    const resolved = await resolveAudience(db, { type: 'staff_candidates' })
-    expect(ids(resolved)).toEqual(sorted(first.user.id, second.user.id))
-    expect(resolved.excluded).toBe(0)
+    const resolved = await resolveAudience(db, contactAudience({ kinds: ['family'] }))
+    expect(resolved.recipients.map(r => r.contactId)).toEqual([kept])
+    expect(resolved).toMatchObject({ excluded: 1, unsubscribed: 1 })
   })
 
   it('families of a session: by kind and status, never another session', async () => {
@@ -208,7 +239,7 @@ describe('communications', () => {
 
     const result = await sendCommunication(db, ctx, {
       subject: 'Orari di arrivo',
-      body: 'Care famiglie,\n\nl’arrivo è alle <10>.\nPortate il cappello.',
+      body: '<p>Care famiglie,</p><p>l’arrivo è alle &lt;10&gt;.<br>Portate il <strong>cappello</strong>.</p>',
       audience: { type: 'session_families', sessionId: session.id },
       sentBy: admin.id,
     })
@@ -230,7 +261,7 @@ describe('communications', () => {
       sessionId: session.id,
     })
     expect(message.sensitive).toBeFalsy()
-    expect(message.html).toContain('l’arrivo è alle &lt;10&gt;.<br>Portate il cappello.')
+    expect(message.html).toContain('l’arrivo è alle &lt;10&gt;.<br>Portate il <strong>cappello</strong>.')
     expect(message.html).not.toContain('\u2028')
     expect(message.text).toContain('l’arrivo è alle <10>.\nPortate il cappello.')
   })
@@ -244,7 +275,7 @@ describe('communications', () => {
 
     const result = await sendCommunication(db, ctx, {
       subject: 'Ti aspettiamo a {sessione}',
-      body: 'Ciao {nome},\n\nci vediamo {date}.',
+      body: '<p>Ciao {nome},</p><p>ci vediamo {date}.</p>',
       audience: { type: 'session_families', sessionId: session.id },
       sentBy: admin.id,
     })
@@ -253,13 +284,45 @@ describe('communications', () => {
     expect(message.text).toContain('Ciao Anna,')
     expect(message.text).toContain('ci vediamo 31 maggio\u2009–\u20094 giugno 2027.')
     const [row] = await db.select().from(t.communications).where(eq(t.communications.id, result.communicationId))
-    expect(row).toMatchObject({ subject: 'Ti aspettiamo a {sessione}', body: 'Ciao {nome},\n\nci vediamo {date}.' })
+    expect(row).toMatchObject({
+      subject: 'Ti aspettiamo a {sessione}',
+      body: '<p>Ciao {nome},</p><p>ci vediamo {date}.</p>',
+    })
+  })
+
+  it('a message to contacts carries the link to unsubscribe, and goes without the name a contact does not have', async () => {
+    const admin = await makeAdmin(db)
+    const group = await addGroup('Donatori')
+    const teresa = await addContact({ email: 'teresa@example.it', firstName: 'Teresa', lastName: 'Greco' }, [group])
+    await addContact({ email: 'senza.nome@example.it' }, [group])
+    const { communicationId, messages } = await sendCommunication(db, ctx, {
+      subject: 'Novità',
+      body: '<p>Ciao {nome},</p><p>{nome}, ti aspettiamo.</p>',
+      audience: contactAudience({ groupIds: [group] }),
+      sentBy: admin.id,
+    })
+    expect(messages.map(message => message.to)).toEqual(['teresa@example.it', 'senza.nome@example.it'])
+    expect(messages[0]).toMatchObject({ contactId: teresa, toUserId: null })
+    expect(messages[0]!.text).toContain('Ciao Teresa,')
+    expect(messages[0]!.html).toContain(`http://localhost:3080/disiscrizione/${teresa}`)
+    expect(messages[0]!.html).not.toContain('hai un account')
+    expect(messages[1]!.text).toContain('Ciao,\n\nTi aspettiamo.')
+
+    await claimEmailSlots(db, messages)
+    const detail = await getCommunication(db, communicationId)
+    expect(detail.audienceLabel).toBe('Anagrafica: gruppo «Donatori»')
+    expect(detail.recipients.map(r => r.name)).toEqual(['Teresa Greco', null])
   })
 
   it('an audience that reaches nobody is refused', async () => {
     const admin = await makeAdmin(db)
     await expect(
-      sendCommunication(db, ctx, { subject: 'Ciao', body: 'Testo', audience: { type: 'all_staff' }, sentBy: admin.id }),
+      sendCommunication(db, ctx, {
+        subject: 'Ciao',
+        body: 'Testo',
+        audience: contactAudience({ kinds: ['staff'] }),
+        sentBy: admin.id,
+      }),
     ).rejects.toMatchObject({ statusCode: 400 })
     expect(await db.select().from(t.communications)).toHaveLength(0)
   })
@@ -270,7 +333,7 @@ describe('communications', () => {
     const id = await saveDraft(db, {
       subject: 'Bozza',
       body: '',
-      audience: { type: 'all_families' },
+      audience: contactAudience({}),
       authorId: admin.id,
     })
     const [draft] = await db.select().from(t.communications).where(eq(t.communications.id, id))
@@ -292,7 +355,7 @@ describe('communications', () => {
     expect(sent.communicationId).toBe(id)
     expect(sent.messages.map(m => m.to)).toEqual([anna.user.email])
 
-    const again = { subject: 'Di nuovo', body: 'Testo', audience: { type: 'all_families' } as Audience }
+    const again = { subject: 'Di nuovo', body: 'Testo', audience: { type: 'users' as const, userIds: [anna.user.id] } }
     await expect(sendCommunication(db, ctx, { ...again, sentBy: admin.id, draftId: id })).rejects.toMatchObject({
       statusCode: 409,
     })
@@ -303,7 +366,7 @@ describe('communications', () => {
 
   it('a draft can be deleted', async () => {
     const admin = await makeAdmin(db)
-    const id = await saveDraft(db, { subject: 'Bozza', body: '', audience: { type: 'all_staff' }, authorId: admin.id })
+    const id = await saveDraft(db, { subject: 'Bozza', body: '', audience: contactAudience({}), authorId: admin.id })
     await deleteDraft(db, id)
     expect(await db.select().from(t.communications)).toHaveLength(0)
     await expect(deleteDraft(db, id)).rejects.toMatchObject({ statusCode: 404 })
@@ -316,6 +379,8 @@ describe('email templates', () => {
     expect(names).toEqual(
       expect.arrayContaining(['Convocazione famiglie', 'Convocazione staff', 'Promemoria documenti']),
     )
+    // Migration 0044 turned their plain texts into paragraphs.
+    for (const { body } of await listMessageTemplates(db)) expect(cleanRichText(body)).toBe(body)
   })
 
   it('are added, edited and deleted; an unknown id is a 404', async () => {
@@ -450,7 +515,7 @@ describe('reading', () => {
     const draftId = await saveDraft(db, {
       subject: 'Bozza',
       body: '',
-      audience: { type: 'all_staff' },
+      audience: contactAudience({}),
       authorId: admin.id,
     })
 
@@ -535,27 +600,43 @@ describe('reading', () => {
 describe('labels and text', () => {
   it('describe each audience in one line', () => {
     const sessionId = '00000000-0000-4000-8000-000000000000'
+    const july = { sessionTitle: 'Luglio' }
     expect(describeAudience({ type: 'all_families' })).toBe('Tutte le famiglie')
     expect(describeAudience({ type: 'staff_candidates' })).toBe('Candidature da valutare')
     expect(
       describeAudience(
         { type: 'session_families', sessionId, kinds: ['slot'], statuses: ['invited', 'confirmed'] },
-        'Luglio',
+        july,
       ),
     ).toBe('Famiglie di «Luglio» (solo titolari; stato: invitata o confermata)')
-    expect(describeAudience({ type: 'session_staff', sessionId, statuses: ['sent', 'accepted'] }, 'Luglio')).toBe(
+    expect(describeAudience({ type: 'session_staff', sessionId, statuses: ['sent', 'accepted'] }, july)).toBe(
       'Staff e v-team di «Luglio» (convocazione: inviata o accettata)',
     )
-    expect(describeAudience({ type: 'session_staff', sessionId, teams: ['volunteer'] }, 'Luglio')).toBe(
+    expect(describeAudience({ type: 'session_staff', sessionId, teams: ['volunteer'] }, july)).toBe(
       'V-team di «Luglio»',
     )
-    expect(describeAudience({ type: 'session_staff', sessionId, teams: ['staff', 'staff'] }, 'Luglio')).toBe(
+    expect(describeAudience({ type: 'session_staff', sessionId, teams: ['staff', 'staff'] }, july)).toBe(
       'Staff di «Luglio»',
     )
-    expect(describeAudience({ type: 'session_staff', sessionId, teams: [] }, 'Luglio')).toBe(
+    expect(describeAudience({ type: 'session_staff', sessionId, teams: [] }, july)).toBe(
       'Staff e v-team di «Luglio» (nessuna squadra scelta)',
     )
     expect(describeAudience({ type: 'users', userIds: [sessionId, sessionId] })).toBe('1 persona scelta')
+    expect(
+      describeAudience(contactAudience({ groupIds: ['a', 'b'], kinds: ['supporter'], contactIds: [sessionId] }), {
+        groupName: id => (id === 'a' ? 'Donatori' : null),
+      }),
+    ).toBe('Anagrafica: gruppi «Donatori» e uno eliminato, tipo Sostenitore, 1 contatto scelto')
+    expect(describeAudience(contactAudience({ kinds: [...CONTACT_KINDS] }))).toBe('Tutta l’anagrafica')
+    expect(describeAudience(contactAudience({}))).toBe('Anagrafica (nessuno scelto)')
+  })
+
+  it('a draft of the audiences of accounts starts again from the contacts of the same type', () => {
+    expect(draftFromAudience({ type: 'all_staff' })).toMatchObject({
+      type: 'contacts',
+      contactKinds: ['staff', 'volunteer'],
+    })
+    expect(draftFromAudience({ type: 'staff_candidates' })).toMatchObject({ type: 'contacts', contactKinds: [] })
   })
 
   it('split a plain text body into paragraphs, keeping single line breaks', () => {

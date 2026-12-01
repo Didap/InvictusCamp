@@ -6,6 +6,7 @@ import {
   communicationSchema,
   draftFromAudience,
   emptyAudienceDraft,
+  isEmptyAudience,
   type AudienceDraft,
 } from '#shared/schemas/communications'
 import type {
@@ -17,16 +18,28 @@ import type {
   EmailPreview,
   MessageTemplate,
 } from '#shared/types/communications'
-import type { AudienceType } from '#shared/types/domain'
-import { EMAIL_DAILY_LIMIT, STAFF_TEAMS } from '#shared/utils/constants'
+import {
+  CONTACT_KINDS,
+  EMAIL_DAILY_LIMIT,
+  EMAIL_MAILING_LIMIT,
+  EMAIL_MAILING_LAST_LIMIT,
+  STAFF_TEAMS,
+} from '#shared/utils/constants'
 import { TEAM_SLUG } from '#shared/utils/routes'
 import { plural } from '#shared/utils/format'
-import { fillMessageFields, MESSAGE_FIELDS_HELP, messageFieldValues } from '#shared/utils/message-fields'
+import {
+  fillMessageBody,
+  fillMessageFields,
+  MESSAGE_FIELDS_HELP,
+  messageFieldValues,
+} from '#shared/utils/message-fields'
+import { richTextContent } from '#shared/utils/rich-text'
 
-// The composer (docs/spec.md, 3.7): audience, live count of the recipients, subject and plain text
-// body, the email previewed by the real template, confirmation with the number of emails, send.
-// Opened with ?audience=session_families&sessionId=…, ?audience=session_staff&sessionId=…[&team=staff|v-team],
-// ?userIds=id1,id2 (the "Scrivi" buttons of the other pages), ?bozza=<id> (a saved draft) or
+// The composer (docs/spec.md, 3.7): audience, live count of the recipients, subject and formatted
+// text, the email previewed by the real template, confirmation with the number of emails, send.
+// Opened with ?groupIds=, ?kinds= or ?contactIds= (from the «Anagrafica»), ?audience=session_families&sessionId=…,
+// ?audience=session_staff&sessionId=…[&team=staff|v-team], ?userIds=id1,id2 (the "Scrivi" buttons of the pages of
+// families and staff), ?bozza=<id> (a saved draft) or
 // ?modello=<id> (a saved template, from the Modelli tab).
 const route = useRoute()
 const router = useRouter()
@@ -38,13 +51,16 @@ const warn = (title: string) => toast.add({ title, color: 'warning', icon: 'i-lu
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const queryText = (key: string) => (typeof route.query[key] === 'string' ? (route.query[key] as string) : '')
 
+const queryList = (key: string) => [...new Set(queryText(key).split(',').filter(Boolean))]
+const queryIds = (key: string) => queryList(key).filter(id => UUID.test(id))
+
 function prefilled(): AudienceDraft {
-  const userIds = queryText('userIds')
-    .split(',')
-    .filter(id => UUID.test(id))
-  if (userIds.length) return { ...emptyAudienceDraft('users'), userIds: [...new Set(userIds)] }
-  const type = AUDIENCE_TYPES.find(value => value === queryText('audience')) ?? ('all_families' as AudienceType)
-  const draft = emptyAudienceDraft(type)
+  const userIds = queryIds('userIds')
+  if (userIds.length) return { ...emptyAudienceDraft('users'), userIds }
+  const draft = emptyAudienceDraft(AUDIENCE_TYPES.find(value => value === queryText('audience')))
+  draft.groupIds = queryIds('groupIds')
+  draft.contactKinds = CONTACT_KINDS.filter(kind => queryList('kinds').includes(kind))
+  draft.contactIds = queryIds('contactIds')
   if (UUID.test(queryText('sessionId'))) draft.sessionId = queryText('sessionId')
   const team = STAFF_TEAMS.find(value => TEAM_SLUG[value] === queryText('team'))
   if (team) draft.staffTeams = [team]
@@ -76,10 +92,14 @@ if (draftId.value) {
   }
 }
 
+/** Single accounts only when the message was opened from their page. */
+const fromPeople = audienceDraft.value.type === 'users'
+const audienceTypes = AUDIENCE_TYPES.filter(type => type !== 'users' || fromPeople)
+
 // ─── Template ──────────────────────────────────────────────────────────────────────────────────────
 /** Writes the template's subject and body in, after asking when that replaces what is written. */
 async function applyTemplate(template: MessageTemplate) {
-  const written = state.subject.trim() || state.body.trim()
+  const written = state.subject.trim() || richTextContent(state.body).trim()
   const same = state.subject === template.subject && state.body === template.body
   if (written && !same) {
     const ok = await confirm({
@@ -110,9 +130,13 @@ const missing = computed(() => {
   if ((audience.type === 'session_families' || audience.type === 'session_staff') && !audience.sessionId) {
     return 'Scegli la sessione per vedere quante persone ricevono il messaggio.'
   }
-  if (audience.type === 'users' && !audience.userIds.length) return 'Scegli almeno una persona.'
-  return null
+  if (!isEmptyAudience(audience)) return null
+  return audience.type === 'contacts'
+    ? 'Scegli almeno un gruppo, un tipo o un contatto.'
+    : 'Non è rimasto nessuno: scegli dall’anagrafica.'
 })
+/** To contacts: the email has its link to unsubscribe and leaves after the others. */
+const mailing = computed(() => state.audience.type === 'contacts')
 let countRequest = 0
 /** Counts the audience chosen now and returns its summary (null when it cannot be counted); the last call shows. */
 async function refreshSummary(): Promise<AudienceSummary | null> {
@@ -148,21 +172,27 @@ const chosenSession = computed(
 /** Subject and body as one recipient receives them: {nome}, {sessione}, {date} written in. */
 function filledFor(firstName: string | undefined) {
   const values = messageFieldValues(firstName, chosenSession.value)
-  return { subject: fillMessageFields(state.subject, values), body: fillMessageFields(state.body, values) }
+  return { subject: fillMessageFields(state.subject, values), body: fillMessageBody(state.body, values) }
 }
 
 const firstRecipient = computed(() => summary.value?.recipients[0])
 const previewText = computed(() => filledFor(firstRecipient.value?.firstName))
+/** Contacts without a name, when the message uses it: their email goes without. */
+const unnamed = computed(() =>
+  `${state.subject} ${richTextContent(state.body)}`.includes('{nome}')
+    ? (summary.value?.recipients.filter(person => !person.firstName).length ?? 0)
+    : 0,
+)
 const preview = ref<EmailPreview | null>(null)
 let previewRequest = 0
 watchDebounced(
-  [() => previewText.value.subject, () => previewText.value.body],
-  async ([subject, body]) => {
+  [() => previewText.value.subject, () => previewText.value.body, mailing] as const,
+  async ([subject, body, toContacts]) => {
     const request = ++previewRequest
     try {
       const result = await api<EmailPreview>('/api/admin/communications/preview', {
         method: 'POST',
-        body: { subject: subject.slice(0, 200), body: body.slice(0, 20_000) },
+        body: { subject: subject.slice(0, 200), body, mailing: toContacts },
       })
       if (request === previewRequest) preview.value = result
     } catch {
@@ -190,17 +220,20 @@ async function send() {
       return
     }
     if (!fresh.count) {
-      warn('Nessun destinatario: nessun account attivo corrisponde alla scelta.')
+      warn('Nessun destinatario: nessuno che possa ricevere email corrisponde alla scelta.')
       return
     }
     const emails = plural(fresh.count, 'email', 'email')
-    const names = fresh.recipients.map(person => person.name)
+    const names = fresh.recipients.map(person => person.name || person.email)
     const who = names.length <= 3 ? names.join(', ') : fresh.label
     const quota = await api<EmailQuotaSummary>('/api/admin/email-log/quota')
-    const leavingNow = Math.min(fresh.count, quota.ordinaryLeft)
+    const leavingNow = Math.min(fresh.count, mailing.value ? quota.mailingLeft : quota.ordinaryLeft)
+    const limit = mailing.value
+      ? `Ai contatti partono al massimo ${EMAIL_MAILING_LIMIT} email di giorno e, alle 23:59, fino a ${EMAIL_MAILING_LAST_LIMIT} in tutto`
+      : `Limite di ${EMAIL_DAILY_LIMIT} email al giorno`
     const limitNote =
       leavingNow < fresh.count
-        ? ` Limite di ${EMAIL_DAILY_LIMIT} email al giorno: ${leavingNow} subito, ${fresh.count - leavingNow} in coda con partenza automatica.`
+        ? ` ${limit}: ${leavingNow} subito, ${fresh.count - leavingNow} in coda con partenza automatica.`
         : ''
     const ok = await confirm({
       title: `Invierai ${emails}`,
@@ -277,9 +310,17 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
       <div class="min-w-0 lg:col-start-1">
         <IcSection
           title="Destinatari"
-          description="Ricevono l’email solo gli account attivi con l’indirizzo confermato, una volta sola anche se compaiono più volte."
+          :description="
+            mailing
+              ? 'Ricevono l’email i contatti dell’anagrafica, anche senza account. Chi si è disiscritto o ha l’account disattivato non riceve niente.'
+              : 'Ricevono l’email solo gli account attivi con l’indirizzo confermato, una volta sola anche se compaiono più volte.'
+          "
         >
-          <CommunicationsAudiencePicker v-model="audienceDraft" :sessions="options?.sessions ?? []" />
+          <CommunicationsAudiencePicker
+            v-model="audienceDraft"
+            :sessions="options?.sessions ?? []"
+            :types="audienceTypes"
+          />
 
           <div
             class="mt-6 rounded-lg border border-default bg-elevated p-4"
@@ -299,11 +340,20 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
               </p>
               <p class="mt-1 text-sm text-muted">{{ summary.label }}</p>
               <p v-if="summary.excluded" class="mt-1 text-sm text-muted">
+                {{ plural(summary.excluded, 'account escluso', 'account esclusi') }}:
                 {{
-                  summary.excluded === 1
-                    ? '1 account escluso: disattivato, invito non accettato o indirizzo non confermato.'
-                    : `${summary.excluded} account esclusi: disattivati, invito non accettato o indirizzo non confermato.`
+                  mailing
+                    ? 'account disattivato.'
+                    : 'account disattivato, invito non accettato o indirizzo non confermato.'
                 }}
+              </p>
+              <p v-if="summary.unsubscribed" class="mt-1 text-sm text-muted">
+                {{ plural(summary.unsubscribed, 'contatto escluso', 'contatti esclusi') }}:
+                {{ summary.unsubscribed === 1 ? 'non vuole' : 'non vogliono' }} messaggi.
+              </p>
+              <p v-if="unnamed" class="mt-1 text-sm text-muted">
+                {{ plural(unnamed, 'contatto', 'contatti') }} senza nome: per chi non ce l’ha «Ciao {nome},» diventa
+                «Ciao,».
               </p>
               <UCollapsible v-if="summary.count" class="mt-3">
                 <UButton
@@ -316,9 +366,9 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
                 />
                 <template #content>
                   <ul class="mt-2 max-h-72 divide-y divide-default overflow-y-auto text-sm">
-                    <li v-for="person in summary.recipients" :key="person.userId" class="py-2">
-                      <span class="font-semibold text-highlighted">{{ person.name }}</span>
-                      <span class="block text-muted">{{ person.email }}</span>
+                    <li v-for="person in summary.recipients" :key="person.email" class="py-2">
+                      <span class="font-semibold text-highlighted">{{ person.name || person.email }}</span>
+                      <span v-if="person.name" class="block text-muted">{{ person.email }}</span>
                     </li>
                   </ul>
                 </template>
@@ -328,10 +378,7 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
           </div>
         </IcSection>
 
-        <IcSection
-          title="Messaggio"
-          description="Testo semplice: una riga vuota separa i paragrafi. Non scrivere dettagli sulla salute delle persone."
-        >
+        <IcSection title="Messaggio" description="Non scrivere dettagli sulla salute delle persone.">
           <div class="space-y-5">
             <UDropdownMenu v-if="templateItems.length" :items="templateItems" :content="{ align: 'start' }">
               <UButton
@@ -346,7 +393,7 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
               <UInput v-model="state.subject" maxlength="200" class="w-full" />
             </UFormField>
             <UFormField label="Testo" name="body" required :help="MESSAGE_FIELDS_HELP">
-              <UTextarea v-model="state.body" :rows="10" autoresize :maxrows="30" class="w-full" />
+              <LazyCommunicationsMessageEditor v-model="state.body" label="Testo" />
             </UFormField>
           </div>
         </IcSection>
@@ -360,7 +407,7 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
           title="Anteprima"
           :description="
             firstRecipient
-              ? `Così arriva nella casella di posta di ${firstRecipient.name}.`
+              ? `Così arriva nella casella di posta di ${firstRecipient.name || firstRecipient.email}.`
               : 'Così arriva nella casella di posta.'
           "
         >

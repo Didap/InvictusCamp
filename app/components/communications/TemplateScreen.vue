@@ -59,7 +59,7 @@ async function onSubmit() {
           <UInput v-model="state.subject" maxlength="200" autocomplete="off" class="w-full" />
         </UFormField>
         <UFormField label="Testo" name="body" required :help="MESSAGE_FIELDS_HELP">
-          <UTextarea v-model="state.body" :rows="10" autoresize :maxrows="20" class="w-full" />
+          <LazyCommunicationsMessageEditor v-model="state.body" label="Testo" />
         </UFormField>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
           <IcScreenCancel />

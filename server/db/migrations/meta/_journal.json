@@ -302,6 +302,20 @@
       "when": 1796064645230,
       "tag": "0042_lodging_need_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796116344997,
+      "tag": "0043_contacts_mailing",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796116345441,
+      "tag": "0044_message_rich_text",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 import {
   EMAIL_ACCESS_RESERVE,
   EMAIL_DAILY_LIMIT,
+  EMAIL_MAILING_LIMIT,
   EMAIL_ORDINARY_LIMIT,
   EMAIL_QUEUE_END_HOUR,
   EMAIL_QUEUE_START_HOUR,
@@ -369,9 +370,9 @@ export const GUIDES: Record<UserRole, Guide> = {
         title: 'Scrivere a famiglie o staff',
         steps: [
           'In «Comunicazioni» premi «Scrivi un messaggio».',
-          'Scegli a chi: tutte le famiglie, tutto lo staff, le famiglie o lo staff di una sessione, persone scelte.',
-          'Scrivi oggetto e testo, oppure «Parti da un modello». {nome} diventa il nome di chi riceve; con una sessione anche {sessione} e {date}.',
-          'Guarda l’anteprima e invia: prima ti dice quante persone ricevono l’email.',
+          'Scegli a chi: i contatti dell’anagrafica (gruppi, tipi o singole persone), le famiglie o lo staff di una sessione. Per scrivere a un gruppo puoi partire anche da «Anagrafica»: «Gruppi», poi la matita accanto al nome.',
+          'Scrivi oggetto e testo, oppure «Parti da un modello». La barra sopra il testo mette grassetto, corsivo, sottolineato, titoli, elenchi e link. {nome} diventa il nome di chi riceve; con una sessione anche {sessione} e {date}.',
+          'Guarda l’anteprima e invia: prima ti dice quante persone ricevono l’email. I messaggi ai contatti hanno in fondo il link per non riceverne più: chi lo usa compare in «Anagrafica» con «Non vuole messaggi» e non riceve i successivi.',
         ],
       },
       {
@@ -397,7 +398,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       },
       {
         question: 'Perché un’email non è ancora partita?',
-        answer: `Al giorno partono al massimo ${EMAIL_DAILY_LIMIT} email. Le email normali usano le prime ${EMAIL_ORDINARY_LIMIT}: le altre restano in coda e partono da sole appena si può, fra le ${EMAIL_QUEUE_START_HOUR} e le ${EMAIL_QUEUE_END_HOUR}, più un ultimo giro alle 23:59. Le ultime ${EMAIL_ACCESS_RESERVE} sono tenute per i link di accesso e i codici. Il registro in «Comunicazioni» dice lo stato di ogni email.`,
+        answer: `Al giorno partono al massimo ${EMAIL_DAILY_LIMIT} email. Le email normali usano le prime ${EMAIL_ORDINARY_LIMIT}, i messaggi ai contatti dell’anagrafica le prime ${EMAIL_MAILING_LIMIT}, per ultimi: quelle in più restano in coda e partono da sole appena si può, fra le ${EMAIL_QUEUE_START_HOUR} e le ${EMAIL_QUEUE_END_HOUR}, più un ultimo giro alle 23:59. Le ultime ${EMAIL_ACCESS_RESERVE} sono tenute per i link di accesso e i codici. Il registro in «Comunicazioni» dice lo stato di ogni email.`,
       },
       {
         question: 'Chi vede i dati sulla salute?',

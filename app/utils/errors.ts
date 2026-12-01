@@ -46,6 +46,11 @@ export function notifySuccess(title: string, description?: string, action?: { la
   })
 }
 
+/** What to do instead, when an action cannot start. */
+export function notifyInfo(title: string, description?: string) {
+  toast().add({ title, description, color: 'info', icon: 'i-lucide-info' })
+}
+
 /** A form's `@error`: brings the first field with an error into view and puts the focus on its control. */
 export async function focusFirstError(event: FormErrorEvent) {
   // While it checks, the form is disabled, and nothing of it takes the focus: by the next frame it is not, and its

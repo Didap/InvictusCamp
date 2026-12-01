@@ -126,7 +126,11 @@ describe('automatic emails', () => {
       },
     ])
     await expect(
-      manualEmails(db, ctx, { key: 'session.confirmed', audience: { type: 'all_families' }, actorId: admin.id }),
+      manualEmails(db, ctx, {
+        key: 'session.confirmed',
+        audience: { type: 'users', userIds: [anna.user.id] },
+        actorId: admin.id,
+      }),
     ).rejects.toThrow('solo alle famiglie di una sessione')
     await expect(
       manualEmails(db, ctx, {

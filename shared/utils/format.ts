@@ -93,6 +93,12 @@ export function fullName(person: { firstName: string | null; lastName: string | 
   return `${person.firstName ?? ''} ${person.lastName ?? ''}`.trim()
 }
 
+/** "m•••@gmail.com": enough to recognise one's own address, not to learn someone else's. */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf('@')
+  return `${email.slice(0, 1)}•••${email.slice(at)}`
+}
+
 type MemberRef = { id: string; firstName: string | null; lastName: string | null; kind: MemberKind }
 
 /** Shown instead of the people of a family that has no cards yet (it has not confirmed its data). */

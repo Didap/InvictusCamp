@@ -10,6 +10,7 @@ import { authTokens, familyMembers, families, staffProfiles, users } from '../db
 import { inviteEmail, resetPasswordEmail } from '../emails/auth'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
+import { enterRegistry } from './contacts'
 import type { DbOrTx } from './db'
 import { leaveOpenSessions } from './staff'
 import { issueToken } from './tokens'
@@ -150,7 +151,7 @@ export async function setUserEnabled(db: DbOrTx, userId: string, enabled: boolea
       .where(and(eq(authTokens.userId, user.id), isNull(authTokens.usedAt)))
     // Out of the session staff: group and lodging of the open sessions go free, the closed keep theirs.
     await leaveOpenSessions(db, user.id)
-  }
+  } else await enterRegistry(db, [user.id])
   await writeAudit(db, {
     actorUserId: actor.userId,
     action: enabled ? 'user.enable' : 'user.disable',

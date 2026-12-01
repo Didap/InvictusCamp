@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { AUDIENCE_TYPE_META, AUDIENCE_TYPES, type AudienceDraft } from '#shared/schemas/communications'
+import { ID_LIST_MAX } from '#shared/schemas/common'
 import type { Paginated } from '#shared/types/api'
 import type { CommunicationSessionOption } from '#shared/types/communications'
+import type { ContactListItem } from '#shared/types/contacts'
 import type { AudienceType } from '#shared/types/domain'
 import type { UserListItem } from '#shared/types/users'
-import { formatDayRange, fullName } from '#shared/utils/format'
+import { formatDayRange, fullName, plural } from '#shared/utils/format'
 
-// Who a message goes to (docs/spec.md, 3.7): all families, approved staff, candidates to review, the
-// families of a session (by kind and status), the staff or v-team of a session (by team and status), chosen
-// people.
+// Who a message goes to (docs/spec.md, 3.7): contacts of the «Anagrafica» (groups, types, single ones), the
+// families of a session (by kind and status), the staff or v-team of a session (by team and status), or the people
+// the message was opened from, who can only be taken off.
 const draft = defineModel<AudienceDraft>({ required: true })
 /** `types`: the audiences offered, all of them when missing. */
 const props = defineProps<{ sessions: CommunicationSessionOption[]; types?: readonly AudienceType[] }>()
@@ -23,12 +25,13 @@ const typeItems = computed(() =>
   })),
 )
 /** Checkboxes show the label only: an item's icon would replace the tick. */
-const plain = (name: 'participationKind' | 'participationStatus' | 'convocationStatus' | 'staffTeam') =>
+const plain = (name: 'participationKind' | 'participationStatus' | 'convocationStatus' | 'staffTeam' | 'contactKind') =>
   options(name).map(({ value, label }) => ({ value, label }))
 const kindItems = plain('participationKind')
 const familyStatusItems = plain('participationStatus')
 const staffTeamItems = plain('staffTeam')
 const staffStatusItems = plain('convocationStatus')
+const contactKindItems = plain('contactKind')
 
 const sessionItems = computed(() =>
   props.sessions.map(s => ({ value: s.id, label: s.title, description: formatDayRange(s.startDate, s.endDate) })),
@@ -36,47 +39,72 @@ const sessionItems = computed(() =>
 const groupUi = { legend: 'mb-2 text-sm font-semibold text-default', fieldset: 'flex-wrap gap-x-5 gap-y-2' }
 const forSession = computed(() => draft.value.type === 'session_families' || draft.value.type === 'session_staff')
 
-// ─── Chosen people ─────────────────────────────────────────────────────────────────────────────────
+// ─── Single people ─────────────────────────────────────────────────────────────────────────────────
 interface Person {
   value: string
   label: string
   description: string
 }
+/** The names of the contacts and accounts seen so far, by id. */
 const known = reactive(new Map<string, Person>())
-const toPerson = (user: UserListItem): Person => ({
+const userPerson = (user: UserListItem): Person => ({
   value: user.id,
   label: fullName(user),
   description: `${user.familyName ?? label('userRole', user.role)} · ${user.email}`,
 })
+function contactPerson(contact: ContactListItem): Person {
+  const name = fullName(contact)
+  return {
+    value: contact.id,
+    label: name || contact.email,
+    description: [label('contactKind', contact.kind), name && contact.email, contact.unsubscribed && 'disiscritto']
+      .filter(Boolean)
+      .join(' · '),
+  }
+}
+/** The ids picked one by one, of the kind of people the audience is made of. */
+const pickedIds = computed({
+  get: () => (draft.value.type === 'users' ? draft.value.userIds : draft.value.contactIds),
+  set: ids => {
+    if (draft.value.type === 'users') draft.value.userIds = ids
+    else draft.value.contactIds = ids
+  },
+})
+
 const searchTerm = ref('')
 const found = ref<Person[]>([])
 const searching = ref(false)
+let search = 0
 
-async function findPeople(term: string) {
+async function findContacts(term: string) {
+  const request = ++search
   searching.value = true
   try {
-    const result = await api<Paginated<UserListItem>>('/api/admin/users', {
-      query: { q: term.trim() || undefined, status: 'active', pageSize: 25 },
+    const result = await api<Paginated<ContactListItem>>('/api/admin/contacts', {
+      query: { q: term.trim() || undefined, pageSize: 25 },
     })
-    found.value = result.items.map(toPerson)
+    if (request !== search) return
+    found.value = result.items.map(contactPerson)
     for (const person of found.value) known.set(person.value, person)
   } catch (error) {
     notifyError(error, 'Ricerca non riuscita')
   } finally {
-    searching.value = false
+    if (request === search) searching.value = false
   }
 }
-watchDebounced(searchTerm, term => draft.value.type === 'users' && findPeople(term), { debounce: 250 })
+watchDebounced(searchTerm, term => draft.value.type === 'contacts' && findContacts(term), { debounce: 250 })
 
-/** Names of the people the composer was opened with (?userIds=) or a draft was saved with. */
-async function loadChosen() {
-  const missing = draft.value.userIds.filter(id => !known.has(id))
+/** Names of the people the composer was opened with (?userIds=, ?contactIds=) or a draft was saved with. */
+async function loadPicked() {
+  const missing = pickedIds.value.filter(id => !known.has(id)).slice(0, ID_LIST_MAX)
   if (!missing.length) return
+  const query = { ids: missing.join(','), pageSize: ID_LIST_MAX }
   try {
-    const result = await api<Paginated<UserListItem>>('/api/admin/users', {
-      query: { ids: missing.join(','), pageSize: 200 },
-    })
-    for (const user of result.items) known.set(user.id, toPerson(user))
+    const people =
+      draft.value.type === 'users'
+        ? (await api<Paginated<UserListItem>>('/api/admin/users', { query })).items.map(userPerson)
+        : (await api<Paginated<ContactListItem>>('/api/admin/contacts', { query })).items.map(contactPerson)
+    for (const person of people) known.set(person.value, person)
   } catch (error) {
     notifyError(error, 'Non riesco a caricare le persone scelte')
   }
@@ -84,22 +112,21 @@ async function loadChosen() {
 watch(
   () => draft.value.type,
   type => {
-    if (type !== 'users') return
-    loadChosen()
-    if (!found.value.length) findPeople('')
+    if (type !== 'contacts' && type !== 'users') return
+    loadPicked()
   },
   { immediate: true },
 )
 
-const peopleItems = computed(() => {
-  const chosen = draft.value.userIds.flatMap(id => known.get(id) ?? [])
-  return [...chosen, ...found.value.filter(person => !draft.value.userIds.includes(person.value))]
-})
-const chosenPeople = computed(() =>
-  draft.value.userIds.map(id => known.get(id) ?? { value: id, label: 'Persona', description: '' }),
+const picked = computed(() =>
+  pickedIds.value.map(id => known.get(id) ?? { value: id, label: 'Persona', description: '' }),
 )
+const contactItems = computed(() => [
+  ...picked.value,
+  ...found.value.filter(person => !pickedIds.value.includes(person.value)),
+])
 function removePerson(id: string) {
-  draft.value.userIds = draft.value.userIds.filter(value => value !== id)
+  pickedIds.value = pickedIds.value.filter(value => value !== id)
 }
 </script>
 
@@ -165,45 +192,65 @@ function removePerson(id: string) {
       </template>
     </template>
 
-    <template v-if="draft.type === 'users'">
-      <UFormField label="Persone" name="audience.userIds" required help="Solo gli account attivi.">
+    <template v-if="draft.type === 'contacts'">
+      <p class="text-sm text-muted">
+        Riceve chi è in almeno uno dei gruppi, dei tipi o dei contatti che scegli, una volta sola.
+      </p>
+      <UFormField label="Gruppi" name="audience.groupIds" help="I gruppi si creano in «Anagrafica».">
+        <ContactsGroupSelect v-model="draft.groupIds" existing placeholder="Scegli uno o più gruppi" />
+      </UFormField>
+      <UFormField name="audience.kinds">
+        <UCheckboxGroup
+          v-model="draft.contactKinds"
+          legend="Tipi di contatto"
+          :items="contactKindItems"
+          orientation="horizontal"
+          :ui="groupUi"
+        />
+      </UFormField>
+      <UFormField label="Singoli contatti" name="audience.contactIds">
         <USelectMenu
-          v-model="draft.userIds"
+          v-model="draft.contactIds"
           v-model:search-term="searchTerm"
-          :items="peopleItems"
+          :items="contactItems"
           value-key="value"
           multiple
           ignore-filter
           :loading="searching"
-          placeholder="Cerca per nome o email"
-          :search-input="{ placeholder: 'Cerca per nome, email o famiglia' }"
+          :search-input="{ placeholder: 'Cerca per nome o email' }"
           class="w-full"
+          @update:open="open => open && !found.length && findContacts('')"
         >
           <template #default>
-            <span v-if="draft.userIds.length" class="truncate">
-              {{ draft.userIds.length === 1 ? '1 persona scelta' : `${draft.userIds.length} persone scelte` }}
+            <span v-if="draft.contactIds.length" class="truncate">
+              {{ plural(draft.contactIds.length, 'contatto scelto', 'contatti scelti') }}
             </span>
             <span v-else class="truncate text-dimmed">Cerca per nome o email</span>
           </template>
         </USelectMenu>
       </UFormField>
-      <ul v-if="chosenPeople.length" class="flex flex-wrap gap-2" aria-label="Persone scelte">
-        <li v-for="person in chosenPeople" :key="person.value">
-          <UBadge color="neutral" variant="outline" size="lg" :ui="{ base: 'gap-1 pe-1' }">
-            {{ person.label }}
-            <template #trailing>
-              <UButton
-                icon="i-lucide-x"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                :aria-label="`Togli ${person.label}`"
-                @click="removePerson(person.value)"
-              />
-            </template>
-          </UBadge>
-        </li>
-      </ul>
     </template>
+
+    <ul
+      v-if="(draft.type === 'contacts' || draft.type === 'users') && picked.length"
+      class="flex flex-wrap gap-2"
+      aria-label="Persone scelte"
+    >
+      <li v-for="person in picked" :key="person.value">
+        <UBadge color="neutral" variant="outline" size="lg" :ui="{ base: 'gap-1 pe-1' }">
+          {{ person.label }}
+          <template #trailing>
+            <UButton
+              icon="i-lucide-x"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              :aria-label="`Togli ${person.label}`"
+              @click="removePerson(person.value)"
+            />
+          </template>
+        </UBadge>
+      </li>
+    </ul>
   </div>
 </template>

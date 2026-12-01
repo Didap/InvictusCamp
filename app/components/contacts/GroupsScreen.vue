@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { plural } from '#shared/utils/format'
 
-// The groups of the «Anagrafica» (spec 3.16): created, renamed (a name is saved when the field is left) and
-// deleted here. Deleting a group keeps its contacts.
+// The groups of the «Anagrafica» (spec 3.16): created, renamed (a name is saved when the field is left), written to
+// and deleted here. Deleting a group keeps its contacts.
 const open = defineModel<boolean>('open', { default: false })
 /** A group was deleted: the page refreshes its contacts and leaves a filter on it. */
 const emit = defineEmits<{ deleted: [id: string] }>()
@@ -94,6 +94,14 @@ async function add() {
             @change="rename(group)"
           />
           <span class="text-sm text-muted tabular-nums">{{ plural(group.count, 'contatto', 'contatti') }}</span>
+          <UButton
+            v-if="group.count"
+            icon="i-lucide-pen-line"
+            color="neutral"
+            variant="ghost"
+            :aria-label="`Scrivi al gruppo ${group.name}`"
+            :to="{ path: '/admin/comunicazioni/nuova', query: { groupIds: group.id } }"
+          />
           <UButton
             icon="i-lucide-trash-2"
             color="neutral"

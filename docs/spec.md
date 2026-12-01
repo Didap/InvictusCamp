@@ -35,7 +35,7 @@ middleware only keeps people on their own pages. A family or staff member never 
 ## 2. Pages
 
 Public: `/accedi`, `/registrati` (family), `/candidati` (staff), `/password-dimenticata`,
-`/reimposta-password?token`, `/invito?token`, `/verifica-email?token`, `/privacy`.
+`/reimposta-password?token`, `/invito?token`, `/verifica-email?token`, `/privacy`, `/disiscrizione/:contactId` (3.16).
 
 Administration: `/admin` (Panoramica), `/admin/sessioni`, `/admin/sessioni/nuova`, `/admin/sessioni/:id`
 (tabs Panoramica, Famiglie, Alloggi, Gruppi, Mensa, Staff, V-team, Programma, Risorse, Comunicazioni), `/admin/famiglie`,
@@ -325,16 +325,31 @@ availability or receive convocations. The administration can move a person to th
 
 ### 3.7 Communications and the email log
 
-- The administration writes a message (subject, plain text body; blank lines are paragraphs) to an
-  audience (`Audience` in `shared/types/domain.ts`): all families, all approved staff, candidates to review,
-  the families of a session (by kind and status), the staff or v-team of a session (by team and status), chosen people. The
-  composer shows how many people receive it, previews the email, and confirms before sending.
+- The administration writes a message (subject, formatted text) to an
+  audience (`Audience` in `shared/types/domain.ts`): **contacts of the «Anagrafica»** (3.16), i.e. whoever is in any of
+  the groups, of any of the types or among the single contacts chosen, each once; the families of a session (by kind
+  and status); the staff or v-team of a session (by team and status). «Scrivi» on the page of a family or of a person
+  opens the composer on that account, which can only be taken off. The composer shows how many people receive it and
+  how many are left out and why, previews the email, and confirms before sending. From the Anagrafica the composer
+  opens on the ticked contacts, on a type or on a group. Messages sent before 1/12/2026 may show the audiences of
+  accounts of then («Tutte le famiglie»…); a draft of those starts again from the contacts of the same type.
+- **Messages to contacts** reach addresses with or without an account and carry, in the small print and in the
+  `List-Unsubscribe` header, the link to receive no more of them (3.16). Who unsubscribed or has the account disabled
+  receives nothing, also when that happens while the email waits in the queue; a contact deleted meanwhile neither.
+  The messages to a session or to a person are about their participation: no link, and unsubscribing does not stop them.
+- **The text** is written in an editor (`CommunicationsMessageEditor`, the one of Nuxt UI): two levels of headings,
+  bold, italic, underline, strikethrough, links on words, lists, quotes, lines, undo, and the fields below from a menu.
+  A web address typed or pasted becomes a link by itself, also in the automatic emails, whose texts stay plain. It is
+  kept as HTML rewritten from that short list (`shared/utils/rich-text.ts`): any other tag, attribute or address
+  (`javascript:`…) goes and its words stay, at every save and again when it is shown or sent. The email has its HTML
+  with inline styles (`server/emails/rich-text.ts`) and a text version with the address of each link. Migration 0044
+  turned the plain texts saved before into paragraphs.
 - **Templates** ("Modelli", a tab of Comunicazioni): saved messages (name, subject, body) the composer starts
   from with "Parti da un modello"; the administration adds, edits and deletes them. Migration 0006 brings three
   examples: Convocazione staff, Convocazione famiglie, Promemoria documenti. A template may hold parts in
   square brackets ("[orario di arrivo]"): a message is not sent while one is left.
-- **Fields** filled for each recipient, in the subject and the body: `{nome}` (the first name of the account)
-  and, when the audience is the families or the staff of a session, `{sessione}` (its title) and `{date}`
+- **Fields** filled for each recipient, in the subject and the body: `{nome}` (the first name of the contact or
+  of the account; for a contact without one it goes with the space before it: «Ciao {nome},» becomes «Ciao,») and, when the audience is the families or the staff of a session, `{sessione}` (its title) and `{date}`
   (its days). Any other word in braces, or a session field without a session, stops the sending with a
   message on the field. The preview fills them for the first recipient; the message keeps them as written.
 - Sending records a `communications` row and one `email_log` row per recipient (`deliver()`). Disabled
@@ -724,8 +739,19 @@ Tables `contacts`, `contact_groups`, `contact_group_members` (migration 0033).
   groups. At most 5000 rows at a time.
 - **Export**: «Esporta CSV», the contacts the filters find (name, surname, email, type, groups), e.g. to load a group
   into a mailing list.
-- No email leaves from this page. Audited: `contact.import`, `contact.bulk`, `contact.delete`, `contact.export`,
-  `contact_group.create|rename|delete`.
+- **The accounts enter by themselves** (`enterRegistry` in `server/domain/contacts.ts`): a family when its address is
+  confirmed, staff and v-team when they are approved too, with the type of their role, and a disabled account when it is
+  enabled again; an address already there stays as it is. Moving a person to the other team changes their type (unless it is neither Staff nor V-team). Administration
+  accounts do not enter. Migration 0043 brought in the accounts already open.
+- **Unsubscribing** (`mailing_opt_outs`, by address: a contact deleted and added or imported again is still not
+  written to): the link in every message to a contact opens the public page
+  `/disiscrizione/:contactId`, where one button stops the messages (opening it changes nothing: mail scanners open
+  links) and another starts them again; the address is masked. Mail clients can do it by themselves with a POST to
+  `/api/unsubscribe/:contactId/mail`, which opened in a browser goes to the page. The administration sees «Non vuole messaggi» in the list and in the CSV and can set it
+  from the contact. A form opened before a click on the link does not undo it: only a change is saved.
+- **Writing**: «Scrivi» on the ticked contacts, on a row, or next to a group in «Gruppi» opens the composer (3.7); no
+  email leaves from this page. Audited: `contact.import`, `contact.bulk`, `contact.delete`, `contact.export`,
+  `contact.unsubscribe|resubscribe`, `contact_group.create|rename|delete`.
 
 ### 3.17 The privacy notice
 
@@ -754,7 +780,9 @@ five years, who is told what at the camp, photos) is what invictuscamp.it and it
 Resend counts a UTC day, so the count restarts at 01:00 Italian time (02:00 in summer). If Resend refuses for its own
 quota (received emails count there too, and the plan also stops at 3,000 a month), ordinary emails go back in the
 queue. Ordinary emails use the first 80; the others wait in the queue (`email_log`, status `queued`), in order, and leave by themselves
-from 8:00 to 20:00. The last 20 are kept for access emails (`sensitive`: links and codes), which expire and so never
+from 8:00 to 20:00. The messages to contacts (3.7) come after all the others and by day use only the first 50, so a list
+of hundreds, which takes days, never holds up an invitation or a document; at 23:59 they go up to 80,
+never into the places of the access emails. The last 20 are kept for access emails (`sensitive`: links and codes), which expire and so never
 wait: over 100 they are recorded as failed. At 23:59 whatever is left of the day goes to the queue. The admin sees
 today's count, the expected departures and the queue in Comunicazioni, and the queue size in the Panoramica.
 
@@ -781,7 +809,7 @@ today's count, the expected departures and the queue in Comunicazioni, and the q
 | `document.read` / `document.read_reminder` | document to read assigned / reminder | assignee |
 | `signature.otp` | code requested | signer |
 | `signature.signed` | signature completed | signer |
-| `communication` | message from the dashboard | audience |
+| `communication` | message from the dashboard | audience (3.7) |
 
 Every email but `communication` can have its texts changed and, except access links, the code and the outcomes,
 be switched off in Comunicazioni › Automatiche (3.7). Older log rows carry `auth.invite` for every invitation.

@@ -1,5 +1,6 @@
 import type { FormAnswers } from './forms'
 import type {
+  ContactKind,
   ConvocationStatus,
   ParticipationKind,
   ParticipationStatus,
@@ -40,9 +41,8 @@ export interface NonFoodAllergies {
 
 /** Who a communication from the dashboard goes to (resolved by server/domain/audiences.ts). */
 export type Audience =
-  | { type: 'all_families' }
-  | { type: 'all_staff' }
-  | { type: 'staff_candidates' }
+  /** The contacts of the «Anagrafica» in any of the groups, of any of the types, or picked one by one. */
+  | { type: 'contacts'; groupIds: string[]; kinds: ContactKind[]; contactIds: string[] }
   | {
       type: 'session_families'
       sessionId: string
@@ -53,6 +53,12 @@ export type Audience =
   | { type: 'users'; userIds: string[] }
 
 export type AudienceType = Audience['type']
+
+/** Audiences of accounts, before the «Anagrafica»: only in the messages sent and the drafts saved then. */
+export type PastAudience = { type: 'all_families' } | { type: 'all_staff' } | { type: 'staff_candidates' }
+
+/** What a `communications` row holds. */
+export type SavedAudience = Audience | PastAudience
 
 /** One group's turn in a `groups` block: the activity (null = still to decide) and who leads it. */
 export interface ProgrammeGroupTurn {

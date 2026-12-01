@@ -1,11 +1,13 @@
 // The fields of a written message filled for each recipient (docs/spec.md, 3.7), and the parts in square
 // brackets that a template leaves to complete by hand before sending.
+import { LOCALE } from './constants'
 import type { DayRange } from './dates'
 import { formatDayRange } from './format'
 import { FIELD, textFields } from './plain-text'
+import { applyEdits, editRichText, type TextEdit } from './rich-text'
 
 /** {nome}: the first name of the recipient; {sessione} and {date}: the title and the days of the session. */
-const MESSAGE_FIELDS = ['nome', 'sessione', 'date'] as const
+export const MESSAGE_FIELDS = ['nome', 'sessione', 'date'] as const
 type MessageField = (typeof MESSAGE_FIELDS)[number]
 const fields = textFields(MESSAGE_FIELDS)
 /** What {sessione} and {date} are written from. */
@@ -17,21 +19,54 @@ export const MESSAGE_FIELDS_HELP =
 
 const TO_COMPLETE = /\[[^\]\n]+\]/
 
-/** The values of the fields for one recipient; a field without a value stays as written. */
+/** The values of the fields for one recipient: '' is a contact without a name; without a value a field stays. */
 export function messageFieldValues(
-  firstName: string | null | undefined,
+  firstName: string | undefined,
   session: FieldSession | null | undefined,
 ): Partial<Record<MessageField, string>> {
   return {
-    nome: firstName || undefined,
+    nome: firstName,
     sessione: session?.title,
     date: session ? formatDayRange(session.startDate, session.endDate, 'long') : undefined,
   }
 }
 
-/** Writes the values in; fields without a value, and anything else in braces, stay as they are. */
+/**
+ * Where the values go in a text; fields without a value, and anything else in braces, stay as they are. For a
+ * contact without a name «Ciao {nome},» becomes «Ciao,», and «{nome}, ti aspettiamo» starts from «Ti aspettiamo».
+ */
+function fieldEdits(text: string, values: Partial<Record<MessageField, string>>): TextEdit[] {
+  const edits: TextEdit[] = []
+  for (const match of text.matchAll(FIELD)) {
+    const name = match[1]!
+    const value = fields.isField(name) ? values[name] : undefined
+    if (value === undefined) continue
+    const end = match.index + match[0].length
+    if (value) {
+      edits.push({ start: match.index, end, text: value })
+      continue
+    }
+    const before = text.slice(edits.at(-1)?.end ?? 0, match.index)
+    if (match.index > 0 && text[match.index - 1] !== '\n') {
+      edits.push({ start: match.index - /[ \t]*$/.exec(before)![0].length, end, text: '' })
+      continue
+    }
+    const next = end + /^(?:[,:;.!][ \t]*|[ \t]+)?/.exec(text.slice(end))![0].length
+    edits.push({ start: match.index, end: next, text: '' })
+    const [letter] = /^\p{Ll}/u.exec(text.slice(next)) ?? []
+    if (letter) edits.push({ start: next, end: next + letter.length, text: letter.toLocaleUpperCase(LOCALE) })
+  }
+  return edits
+}
+
+/** Writes the values in a plain text, the subject. */
 export function fillMessageFields(text: string, values: Partial<Record<MessageField, string>>): string {
-  return fields.fill(text, values)
+  return applyEdits(text, fieldEdits(text, values))
+}
+
+/** Writes the values in a formatted text, the body (shared/utils/rich-text.ts). */
+export function fillMessageBody(html: string, values: Partial<Record<MessageField, string>>): string {
+  return editRichText(html, line => fieldEdits(line, values))
 }
 
 /**

@@ -3,18 +3,24 @@ import { and, eq, sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import {
   bulkContacts,
+  confirmAddress,
   contactsForExport,
+  contactSubscription,
   createContact,
   createContactGroup,
   deleteContactGroup,
+  enterRegistry,
   importContacts,
   listContactGroups,
   listContacts,
   renameContactGroup,
+  setUnsubscribed,
   updateContact,
 } from '../../server/domain/contacts'
+import { approveApplications, changeStaffStatus, setStaffTeam } from '../../server/domain/staff'
+import { setUserEnabled } from '../../server/domain/users'
 import { contactListQuery } from '../../shared/schemas/contacts'
-import { makeAdmin, makeUser, t, useTestDb } from './helpers'
+import { makeAdmin, makeFamily, makeStaff, makeUser, t, useTestDb } from './helpers'
 
 const db = useTestDb()
 
@@ -33,24 +39,41 @@ describe('contacts', () => {
     const group = await createContactGroup(db, { name: 'Famiglie 2026' }, actor)
     const id = await createContact(
       db,
-      { kind: 'family', firstName: 'Mario', lastName: 'Rossi', email: 'mario@example.it', groupIds: [group] },
+      {
+        kind: 'family',
+        firstName: 'Mario',
+        lastName: 'Rossi',
+        email: 'mario@example.it',
+        groupIds: [group],
+        unsubscribed: false,
+      },
       actor,
     )
     const [item] = (await list()).items
     expect(item).toMatchObject({ id, kind: 'family', groupIds: [group], accountRole: 'family' })
 
     await expect(
-      createContact(db, { kind: 'staff', firstName: '', lastName: '', email: 'mario@example.it', groupIds: [] }, actor),
+      createContact(
+        db,
+        { kind: 'staff', firstName: '', lastName: '', email: 'mario@example.it', groupIds: [], unsubscribed: false },
+        actor,
+      ),
     ).rejects.toMatchObject({ statusCode: 409 })
 
-    await updateContact(db, id, {
-      kind: 'supporter',
-      firstName: 'Mario',
-      lastName: 'Rossi',
-      email: 'mario@example.it',
-      groupIds: [],
-    })
-    expect((await list()).items[0]).toMatchObject({ kind: 'supporter', groupIds: [] })
+    await updateContact(
+      db,
+      id,
+      {
+        kind: 'supporter',
+        firstName: 'Mario',
+        lastName: 'Rossi',
+        email: 'mario@example.it',
+        groupIds: [],
+        unsubscribed: false,
+      },
+      actor,
+    )
+    expect((await list()).items[0]).toMatchObject({ kind: 'supporter', groupIds: [], unsubscribed: false })
   })
 
   it('imports a list once per email, updating the existing ones only when asked', async () => {
@@ -58,7 +81,7 @@ describe('contacts', () => {
     const group = await createContactGroup(db, { name: 'Newsletter' }, actor)
     await createContact(
       db,
-      { kind: 'other', firstName: 'Anna', lastName: '', email: 'anna@example.it', groupIds: [] },
+      { kind: 'other', firstName: 'Anna', lastName: '', email: 'anna@example.it', groupIds: [], unsubscribed: false },
       actor,
     )
     const rows = [
@@ -137,7 +160,7 @@ describe('contacts', () => {
     await expect(createContactGroup(db, { name: 'scuole' }, actor)).rejects.toMatchObject({ statusCode: 409 })
     await createContact(
       db,
-      { kind: 'partner', firstName: '', lastName: '', email: 's@example.it', groupIds: [group] },
+      { kind: 'partner', firstName: '', lastName: '', email: 's@example.it', groupIds: [group], unsubscribed: false },
       actor,
     )
     await renameContactGroup(db, group, { name: 'Scuole e enti' }, actor)
@@ -149,5 +172,94 @@ describe('contacts', () => {
     expect(audits.map(row => row.action)).toEqual(
       expect.arrayContaining(['contact_group.create', 'contact_group.rename', 'contact_group.delete']),
     )
+  })
+})
+
+describe('the contacts of the accounts', () => {
+  it('a family enters with its address confirmed, once; staff and v-team when approved', async () => {
+    const family = await makeFamily(db)
+    await db.update(t.users).set({ emailVerifiedAt: null }).where(eq(t.users.id, family.user.id))
+    await enterRegistry(db, [family.user.id])
+    expect(await emails()).toEqual([])
+    await confirmAddress(db, family.user.id)
+    expect((await list()).items).toMatchObject([{ kind: 'family', email: family.user.email, accountRole: 'family' }])
+    // Deleted by the administration: confirming again (a password reset) does not bring it back.
+    await db.delete(t.contacts)
+    await confirmAddress(db, family.user.id)
+    expect(await emails()).toEqual([])
+
+    const actor = await setup()
+    const candidate = await makeStaff(db, 'applied')
+    const volunteer = await makeStaff(db, 'applied')
+    await db.update(t.staffProfiles).set({ team: 'volunteer' }).where(eq(t.staffProfiles.userId, volunteer.user.id))
+    await confirmAddress(db, candidate.user.id)
+    expect(await emails()).toEqual([])
+    await approveApplications(db, { userIds: [candidate.user.id], actor })
+    await changeStaffStatus(db, { userId: volunteer.user.id, status: 'approved', actor })
+    const byEmail = new Map((await list()).items.map(item => [item.email, item.kind]))
+    expect(byEmail).toEqual(
+      new Map([
+        [candidate.user.email, 'staff'],
+        [volunteer.user.email, 'volunteer'],
+      ]),
+    )
+    await setStaffTeam(db, { userId: candidate.user.id, team: 'volunteer', actor })
+    expect(await emails({ kind: 'volunteer' })).toContain(candidate.user.email)
+  })
+})
+
+describe('a disabled account', () => {
+  it('enters when it is enabled again', async () => {
+    const actor = await setup()
+    const { user } = await makeFamily(db)
+    await db.update(t.users).set({ passwordHash: 'x' }).where(eq(t.users.id, user.id))
+    await setUserEnabled(db, user.id, false, actor)
+    await enterRegistry(db, [user.id])
+    expect(await emails()).toEqual([])
+    await setUserEnabled(db, user.id, true, actor)
+    expect(await emails()).toEqual([user.email])
+  })
+})
+
+describe('unsubscribing', () => {
+  const row = (email: string) => ({ firstName: 'Mario', lastName: 'Rossi', email, kind: null })
+
+  it('from the link, audited once, and back; an import changes nothing', async () => {
+    const actor = await setup()
+    await importContacts(db, { rows: [row('mario@example.it')], kind: 'family', groupIds: [], update: false }, actor)
+    const id = (await list()).items[0]!.id
+    expect(await contactSubscription(db, id)).toEqual({ email: 'm•••@example.it', unsubscribed: false })
+    await setUnsubscribed(db, id, true, { ip: '127.0.0.1' })
+    await setUnsubscribed(db, id, true, { ip: '127.0.0.1' })
+    await importContacts(db, { rows: [row('mario@example.it')], kind: 'family', groupIds: [], update: true }, actor)
+    expect(await contactSubscription(db, id)).toMatchObject({ unsubscribed: true })
+    expect((await list()).items[0]!.unsubscribed).toBe(true)
+    expect((await contactsForExport(db, {}))[0]!.unsubscribed).toBe(true)
+    // A form opened before the click does not undo it: it sends the choice only when changed.
+    await updateContact(
+      db,
+      id,
+      { kind: 'family', firstName: 'M', lastName: '', email: 'mario@example.it', groupIds: [] },
+      actor,
+    )
+    expect(await contactSubscription(db, id)).toMatchObject({ unsubscribed: true })
+    await setUnsubscribed(db, id, false, {})
+    expect(await contactSubscription(db, id)).toMatchObject({ unsubscribed: false })
+    const audited = await db.select().from(t.auditLog).where(eq(t.auditLog.entityId, id))
+    expect(audited.map(entry => [entry.action, entry.actorUserId]).sort()).toEqual([
+      ['contact.resubscribe', null],
+      ['contact.unsubscribe', null],
+    ])
+    await expect(contactSubscription(db, actor.userId)).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it('is remembered for the address when the contact is deleted and imported again', async () => {
+    const actor = await setup()
+    const input = { rows: [row('mario@example.it')], kind: 'family' as const, groupIds: [], update: false }
+    await importContacts(db, input, actor)
+    await setUnsubscribed(db, (await list()).items[0]!.id, true, {})
+    await bulkContacts(db, { action: 'delete', selection: { filter: {} } }, actor)
+    await importContacts(db, input, actor)
+    expect((await list()).items).toMatchObject([{ email: 'mario@example.it', unsubscribed: true }])
   })
 })

@@ -18,7 +18,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import type {
-  Audience,
+  SavedAudience,
   DisabilityInfo,
   FormAnswers,
   NonFoodAllergies,
@@ -807,9 +807,9 @@ export const communications = pgTable(
   {
     id: pk(),
     subject: text().notNull(),
-    /** Plain text; blank lines separate paragraphs. */
+    /** Formatted: the HTML of shared/utils/rich-text.ts. */
     body: text().notNull(),
-    audience: jsonb().$type<Audience>().notNull(),
+    audience: jsonb().$type<SavedAudience>().notNull(),
     sessionId: uuid().references(() => campSessions.id, { onDelete: 'set null' }),
     recipientCount: integer().notNull().default(0),
     sentBy: uuid().references(() => users.id, { onDelete: 'set null' }),
@@ -827,7 +827,7 @@ export const messageTemplates = pgTable('message_templates', {
   id: pk(),
   name: text().notNull(),
   subject: text().notNull(),
-  /** Plain text; blank lines separate paragraphs. */
+  /** Formatted: the HTML of shared/utils/rich-text.ts. */
   body: text().notNull(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -867,6 +867,11 @@ export const emailLog = pgTable(
     error: text(),
     communicationId: uuid().references(() => communications.id, { onDelete: 'set null' }),
     sessionId: uuid().references(() => campSessions.id, { onDelete: 'set null' }),
+    /**
+     * The contact of the «Anagrafica» a mailing email is for: it carries the link to stop receiving them, leaves
+     * after the other emails, and not at all when the contact unsubscribes while it waits.
+     */
+    contactId: uuid().references((): AnyPgColumn => contacts.id, { onDelete: 'set null' }),
     /** When it left or may have left: every row with a value counts against that day's limit. */
     sentAt: timestamp(tz),
     createdAt: createdAt(),
@@ -878,6 +883,7 @@ export const emailLog = pgTable(
     index('email_log_user_idx').on(t.toUserId),
     index('email_log_communication_idx').on(t.communicationId),
     index('email_log_session_idx').on(t.sessionId),
+    index('email_log_contact_idx').on(t.contactId),
   ],
 )
 
@@ -885,7 +891,8 @@ export const emailLog = pgTable(
 
 /**
  * A person the camp keeps in touch with (docs/spec.md 3.16), with an account or without: added by hand or
- * pasted in bulk by the administration. The account, if any, is found by the email, never linked by id.
+ * pasted in bulk by the administration, or entered by themselves with their account (server/domain/contacts.ts,
+ * enterRegistry). The account, if any, is found by the email, never linked by id.
  */
 export const contacts = pgTable(
   'contacts',
@@ -907,6 +914,16 @@ export const contacts = pgTable(
     check('contacts_kind', sql`${t.kind} in (${sqlList(CONTACT_KINDS)})`),
   ],
 )
+
+/**
+ * The addresses that asked for no more messages (the link in every message to a contact, or the administration for
+ * them). By address, not on the contact: one deleted and imported again is still not written to.
+ */
+export const mailingOptOuts = pgTable('mailing_opt_outs', {
+  /** Always lowercase. */
+  email: text().primaryKey(),
+  createdAt: createdAt(),
+}).enableRLS()
 
 /** A group of contacts the administration makes («Famiglie 2026», «Donatori»): a contact can be in many. */
 export const contactGroups = pgTable(

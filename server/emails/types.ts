@@ -21,6 +21,8 @@ export interface EmailMessage {
   text: string
   sessionId?: string | null
   communicationId?: string | null
+  /** A message to a contact of the «Anagrafica»: it can unsubscribe, and the message waits behind the others. */
+  contactId?: string | null
   /** Carries an access link or a code: its HTML is not kept in email_log. */
   sensitive?: boolean
   /** Printed in the dev console when the email is simulated (the link or code of an access email). */

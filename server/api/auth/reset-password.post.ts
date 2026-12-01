@@ -1,6 +1,7 @@
-import { and, eq, ne, sql } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import { resetPasswordSchema } from '#shared/schemas/auth'
 import { ROLE_HOME } from '#shared/utils/routes'
+import { confirmAddress } from '../../domain/contacts'
 import { applyWithCv } from '../../domain/staff'
 import { consumeToken } from '../../domain/tokens'
 
@@ -14,14 +15,11 @@ export default defineEventHandler(async event => {
   const user = await useDb().transaction(async tx => {
     const userId = await consumeToken(tx, token, 'reset_password')
     if (!userId) throw invalid()
+    // The link arrived by email: the address is confirmed.
+    await confirmAddress(tx, userId)
     const [user] = await tx
       .update(tables.users)
-      .set({
-        passwordHash,
-        passwordChangedAt: new Date(),
-        // The link arrived by email: the address is confirmed.
-        emailVerifiedAt: sql`coalesce(${tables.users.emailVerifiedAt}, now())`,
-      })
+      .set({ passwordHash, passwordChangedAt: new Date() })
       .where(and(eq(tables.users.id, userId), ne(tables.users.status, 'disabled')))
       .returning()
     if (!user) throw invalid()

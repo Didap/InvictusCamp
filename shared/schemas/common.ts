@@ -107,6 +107,16 @@ export const zListQuery = z.object({
 })
 export type ListQuery = z.infer<typeof zListQuery>
 
+/** The most ids a query takes: the names of the people a message was written for. */
+export const ID_LIST_MAX = 200
+
+/** Comma-separated ids in a query. */
+export const zIdList = z
+  .string()
+  .max(40 * ID_LIST_MAX)
+  .transform(value => value.split(',').filter(Boolean))
+  .pipe(z.array(z.uuid()).max(ID_LIST_MAX))
+
 // ─── Residence and identity ────────────────────────────────────────────────────────────────────────
 
 /** An Italian province as its two-letter code ("TA"); empty is allowed. */

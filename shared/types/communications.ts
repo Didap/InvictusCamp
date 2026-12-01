@@ -1,16 +1,15 @@
 // DTOs of the communications area: the composer, the messages sent, the email log.
-import type { EmailStatus, SessionStatus, UserRole } from '../utils/constants'
+import type { EmailStatus, SessionStatus } from '../utils/constants'
 import type { IsoDay } from '../utils/dates'
-import type { Audience } from './domain'
+import type { SavedAudience } from './domain'
 
 /** A person who would receive a message. */
 export interface AudienceRecipient {
-  userId: string
-  /** What {nome} becomes in the message. */
+  /** What {nome} becomes in the message; '' for a contact without a name. */
   firstName: string
+  /** '' for a contact without a name. */
   name: string
   email: string
-  role: UserRole
 }
 
 /** POST /api/admin/communications/audience: who receives a message, before it is sent. */
@@ -18,8 +17,13 @@ export interface AudienceSummary {
   /** "Famiglie di «Sessione 1 · Giugno 2027» (titolari e riserve; stato: invitata o confermata)". */
   label: string
   count: number
-  /** Accounts that match but receive nothing: disabled, invitation not accepted, address not confirmed. */
+  /**
+   * Who matches but receives nothing: an account disabled or, in the audiences of accounts, with the invitation
+   * not accepted or the address not confirmed.
+   */
   excluded: number
+  /** Contacts that match but asked for no more messages. */
+  unsubscribed: number
   recipients: AudienceRecipient[]
 }
 
@@ -41,7 +45,7 @@ export interface CommunicationOptions {
 export interface CommunicationListItem {
   id: string
   subject: string
-  audience: Audience
+  audience: SavedAudience
   audienceLabel: string
   recipientCount: number
   sessionId: string | null
@@ -56,6 +60,7 @@ export interface CommunicationListItem {
 export interface CommunicationRecipient {
   emailId: string
   userId: string | null
+  contactId: string | null
   name: string | null
   email: string
   status: EmailStatus
@@ -109,6 +114,8 @@ export interface EmailQuotaSummary {
   used: number
   /** How many more ordinary emails can leave today before the queue starts. */
   ordinaryLeft: number
+  /** The same for the messages to contacts, which have fewer places. */
+  mailingLeft: number
   queued: number
   departures: (EmailDeparture & { count: number })[]
   /** When the count restarts, in Italian time: Resend's day is UTC, so "01:00" or "02:00" in summer. */

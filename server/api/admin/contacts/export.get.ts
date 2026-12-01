@@ -12,13 +12,14 @@ export default defineEventHandler(async event => {
   const admin = await requireAdmin(event)
   const filter = parseQuery(event, contactFilterSchema)
   const rows = await contactsForExport(useDb(), filter)
-  const header = ['Nome', 'Cognome', 'Email', 'Tipo', 'Gruppi']
+  const header = ['Nome', 'Cognome', 'Email', 'Tipo', 'Gruppi', 'Non vuole messaggi']
   const lines = rows.map(row => [
     row.firstName,
     row.lastName,
     row.email,
     enumLabel('contactKind', row.kind),
     row.groups,
+    row.unsubscribed ? 'Sì' : '',
   ])
   await audit(event, {
     actorUserId: admin.id,
