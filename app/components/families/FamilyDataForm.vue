@@ -24,6 +24,7 @@ watch(
   },
   { immediate: true },
 )
+useScreen()?.fills(() => state)
 
 const api = useApi()
 const saving = ref(false)
