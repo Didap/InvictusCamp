@@ -5,6 +5,7 @@
 // the outcome leaves only from staffOutcomeEmails ("Comunica l’esito").
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, max, ne, not, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
+import type { ConvocationSendInput } from '../../shared/schemas/convocations'
 import {
   canMoveStaff,
   isReviewMove,
@@ -12,7 +13,6 @@ import {
   STAFF_DOCUMENT_TYPES,
   type ConvocationAddInput,
   type RequiredStaffDocument,
-  type ConvocationSendInput,
 } from '../../shared/schemas/staff'
 import type { FileDto } from '../../shared/types/api'
 import type { FormDto } from '../../shared/types/forms'
@@ -71,6 +71,7 @@ import {
   availabilityReopenedEmail,
   convocationCancelledEmail,
   convocationEmail,
+  convocationMessage,
   outcomeProposal,
   staffOutcomeEmail,
 } from '../emails/staff'
@@ -775,7 +776,7 @@ export async function sendConvocations(
         : 'Queste convocazioni sono già state inviate',
     })
   }
-  const { message } = input
+  const message = input.message || null
   await db
     .update(sessionStaff)
     .set({ status: 'sent', sentAt: new Date(), message })
@@ -1570,8 +1571,10 @@ export async function myConvocations(
       },
       contractTitle: documents.title,
       roleName: staffRoles.name,
+      firstName: users.firstName,
     })
     .from(sessionStaff)
+    .innerJoin(users, eq(users.id, sessionStaff.userId))
     .innerJoin(campSessions, eq(campSessions.id, sessionStaff.sessionId))
     .leftJoin(documents, eq(documents.id, campSessions.contractDocumentId))
     .leftJoin(staffRoles, eq(staffRoles.id, sessionStaff.role))
@@ -1583,7 +1586,7 @@ export async function myConvocations(
       session.contractDocumentId ? [{ documentId: session.contractDocumentId, userId }] : [],
     ),
   )
-  return rows.map(({ convocation, session, contractTitle, roleName }) => {
+  return rows.map(({ convocation, session, contractTitle, roleName, firstName }) => {
     const { contractDocumentId, ...sessionFields } = session
     const request = contractDocumentId ? requests.get(`${contractDocumentId}:${userId}`) : undefined
     const contract = contractState(contractDocumentId, request)
@@ -1592,7 +1595,7 @@ export async function myConvocations(
       session: sessionFields,
       roleName,
       status: convocation.status,
-      message: convocation.message,
+      message: convocation.message && convocationMessage(convocation.message, firstName, session),
       sentAt: iso(convocation.sentAt),
       respondedAt: iso(convocation.respondedAt),
       declineReason: convocation.declineReason,

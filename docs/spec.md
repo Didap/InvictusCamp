@@ -253,7 +253,7 @@ availability or receive convocations. The administration can move a person to th
   Valutazione of each. The base of a session is `staffNeeded` people of the staff (10 by default) plus a
   **coordinator** of the staff (role `coordinator`), whom the Staff tab shows, or "da scegliere"; the v-team has
   none, and its people can have no role. Selecting and sending the convocations work across both lists.
-- **Invia la convocazione** (one or many, optional formatted message, shown to them in the gestionale too) → `sent` + `staff.convocation` email. Sending
+- **Invia la convocazione** (one or many, optional formatted message with the fields of that email, shown to them in the gestionale too) → `sent` + `staff.convocation` email. Sending
   is always an explicit action ("puntualmente dalla dashboard").
 - The staff member accepts or declines (with reason) from `/staff/convocazioni`. On accept, when the
   session has a contract document (`campSessions.contractDocumentId`, a PDF, never a link), a signature request is created

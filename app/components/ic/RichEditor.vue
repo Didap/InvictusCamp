@@ -125,7 +125,7 @@ function removeLink(editor: Editor) {
     :starter-kit="starterKit"
     :image="false"
     :mention="false"
-    :placeholder="placeholder"
+    :placeholder="placeholder ? { placeholder, mode: 'firstLine' } : undefined"
     role="textbox"
     aria-multiline="true"
     :aria-label="label"

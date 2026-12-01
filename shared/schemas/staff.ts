@@ -28,7 +28,7 @@ import {
   zText,
   zUuid,
 } from './common'
-import { zOptionalRichText, zRequiredRichText } from './rich-text'
+import { zRequiredRichText } from './rich-text'
 import { zFormAnswers } from './questionnaires'
 
 /** The id of a role of `staff_roles` (the server checks it exists). */
@@ -244,14 +244,6 @@ export const convocationAddSchema = z.object({
     .max(200),
 })
 export type ConvocationAddInput = z.infer<typeof convocationAddSchema>
-
-/** POST /api/admin/convocations/send */
-export const convocationSendSchema = z.object({
-  sessionId: zUuid,
-  ids: z.array(zUuid).min(1, { error: 'Scegli almeno una convocazione' }).max(200),
-  message: zOptionalRichText(EMAIL_BODY_MAX),
-})
-export type ConvocationSendInput = z.infer<typeof convocationSendSchema>
 
 /** PATCH /api/admin/convocations/:id: null takes the role away. */
 export const convocationRoleSchema = z.object({ role: zStaffRole.nullable() })

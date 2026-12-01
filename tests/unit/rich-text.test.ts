@@ -1,7 +1,7 @@
 // The formatted text of a message (docs/spec.md, 3.7): what is kept, its words, its fields, its text version.
 import { describe, expect, it } from 'vitest'
 import { communicationSchema, messageTemplateSchema } from '#shared/schemas/communications'
-import { convocationSendSchema } from '#shared/schemas/staff'
+import { convocationSendSchema } from '#shared/schemas/convocations'
 import { fillMessageNodes, messageFieldValues, type MessageFieldValues } from '#shared/utils/message-fields'
 import {
   cleanRichText,
@@ -12,6 +12,7 @@ import {
   richTextHtml,
   richTextPlain,
   safeHref,
+  shownRichText,
 } from '#shared/utils/rich-text'
 import { communicationEmail, messageContent } from '../../server/emails/communications'
 
@@ -84,6 +85,16 @@ describe('what is kept', () => {
     for (const piece of ['<a', '<a "', '<!--', '<p>', '&#', '<b><p>', '</b>', '{nome'])
       cleanRichText(piece.repeat(8000))
     expect(performance.now() - start).toBeLessThan(2000)
+  })
+})
+
+describe('in a page', () => {
+  it('has its headings under those around it and its web links in a new tab, nothing else', () => {
+    const html =
+      '<h2>a</h2><h3 onclick="x">b</h3><p></p><p><a href="https://x.it">c</a> <a href="mailto:a@b.it">d</a> &lt;a </p>'
+    expect(shownRichText(html)).toBe(
+      '<h4>a</h4><h5>b</h5><p></p><p><a href="https://x.it" target="_blank" rel="noopener">c</a> <a href="mailto:a@b.it">d</a> &lt;a </p>',
+    )
   })
 })
 
@@ -175,6 +186,8 @@ describe('schemas', () => {
       convocationSendSchema.parse({ sessionId: SOME_ID, ids: [SOME_ID], message: text }).message
     expect(message('<p onclick="x">a</p>')).toBe('<p>a</p>')
     expect([message('<p> </p><hr>'), message(''), message(null)]).toEqual([null, null, null])
+    expect(message('<p>Ciao {nome}, a {luogo}</p>')).toBe('<p>Ciao {nome}, a {luogo}</p>')
+    expect(() => message('<p>{cognome}</p>')).toThrow('{cognome} non si compila')
     expect(messageTemplateSchema.parse({ name: 'a', subject: 'b', body: '<h1>c</h1>' }).body).toBe('<h2>c</h2>')
   })
 })

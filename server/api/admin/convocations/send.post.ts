@@ -1,4 +1,4 @@
-import { convocationSendSchema } from '#shared/schemas/staff'
+import { convocationSendSchema } from '#shared/schemas/convocations'
 import { sendConvocations } from '../../../domain/staff'
 
 /** "Invia la convocazione": the chosen drafts are sent, one `staff.convocation` email each. */

@@ -2,7 +2,13 @@
 // "Confermata", the schemas shared with the forms, and the emails.
 import { describe, expect, it } from 'vitest'
 import { contractState, isConfirmed } from '~~/server/domain/staff'
-import { convocationCancelledEmail, convocationEmail, outcomeProposal, staffOutcomeEmail } from '~~/server/emails/staff'
+import {
+  convocationCancelledEmail,
+  convocationEmail,
+  convocationMessage,
+  outcomeProposal,
+  staffOutcomeEmail,
+} from '~~/server/emails/staff'
 import {
   STAFF_DOCUMENT_CATEGORIES,
   STAFF_STATUS_MOVES,
@@ -155,6 +161,13 @@ describe('emails', () => {
     expect(email.html).toContain('<a href="https://www.camp.it"')
     expect(email.text).toContain('Ti aspettiamo:\n\n- www.camp.it')
     expect(email.html).toContain('https://gestionale.test/staff/convocazioni')
+  })
+
+  it('the message reads the same in the gestionale: fields filled, addresses as links, never a name', () => {
+    const message = convocationMessage('<p>Ciao {nome}, a {luogo}: www.camp.it</p>', 'www.esca.it', session)
+    expect(message).toBe(
+      `<p>Ciao www.esca.it, a ${session.location}: <a href="https://www.camp.it">www.camp.it</a></p>`,
+    )
   })
 
   it('the cancellation is its own template and keeps the session', () => {
