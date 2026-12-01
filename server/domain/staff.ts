@@ -775,7 +775,7 @@ export async function sendConvocations(
         : 'Queste convocazioni sono già state inviate',
     })
   }
-  const message = input.message?.trim() || null
+  const { message } = input
   await db
     .update(sessionStaff)
     .set({ status: 'sent', sentAt: new Date(), message })

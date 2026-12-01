@@ -1,6 +1,7 @@
 // The formatted text of a message (docs/spec.md, 3.7): what is kept, its words, its fields, its text version.
 import { describe, expect, it } from 'vitest'
 import { communicationSchema, messageTemplateSchema } from '#shared/schemas/communications'
+import { convocationSendSchema } from '#shared/schemas/staff'
 import { fillMessageNodes, messageFieldValues, type MessageFieldValues } from '#shared/utils/message-fields'
 import {
   cleanRichText,
@@ -14,6 +15,7 @@ import {
 } from '#shared/utils/rich-text'
 import { communicationEmail, messageContent } from '../../server/emails/communications'
 
+const SOME_ID = '00000000-0000-4000-8000-000000000001'
 const ctx = { appUrl: 'http://localhost:3080' }
 const fill = (html: string, values: MessageFieldValues) => richTextHtml(fillMessageNodes(parseRichText(html), values))
 
@@ -169,6 +171,10 @@ describe('schemas', () => {
     expect(parse('<p> </p>').error?.issues[0]).toMatchObject({ path: ['body'], message: 'Campo obbligatorio' })
     expect(parse('<p>[da <em>completare</em>]</p>').error?.issues[0]?.message).toContain('Completa [da completare]')
     expect(parse('<p>{<u>cognome</u>}</p>').error?.issues[0]?.message).toContain('{cognome} non si compila')
+    const message = (text: string | null) =>
+      convocationSendSchema.parse({ sessionId: SOME_ID, ids: [SOME_ID], message: text }).message
+    expect(message('<p onclick="x">a</p>')).toBe('<p>a</p>')
+    expect([message('<p> </p><hr>'), message(''), message(null)]).toEqual([null, null, null])
     expect(messageTemplateSchema.parse({ name: 'a', subject: 'b', body: '<h1>c</h1>' }).body).toBe('<h2>c</h2>')
   })
 })

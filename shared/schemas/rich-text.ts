@@ -7,5 +7,12 @@ import { readRichText, richTextContent } from '../utils/rich-text'
 export const zRichText = (max: number) =>
   z.string().max(max, { error: 'Il testo è troppo lungo' }).overwrite(storable).overwrite(readRichText)
 
-export const zRequiredRichText = (max: number) =>
-  zRichText(max).refine(html => richTextContent(html).trim() !== '', { error: 'Campo obbligatorio' })
+const hasWords = (html: string) => richTextContent(html).trim() !== ''
+
+/** Optional: without words it is null. */
+export const zOptionalRichText = (max: number) =>
+  zRichText(max)
+    .nullish()
+    .transform(html => (html && hasWords(html) ? html : null))
+
+export const zRequiredRichText = (max: number) => zRichText(max).refine(hasWords, { error: 'Campo obbligatorio' })

@@ -568,7 +568,7 @@ export const sessionStaff = pgTable(
       .$type<StaffRole>()
       .references(() => staffRoles.id, { onDelete: 'set null' }),
     status: text().$type<ConvocationStatus>().notNull().default('draft'),
-    /** Message sent with the convocation. */
+    /** Message sent with the convocation, formatted: the HTML of shared/utils/rich-text.ts. */
     message: text(),
     sentAt: timestamp(tz),
     respondedAt: timestamp(tz),

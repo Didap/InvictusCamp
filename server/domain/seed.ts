@@ -1060,7 +1060,7 @@ export async function seedDemo(
     session: { id: string; title: string },
     rows: [string, ConvocationStatus, StaffRole | null][],
   ) => {
-    const message = `Ti aspettiamo al camp per ${sessionName(session.title)}.`
+    const message = `<p>Ti aspettiamo al camp per <strong>${sessionName(session.title)}</strong>.</p>`
     await db.insert(t.sessionStaff).values(
       rows.map(([first, status, role]) => ({
         sessionId: session.id,

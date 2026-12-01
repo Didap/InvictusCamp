@@ -101,7 +101,7 @@ const columns: TableColumn<CommunicationRecipient>[] = [
         <IcDataList :items="details" :columns="2" />
         <div class="mt-6 rounded-lg border border-default bg-elevated p-5 sm:p-6">
           <p class="font-semibold text-highlighted">{{ data.subject }}</p>
-          <CommunicationsRichText :html="data.body" class="mt-3 max-w-prose" />
+          <IcRichText :html="data.body" class="mt-3 max-w-prose" />
         </div>
       </IcSection>
 

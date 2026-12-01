@@ -402,7 +402,7 @@ describe('convocations', () => {
     const result = await sendConvocations(db, ctx, {
       sessionId: session.id,
       ids,
-      message: '  Ti aspettiamo.  ',
+      message: '<p>Ti <strong>aspettiamo</strong>.</p>',
       actor: { userId: admin.id },
     })
     expect(result.sent).toBe(2)
@@ -410,11 +410,11 @@ describe('convocations', () => {
     for (const email of result.emails) {
       expect(email).toMatchObject({ template: 'staff.convocation', sessionId: session.id })
       expect(email.html).toContain('Sessione di luglio')
-      expect(email.html).toContain('Ti aspettiamo.')
+      expect(email.html).toContain('Ti <strong>aspettiamo</strong>.')
       expect(email.html).toContain('https://gestionale.test/staff/convocazioni')
     }
     const row = await convocation(ids[0]!)
-    expect(row).toMatchObject({ status: 'sent', message: 'Ti aspettiamo.' })
+    expect(row).toMatchObject({ status: 'sent', message: '<p>Ti <strong>aspettiamo</strong>.</p>' })
     expect(row!.sentAt).toBeInstanceOf(Date)
 
     await expect(

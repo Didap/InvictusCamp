@@ -145,13 +145,15 @@ describe('emails', () => {
       firstName: 'Chiara',
       session,
       roleName: 'Responsabile di gruppo',
-      message: 'Ti aspettiamo.',
+      message: '<p>Ti <strong>aspettiamo</strong>:</p><ul><li><p>www.camp.it</p></li></ul>',
     })
     expect(email).toMatchObject({ template: 'staff.convocation', sessionId: 's1' })
     expect(email.subject).toContain('Sessione 1 · Giugno 2027')
     expect(email.html).toContain('21–27 giugno 2027')
     expect(email.html).toContain('Responsabile di gruppo')
-    expect(email.html).toContain('Ti aspettiamo.')
+    expect(email.html).toContain('Ti <strong>aspettiamo</strong>:')
+    expect(email.html).toContain('<a href="https://www.camp.it"')
+    expect(email.text).toContain('Ti aspettiamo:\n\n- www.camp.it')
     expect(email.html).toContain('https://gestionale.test/staff/convocazioni')
   })
 

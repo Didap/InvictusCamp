@@ -44,7 +44,7 @@ async function send() {
       body: {
         sessionId: props.sessionId,
         ids: props.convocations.map(convocation => convocation.id),
-        message: message.value.trim() || null,
+        message: message.value || null,
       },
     })
     const notes = [
@@ -67,7 +67,7 @@ async function send() {
 </script>
 
 <template>
-  <IcScreen v-model:open="open" :title="title" :description="description">
+  <IcScreen v-model:open="open" :values="message" :title="title" :description="description">
     <template #body>
       <div class="space-y-5">
         <div>
@@ -84,14 +84,7 @@ async function send() {
           hint="Facoltativo"
           help="Compare nella email e nel gestionale, insieme a sessione, date, luogo e ruolo."
         >
-          <UTextarea
-            v-model="message"
-            :rows="4"
-            :maxlength="2000"
-            :placeholder="placeholder"
-            autoresize
-            class="w-full"
-          />
+          <LazyIcRichEditor v-model="message" label="Messaggio" :placeholder="placeholder" short />
         </UFormField>
       </div>
     </template>

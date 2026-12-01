@@ -8,7 +8,9 @@ type Editor = EditorToolbarProps['editor']
 
 const model = defineModel<string>({ required: true })
 /** `fields`: the ones a text can hold, offered in a menu; `short`: for a few lines. */
-withDefaults(defineProps<{ label: string; fields?: readonly string[]; short?: boolean }>(), { fields: () => [] })
+withDefaults(defineProps<{ label: string; fields?: readonly string[]; short?: boolean; placeholder?: string }>(), {
+  fields: () => [],
+})
 
 // What the editor holds may differ from what is kept (a blank line it adds at the end, to write on): the model
 // changes only when what is kept does, so a click is not a change.
@@ -123,6 +125,7 @@ function removeLink(editor: Editor) {
     :starter-kit="starterKit"
     :image="false"
     :mention="false"
+    :placeholder="placeholder"
     role="textbox"
     aria-multiline="true"
     :aria-label="label"

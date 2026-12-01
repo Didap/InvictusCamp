@@ -253,7 +253,7 @@ availability or receive convocations. The administration can move a person to th
   Valutazione of each. The base of a session is `staffNeeded` people of the staff (10 by default) plus a
   **coordinator** of the staff (role `coordinator`), whom the Staff tab shows, or "da scegliere"; the v-team has
   none, and its people can have no role. Selecting and sending the convocations work across both lists.
-- **Invia la convocazione** (one or many, optional message) → `sent` + `staff.convocation` email. Sending
+- **Invia la convocazione** (one or many, optional formatted message, shown to them in the gestionale too) → `sent` + `staff.convocation` email. Sending
   is always an explicit action ("puntualmente dalla dashboard").
 - The staff member accepts or declines (with reason) from `/staff/convocazioni`. On accept, when the
   session has a contract document (`campSessions.contractDocumentId`, a PDF, never a link), a signature request is created
@@ -339,12 +339,12 @@ availability or receive convocations. The administration can move a person to th
   The messages to a session or to a person are about their participation: no link, and unsubscribing does not stop them.
 - **The text** is written in an editor (`IcRichEditor`, on the one of Nuxt UI): two levels of headings,
   bold, italic, underline, strikethrough, links on words, lists, quotes, lines, undo, and the fields below from a menu.
-  A web address typed or pasted becomes a link by itself, also in the message of a convocation, which stays plain. The same editor writes the body and the closing of the
-  automatic emails and the outcome of a candidacy («Comunica l’esito»). It is
+  A web address typed or pasted becomes a link by itself. The same editor writes the body and the closing of the
+  automatic emails, the outcome of a candidacy («Comunica l’esito») and the message of a convocation. It is
   kept as HTML rewritten from that short list (`shared/utils/rich-text.ts`): any other tag, attribute or address
   (`javascript:`…) goes and its words stay, at every save and again when it is shown or sent. The email has its HTML
-  with inline styles (`server/emails/rich-text.ts`) and a text version with the address of each link. Migrations 0044 (messages and templates)
-  and 0045 (automatic emails) turned the plain texts saved before into paragraphs.
+  with inline styles (`server/emails/rich-text.ts`) and a text version with the address of each link. Migrations 0044 (messages and templates),
+  0045 (automatic emails) and 0046 (convocations) turned the plain texts saved before into paragraphs.
 - **Templates** ("Modelli", a tab of Comunicazioni): saved messages (name, subject, body) the composer starts
   from with "Parti da un modello"; the administration adds, edits and deletes them. Migration 0006 brings three
   examples: Convocazione staff, Convocazione famiglie, Promemoria documenti. A template may hold parts in
