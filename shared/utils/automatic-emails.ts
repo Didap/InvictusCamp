@@ -4,6 +4,7 @@
 // Copy rules (DESIGN.md, Voice): plain Italian, short sentences, the "tu" form, no em dashes.
 import { GUEST_AGE, type ParticipationKind, type ParticipationStatus } from './constants'
 import { FIELD, textFields } from './plain-text'
+import { editNodes, type RichNode } from './rich-text'
 
 export const AUTOMATIC_EMAIL_AREAS = ['sessions', 'staff', 'documents', 'families', 'access'] as const
 export type AutomaticEmailArea = (typeof AUTOMATIC_EMAIL_AREAS)[number]
@@ -29,11 +30,11 @@ export interface EmailTexts {
   title: string
   /** "Ciao {nome}," */
   greeting: string
-  /** Plain text: blank lines separate paragraphs, a single line break stays one. */
+  /** Formatted, as `after`: the HTML of shared/utils/rich-text.ts. */
   body: string
   /** The button's label; the button's address is fixed. Empty for an email without a button. */
   actionLabel: string
-  /** Paragraphs after the button. */
+  /** After the button. */
   after: string
   /** Small print under the card. */
   footnote: string
@@ -44,12 +45,15 @@ export const EMAIL_TEXT_LIMITS: Record<keyof EmailTexts, number> = {
   preheader: 200,
   title: 200,
   greeting: 200,
-  // As the outcome a candidate receives (staffOutcomeSchema): its body is the text proposed there.
-  body: 5000,
+  // Of the HTML. The outcome a candidate receives (staffOutcomeSchema) has the limit of the body it is proposed from.
+  body: 20_000,
   actionLabel: 60,
-  after: 4000,
+  after: 10_000,
   footnote: 1000,
 }
+
+/** The parts written in the editor: formatted text. The others are one plain line, or the small print. */
+export const isRichText = (key: keyof EmailTexts): boolean => key === 'body' || key === 'after'
 
 export interface AutomaticEmailDefinition {
   area: AutomaticEmailArea
@@ -83,8 +87,8 @@ const ACCESS_LINK = 'Contiene un link personale per entrare: senza, nessuno potr
 const SENT_BY_HAND =
   'La mandi tu con «Comunica l’esito» nella scheda della persona, dove puoi ancora cambiare il testo.'
 
-/** Paragraphs as the body stores them. */
-const paragraphs = (...parts: string[]) => parts.join('\n\n')
+/** Paragraphs as the body and the closing store them. */
+const paragraphs = (...parts: string[]) => parts.map(part => `<p>${part}</p>`).join('')
 
 function texts(input: Partial<EmailTexts> & Pick<EmailTexts, 'subject' | 'preheader' | 'title' | 'body'>): EmailTexts {
   return { greeting: 'Ciao {nome},', actionLabel: '', after: '', footnote: '', ...input }
@@ -289,7 +293,7 @@ export const AUTOMATIC_EMAILS = {
         'La tua richiesta resta registrata: la valutiamo e ti scriviamo. Se una data di nascita è sbagliata, puoi correggerla dalla pagina Componenti.',
       ),
       actionLabel: 'Apri i componenti',
-      after: 'Lo staff di Invictus Camp',
+      after: paragraphs('Lo staff di Invictus Camp'),
     }),
   },
 
@@ -305,10 +309,11 @@ export const AUTOMATIC_EMAILS = {
       subject: 'Convocazione per «{sessione}»',
       preheader: 'Una convocazione per «{sessione}»: rispondi dal gestionale.',
       title: 'Ti convochiamo per una sessione del camp',
-      body: 'ti convochiamo per la sessione «{sessione}».',
+      body: paragraphs('ti convochiamo per la sessione «{sessione}».'),
       actionLabel: 'Rispondi alla convocazione',
-      after:
+      after: paragraphs(
         'Puoi accettare o rifiutare dal gestionale. Se accetti, ti chiederemo di firmare il contratto della sessione.',
+      ),
     }),
   },
   'staff.convocation_cancelled': {
@@ -373,7 +378,7 @@ export const AUTOMATIC_EMAILS = {
         'Grazie per aver scelto di esserci.',
       ),
       actionLabel: 'Entra nel gestionale',
-      after: 'Lo staff di Invictus Camp',
+      after: paragraphs('Lo staff di Invictus Camp'),
     }),
   },
   'staff.rejected': {
@@ -393,7 +398,7 @@ export const AUTOMATIC_EMAILS = {
         'Abbiamo letto con attenzione quello che ci hai scritto. Per questa stagione non possiamo inserirti nella squadra.',
         'Ti ringraziamo ancora e ti auguriamo il meglio.',
       ),
-      after: 'Lo staff di Invictus Camp',
+      after: paragraphs('Lo staff di Invictus Camp'),
     }),
   },
 
@@ -485,7 +490,7 @@ export const AUTOMATIC_EMAILS = {
       subject: 'Il tuo codice per firmare il documento',
       preheader: 'Il codice per confermare la tua firma. Vale 10 minuti.',
       title: 'Il codice per confermare la firma',
-      body: 'per firmare «{documento}» inserisci questo codice nel gestionale. Vale 10 minuti.',
+      body: paragraphs('per firmare «{documento}» inserisci questo codice nel gestionale. Vale 10 minuti.'),
       footnote: 'Se non stai firmando un documento, non usare il codice e avvisaci.',
     }),
   },
@@ -553,7 +558,9 @@ export const AUTOMATIC_EMAILS = {
       subject: 'Reimposta la password',
       preheader: 'Il link per scegliere una nuova password.',
       title: 'Reimposta la tua password',
-      body: 'abbiamo ricevuto una richiesta per reimpostare la password del tuo account. Il link vale un’ora.',
+      body: paragraphs(
+        'abbiamo ricevuto una richiesta per reimpostare la password del tuo account. Il link vale un’ora.',
+      ),
       actionLabel: 'Scegli una nuova password',
       footnote: 'Se non hai chiesto tu di cambiare la password, ignora questa email: quella attuale resta valida.',
     }),
@@ -590,6 +597,12 @@ export function emailFieldsHelp(key: AutomaticEmailKey): string {
 /** Writes the values of the email's fields in; anything else in braces stays as written. */
 export function fillEmailFields(key: AutomaticEmailKey, text: string, values: EmailFieldValues): string {
   return textFields(AUTOMATIC_EMAILS[key].fields).fill(text, values)
+}
+
+/** The same in a formatted text, in place. */
+export function fillEmailNodes(key: AutomaticEmailKey, nodes: RichNode[], values: EmailFieldValues): RichNode[] {
+  const fields = textFields(AUTOMATIC_EMAILS[key].fields)
+  return editNodes(nodes, line => fields.edits(line, values))
 }
 
 /** The first field in braces the email cannot fill ("{cognome}", or {sessione} in a document email), or null. */

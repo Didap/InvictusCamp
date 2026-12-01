@@ -94,26 +94,27 @@ describe('emails', () => {
       'staff.approved': {
         ...AUTOMATIC_EMAILS['staff.approved'].defaults,
         subject: 'Benvenuta, {nome}',
-        body: 'Ti aspettiamo, {nome}.',
+        body: '<p>Ti <strong>aspettiamo</strong>, {nome}.</p>',
       },
     }
     expect(outcomeProposal(texts, 'staff.approved', 'Rita')).toEqual({
       subject: 'Benvenuta, Rita',
-      message: 'Ti aspettiamo, Rita.',
+      message: '<p>Ti <strong>aspettiamo</strong>, Rita.</p>',
     })
   })
 
-  it('the outcome email carries the message as written, escaped', () => {
+  it('the outcome email carries the message as written, cleaned', () => {
     const approved = staffOutcomeEmail(ctx, {
       to: 'rita@example.com',
       toUserId: 'u1',
       firstName: 'Rita',
       template: 'staff.approved',
-      message: 'Benvenuta <b>nello</b> staff.\n\nA presto.',
+      message: '<p>Benvenuta <b>nello</b> staff &lt;3.</p><script>x</script><p>A presto.</p>',
     })
     expect(approved.template).toBe('staff.approved')
     expect(approved.html).toContain('Ciao Rita,')
-    expect(approved.html).toContain('Benvenuta &lt;b&gt;nello&lt;/b&gt; staff.')
+    expect(approved.html).toContain('Benvenuta <strong>nello</strong> staff &lt;3.')
+    expect(approved.html).not.toContain('<script')
     expect(approved.html).toContain('https://gestionale.test/staff')
     expect(approved.text).toContain('A presto.')
     expect(approved.sensitive).toBeFalsy()

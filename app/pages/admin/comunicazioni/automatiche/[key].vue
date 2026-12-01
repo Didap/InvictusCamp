@@ -201,7 +201,7 @@ const updated = computed(() =>
 
         <IcSection
           title="Testo"
-          description="Testo semplice: una riga vuota separa i paragrafi. I dati della sessione o del documento e l’indirizzo del pulsante li aggiunge il gestionale. Non scrivere dettagli sulla salute delle persone."
+          description="I dati della sessione o del documento e l’indirizzo del pulsante li aggiunge il gestionale. Non scrivere dettagli sulla salute delle persone."
         >
           <div class="space-y-5">
             <UFormField label="Oggetto" name="subject" required>
@@ -230,13 +230,18 @@ const updated = computed(() =>
                   : fieldsHelp
               "
             >
-              <UTextarea v-model="state.body" :rows="8" autoresize :maxrows="24" class="w-full" />
+              <LazyIcRichEditor v-model="state.body" label="Testo" :fields="email.fields" />
             </UFormField>
             <UFormField v-if="withButton" label="Testo del pulsante" name="actionLabel" required>
               <UInput v-model="state.actionLabel" :maxlength="EMAIL_TEXT_LIMITS.actionLabel" class="w-full" />
             </UFormField>
             <UFormField :label="withButton ? 'Dopo il pulsante' : 'Chiusura'" name="after">
-              <UTextarea v-model="state.after" :rows="2" autoresize :maxrows="10" class="w-full" />
+              <LazyIcRichEditor
+                v-model="state.after"
+                :label="withButton ? 'Dopo il pulsante' : 'Chiusura'"
+                :fields="email.fields"
+                short
+              />
             </UFormField>
             <UFormField label="Nota in fondo" name="footnote" help="In piccolo, sotto il riquadro dell’email.">
               <UTextarea v-model="state.footnote" :rows="2" autoresize :maxrows="6" class="w-full" />

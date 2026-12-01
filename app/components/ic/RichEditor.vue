@@ -1,18 +1,29 @@
 <script setup lang="ts">
 import type { EditorToolbarItem, EditorToolbarProps } from '@nuxt/ui'
-import { MESSAGE_FIELDS } from '#shared/utils/message-fields'
-import { safeHref } from '#shared/utils/rich-text'
+import { cleanRichText, safeHref } from '#shared/utils/rich-text'
 
-// The formatted text of a message (docs/spec.md, 3.7): its HTML, read again by shared/utils/rich-text.ts when it is
-// saved and sent. The toolbar offers only what that keeps; a paste from Word or Gmail loses the rest.
+// The editor of a formatted text (docs/spec.md, 3.7): its HTML as shared/utils/rich-text.ts keeps it. The toolbar
+// offers only that; a paste from Word or Gmail loses the rest. Use it lazily (<LazyIcRichEditor>): it is heavy.
 type Editor = EditorToolbarProps['editor']
 
-const html = defineModel<string>({ required: true })
-defineProps<{ label: string }>()
+const model = defineModel<string>({ required: true })
+/** `fields`: the ones a text can hold, offered in a menu; `short`: for a few lines. */
+withDefaults(defineProps<{ label: string; fields?: readonly string[]; short?: boolean }>(), { fields: () => [] })
+
+// What the editor holds may differ from what is kept (a blank line it adds at the end, to write on): the model
+// changes only when what is kept does, so a click is not a change.
+const html = ref(model.value)
+watch(html, value => {
+  const kept = cleanRichText(value)
+  if (kept !== model.value) model.value = kept
+})
+watch(model, value => {
+  if (value !== cleanRichText(html.value)) html.value = value
+})
 
 // The field around it checks the text when it is left, and again at every change once it has an error.
 const { emitFormBlur, emitFormInput, ariaAttrs } = useFormField()
-watch(html, () => emitFormInput())
+watch(model, () => emitFormInput())
 
 const starterKit = {
   heading: { levels: [2, 3] as (2 | 3)[] },
@@ -58,10 +69,11 @@ const items: EditorToolbarItem[][] = [
 ]
 
 const root = useTemplateRef<{ editor?: Editor }>('root')
-const fieldItems = MESSAGE_FIELDS.map(name => ({
-  label: `{${name}}`,
-  onSelect: () => root.value?.editor?.chain().focus().insertContent(`{${name}}`).run(),
-}))
+const fieldItems = (names: readonly string[]) =>
+  names.map(name => ({
+    label: `{${name}}`,
+    onSelect: () => root.value?.editor?.chain().focus().insertContent(`{${name}}`).run(),
+  }))
 
 // ─── Link ───
 const linkOpen = ref(false)
@@ -116,7 +128,7 @@ function removeLink(editor: Editor) {
     v-bind="ariaAttrs"
     :on-blur="() => emitFormBlur()"
     class="rounded-md border border-accented bg-default focus-within:border-primary focus-within:ring focus-within:ring-primary"
-    :ui="{ base: 'rich-text min-h-56 px-3 py-3 sm:px-3' }"
+    :ui="{ base: ['rich-text px-3 py-3 sm:px-3', short ? 'min-h-20' : 'min-h-56'] }"
   >
     <!-- A click on a button leaves the cursor in the text: the next key is not lost. -->
     <UEditorToolbar
@@ -171,7 +183,7 @@ function removeLink(editor: Editor) {
         </UPopover>
       </template>
       <template #field>
-        <UDropdownMenu :items="fieldItems">
+        <UDropdownMenu v-if="fields.length" :items="fieldItems(fields)">
           <UButton
             label="Campo"
             icon="i-lucide-braces"

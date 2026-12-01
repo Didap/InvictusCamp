@@ -214,7 +214,7 @@ describe('review', () => {
     await changeStaffStatus(db, { userId: user.id, status: 'approved', actor })
     const [approved] = await staffOutcomeEmails(db, ctx, {
       userId: user.id,
-      message: 'la tua candidatura è stata accettata.\n\nA presto <al> camp.',
+      message: '<p>la tua candidatura è stata accettata.</p><p>A presto &lt;al&gt; camp.</p>',
       actor,
     })
     expect(approved).toMatchObject({ to: user.email, toUserId: user.id, template: 'staff.approved' })

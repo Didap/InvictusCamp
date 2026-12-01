@@ -19,9 +19,8 @@ import {
 import { AUTOMATIC_EMAIL_KEYS, AUTOMATIC_EMAILS } from '../utils/automatic-emails'
 import { andList, orList, plural } from '../utils/format'
 import { fieldIssue, messageIssue } from '../utils/message-fields'
-import { storable } from '../utils/plain'
-import { cleanRichText, richTextContent } from '../utils/rich-text'
-import { ID_LIST_MAX, zListQuery, zOptional, zRequiredText, zText } from './common'
+import { richTextContent } from '../utils/rich-text'
+import { ID_LIST_MAX, zListQuery, zOptional, zRequiredRichText, zRequiredText, zRichText, zText } from './common'
 import { zGroupIds } from './contacts'
 
 export const AUDIENCE_TYPES = [
@@ -104,9 +103,8 @@ export const zAudience = z.discriminatedUnion('type', [
 
 export const audienceRequestSchema = z.object({ audience: zAudience })
 
-/** The formatted text of a message, as shared/utils/rich-text.ts keeps it: anything else in it goes. */
-const zBody = z.string().max(60_000, { error: 'Il testo è troppo lungo' }).overwrite(storable).overwrite(cleanRichText)
-const zRequiredBody = zBody.refine(html => html !== '', { error: 'Campo obbligatorio' })
+const zBody = zRichText(60_000)
+const zRequiredBody = zRequiredRichText(60_000)
 
 const communicationFields = z.object({
   subject: zRequiredText(200),

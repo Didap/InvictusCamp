@@ -30,6 +30,7 @@ import { plural } from '#shared/utils/format'
 import {
   fillMessageBody,
   fillMessageFields,
+  MESSAGE_FIELDS,
   MESSAGE_FIELDS_HELP,
   messageFieldValues,
 } from '#shared/utils/message-fields'
@@ -393,7 +394,7 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
               <UInput v-model="state.subject" maxlength="200" class="w-full" />
             </UFormField>
             <UFormField label="Testo" name="body" required :help="MESSAGE_FIELDS_HELP">
-              <LazyCommunicationsMessageEditor v-model="state.body" label="Testo" />
+              <LazyIcRichEditor v-model="state.body" label="Testo" :fields="MESSAGE_FIELDS" />
             </UFormField>
           </div>
         </IcSection>

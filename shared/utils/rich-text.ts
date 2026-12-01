@@ -1,6 +1,8 @@
 // The formatted text of a message (docs/spec.md, 3.7): paragraphs, two levels of headings, lists, quotes, lines,
 // bold, italic, underline, strikethrough and links. It is kept as HTML, always rewritten from this short list: any
 // other tag or attribute goes and its text stays, so what is saved, shown and sent is safe by construction.
+import { applyEdits, textParagraphs, type TextEdit } from './plain-text'
+
 type RichMark = 'strong' | 'em' | 'u' | 's'
 type RichBlock = 'p' | 'h2' | 'h3' | 'ul' | 'ol' | 'li' | 'blockquote'
 export type RichNode =
@@ -169,7 +171,7 @@ function serialize(node: RichNode): string {
   return MARKS.includes(node.tag) && !inner ? '' : `<${node.tag}${start}>${inner}</${node.tag}>`
 }
 
-const richTextHtml = (nodes: RichNode[]) => nodes.map(serialize).join('')
+export const richTextHtml = (nodes: RichNode[]) => nodes.map(serialize).join('')
 
 /** Any HTML as the HTML kept here; '' when it says nothing. */
 export const cleanRichText = (html: string) => richTextHtml(parseRichText(html))
@@ -207,30 +209,11 @@ export function richTextContent(html: string | RichNode[]): string {
     .join('\n')
 }
 
-/** What takes the place of a stretch of text. */
-export interface TextEdit {
-  start: number
-  end: number
-  text: string
-}
-
-/** Applies the edits, in order and never overlapping, to a plain text. */
-export function applyEdits(text: string, edits: TextEdit[]): string {
-  let result = ''
-  let from = 0
-  for (const edit of edits) {
-    result += text.slice(from, edit.start) + edit.text
-    from = edit.end
-  }
-  return result + text.slice(from)
-}
-
 /**
- * Edits the words of a formatted text line by line, whatever their format: the new words take the one of the first
+ * Edits the words of some nodes, in place, line by line, whatever their format: the new words take the one of the first
  * they replace, so a field half in bold is still one field.
  */
-export function editRichText(html: string, editsOf: (line: string) => TextEdit[]): string {
-  const nodes = parseRichText(html)
+export function editNodes(nodes: RichNode[], editsOf: (line: string) => TextEdit[]): RichNode[] {
   for (const line of linesOf(nodes)) {
     const leaves = leavesOf(line)
     const edits = editsOf(leaves.map(leafText).join(''))
@@ -250,8 +233,12 @@ export function editRichText(html: string, editsOf: (line: string) => TextEdit[]
       leaf.text = applyEdits(leaf.text, own)
     }
   }
-  return richTextHtml(nodes)
+  return nodes
 }
+
+/** The same from HTML to HTML. */
+export const editRichText = (html: string, editsOf: (line: string) => TextEdit[]): string =>
+  richTextHtml(editNodes(parseRichText(html), editsOf))
 
 // ─── Links ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -273,6 +260,17 @@ export function splitLinks(text: string): { text: string; href?: string }[] {
   return parts
 }
 
+/** The nodes with the web addresses written in their words as links, out of the links already there. */
+export function linkAddresses(nodes: RichNode[]): RichNode[] {
+  return nodes.flatMap((node): RichNode[] => {
+    if ('text' in node) {
+      return splitLinks(node.text).map(({ text, href }) => (href ? { tag: 'a', href, children: [{ text }] } : { text }))
+    }
+    if (!isRichParent(node) || node.tag === 'a') return [node]
+    return [{ ...node, children: linkAddresses(node.children) }]
+  })
+}
+
 // ─── Plain text ────────────────────────────────────────────────────────────────────────────────────
 
 /** The address after the words of a link, unless they already are the address. */
@@ -285,6 +283,16 @@ function plainInline(node: RichNode): string {
   return [address, node.href].some(value => value.replace(/^https?:\/\//i, '') === inner.replace(/^https?:\/\//i, ''))
     ? inner
     : `${inner} (${address})`
+}
+
+/** A plain text as nodes: blank lines separate its paragraphs, a single line break stays one. */
+export function plainNodes(text: string): RichNode[] {
+  return textParagraphs(text).map(paragraph => ({
+    tag: 'p',
+    children: paragraph
+      .split('\n')
+      .flatMap((line, index) => [...(index ? [{ tag: 'br' as const }] : []), { text: line }]),
+  }))
 }
 
 /** The text version of an email: lists with their dashes or numbers, the address of each link after its words. */

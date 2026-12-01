@@ -4,8 +4,11 @@ import { communicationSchema, messageTemplateSchema } from '#shared/schemas/comm
 import { fillMessageBody, messageFieldValues } from '#shared/utils/message-fields'
 import {
   cleanRichText,
+  linkAddresses,
   parseRichText,
+  plainNodes,
   richTextContent,
+  richTextHtml,
   richTextPlain,
   safeHref,
   splitLinks,
@@ -117,9 +120,27 @@ describe('links', () => {
   })
 })
 
+describe('addresses written in a text', () => {
+  it('become links, but for the ones already in a link', () => {
+    const nodes = linkAddresses(
+      parseRichText('<p>Vai su <strong>www.x.it</strong> o <a href="https://y.it">www.z.it</a></p>'),
+    )
+    expect(richTextHtml(nodes)).toBe(
+      '<p>Vai su <strong><a href="https://www.x.it">www.x.it</a></strong> o <a href="https://y.it">www.z.it</a></p>',
+    )
+  })
+})
+
 describe('words and fields', () => {
   it('the words alone, a line per block', () => {
     expect(richTextContent('<p>a <strong>b</strong></p><ul><li><p>c</p></li><li>d<br>e</li></ul>')).toBe('a b\nc\nd\ne')
+  })
+
+  it('a plain text becomes paragraphs, single line breaks stay', () => {
+    expect(richTextHtml(plainNodes('Ciao,\r\n\r\n\nprima <riga>\nseconda riga  \n\n   \n'))).toBe(
+      '<p>Ciao,</p><p>prima &lt;riga&gt;<br>seconda riga</p>',
+    )
+    expect(plainNodes(' \n')).toEqual([])
   })
 
   it('a field keeps its format, also half of it, and what it writes is never HTML', () => {

@@ -27,6 +27,8 @@ describe('the catalog of automatic emails', () => {
     for (const key of AUTOMATIC_EMAIL_KEYS) {
       const { defaults } = AUTOMATIC_EMAILS[key]
       expect(emailTextsSchema(key).safeParse(defaults).success, key).toBe(true)
+      // As the editor keeps them: opening one is not a change.
+      expect(emailTextsSchema(key).parse(defaults), key).toEqual(defaults)
       for (const text of Object.values(defaults)) {
         expect(text, key).not.toMatch(/—/)
         expect(emailFieldIssue(key, text), key).toBeNull()
@@ -54,7 +56,8 @@ describe('texts written in the dashboard', () => {
     ...AUTOMATIC_EMAILS['session.confirmed'].defaults,
     subject: 'Ci vediamo a {luogo}, {nome}',
     greeting: 'Cara {nome},',
-    body: 'Si parte: «{sessione}», {date}.\nPorta il <cappello>.\n\nA presto!',
+    body: '<p>Si parte: <strong>«{sessione}»</strong>, {date}.<br>Porta il &lt;cappello&gt;, www.camp.it.</p><ul><li><p>A presto!</p></li></ul>',
+    after: '<p>Scrivici <a href="mailto:a@b.it">qui</a>, {nome}.</p>',
     actionLabel: 'Vai alla sessione',
     footnote: '',
   }
@@ -68,10 +71,26 @@ describe('texts written in the dashboard', () => {
     )
     expect(email.subject).toBe('Ci vediamo a Maruggio (TA), Anna')
     expect(email.html).toContain('Cara Anna,')
-    expect(email.html).toContain('Si parte: «Sessione di giugno», 21–27 giugno 2027.<br>Porta il &lt;cappello&gt;.')
+    expect(email.html).toContain(
+      'Si parte: <strong>«Sessione di giugno»</strong>, 21–27 giugno 2027.<br>Porta il &lt;cappello&gt;, <a href="https://www.camp.it"',
+    )
+    expect(email.html).toMatch(/Scrivici <a href="mailto:a@b\.it" style="[^"]+">qui<\/a>, Anna\./)
     expect(email.html).toContain('Vai alla sessione')
     expect(email.html).toContain('https://gestionale.example.it/famiglia/sessioni')
-    expect(email.text).toContain('Porta il <cappello>.\n')
+    expect(email.text).toContain('Porta il <cappello>, www.camp.it.\n\n- A presto!\n')
+    expect(email.text).toContain('Scrivici qui (a@b.it), Anna.')
+  })
+
+  it('never make a link or a tag of what the fields hold', () => {
+    const name = 'www.esca.it <b>x</b>'
+    const email = familySessionEmail(
+      { ...ctx, texts: { 'session.confirmed': { ...custom, body: '<p>Ciao {nome}, www.camp.it</p>' } } },
+      'session.confirmed',
+      { ...recipient, firstName: name },
+      session,
+    )
+    expect(email.html).toContain('Ciao www.esca.it &lt;b&gt;x&lt;/b&gt;, <a href="https://www.camp.it"')
+    expect(email.html).not.toContain('href="https://www.esca.it"')
   })
 
   it('come out switched off when the administration switched them off', () => {
@@ -91,7 +110,7 @@ describe('texts written in the dashboard', () => {
   it('refuse fields the email cannot fill and a button without a label', () => {
     const result = emailTextsSchema('signature.request').safeParse({
       ...AUTOMATIC_EMAILS['signature.request'].defaults,
-      body: 'Firma per {sessione}.',
+      body: '<p>Firma per <em>{ses</em>sione}.</p>',
       actionLabel: '',
     })
     expect(result.success).toBe(false)

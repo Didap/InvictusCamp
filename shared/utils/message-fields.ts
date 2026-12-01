@@ -3,8 +3,8 @@
 import { LOCALE } from './constants'
 import type { DayRange } from './dates'
 import { formatDayRange } from './format'
-import { FIELD, textFields } from './plain-text'
-import { applyEdits, editRichText, type TextEdit } from './rich-text'
+import { applyEdits, FIELD, textFields, type TextEdit } from './plain-text'
+import { editRichText } from './rich-text'
 
 /** {nome}: the first name of the recipient; {sessione} and {date}: the title and the days of the session. */
 export const MESSAGE_FIELDS = ['nome', 'sessione', 'date'] as const

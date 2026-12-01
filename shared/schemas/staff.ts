@@ -17,12 +17,14 @@ import {
 } from '../utils/constants'
 import { andList } from '../utils/format'
 import { changedKeys } from '../utils/plain'
+import { EMAIL_TEXT_LIMITS } from '../utils/automatic-emails'
 import {
   requiredResidence,
   zBirthDate,
   zFiscalCode,
   zOptionalText,
   zProvince,
+  zRequiredRichText,
   zRequiredText,
   zText,
   zUuid,
@@ -209,7 +211,7 @@ export const STAFF_AGE_FILTERS = [
 export const staffNotesSchema = z.object({ notes: zText(4000) })
 
 /** POST /api/admin/staff/:userId/outcome: the message the administration wrote (or kept). */
-export const staffOutcomeSchema = z.object({ message: zRequiredText(5000) })
+export const staffOutcomeSchema = z.object({ message: zRequiredRichText(EMAIL_TEXT_LIMITS.body) })
 export type StaffOutcomeInput = z.infer<typeof staffOutcomeSchema>
 
 /** POST /api/admin/staff/approve: several applications at once. */
