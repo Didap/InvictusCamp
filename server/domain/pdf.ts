@@ -22,7 +22,7 @@ function characterSet(font: PDFFont): Set<number> {
 }
 
 /**
- * Text the standard fonts can draw (WinAnsi): accented letters outside it lose the accent ("ł" stays
+ * Text `font` can draw (WinAnsi for the standard ones): accented letters outside it lose the accent ("ł" stays
  * "?", "ș" becomes "s"), control characters and every kind of space become spaces (Intl puts thin spaces
  * around the dash of "28 giugno – 2 luglio"), anything else becomes "?".
  */
@@ -40,28 +40,41 @@ export function toWinAnsi(font: PDFFont, text: string): string {
   return out
 }
 
-/** Lines of at most `width` points; words longer than a line are cut. */
-export function wrap(font: PDFFont, text: string, size: number, width: number): string[] {
+/** How wide a text is. */
+export type Measure = (text: string) => number
+
+/** Lines of at most `width`, in the unit of `measure`; words longer than a line are cut. */
+export function wrapWords(measure: Measure, text: string, width: number): string[] {
   const lines: string[] = []
   let line = ''
   for (const word of text.split(/\s+/).filter(Boolean)) {
     let piece = word
-    while (font.widthOfTextAtSize(piece, size) > width) {
-      let cut = piece.length - 1
-      while (cut > 1 && font.widthOfTextAtSize(piece.slice(0, cut), size) > width) cut--
+    while (measure(piece) > width) {
+      // The longest part that fits, at least a letter: looked for by halves, a word can be thousands of letters.
+      let cut = 1
+      for (let beyond = piece.length; beyond - cut > 1;) {
+        const middle = (cut + beyond) >> 1
+        if (measure(piece.slice(0, middle)) > width) beyond = middle
+        else cut = middle
+      }
       if (line) lines.push(line)
       lines.push(piece.slice(0, cut))
       line = ''
       piece = piece.slice(cut)
     }
     const next = line ? `${line} ${piece}` : piece
-    if (font.widthOfTextAtSize(next, size) > width) {
+    if (measure(next) > width) {
       lines.push(line)
       line = piece
     } else line = next
   }
   if (line) lines.push(line)
   return lines.length ? lines : ['']
+}
+
+/** Lines of at most `width` points. */
+export function wrap(font: PDFFont, text: string, size: number, width: number): string[] {
+  return wrapWords(part => font.widthOfTextAtSize(part, size), text, width)
 }
 
 /** The lines a block draws: a line break starts a new line ("\r\n" too), each line wraps at `width`. */

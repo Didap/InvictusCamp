@@ -5,7 +5,7 @@
 // the consent stay in the reserved section of the admin page. Explicit imports only, so the database tests can load it.
 import { and, eq, isNull } from 'drizzle-orm'
 import { formText } from '../../shared/content/forms'
-import { joinSheetAnswers, openSections } from '../../shared/content/staff-form'
+import { COLLABORATION_SECTION, joinSheetAnswers, openSections } from '../../shared/content/staff-form'
 import type { FormDto } from '../../shared/types/forms'
 import type { StaffSheetDetail } from '../../shared/types/staff'
 import { STAFF_TEAMS, inStaffArea, type UserStatus } from '../../shared/utils/constants'
@@ -16,14 +16,16 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import { sha256 } from './crypto'
 import type { DbOrTx } from './db'
-import { textPdf, type PdfBlock } from './pdf'
 import { getForm, getForms } from './questionnaires'
 import { signatureRequestEmails } from './signature-requests'
 import { createGeneratedDocument, setDocumentArchived } from './signatures'
 import { readSheet, type SheetProfile } from './staff-form'
+import { staffSheetPdf, type SheetPdf, type SheetPdfCard, type SheetPdfField } from './staff-sheet-pdf'
 import type { Actor } from './users'
 
 const PREPARED = 'Preparata dal gestionale con i dati della scheda personale.'
+
+const sheetTitle = (account: SheetAccount) => `Scheda personale · ${fullName(account)}`
 
 interface SheetAccount {
   firstName: string
@@ -67,42 +69,50 @@ function sheetSource(account: SheetAccount, form: FormDto, profile: SheetProfile
       ...(others.length ? { answers: Object.fromEntries(others) } : {}),
     }),
   )
-  return { account, sheet, modes, sections, given, form, digest, missing }
+  return { account, team: profile.team, sheet, modes, sections, given, form, digest, missing }
 }
 
-/** The PDF: what the person filled in, and what the signature confirms. */
-function sheetBlocks({ account, sheet, modes, ...source }: ReturnType<typeof sheetSource>): PdfBlock[] {
+/** What the PDF has: the account and the personal data asked, the residence, then a card for each section answered. */
+function sheetPdfOf({ account, team, sheet, modes, ...source }: ReturnType<typeof sheetSource>): SheetPdf {
   const label = (id: string) => formText(source.form.key, source.form.content.texts, id).label
-  const field = (name: string, value: string | null | undefined): PdfBlock[] => (value ? [{ label: name }, value] : [])
-  const asked = (id: keyof typeof modes, blocks: PdfBlock[]) => (modes[id] === 'off' ? [] : blocks)
-  const section = (heading: string, blocks: PdfBlock[]): PdfBlock[] => (blocks.length ? [{ heading }, ...blocks] : [])
-  return [
-    { heading: 'Dati personali' },
-    ...field('Nome e cognome', fullName(account)),
-    ...field('Email', account.email),
-    ...field('Telefono', account.phone ?? 'Non indicato'),
-    ...asked('birthDate', field(label('birthDate'), sheet.birthDate && formatDay(sheet.birthDate, 'long'))),
-    ...asked('birthPlace', field(label('birthPlace'), sheet.birthPlace)),
-    ...asked('fiscalCode', field(label('fiscalCode'), sheet.fiscalCode)),
-    ...asked(
-      'residence',
-      section(label('residence'), [
-        ...field(label('address'), sheet.address),
-        ...field(label('city'), formatTown(sheet)),
-        ...field(label('region'), sheet.region),
-      ]),
-    ),
-    ...source.sections.flatMap(({ title, questions }) =>
-      section(
-        title,
-        questions.flatMap(question =>
-          field(question.short ?? question.label, displayAnswer(question, source.given[question.id])),
-        ),
-      ),
-    ),
-    { heading: 'Dichiarazione' },
-    'Con la firma confermo che i dati di questa scheda sono corretti e aggiornati.',
+  const asked = (
+    mode: keyof typeof modes,
+    name: string,
+    value: string | null,
+    look?: SheetPdfField['look'],
+  ): SheetPdfField[] => (modes[mode] !== 'off' && value ? [{ label: name, value, look }] : [])
+  const cards: SheetPdfCard[] = [
+    {
+      title: label('residence'),
+      fields: [
+        ...asked('residence', label('address'), sheet.address),
+        ...asked('residence', label('city'), formatTown(sheet)),
+        ...asked('residence', label('region'), sheet.region),
+      ],
+    },
+    ...source.sections.map(({ id, title, questions }) => ({
+      title: id === COLLABORATION_SECTION ? 'Dati per la collaborazione' : title,
+      fields: questions.flatMap((question): SheetPdfField[] => {
+        const value = displayAnswer(question, source.given[question.id])
+        const look = question.id === 'shirtSize' ? 'pill' : undefined
+        return value ? [{ label: question.short ?? question.label, value, look }] : []
+      }),
+    })),
   ]
+  return {
+    title: sheetTitle(account),
+    name: fullName(account),
+    team,
+    personal: [
+      { label: 'Nome e cognome', value: fullName(account) },
+      ...asked('birthDate', label('birthDate'), sheet.birthDate && formatDay(sheet.birthDate, 'long')),
+      ...asked('birthPlace', label('birthPlace'), sheet.birthPlace),
+      ...asked('fiscalCode', label('fiscalCode'), sheet.fiscalCode, 'code'),
+      { label: 'Telefono', value: account.phone ?? 'Non indicato' },
+      { label: 'Email', value: account.email },
+    ],
+    cards: cards.filter(card => card.fields.length),
+  }
 }
 
 /** The digest of the PDF in force of a person, with its document. */
@@ -182,14 +192,14 @@ export async function staffSheetDocument(
   if (current) await setDocumentArchived(db, { documentId: current.id, archived: true, actor: input.actor })
   if (!source || source.missing.length) return []
 
-  const title = `Scheda personale · ${fullName(account)}`
+  const title = sheetTitle(account)
   const { documentId, requestIds } = await createGeneratedDocument(db, input.uploadsDir, {
     owner: { staffUserId: input.userId },
     signerId: input.userId,
     title,
     description: PREPARED,
     category: 'other',
-    pdf: await textPdf(title, sheetBlocks(source), PREPARED),
+    pdf: await staffSheetPdf(sheetPdfOf(source)),
     sourceDigest: source.digest,
   })
   await writeAudit(db, {

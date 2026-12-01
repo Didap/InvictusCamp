@@ -171,14 +171,18 @@ and `/admin/v-team/modulo`, from «Modulo della scheda» in each list, and among
   admins see the sheet on the person's page with the words of the form, the health answers in a reserved section opened
   on demand and audited (`staff.health_view`), as for families.
 
-Once the sheet is complete, the gestionale writes its PDF («Scheda personale · Nome Cognome»: the account's
-name, email and phone, the personal data asked, the answers section by section and «Con la firma confermo che i dati di
-questa scheda sono corretti e aggiornati»; no health data) and asks the person to sign it like every document,
-with the code by email (3.6): the email «Hai un documento da firmare», «Firma la tua scheda» on the sheet and the
-document among those to sign. A change of what the person gave (never of the form alone: its words, its order, what it
-asks), or of name or phone from `/account`, makes it again: the old one archived, its signature cancelled if still to sign (audited, `staff.sheet_document`). Like
-a family's release it is never edited, assigned or restored by hand (`documents.staffUserId`); the administration finds
-it in Risorse and in «Firme» on the person's page.
+Once the sheet is complete, the gestionale writes its PDF («Scheda personale · Nome Cognome», `staff-sheet-pdf.ts`: words
+and looks of the Fondazione's template, 01/12/2026) and asks the person to sign it like every document, with the code by
+email (3.6): the email «Hai un documento da firmare», «Firma la tua scheda» on the sheet and the document among those to
+sign. Under the name «Staff Invictus Camp» or «V-team Invictus Camp»; then numbered cards: «Dati personali» (the account's
+name, phone and email, the personal data asked), the residence, the answers section by section (the one the form starts
+with is always «Dati per la collaborazione», the others have their title), «Dichiarazione» with the lines for place, date
+and signature, which stay blank: the signature is in the certificate page. One A4 page as the forms start, more with the
+questions the administration adds. No health data. A change of what the person gave (never of the form alone: its words,
+its order, what it asks), or of name or phone from `/account`, makes it again: the old one archived, its signature
+cancelled if still to sign (audited, `staff.sheet_document`); a PDF made before the template stays as it is until then.
+Like a family's release it is never edited, assigned or restored by hand (`documents.staffUserId`); the administration
+finds it in Risorse and in «Firme» on the person's page.
 **Required documents** (`/staff/documenti`, «Documenti obbligatori» first): a CV and an ID, personal documents of
 categories `cv` and `id_document`, in PDF only (a family never has `cv`). The CV sent with the application
 (`staff_profiles.cvFileId`) counts as the CV and stays as it was; an updated one, or the first for someone invited as
