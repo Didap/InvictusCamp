@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { emailPreviewSchema } from '#shared/schemas/communications'
 import type { EmailPreview } from '#shared/types/communications'
-import { communicationEmail } from '../../../emails/communications'
+import { communicationEmail, messageContent } from '../../../emails/communications'
 
 /** The email as the recipients will see it, rendered by the real template. */
 export default defineEventHandler(async (event): Promise<EmailPreview> => {
@@ -9,8 +9,7 @@ export default defineEventHandler(async (event): Promise<EmailPreview> => {
   const { subject, body, mailing } = await parseBody(event, emailPreviewSchema)
   const message = communicationEmail(appEmailContext(), {
     to: admin.email,
-    subject: subject || 'Oggetto del messaggio',
-    body: body || '<p>Il testo del messaggio comparirà qui.</p>',
+    content: messageContent(subject || 'Oggetto del messaggio', body || '<p>Il testo del messaggio comparirà qui.</p>'),
     // A contact that does not exist: the link of the preview stops nobody's messages.
     contactId: mailing ? randomUUID() : null,
   })

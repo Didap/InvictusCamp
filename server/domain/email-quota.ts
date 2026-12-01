@@ -11,6 +11,7 @@ import { and, asc, eq, gte, inArray, isNotNull, like, lt, or, sql, type SQL } fr
 import type { EmailDeparture, EmailQueueOverview, EmailQuotaSummary } from '../../shared/types/communications'
 import {
   EMAIL_DAILY_LIMIT,
+  EMAIL_MAILING_LAST_LIMIT,
   EMAIL_MAILING_LIMIT,
   EMAIL_ORDINARY_LIMIT,
   EMAIL_QUEUE_END_HOUR,
@@ -38,6 +39,11 @@ const WITHDRAWN = 'Ritirata prima di partire: non è stata inviata.'
 export const recipientName = sql<string | null>`coalesce(
   nullif(trim(concat_ws(' ', ${contacts.firstName}, ${contacts.lastName})), ''),
   nullif(trim(concat_ws(' ', ${users.firstName}, ${users.lastName})), '')
+)`
+
+/** Whether a contact asked for no more messages. */
+export const optedOut = sql<boolean>`exists (
+  select 1 from ${mailingOptOuts} where ${mailingOptOuts.email} = ${contacts.email}
 )`
 
 export type EmailToSend = EmailMessage & { id: string }
@@ -87,8 +93,13 @@ interface Ceilings {
   mailing: number
 }
 const BY_DAY: Ceilings = { ordinary: EMAIL_ORDINARY_LIMIT, mailing: EMAIL_MAILING_LIMIT }
-/** A list that takes days must not eat the places of the access emails every night, until the count restarts. */
-const LAST_MINUTE: Ceilings = { ordinary: EMAIL_DAILY_LIMIT, mailing: EMAIL_ORDINARY_LIMIT }
+const LAST_MINUTE: Ceilings = { ordinary: EMAIL_DAILY_LIMIT, mailing: EMAIL_MAILING_LAST_LIMIT }
+
+/** The ceilings of the emails that leave at once: none behind a queue that comes before them. */
+const directCeilings = (queue: QueueSize): Ceilings => ({
+  ordinary: queue.ordinary ? 0 : BY_DAY.ordinary,
+  mailing: queue.ordinary + queue.mailing ? 0 : BY_DAY.mailing,
+})
 
 /** The ceilings of the queue at this moment; null while it is closed. */
 function queueCeilings(now: Date): Ceilings | null {
@@ -197,20 +208,16 @@ async function keptContacts(tx: Tx, messages: EmailMessage[]): Promise<Set<strin
 export async function claimEmailSlots(db: Db, messages: EmailMessage[], now: Date = new Date()) {
   return db.transaction(async tx => {
     await lockQuota(tx)
-    let used = await usedToday(tx, now)
-    const queue = await queueSize(tx)
-    const kept = await keptContacts(tx, messages)
+    const [before, queue, kept] = await Promise.all([usedToday(tx, now), queueSize(tx), keptContacts(tx, messages)])
+    let used = before
+    const direct = directCeilings(queue)
     const plan = messages.map(message => {
       if (message.contactId && !kept.has(message.contactId)) {
         return { id: randomUUID(), message: { ...message, contactId: null }, status: 'withdrawn' as EmailStatus }
       }
-      const { ceiling, lineAhead } = message.sensitive
-        ? { ceiling: EMAIL_DAILY_LIMIT, lineAhead: 0 }
-        : message.contactId
-          ? { ceiling: BY_DAY.mailing, lineAhead: queue.ordinary + queue.mailing }
-          : { ceiling: BY_DAY.ordinary, lineAhead: queue.ordinary }
+      const ceiling = message.sensitive ? EMAIL_DAILY_LIMIT : direct[message.contactId ? 'mailing' : 'ordinary']
       let status: EmailStatus = message.sensitive ? 'failed' : 'queued'
-      if (used < ceiling && !lineAhead) {
+      if (used < ceiling) {
         used++
         status = 'sending'
       }
@@ -249,7 +256,8 @@ export async function claimQueuedEmails(db: Db, now: Date = new Date()): Promise
   if (!ceilings) return []
   return db.transaction(async tx => {
     await lockQuota(tx)
-    const room = roomFor(await queueSize(tx), await usedToday(tx, now), ceilings)
+    const [queue, used] = await Promise.all([queueSize(tx), usedToday(tx, now)])
+    const room = roomFor(queue, used, ceilings)
     if (!room.ordinary && !room.mailing) return []
     const rows = await tx
       .select({
@@ -257,7 +265,7 @@ export async function claimQueuedEmails(db: Db, now: Date = new Date()): Promise
         toEmail: emailLog.toEmail,
         contactId: emailLog.contactId,
         contactEmail: contacts.email,
-        optedOut: mailingOptOuts.email,
+        optedOut,
         template: emailLog.template,
         subject: emailLog.subject,
         html: emailLog.html,
@@ -268,27 +276,21 @@ export async function claimQueuedEmails(db: Db, now: Date = new Date()): Promise
       .from(emailLog)
       .leftJoin(users, eq(users.id, emailLog.toUserId))
       .leftJoin(contacts, eq(contacts.id, emailLog.contactId))
-      .leftJoin(mailingOptOuts, eq(mailingOptOuts.email, contacts.email))
       .where(eq(emailLog.status, 'queued'))
       .orderBy(...QUEUE_ORDER)
       .limit(room.ordinary + room.mailing)
 
-    const stops = [
-      { reason: ACCOUNT_DISABLED, rows: rows.filter(row => row.userStatus === 'disabled') },
-      { reason: UNSUBSCRIBED, rows: rows.filter(row => row.userStatus !== 'disabled' && row.optedOut) },
-    ]
-    for (const stop of stops.filter(stop => stop.rows.length)) {
+    const stopReason = (row: (typeof rows)[number]) =>
+      row.userStatus === 'disabled' ? ACCOUNT_DISABLED : row.optedOut ? UNSUBSCRIBED : null
+    for (const reason of [ACCOUNT_DISABLED, UNSUBSCRIBED]) {
+      const stopped = rows.filter(row => stopReason(row) === reason).map(row => row.id)
+      if (!stopped.length) continue
       await tx
         .update(emailLog)
-        .set({ status: 'withdrawn', error: stop.reason, textBody: null })
-        .where(
-          inArray(
-            emailLog.id,
-            stop.rows.map(row => row.id),
-          ),
-        )
+        .set({ status: 'withdrawn', error: reason, textBody: null })
+        .where(inArray(emailLog.id, stopped))
     }
-    const leaving = rows.filter(row => row.userStatus !== 'disabled' && !row.optedOut)
+    const leaving = rows.filter(row => !stopReason(row))
     if (leaving.length) {
       await tx
         .update(emailLog)
@@ -456,12 +458,12 @@ export function planDepartures(queue: QueueSize, used: number, now: Date): Email
 /** Today's count against the limit and the expected departures. */
 export async function getEmailQuota(db: Db, now: Date = new Date()): Promise<EmailQuotaSummary> {
   const [used, queue] = await Promise.all([usedToday(db, now), queueSize(db)])
-  const queued = queue.ordinary + queue.mailing
+  const direct = directCeilings(queue)
   return {
     used,
-    ordinaryLeft: queue.ordinary ? 0 : Math.max(0, BY_DAY.ordinary - used),
-    mailingLeft: queued ? 0 : Math.max(0, BY_DAY.mailing - used),
-    queued,
+    ordinaryLeft: Math.max(0, direct.ordinary - used),
+    mailingLeft: Math.max(0, direct.mailing - used),
+    queued: queue.ordinary + queue.mailing,
     departures: planDepartures(queue, used, now),
     resetTime: emailQuotaResetTime(now),
   }

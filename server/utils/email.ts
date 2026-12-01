@@ -15,6 +15,7 @@ import {
 } from '../domain/email-quota'
 import { loadEmailSettings } from '../domain/automatic-emails'
 import type { DbOrTx } from '../domain/db'
+import { appLink } from '../emails/layout'
 import type { EmailContext, EmailMessage } from '../emails/types'
 
 /** After a provider problem the queue waits this long, so an outage does not burn through it. */
@@ -49,7 +50,7 @@ export function logEmailError(label: string, error: unknown) {
 /** The «Annulla iscrizione» mail clients show next to the sender (RFC 8058). */
 function unsubscribeHeaders(appUrl: string, contactId: string): Record<string, string> {
   return {
-    'List-Unsubscribe': `<${new URL(unsubscribeMailPath(contactId), appUrl)}>`,
+    'List-Unsubscribe': `<${appLink({ appUrl }, unsubscribeMailPath(contactId))}>`,
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
   }
 }

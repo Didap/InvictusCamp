@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ContactSubscription } from '#shared/types/contacts'
+import { unsubscribeMailPath } from '#shared/utils/routes'
 
 // The link in every message to a contact of the «Anagrafica» (spec 3.16): one button stops the messages, never the
 // opening of the page (mail scanners open links). Anyone with the link, so the address is masked.
@@ -7,14 +8,16 @@ definePageMeta({ layout: 'auth' })
 useHead({ title: 'Messaggi di Invictus Camp' })
 
 const route = useRoute()
-const url: string = `/api/unsubscribe/${route.params.id}`
+const id = String(route.params.id)
+const url: string = `/api/unsubscribe/${id}`
+const stopUrl: string = unsubscribeMailPath(id)
 const { data, error, refresh } = await useApiFetch<ContactSubscription>(url)
 
 const saving = ref(false)
-async function change(method: 'POST' | 'DELETE') {
+async function change(stop: boolean) {
   saving.value = true
   try {
-    await $fetch(url, { method })
+    await (stop ? $fetch(stopUrl, { method: 'POST' }) : $fetch(url, { method: 'DELETE' }))
     await refresh()
   } catch (failure) {
     notifyError(failure)
@@ -44,7 +47,7 @@ async function change(method: 'POST' | 'DELETE') {
         variant="outline"
         label="Voglio riceverli di nuovo"
         :loading="saving"
-        @click="change('DELETE')"
+        @click="change(false)"
       />
     </template>
     <template v-else-if="data">
@@ -54,7 +57,7 @@ async function change(method: 'POST' | 'DELETE') {
         Smettiamo di scrivere a {{ data.email }} con novità e messaggi del camp. Se hai un account nel gestionale
         continui a ricevere le email che lo riguardano, come inviti, convocazioni e documenti.
       </p>
-      <UButton class="mt-8" label="Non voglio più riceverli" :loading="saving" @click="change('POST')" />
+      <UButton class="mt-8" label="Non voglio più riceverli" :loading="saving" @click="change(true)" />
     </template>
   </div>
 </template>

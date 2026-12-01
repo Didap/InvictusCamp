@@ -29,7 +29,7 @@ import {
   staffOutcomeEmail,
 } from '../emails/staff'
 import type { EmailContext, EmailMessage } from '../emails/types'
-import { resolveAudience } from './audiences'
+import { resolveAccounts } from './audiences'
 import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { EMAIL_OFF } from './email-quota'
@@ -252,7 +252,7 @@ export async function manualEmails(
   if (!automaticEmailDefinition(key).manual || audience.type !== 'session_families') {
     throw createError({ statusCode: 400, message: 'Questa email si manda a mano solo alle famiglie di una sessione.' })
   }
-  const { recipients } = await resolveAudience(db, audience)
+  const { recipients } = await resolveAccounts(db, audience)
   const [facts] = await db
     .select({
       id: campSessions.id,

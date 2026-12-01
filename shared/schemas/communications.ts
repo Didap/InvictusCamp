@@ -21,7 +21,8 @@ import { andList, orList, plural } from '../utils/format'
 import { fieldIssue, messageIssue } from '../utils/message-fields'
 import { storable } from '../utils/plain'
 import { cleanRichText, richTextContent } from '../utils/rich-text'
-import { zListQuery, zOptional, zRequiredText, zText } from './common'
+import { ID_LIST_MAX, zListQuery, zOptional, zRequiredText, zText } from './common'
+import { zGroupIds } from './contacts'
 
 export const AUDIENCE_TYPES = [
   'contacts',
@@ -54,14 +55,15 @@ export const AUDIENCE_TYPE_META: Record<AudienceType, { label: string; descripti
   },
 }
 
-const PAST_AUDIENCE_LABELS: Record<PastAudience['type'], string> = {
-  all_families: 'Tutte le famiglie',
-  all_staff: 'Tutto lo staff approvato',
-  staff_candidates: 'Candidature da valutare',
+/** The audiences of accounts of before: how they read, and the contacts a draft of theirs starts again from. */
+const PAST_AUDIENCES: Record<PastAudience['type'], { label: string; kinds: ContactKind[] }> = {
+  all_families: { label: 'Tutte le famiglie', kinds: ['family'] },
+  all_staff: { label: 'Tutto lo staff approvato', kinds: ['staff', 'volunteer'] },
+  staff_candidates: { label: 'Candidature da valutare', kinds: [] },
 }
 
-/** The most contacts picked one by one: over it, a group. */
-export const AUDIENCE_CONTACTS_MAX = 200
+/** The most contacts picked one by one (their names are read by id): over it, a group. */
+export const AUDIENCE_CONTACTS_MAX = ID_LIST_MAX
 
 /** Families of a session written to unless the administration chooses otherwise: those who know about it. */
 export const DEFAULT_FAMILY_STATUSES: ParticipationStatus[] = ['invited', 'confirmed']
@@ -73,7 +75,7 @@ const zSessionId = z.uuid({ error: 'Scegli una sessione' })
 export const zAudience = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('contacts'),
-    groupIds: z.array(z.uuid()).max(100),
+    groupIds: zGroupIds,
     kinds: z.array(z.enum(CONTACT_KINDS)).max(CONTACT_KINDS.length),
     contactIds: z.array(z.uuid()).max(AUDIENCE_CONTACTS_MAX, {
       error: `Al massimo ${AUDIENCE_CONTACTS_MAX} contatti scelti uno per uno: per scrivere a di più usa un gruppo`,
@@ -235,15 +237,9 @@ export function audienceFromDraft(draft: AudienceDraft): Audience {
   }
 }
 
-/** A draft of the audiences of accounts starts again from the contacts of the same type. */
 export function draftFromAudience(audience: SavedAudience): AudienceDraft {
   if (isPastAudience(audience)) {
-    const kinds: Record<PastAudience['type'], ContactKind[]> = {
-      all_families: ['family'],
-      all_staff: ['staff', 'volunteer'],
-      staff_candidates: [],
-    }
-    return { ...emptyAudienceDraft(), contactKinds: kinds[audience.type] }
+    return { ...emptyAudienceDraft(), contactKinds: [...PAST_AUDIENCES[audience.type].kinds] }
   }
   const draft = emptyAudienceDraft(audience.type)
   if (audience.type === 'contacts') {
@@ -265,7 +261,7 @@ export function draftFromAudience(audience: SavedAudience): AudienceDraft {
 }
 
 function isPastAudience(audience: SavedAudience): audience is PastAudience {
-  return Object.hasOwn(PAST_AUDIENCE_LABELS, audience.type)
+  return Object.hasOwn(PAST_AUDIENCES, audience.type)
 }
 
 /** Whether the composer still has to choose someone: no group, no type, no contact. */
@@ -282,7 +278,7 @@ export function audienceSessionId(audience: SavedAudience): string | null {
 }
 
 /** What describeAudience needs to name what an audience holds by id. */
-export interface AudienceNames {
+interface AudienceNames {
   sessionTitle?: string | null
   /** The name of a group of the «Anagrafica»; null when it was deleted. */
   groupName?: (id: string) => string | null
@@ -293,7 +289,7 @@ export interface AudienceNames {
  * "Anagrafica: gruppo «Donatori», tipo Famiglia, 2 contatti scelti".
  */
 export function describeAudience(audience: SavedAudience, names: AudienceNames = {}): string {
-  if (isPastAudience(audience)) return PAST_AUDIENCE_LABELS[audience.type]
+  if (isPastAudience(audience)) return PAST_AUDIENCES[audience.type].label
   const session = names.sessionTitle ? `«${names.sessionTitle}»` : 'una sessione'
   switch (audience.type) {
     case 'contacts': {

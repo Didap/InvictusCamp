@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AUDIENCE_TYPE_META, AUDIENCE_TYPES, type AudienceDraft } from '#shared/schemas/communications'
+import { ID_LIST_MAX } from '#shared/schemas/common'
 import type { Paginated } from '#shared/types/api'
 import type { CommunicationSessionOption } from '#shared/types/communications'
 import type { ContactListItem } from '#shared/types/contacts'
@@ -37,16 +38,6 @@ const sessionItems = computed(() =>
 )
 const groupUi = { legend: 'mb-2 text-sm font-semibold text-default', fieldset: 'flex-wrap gap-x-5 gap-y-2' }
 const forSession = computed(() => draft.value.type === 'session_families' || draft.value.type === 'session_staff')
-
-const { groups } = useContactGroups()
-const groupItems = computed(() =>
-  groups.value.map(group => ({
-    value: group.id,
-    label: group.name,
-    description: plural(group.count, 'contatto', 'contatti'),
-  })),
-)
-const chosenGroups = computed(() => groups.value.filter(group => draft.value.groupIds.includes(group.id)))
 
 // ─── Single people ─────────────────────────────────────────────────────────────────────────────────
 interface Person {
@@ -105,9 +96,9 @@ watchDebounced(searchTerm, term => draft.value.type === 'contacts' && findContac
 
 /** Names of the people the composer was opened with (?userIds=, ?contactIds=) or a draft was saved with. */
 async function loadPicked() {
-  const missing = pickedIds.value.filter(id => !known.has(id)).slice(0, 200)
+  const missing = pickedIds.value.filter(id => !known.has(id)).slice(0, ID_LIST_MAX)
   if (!missing.length) return
-  const query = { ids: missing.join(','), pageSize: 200 }
+  const query = { ids: missing.join(','), pageSize: ID_LIST_MAX }
   try {
     const people =
       draft.value.type === 'users'
@@ -123,7 +114,6 @@ watch(
   type => {
     if (type !== 'contacts' && type !== 'users') return
     loadPicked()
-    if (type === 'contacts' && !found.value.length) findContacts('')
   },
   { immediate: true },
 )
@@ -206,27 +196,8 @@ function removePerson(id: string) {
       <p class="text-sm text-muted">
         Riceve chi è in almeno uno dei gruppi, dei tipi o dei contatti che scegli, una volta sola.
       </p>
-      <UFormField label="Gruppi" name="audience.groupIds">
-        <USelectMenu
-          v-if="groupItems.length"
-          v-model="draft.groupIds"
-          :items="groupItems"
-          value-key="value"
-          multiple
-          :search-input="{ placeholder: 'Cerca un gruppo' }"
-          class="w-full"
-        >
-          <template #default>
-            <span v-if="chosenGroups.length" class="truncate">
-              {{ chosenGroups.map(group => group.name).join(', ') }}
-            </span>
-            <span v-else class="truncate text-dimmed">Scegli uno o più gruppi</span>
-          </template>
-        </USelectMenu>
-        <p v-else class="text-muted">
-          Non ci sono ancora gruppi: si creano in
-          <ULink to="/admin/anagrafica" class="text-primary underline">Anagrafica</ULink>.
-        </p>
+      <UFormField label="Gruppi" name="audience.groupIds" help="I gruppi si creano in «Anagrafica».">
+        <ContactsGroupSelect v-model="draft.groupIds" existing placeholder="Scegli uno o più gruppi" />
       </UFormField>
       <UFormField name="audience.kinds">
         <UCheckboxGroup
@@ -248,6 +219,7 @@ function removePerson(id: string) {
           :loading="searching"
           :search-input="{ placeholder: 'Cerca per nome o email' }"
           class="w-full"
+          @update:open="open => open && !found.length && findContacts('')"
         >
           <template #default>
             <span v-if="draft.contactIds.length" class="truncate">

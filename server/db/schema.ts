@@ -807,7 +807,7 @@ export const communications = pgTable(
   {
     id: pk(),
     subject: text().notNull(),
-    /** Plain text; blank lines separate paragraphs. */
+    /** Formatted: the HTML of shared/utils/rich-text.ts. */
     body: text().notNull(),
     audience: jsonb().$type<SavedAudience>().notNull(),
     sessionId: uuid().references(() => campSessions.id, { onDelete: 'set null' }),
@@ -827,7 +827,7 @@ export const messageTemplates = pgTable('message_templates', {
   id: pk(),
   name: text().notNull(),
   subject: text().notNull(),
-  /** Plain text; blank lines separate paragraphs. */
+  /** Formatted: the HTML of shared/utils/rich-text.ts. */
   body: text().notNull(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

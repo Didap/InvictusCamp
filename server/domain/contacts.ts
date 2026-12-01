@@ -24,7 +24,8 @@ import { maskEmail } from '../../shared/utils/format'
 import { contactGroupMembers, contactGroups, contacts, mailingOptOuts, staffProfiles, users } from '../db/schema'
 import { writeAudit } from './audit'
 import { isUniqueViolation, type DbOrTx } from './db'
-import { withdrawContactEmails } from './email-quota'
+import { activeFamily, approvedStaff } from './document-views'
+import { optedOut, withdrawContactEmails } from './email-quota'
 import { containsPattern, httpError, type Actor } from './users'
 
 const duplicateContact = () => httpError(409, 'Questa email è già in anagrafica: cercala nell’elenco')
@@ -36,7 +37,7 @@ function audit(
   entityType: string,
   entityId: string | null,
   data: Record<string, unknown>,
-  actor: Actor,
+  actor: Partial<Actor>,
 ) {
   return writeAudit(db, { actorUserId: actor.userId, action, entityType, entityId, data, ip: actor.ip })
 }
@@ -51,15 +52,10 @@ async function unique<T>(write: Promise<T>, conflict: () => Error): Promise<T> {
   }
 }
 
-/** Whether a contact asked for no more messages. */
-const optedOut = sql<boolean>`exists (
-  select 1 from ${mailingOptOuts} where ${mailingOptOuts.email} = ${contacts.email}
-)`
-
-/** The ids of the contacts in a group, or in any group when none is given. */
-function membersOf(group?: string): SQL {
+/** The ids of the contacts in any of the groups, or in any group at all when none is given. */
+export function membersOf(groupIds?: string[]): SQL {
   const ids = sql`select ${contactGroupMembers.contactId} from ${contactGroupMembers}`
-  return group ? sql`${ids} where ${contactGroupMembers.groupId} = ${group}` : ids
+  return groupIds ? sql`${ids} where ${inArray(contactGroupMembers.groupId, groupIds)}` : ids
 }
 
 /** The contacts the filters of the list find. */
@@ -70,7 +66,7 @@ function contactWhere(filter: ContactFilter): SQL | undefined {
     filter.group === 'none'
       ? sql`${contacts.id} not in (${membersOf()})`
       : filter.group
-        ? sql`${contacts.id} in (${membersOf(filter.group)})`
+        ? sql`${contacts.id} in (${membersOf([filter.group])})`
         : undefined,
     pattern
       ? or(
@@ -185,11 +181,17 @@ export async function updateContact(db: DbOrTx, id: string, input: ContactInput,
   await addToGroups(db, eq(contacts.id, id), groupIds)
 }
 
+/** The only way out of the registry: the messages waiting for who leaves do not leave. Returns their addresses. */
+async function removeContacts(db: DbOrTx, where: SQL | undefined): Promise<string[]> {
+  await withdrawContactEmails(db, where)
+  const removed = await db.delete(contacts).where(where).returning({ email: contacts.email })
+  return removed.map(row => row.email)
+}
+
 export async function deleteContact(db: DbOrTx, id: string, actor: Actor): Promise<void> {
-  await withdrawContactEmails(db, eq(contacts.id, id))
-  const [row] = await db.delete(contacts).where(eq(contacts.id, id)).returning({ email: contacts.email })
-  if (!row) throw httpError(404, 'Contatto non trovato')
-  await audit(db, 'contact.delete', 'contact', id, { email: row.email }, actor)
+  const [email] = await removeContacts(db, eq(contacts.id, id))
+  if (!email) throw httpError(404, 'Contatto non trovato')
+  await audit(db, 'contact.delete', 'contact', id, { email }, actor)
 }
 
 /**
@@ -296,8 +298,7 @@ export async function bulkContacts(db: DbOrTx, input: ContactBulkInput, actor: A
       ).length
       break
     case 'delete':
-      await withdrawContactEmails(db, target)
-      emails = (await db.delete(contacts).where(target).returning({ email: contacts.email })).map(row => row.email)
+      emails = await removeContacts(db, target)
       changed = emails.length
       break
   }
@@ -337,14 +338,7 @@ export async function enterRegistry(db: DbOrTx, userIds: string[]): Promise<void
     .select({ email: users.email, firstName: users.firstName, lastName: users.lastName, team: staffProfiles.team })
     .from(users)
     .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
-    .where(
-      and(
-        inArray(users.id, userIds),
-        eq(users.status, 'active'),
-        isNotNull(users.emailVerifiedAt),
-        or(eq(users.role, 'family'), and(eq(users.role, 'staff'), eq(staffProfiles.status, 'approved'))),
-      ),
-    )
+    .where(and(inArray(users.id, userIds), isNotNull(users.emailVerifiedAt), or(activeFamily, approvedStaff)))
   if (!accounts.length) return
   await db
     .insert(contacts)
@@ -395,7 +389,7 @@ export async function setUnsubscribed(
   db: DbOrTx,
   id: string,
   unsubscribed: boolean,
-  actor: { userId?: string; ip?: string | null },
+  actor: Partial<Actor>,
 ): Promise<void> {
   const [contact] = await db.select({ email: contacts.email }).from(contacts).where(eq(contacts.id, id))
   if (!contact) return
@@ -403,15 +397,8 @@ export async function setUnsubscribed(
   const [row] = unsubscribed
     ? await db.insert(mailingOptOuts).values({ email }).onConflictDoNothing().returning()
     : await db.delete(mailingOptOuts).where(eq(mailingOptOuts.email, email)).returning()
-  if (!row) return
-  await writeAudit(db, {
-    actorUserId: actor.userId,
-    action: unsubscribed ? 'contact.unsubscribe' : 'contact.resubscribe',
-    entityType: 'contact',
-    entityId: id,
-    data: { email },
-    ip: actor.ip,
-  })
+  const action = unsubscribed ? 'contact.unsubscribe' : 'contact.resubscribe'
+  if (row) await audit(db, action, 'contact', id, { email }, actor)
 }
 
 // ─── Groups ──────────────────────────────────────────────────────────────────────────────────────

@@ -149,12 +149,7 @@ const writeTo = computed(() => {
 })
 function writeToSelection() {
   if (writeTo.value) return navigateTo(writeTo.value)
-  useToast().add({
-    title: 'Mettili prima in un gruppo',
-    description: 'Con «Aggiungi a un gruppo» li tieni insieme, poi scrivi al gruppo.',
-    color: 'info',
-    icon: 'i-lucide-folder-plus',
-  })
+  notifyInfo('Mettili prima in un gruppo', 'Con «Aggiungi a un gruppo» li tieni insieme, poi scrivi al gruppo.')
 }
 
 function addToGroup(groupId: string) {

@@ -1,10 +1,8 @@
 // The formatted text of a message (docs/spec.md, 3.7): paragraphs, two levels of headings, lists, quotes, lines,
 // bold, italic, underline, strikethrough and links. It is kept as HTML, always rewritten from this short list: any
 // other tag or attribute goes and its text stays, so what is saved, shown and sent is safe by construction.
-import { textParagraphs } from './plain-text'
-
-export type RichMark = 'strong' | 'em' | 'u' | 's'
-export type RichBlock = 'p' | 'h2' | 'h3' | 'ul' | 'ol' | 'li' | 'blockquote'
+type RichMark = 'strong' | 'em' | 'u' | 's'
+type RichBlock = 'p' | 'h2' | 'h3' | 'ul' | 'ol' | 'li' | 'blockquote'
 export type RichNode =
   | { text: string }
   | { tag: 'br' | 'hr' }
@@ -171,17 +169,10 @@ function serialize(node: RichNode): string {
   return MARKS.includes(node.tag) && !inner ? '' : `<${node.tag}${start}>${inner}</${node.tag}>`
 }
 
-export const richTextHtml = (nodes: RichNode[]) => nodes.map(serialize).join('')
+const richTextHtml = (nodes: RichNode[]) => nodes.map(serialize).join('')
 
 /** Any HTML as the HTML kept here; '' when it says nothing. */
 export const cleanRichText = (html: string) => richTextHtml(parseRichText(html))
-
-/** A plain text as formatted: blank lines separate the paragraphs, a single line break stays one. */
-export function richTextFromPlain(text: string): string {
-  return textParagraphs(text)
-    .map(paragraph => `<p>${escape(paragraph).replaceAll('\n', '<br>')}</p>`)
-    .join('')
-}
 
 // ─── Lines ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -210,8 +201,8 @@ const leavesOf = (nodes: RichNode[]): Leaf[] =>
 const leafText = (leaf: Leaf) => ('text' in leaf ? leaf.text : '\n')
 
 /** The words alone, a line per block: what the checks read. */
-export function richTextContent(html: string): string {
-  return linesOf(parseRichText(html))
+export function richTextContent(html: string | RichNode[]): string {
+  return linesOf(typeof html === 'string' ? parseRichText(html) : html)
     .map(line => leavesOf(line).map(leafText).join(''))
     .join('\n')
 }

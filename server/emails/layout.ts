@@ -61,8 +61,11 @@ export function link(href: string, inner: string): string {
   return `<a href="${escapeHtml(href)}" style="color:${C.primary};text-decoration:underline;word-break:break-word">${inner}</a>`
 }
 
+/** The style of a paragraph, also of a formatted text. */
+export const PARAGRAPH = `margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:1.6;color:${C.ink}`
+
 function paragraph(text: string): string {
-  return `<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:1.6;color:${C.ink}">${linkedText(text)}</p>`
+  return `<p style="${PARAGRAPH}">${linkedText(text)}</p>`
 }
 
 /** Why the email arrived, last line of the small print. */

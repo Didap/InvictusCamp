@@ -6,12 +6,11 @@ import {
   cleanRichText,
   parseRichText,
   richTextContent,
-  richTextFromPlain,
   richTextPlain,
   safeHref,
   splitLinks,
 } from '#shared/utils/rich-text'
-import { communicationEmail } from '../../server/emails/communications'
+import { communicationEmail, messageContent } from '../../server/emails/communications'
 
 const ctx = { appUrl: 'http://localhost:3080' }
 
@@ -121,7 +120,6 @@ describe('links', () => {
 describe('words and fields', () => {
   it('the words alone, a line per block', () => {
     expect(richTextContent('<p>a <strong>b</strong></p><ul><li><p>c</p></li><li>d<br>e</li></ul>')).toBe('a b\nc\nd\ne')
-    expect(richTextFromPlain('Ciao,\n\nprima <riga>\nseconda')).toBe('<p>Ciao,</p><p>prima &lt;riga&gt;<br>seconda</p>')
   })
 
   it('a field keeps its format, also half of it, and what it writes is never HTML', () => {
@@ -166,8 +164,7 @@ describe('the email', () => {
   it('has the HTML with its own styles, the addresses written in it as links, nothing unsafe', () => {
     const email = communicationEmail(ctx, {
       to: 'a@b.it',
-      subject: 'Ciao',
-      body: `${body}<p><script>x</script><img src=x onerror=y>&lt;b&gt;</p>`,
+      content: messageContent('Ciao', `${body}<p><script>x</script><img src=x onerror=y>&lt;b&gt;</p>`),
     })
     expect(email.html).toContain('<strong>Anna</strong>')
     expect(email.html).toMatch(/<a href="https:\/\/www\.x\.it" style="[^"]+">www\.x\.it<\/a>/)

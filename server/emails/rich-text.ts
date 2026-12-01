@@ -1,12 +1,11 @@
 // The formatted text of a message (shared/utils/rich-text.ts) as the HTML of an email: every block carries its own
 // styles, since mail clients drop the ones of the page. Built from the parsed nodes, never from the HTML written.
 import { isRichParent, type RichNode } from '../../shared/utils/rich-text'
-import { C, escapeHtml, FONT, link, linkedText } from './layout'
+import { C, escapeHtml, FONT, link, linkedText, PARAGRAPH } from './layout'
 
-const TEXT = `font-family:${FONT};font-size:16px;line-height:1.6;color:${C.ink}`
-const LIST = `margin:0 0 16px;padding:0 0 0 24px;${TEXT}`
+const LIST = `${PARAGRAPH};padding:0 0 0 24px`
 const BLOCKS = {
-  p: `margin:0 0 16px;${TEXT}`,
+  p: PARAGRAPH,
   h2: `margin:24px 0 12px;font-family:${FONT};font-size:20px;line-height:1.3;font-weight:700;color:${C.ink}`,
   h3: `margin:20px 0 8px;font-family:${FONT};font-size:17px;line-height:1.4;font-weight:700;color:${C.ink}`,
   ul: LIST,

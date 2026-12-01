@@ -26,11 +26,27 @@ export function renderTextEmail(ctx: EmailContext, content: EmailContent): { htm
   return { html: rendered.html.replaceAll(LINE_BREAK, '<br>'), text: rendered.text.replaceAll(LINE_BREAK, '\n') }
 }
 
+/** A message ready for its emails: the same for every recipient its fields read the same for. */
+export interface MessageContent {
+  subject: string
+  preheader: string
+  body: { html: string; text: string }
+}
+
+export function messageContent(subject: string, html: string): MessageContent {
+  const nodes = parseRichText(html)
+  const preview = oneLine(richTextContent(nodes))
+  return {
+    subject: oneLine(subject),
+    preheader: preview.length > 140 ? `${preview.slice(0, 139)}…` : preview,
+    body: { html: richTextEmailHtml(nodes), text: richTextPlain(nodes) },
+  }
+}
+
 export interface CommunicationEmailInput {
   to: string
   toUserId?: string | null
-  subject: string
-  body: string
+  content: MessageContent
   communicationId?: string | null
   sessionId?: string | null
   /** A contact of the «Anagrafica»: the email carries its link to unsubscribe. */
@@ -38,14 +54,12 @@ export interface CommunicationEmailInput {
 }
 
 export function communicationEmail(ctx: EmailContext, input: CommunicationEmailInput): EmailMessage {
-  const subject = oneLine(input.subject)
-  const nodes = parseRichText(input.body)
-  const preview = oneLine(richTextContent(input.body))
+  const { subject, preheader, body } = input.content
   const rendered = renderEmail(ctx, {
-    preheader: preview.length > 140 ? `${preview.slice(0, 139)}…` : preview,
+    preheader,
     title: subject,
     paragraphs: [],
-    body: { html: richTextEmailHtml(nodes), text: richTextPlain(nodes) },
+    body,
     footnote: 'Messaggio di Invictus Camp.',
     ...(input.contactId ? { unsubscribeUrl: appLink(ctx, unsubscribePath(input.contactId)) } : {}),
   })

@@ -4,7 +4,7 @@
 // matches but receives nothing is counted, so the composer can say so. Sending records a `communications` row and returns one email per recipient: the
 // handler delivers them after the commit, and deliver() writes the email log.
 import { and, count, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
-import { audienceSessionId, describeAudience, isEmptyAudience } from '../../shared/schemas/communications'
+import { audienceSessionId, describeAudience } from '../../shared/schemas/communications'
 import type { Paginated } from '../../shared/types/api'
 import type { CommunicationDetail, CommunicationListItem } from '../../shared/types/communications'
 import type { Audience, SavedAudience } from '../../shared/types/domain'
@@ -19,21 +19,20 @@ import {
 import {
   campSessions,
   communications,
-  contactGroupMembers,
   contactGroups,
   contacts,
   emailLog,
   families,
-  mailingOptOuts,
   sessionFamilies,
   sessionStaff,
   staffProfiles,
   users,
 } from '../db/schema'
-import { communicationEmail } from '../emails/communications'
+import { communicationEmail, messageContent, type MessageContent } from '../emails/communications'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import type { DbOrTx } from './db'
-import { recipientName } from './email-quota'
+import { membersOf } from './contacts'
+import { optedOut, recipientName } from './email-quota'
 import { httpError } from './users'
 
 export interface Recipient {
@@ -56,17 +55,19 @@ export interface ResolvedAudience {
   session: FieldSession | null
 }
 
-interface Candidate extends Recipient {
-  userId: string
+/** A recipient that is an account. */
+type AccountRecipient = Omit<Recipient, 'userId' | 'contactId'> & { userId: string }
+
+interface Candidate extends AccountRecipient {
   status: UserStatus
   emailVerifiedAt: Date | null
 }
 
 type ContactAudience = Extract<Audience, { type: 'contacts' }>
+type AccountAudience = Exclude<Audience, ContactAudience>
 
 const candidateColumns = {
   userId: users.id,
-  contactId: sql<null>`null`,
   email: users.email,
   firstName: users.firstName,
   lastName: users.lastName,
@@ -89,7 +90,7 @@ async function requireSession(db: DbOrTx, sessionId: string): Promise<FieldSessi
   return session
 }
 
-async function candidates(db: DbOrTx, audience: Exclude<Audience, ContactAudience>): Promise<Candidate[]> {
+async function candidates(db: DbOrTx, audience: AccountAudience): Promise<Candidate[]> {
   switch (audience.type) {
     case 'session_families': {
       if (audience.kinds?.length === 0 || audience.statuses?.length === 0) return []
@@ -129,13 +130,15 @@ async function candidates(db: DbOrTx, audience: Exclude<Audience, ContactAudienc
   }
 }
 
+const { compare } = new Intl.Collator('it', { sensitivity: 'base' })
+
 /** By surname, the contacts without one last. */
-function bySurname(a: Recipient, b: Recipient): number {
+function bySurname(a: Omit<Recipient, 'userId' | 'contactId'>, b: typeof a): number {
   return (
     Number(!a.lastName) - Number(!b.lastName) ||
-    a.lastName.localeCompare(b.lastName, 'it', { sensitivity: 'base' }) ||
-    a.firstName.localeCompare(b.firstName, 'it', { sensitivity: 'base' }) ||
-    a.email.localeCompare(b.email)
+    compare(a.lastName, b.lastName) ||
+    compare(a.firstName, b.firstName) ||
+    compare(a.email, b.email)
   )
 }
 
@@ -144,82 +147,62 @@ async function resolveContacts(db: DbOrTx, audience: ContactAudience): Promise<R
   const recipients: Recipient[] = []
   let excluded = 0
   let unsubscribed = 0
-  const rows = isEmptyAudience(audience)
-    ? []
-    : await db
-        .select({
-          userId: users.id,
-          contactId: contacts.id,
-          email: contacts.email,
-          firstName: contacts.firstName,
-          lastName: contacts.lastName,
-          accountFirstName: users.firstName,
-          accountLastName: users.lastName,
-          accountStatus: users.status,
-          optedOut: mailingOptOuts.email,
-        })
-        .from(contacts)
-        .leftJoin(users, eq(users.email, contacts.email))
-        .leftJoin(mailingOptOuts, eq(mailingOptOuts.email, contacts.email))
-        .where(
-          or(
-            audience.kinds.length ? inArray(contacts.kind, audience.kinds) : undefined,
-            audience.contactIds.length ? inArray(contacts.id, audience.contactIds) : undefined,
-            audience.groupIds.length
-              ? inArray(
-                  contacts.id,
-                  db
-                    .select({ id: contactGroupMembers.contactId })
-                    .from(contactGroupMembers)
-                    .where(inArray(contactGroupMembers.groupId, audience.groupIds)),
-                )
-              : undefined,
-          ),
-        )
-  for (const { accountFirstName, accountLastName, accountStatus, optedOut, ...row } of rows) {
+  const rows = await db
+    .select({
+      userId: users.id,
+      contactId: contacts.id,
+      email: contacts.email,
+      firstName: contacts.firstName,
+      lastName: contacts.lastName,
+      accountFirstName: users.firstName,
+      accountLastName: users.lastName,
+      accountStatus: users.status,
+      optedOut,
+    })
+    .from(contacts)
+    .leftJoin(users, eq(users.email, contacts.email))
+    // An empty list finds nobody.
+    .where(
+      or(
+        inArray(contacts.kind, audience.kinds),
+        inArray(contacts.id, audience.contactIds),
+        sql`${contacts.id} in (${membersOf(audience.groupIds)})`,
+      ),
+    )
+  for (const { accountFirstName, accountLastName, accountStatus, optedOut: out, ...row } of rows) {
     if (accountStatus === 'disabled') excluded++
-    else if (optedOut) unsubscribed++
+    else if (out) unsubscribed++
     else if (row.firstName || row.lastName || !accountFirstName) recipients.push(row)
     else recipients.push({ ...row, firstName: accountFirstName, lastName: accountLastName ?? '' })
   }
   return { recipients: recipients.sort(bySurname), excluded, unsubscribed, session: null }
 }
 
-/** The people an audience reaches, by surname, each once; a session that does not exist is a 404. */
-export async function resolveAudience(db: DbOrTx, audience: Audience): Promise<ResolvedAudience> {
-  if (audience.type === 'contacts') return resolveContacts(db, audience)
+/** The accounts an audience reaches; a session that does not exist is a 404. */
+export async function resolveAccounts(db: DbOrTx, audience: AccountAudience) {
   const sessionId = audienceSessionId(audience)
   const [session, matches] = await Promise.all([
     sessionId === null ? null : requireSession(db, sessionId),
     candidates(db, audience),
   ])
-  const seen = new Set<string>()
-  const recipients: Recipient[] = []
-  let excluded = 0
-  for (const candidate of matches) {
-    if (seen.has(candidate.userId)) continue
-    seen.add(candidate.userId)
-    if (!canReceive(candidate)) {
-      excluded++
-      continue
-    }
-    const { status: _status, emailVerifiedAt: _verified, ...recipient } = candidate
-    recipients.push(recipient)
-  }
-  return { recipients: recipients.sort(bySurname), excluded, unsubscribed: 0, session }
+  const people = [...new Map(matches.map(candidate => [candidate.userId, candidate])).values()]
+  const recipients: AccountRecipient[] = people
+    .filter(canReceive)
+    .map(({ userId, email, firstName, lastName }) => ({ userId, email, firstName, lastName }))
+    .sort(bySurname)
+  return { recipients, excluded: people.length - recipients.length, session }
 }
 
-/** What names the groups of an audience, read once for all; nothing to read when none has groups. */
-export async function audienceGroupNames(
-  db: DbOrTx,
-  audiences: SavedAudience[],
-): Promise<(id: string) => string | null> {
-  const ids = audiences.flatMap(audience => (audience.type === 'contacts' ? audience.groupIds : []))
-  if (!ids.length) return () => null
-  const rows = await db
-    .select({ id: contactGroups.id, name: contactGroups.name })
-    .from(contactGroups)
-    .where(inArray(contactGroups.id, ids))
+/** The people an audience reaches, by surname, each once. */
+export async function resolveAudience(db: DbOrTx, audience: Audience): Promise<ResolvedAudience> {
+  if (audience.type === 'contacts') return resolveContacts(db, audience)
+  const { recipients, ...resolved } = await resolveAccounts(db, audience)
+  return { ...resolved, recipients: recipients.map(person => ({ ...person, contactId: null })), unsubscribed: 0 }
+}
+
+/** What names the groups of an audience (describeAudience). */
+export async function contactGroupNames(db: DbOrTx): Promise<(id: string) => string | null> {
+  const rows = await db.select({ id: contactGroups.id, name: contactGroups.name }).from(contactGroups)
   const names = new Map(rows.map(row => [row.id, row.name]))
   return id => names.get(id) ?? null
 }
@@ -329,18 +312,27 @@ export async function sendCommunication(
     const [row] = await db.insert(communications).values(values).returning({ id: communications.id })
     communicationId = row!.id
   }
-  const messages = recipients.map(recipient => {
-    const values = messageFieldValues(recipient.firstName, session)
-    return communicationEmail(ctx, {
+  // Only the first name changes from one to the other: hundreds of emails hold a few different texts.
+  const contents = new Map<string, MessageContent>()
+  const contentFor = (firstName: string): MessageContent => {
+    let content = contents.get(firstName)
+    if (!content) {
+      const values = messageFieldValues(firstName, session)
+      content = messageContent(fillMessageFields(input.subject, values), fillMessageBody(input.body, values))
+      contents.set(firstName, content)
+    }
+    return content
+  }
+  const messages = recipients.map(recipient =>
+    communicationEmail(ctx, {
       to: recipient.email,
       toUserId: recipient.userId,
       contactId: recipient.contactId,
-      subject: fillMessageFields(input.subject, values),
-      body: fillMessageBody(input.body, values),
+      content: contentFor(recipient.firstName),
       communicationId,
       sessionId,
-    })
-  })
+    }),
+  )
   return { communicationId, recipients, messages }
 }
 
@@ -401,7 +393,7 @@ export async function listCommunications(
   query: { sessionId?: string; page: number; pageSize: number },
 ): Promise<Paginated<CommunicationListItem>> {
   const where: SQL | undefined = query.sessionId ? eq(communications.sessionId, query.sessionId) : undefined
-  const [rows, [totals]] = await Promise.all([
+  const [rows, [totals], groupName] = await Promise.all([
     selectCommunications(db)
       .where(where)
       .orderBy(
@@ -411,11 +403,8 @@ export async function listCommunications(
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize),
     db.select({ total: count() }).from(communications).where(where),
+    contactGroupNames(db),
   ])
-  const groupName = await audienceGroupNames(
-    db,
-    rows.map(row => row.audience),
-  )
   return {
     items: rows.map(row => toListItem(row, groupName)),
     total: totals?.total ?? 0,
@@ -429,7 +418,7 @@ export async function getCommunication(db: DbOrTx, id: string): Promise<Communic
   const [row] = await selectCommunications(db).where(eq(communications.id, id)).limit(1)
   if (!row) throw notFound()
   const [groupName, recipients] = await Promise.all([
-    audienceGroupNames(db, [row.audience]),
+    contactGroupNames(db),
     db
       .select({
         emailId: emailLog.id,

@@ -6,7 +6,7 @@ import { zEmail, zIdList, zListQuery, zOptional, zRequiredText, zText, zUuid } f
 /** A name can be missing: many lists hold only the address. */
 const zContactName = zText(100)
 const zKind = z.enum(CONTACT_KINDS, { error: 'Scegli il tipo' })
-const zGroupIds = z.array(zUuid).max(100)
+export const zGroupIds = z.array(zUuid).max(100)
 
 /** The most rows one import takes. */
 export const CONTACT_IMPORT_MAX = 5000

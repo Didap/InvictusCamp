@@ -22,7 +22,7 @@ import {
   CONTACT_KINDS,
   EMAIL_DAILY_LIMIT,
   EMAIL_MAILING_LIMIT,
-  EMAIL_ORDINARY_LIMIT,
+  EMAIL_MAILING_LAST_LIMIT,
   STAFF_TEAMS,
 } from '#shared/utils/constants'
 import { TEAM_SLUG } from '#shared/utils/routes'
@@ -229,7 +229,7 @@ async function send() {
     const quota = await api<EmailQuotaSummary>('/api/admin/email-log/quota')
     const leavingNow = Math.min(fresh.count, mailing.value ? quota.mailingLeft : quota.ordinaryLeft)
     const limit = mailing.value
-      ? `Ai contatti partono al massimo ${EMAIL_MAILING_LIMIT} email di giorno e, alle 23:59, fino a ${EMAIL_ORDINARY_LIMIT} in tutto`
+      ? `Ai contatti partono al massimo ${EMAIL_MAILING_LIMIT} email di giorno e, alle 23:59, fino a ${EMAIL_MAILING_LAST_LIMIT} in tutto`
       : `Limite di ${EMAIL_DAILY_LIMIT} email al giorno`
     const limitNote =
       leavingNow < fresh.count
@@ -393,7 +393,7 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
               <UInput v-model="state.subject" maxlength="200" class="w-full" />
             </UFormField>
             <UFormField label="Testo" name="body" required :help="MESSAGE_FIELDS_HELP">
-              <CommunicationsMessageEditor v-model="state.body" label="Testo" />
+              <LazyCommunicationsMessageEditor v-model="state.body" label="Testo" />
             </UFormField>
           </div>
         </IcSection>

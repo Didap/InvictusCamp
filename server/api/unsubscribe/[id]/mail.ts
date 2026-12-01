@@ -2,7 +2,7 @@ import { unsubscribePath } from '#shared/utils/routes'
 import { setUnsubscribed } from '../../../domain/contacts'
 
 /**
- * The address of the List-Unsubscribe header. Mail clients that follow RFC 8058 call it by themselves with a POST,
+ * Stops the messages to a contact: the button of its page, and the address of the List-Unsubscribe header. Mail clients that follow RFC 8058 call it by themselves with a POST,
  * without a session, so nothing in the body is read; the others open it in the browser, which goes to the page.
  */
 export default defineEventHandler(async event => {
