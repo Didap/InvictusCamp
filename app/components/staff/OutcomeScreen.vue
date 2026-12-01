@@ -50,7 +50,12 @@ async function send() {
 </script>
 
 <template>
-  <IcScreen v-model:open="open" title="Comunica l’esito" :description="`Partirà 1 email a ${name} (${email}).`">
+  <IcScreen
+    v-model:open="open"
+    :values="state"
+    title="Comunica l’esito"
+    :description="`Partirà 1 email a ${name} (${email}).`"
+  >
     <template #body>
       <UForm :id="formId" :schema="staffOutcomeSchema" :state="state" class="space-y-4" @submit="send">
         <UAlert
@@ -68,13 +73,8 @@ async function send() {
           </p>
           <p><span class="font-semibold text-muted">Inizio:</span> «Ciao {{ firstName }},»</p>
         </div>
-        <UFormField
-          label="Messaggio"
-          name="message"
-          help="Puoi modificarlo. Le righe vuote separano i paragrafi."
-          required
-        >
-          <UTextarea v-model="state.message" :rows="9" autoresize :maxlength="5000" class="w-full" />
+        <UFormField label="Messaggio" name="message" help="Puoi modificarlo." required>
+          <LazyIcRichEditor v-model="state.message" label="Messaggio" />
         </UFormField>
         <p v-if="outcome.template === 'staff.approved'" class="text-sm text-muted">
           Sotto il messaggio l’email ha il pulsante «Entra nel gestionale».

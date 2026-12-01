@@ -1,7 +1,6 @@
 // The one layout of every email: cream page, white card, the brand mark, one clear action.
 // Table-based and inline-styled so it renders the same in Gmail, Outlook and Apple Mail.
 // Copy rules (DESIGN.md, Voice): plain Italian, short sentences, the "tu" form, no em dashes.
-import { splitLinks } from '../../shared/utils/rich-text'
 import type { EmailContext } from './types'
 
 export const C = {
@@ -16,20 +15,24 @@ export const C = {
 
 export const FONT = "'Atkinson Hyperlegible Next', 'Segoe UI', Arial, Helvetica, sans-serif"
 
+/** A formatted text ready for an email (server/emails/rich-text.ts): its HTML, safe and styled, and its text version. */
+export interface FormattedText {
+  html: string
+  text: string
+}
+
 export interface EmailContent {
   /** Hidden preview line shown by mail clients next to the subject. */
-  preheader?: string
+  preheader: string
   title: string
   /** "Ciao Anna," */
   greeting?: string
-  paragraphs: string[]
-  /** A formatted text, after the paragraphs: its HTML, already safe and styled, and its text version. */
-  body?: { html: string; text: string }
+  body: FormattedText
   /** Label and value rows (dates, place, document). */
   details?: { label: string; value: string }[]
   action?: { label: string; url: string }
-  /** Paragraphs after the button. */
-  after?: string[]
+  /** After the button. */
+  after?: FormattedText
   /** Small print under the card (why you received this, what to do if it was not you). */
   footnote?: string
   /** For a contact of the «Anagrafica», who may have no account: the link to receive no more messages. */
@@ -45,28 +48,21 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;')
 }
 
+export function oneLine(value: string): string {
+  return value.replace(/\s+/g, ' ').trim()
+}
+
 /** An absolute link into the app. */
 export function appLink(ctx: EmailContext, path: string): string {
   return new URL(path, ctx.appUrl).toString()
-}
-
-/** The words of an email, ready for its HTML: the web addresses written in them can be opened. */
-export function linkedText(text: string): string {
-  return splitLinks(text)
-    .map(part => (part.href ? link(part.href, escapeHtml(part.text)) : escapeHtml(part.text)))
-    .join('')
 }
 
 export function link(href: string, inner: string): string {
   return `<a href="${escapeHtml(href)}" style="color:${C.primary};text-decoration:underline;word-break:break-word">${inner}</a>`
 }
 
-/** The style of a paragraph, also of a formatted text. */
+/** The style of a paragraph. */
 export const PARAGRAPH = `margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:1.6;color:${C.ink}`
-
-function paragraph(text: string): string {
-  return `<p style="${PARAGRAPH}">${linkedText(text)}</p>`
-}
 
 /** Why the email arrived, last line of the small print. */
 const ACCOUNT_REASON = 'Ricevi questa email perché hai un account sul gestionale del camp.'
@@ -96,7 +92,7 @@ export function renderEmail(ctx: EmailContext, content: EmailContent): { html: s
 <title>${escapeHtml(content.title)}</title>
 </head>
 <body style="margin:0;padding:0;background:${C.page}">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${escapeHtml(content.preheader ?? content.paragraphs[0] ?? '')}</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${escapeHtml(content.preheader)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.page}">
 <tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
@@ -106,12 +102,11 @@ export function renderEmail(ctx: EmailContext, content: EmailContent): { html: s
 </td></tr>
 <tr><td style="background:${C.card};border:1px solid ${C.border};border-radius:12px;padding:32px 28px">
 <h1 style="margin:0 0 20px;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;color:${C.ink}">${escapeHtml(content.title)}</h1>
-${content.greeting ? paragraph(content.greeting) : ''}
-${content.paragraphs.map(paragraph).join('\n')}
-${content.body?.html ?? ''}
+${content.greeting ? `<p style="${PARAGRAPH}">${escapeHtml(content.greeting)}</p>` : ''}
+${content.body.html}
 ${details}
 ${action}
-${(content.after ?? []).map(paragraph).join('\n')}
+${content.after?.html ?? ''}
 </td></tr>
 <tr><td style="padding:20px 8px 0;font-family:${FONT};font-size:13px;line-height:1.5;color:${C.muted}">
 ${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}Invictus Camp, Maruggio (TA). ${
@@ -130,12 +125,11 @@ ${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}Invictus Cam
     content.title,
     '',
     ...(content.greeting ? [content.greeting, ''] : []),
-    ...content.paragraphs.flatMap(p => [p, '']),
-    ...(content.body ? [content.body.text, ''] : []),
+    ...(content.body.text ? [content.body.text, ''] : []),
     ...(content.details ?? []).map(row => `${row.label}: ${row.value}`),
     ...(content.details?.length ? [''] : []),
     ...(content.action ? [`${content.action.label}: ${content.action.url}`, ''] : []),
-    ...(content.after ?? []).flatMap(p => [p, '']),
+    ...(content.after?.text ? [content.after.text, ''] : []),
     ...(content.footnote ? [content.footnote, ''] : []),
     'Invictus Camp, Maruggio (TA)',
     ...(content.unsubscribeUrl

@@ -1,15 +1,20 @@
 // Renders an automatic email (shared/utils/automatic-emails.ts) with the texts the administration wrote,
 // or its defaults: the fields in braces filled for the recipient, the facts and the button's address
-// from the platform. Everything written goes through the layout's escaping.
+// from the platform. The body and the closing are formatted (shared/utils/rich-text.ts): the web addresses written in
+// them become links before the fields are filled, so a name that looks like one never does
+// (but in the outcome of a candidacy, which the administration reads and edits with the name already in it).
 import {
   automaticEmailDefinition,
   fillEmailFields,
+  fillEmailNodes,
   type AutomaticEmailKey,
   type EmailFieldValues,
   type EmailTexts,
   type EmailTextsByKey,
 } from '../../shared/utils/automatic-emails'
-import { bodyParagraphs, oneLine, renderTextEmail } from './communications'
+import { linkAddresses, parseRichText, plainNodes, type RichNode } from '../../shared/utils/rich-text'
+import { oneLine, renderEmail } from './layout'
+import { firstWords, formattedText } from './rich-text'
 import type { EmailContext, EmailMessage } from './types'
 
 export interface AutomaticEmailInput {
@@ -20,9 +25,9 @@ export interface AutomaticEmailInput {
   details?: { label: string; value: string }[]
   /** Where the button leads; without it the email has no button. */
   actionUrl?: string
-  /** Replaces the body for this one email (the outcome the administration wrote when sending it). */
+  /** Replaces the body for this one email, formatted too (the outcome the administration wrote when sending it). */
   body?: string
-  /** Paragraphs written for this one email (a convocation's message), after the body. */
+  /** A plain text written for this one email (a convocation's message), after the body. */
   extra?: string | null
   sessionId?: string | null
   sensitive?: boolean
@@ -36,19 +41,19 @@ export function emailTexts(texts: EmailTextsByKey | undefined, key: AutomaticEma
 
 export function automaticEmail(ctx: EmailContext, key: AutomaticEmailKey, input: AutomaticEmailInput): EmailMessage {
   const texts = emailTexts(ctx.texts, key)
-  const fill = (text: string) => fillEmailFields(key, text, input.values)
-  const line = (text: string) => oneLine(fill(text))
-  const paragraphs = (text: string) => bodyParagraphs(fill(text))
+  const line = (text: string) => oneLine(fillEmailFields(key, text, input.values))
+  const filled = (nodes: RichNode[]) => fillEmailNodes(key, linkAddresses(nodes), input.values)
+  const body = filled([...parseRichText(input.body ?? texts.body), ...plainNodes(input.extra ?? '')])
   const actionLabel = line(texts.actionLabel)
 
-  const { html, text } = renderTextEmail(ctx, {
-    preheader: line(texts.preheader) || undefined,
+  const { html, text } = renderEmail(ctx, {
+    preheader: line(texts.preheader) || firstWords(body),
     title: line(texts.title),
     greeting: line(texts.greeting) || undefined,
-    paragraphs: [...paragraphs(input.body ?? texts.body), ...paragraphs(input.extra ?? '')],
+    body: formattedText(body),
     details: input.details,
     action: input.actionUrl && actionLabel ? { label: actionLabel, url: input.actionUrl } : undefined,
-    after: paragraphs(texts.after),
+    after: formattedText(filled(parseRichText(texts.after))),
     footnote: line(texts.footnote) || undefined,
   })
   return {

@@ -337,13 +337,14 @@ availability or receive convocations. The administration can move a person to th
   `List-Unsubscribe` header, the link to receive no more of them (3.16). Who unsubscribed or has the account disabled
   receives nothing, also when that happens while the email waits in the queue; a contact deleted meanwhile neither.
   The messages to a session or to a person are about their participation: no link, and unsubscribing does not stop them.
-- **The text** is written in an editor (`CommunicationsMessageEditor`, the one of Nuxt UI): two levels of headings,
+- **The text** is written in an editor (`IcRichEditor`, on the one of Nuxt UI): two levels of headings,
   bold, italic, underline, strikethrough, links on words, lists, quotes, lines, undo, and the fields below from a menu.
-  A web address typed or pasted becomes a link by itself, also in the automatic emails, whose texts stay plain. It is
+  A web address typed or pasted becomes a link by itself, also in the message of a convocation, which stays plain. The same editor writes the body and the closing of the
+  automatic emails and the outcome of a candidacy («Comunica l’esito»). It is
   kept as HTML rewritten from that short list (`shared/utils/rich-text.ts`): any other tag, attribute or address
   (`javascript:`…) goes and its words stay, at every save and again when it is shown or sent. The email has its HTML
-  with inline styles (`server/emails/rich-text.ts`) and a text version with the address of each link. Migration 0044
-  turned the plain texts saved before into paragraphs.
+  with inline styles (`server/emails/rich-text.ts`) and a text version with the address of each link. Migrations 0044 (messages and templates)
+  and 0045 (automatic emails) turned the plain texts saved before into paragraphs.
 - **Templates** ("Modelli", a tab of Comunicazioni): saved messages (name, subject, body) the composer starts
   from with "Parti da un modello"; the administration adds, edits and deletes them. Migration 0006 brings three
   examples: Convocazione staff, Convocazione famiglie, Promemoria documenti. A template may hold parts in
@@ -359,7 +360,7 @@ availability or receive convocations. The administration can move a person to th
 - **Automatic emails** ("Automatiche", a tab of Comunicazioni; the catalog is `shared/utils/automatic-emails.ts`):
   every email the platform sends by itself (section 4), by area, with the event that sends it, who receives it
   and a switch. Each one opens a page (`/admin/comunicazioni/automatiche/:key`) with its texts on the left
-  (subject, preview line, title, greeting, body, button label, closing, footnote) and on the right the email as
+  (subject, preview line, title, greeting, body and closing in the editor, button label, footnote) and on the right the email as
   it arrives, rendered by its real template with example data while the administration writes. Fields filled
   by themselves: `{nome}` always, `{sessione}`, `{date}`, `{luogo}` in the session and convocation emails,
   `{documento}` in the document ones; any other field stops the save. The facts (session, dates, deadline,

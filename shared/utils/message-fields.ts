@@ -3,12 +3,13 @@
 import { LOCALE } from './constants'
 import type { DayRange } from './dates'
 import { formatDayRange } from './format'
-import { FIELD, textFields } from './plain-text'
-import { applyEdits, editRichText, type TextEdit } from './rich-text'
+import { applyEdits, FIELD, textFields, type TextEdit } from './plain-text'
+import { editNodes, type RichNode } from './rich-text'
 
 /** {nome}: the first name of the recipient; {sessione} and {date}: the title and the days of the session. */
 export const MESSAGE_FIELDS = ['nome', 'sessione', 'date'] as const
 type MessageField = (typeof MESSAGE_FIELDS)[number]
+export type MessageFieldValues = Partial<Record<MessageField, string>>
 const fields = textFields(MESSAGE_FIELDS)
 /** What {sessione} and {date} are written from. */
 export type FieldSession = DayRange & { title: string }
@@ -23,7 +24,7 @@ const TO_COMPLETE = /\[[^\]\n]+\]/
 export function messageFieldValues(
   firstName: string | undefined,
   session: FieldSession | null | undefined,
-): Partial<Record<MessageField, string>> {
+): MessageFieldValues {
   return {
     nome: firstName,
     sessione: session?.title,
@@ -35,24 +36,21 @@ export function messageFieldValues(
  * Where the values go in a text; fields without a value, and anything else in braces, stay as they are. For a
  * contact without a name «Ciao {nome},» becomes «Ciao,», and «{nome}, ti aspettiamo» starts from «Ti aspettiamo».
  */
-function fieldEdits(text: string, values: Partial<Record<MessageField, string>>): TextEdit[] {
+function fieldEdits(text: string, values: MessageFieldValues): TextEdit[] {
   const edits: TextEdit[] = []
-  for (const match of text.matchAll(FIELD)) {
-    const name = match[1]!
-    const value = fields.isField(name) ? values[name] : undefined
-    if (value === undefined) continue
-    const end = match.index + match[0].length
-    if (value) {
-      edits.push({ start: match.index, end, text: value })
+  for (const edit of fields.edits(text, values)) {
+    if (edit.text) {
+      edits.push(edit)
       continue
     }
-    const before = text.slice(edits.at(-1)?.end ?? 0, match.index)
-    if (match.index > 0 && text[match.index - 1] !== '\n') {
-      edits.push({ start: match.index - /[ \t]*$/.exec(before)![0].length, end, text: '' })
+    const { start, end } = edit
+    const before = text.slice(edits.at(-1)?.end ?? 0, start)
+    if (start > 0 && text[start - 1] !== '\n') {
+      edits.push({ start: start - /[ \t]*$/.exec(before)![0].length, end, text: '' })
       continue
     }
     const next = end + /^(?:[,:;.!][ \t]*|[ \t]+)?/.exec(text.slice(end))![0].length
-    edits.push({ start: match.index, end: next, text: '' })
+    edits.push({ start, end: next, text: '' })
     const [letter] = /^\p{Ll}/u.exec(text.slice(next)) ?? []
     if (letter) edits.push({ start: next, end: next + letter.length, text: letter.toLocaleUpperCase(LOCALE) })
   }
@@ -60,13 +58,13 @@ function fieldEdits(text: string, values: Partial<Record<MessageField, string>>)
 }
 
 /** Writes the values in a plain text, the subject. */
-export function fillMessageFields(text: string, values: Partial<Record<MessageField, string>>): string {
+export function fillMessageFields(text: string, values: MessageFieldValues): string {
   return applyEdits(text, fieldEdits(text, values))
 }
 
-/** Writes the values in a formatted text, the body (shared/utils/rich-text.ts). */
-export function fillMessageBody(html: string, values: Partial<Record<MessageField, string>>): string {
-  return editRichText(html, line => fieldEdits(line, values))
+/** Writes the values in a formatted text, the body (shared/utils/rich-text.ts), in place. */
+export function fillMessageNodes(nodes: RichNode[], values: MessageFieldValues): RichNode[] {
+  return editNodes(nodes, line => fieldEdits(line, values))
 }
 
 /**

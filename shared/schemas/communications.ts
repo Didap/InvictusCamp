@@ -18,11 +18,11 @@ import {
 } from '../utils/constants'
 import { AUTOMATIC_EMAIL_KEYS, AUTOMATIC_EMAILS } from '../utils/automatic-emails'
 import { andList, orList, plural } from '../utils/format'
-import { fieldIssue, messageIssue } from '../utils/message-fields'
-import { storable } from '../utils/plain'
-import { cleanRichText, richTextContent } from '../utils/rich-text'
+import { fieldIssue, MESSAGE_FIELDS, messageIssue } from '../utils/message-fields'
+import { richTextChecked } from '../utils/rich-text'
 import { ID_LIST_MAX, zListQuery, zOptional, zRequiredText, zText } from './common'
 import { zGroupIds } from './contacts'
+import { zRequiredRichText, zRichText } from './rich-text'
 
 export const AUDIENCE_TYPES = [
   'contacts',
@@ -104,9 +104,8 @@ export const zAudience = z.discriminatedUnion('type', [
 
 export const audienceRequestSchema = z.object({ audience: zAudience })
 
-/** The formatted text of a message, as shared/utils/rich-text.ts keeps it: anything else in it goes. */
-const zBody = z.string().max(60_000, { error: 'Il testo è troppo lungo' }).overwrite(storable).overwrite(cleanRichText)
-const zRequiredBody = zBody.refine(html => html !== '', { error: 'Campo obbligatorio' })
+const zBody = zRichText(60_000)
+const zRequiredBody = zRequiredRichText(60_000)
 
 const communicationFields = z.object({
   subject: zRequiredText(200),
@@ -117,7 +116,7 @@ const communicationFields = z.object({
 /** Adds the issue `check` finds in the subject and in the words of the body, each under its own field. */
 function checkTexts(check: (text: string) => string | null) {
   return (message: { subject: string; body: string }, ctx: z.RefinementCtx) => {
-    const texts = { subject: message.subject, body: richTextContent(message.body) }
+    const texts = { subject: message.subject, body: richTextChecked(message.body) }
     for (const key of ['subject', 'body'] as const) {
       const issue = check(texts[key])
       if (issue) ctx.addIssue({ code: 'custom', path: [key], message: issue })
@@ -140,8 +139,16 @@ export type CommunicationInput = z.infer<typeof communicationSchema>
 export const communicationDraftSchema = communicationFields.extend({ body: zBody })
 export type CommunicationDraftInput = z.infer<typeof communicationDraftSchema>
 
-/** `mailing`: to the contacts of the «Anagrafica», with the link to stop receiving the messages. */
-export const emailPreviewSchema = z.object({ subject: zText(200), body: zBody, mailing: z.boolean() })
+/**
+ * The message as written, and what its fields become for one recipient. `mailing`: to the contacts of the
+ * «Anagrafica», with the link to stop receiving the messages.
+ */
+export const emailPreviewSchema = z.object({
+  subject: zText(200),
+  body: zBody,
+  values: z.partialRecord(z.enum(MESSAGE_FIELDS), z.string().max(300)),
+  mailing: z.boolean(),
+})
 
 /** A saved message to start from. Its parts in square brackets are completed in each message. */
 export const messageTemplateSchema = z

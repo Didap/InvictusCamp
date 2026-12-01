@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { inviteEmail } from '~~/server/emails/auth'
 import { renderEmail } from '~~/server/emails/layout'
+import { formattedText } from '~~/server/emails/rich-text'
 import { signatureOtpEmail } from '~~/server/emails/signatures'
+import { plainNodes } from '#shared/utils/rich-text'
 
 const ctx = { appUrl: 'https://gestionale.invictuscamp.it' }
 
@@ -9,12 +11,16 @@ describe('emails', () => {
   it('escapes everything that comes from people', () => {
     const { html, text } = renderEmail(ctx, {
       title: 'Prova <b>titolo</b>',
-      paragraphs: ['Ciao <script>alert(1)</script> & benvenuti'],
+      preheader: '',
+      greeting: 'Ciao <i>tu</i>, www.x.it,',
+      body: formattedText(plainNodes('Ciao <script>alert(1)</script> & benvenuti')),
       details: [{ label: 'Famiglia', value: '"Rossi"' }],
     })
     expect(html).not.toContain('<script>')
     expect(html).toContain('&lt;script&gt;')
     expect(html).toContain('&quot;Rossi&quot;')
+    // A name is never a link.
+    expect(html).toContain('Ciao &lt;i&gt;tu&lt;/i&gt;, www.x.it,</p>')
     expect(text).toContain('Ciao <script>alert(1)</script> & benvenuti')
   })
 

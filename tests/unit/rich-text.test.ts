@@ -1,18 +1,21 @@
 // The formatted text of a message (docs/spec.md, 3.7): what is kept, its words, its fields, its text version.
 import { describe, expect, it } from 'vitest'
 import { communicationSchema, messageTemplateSchema } from '#shared/schemas/communications'
-import { fillMessageBody, messageFieldValues } from '#shared/utils/message-fields'
+import { fillMessageNodes, messageFieldValues, type MessageFieldValues } from '#shared/utils/message-fields'
 import {
   cleanRichText,
+  linkAddresses,
   parseRichText,
+  plainNodes,
   richTextContent,
+  richTextHtml,
   richTextPlain,
   safeHref,
-  splitLinks,
 } from '#shared/utils/rich-text'
 import { communicationEmail, messageContent } from '../../server/emails/communications'
 
 const ctx = { appUrl: 'http://localhost:3080' }
+const fill = (html: string, values: MessageFieldValues) => richTextHtml(fillMessageNodes(parseRichText(html), values))
 
 describe('what is kept', () => {
   it('the editor’s HTML stays as it is', () => {
@@ -107,13 +110,22 @@ describe('links', () => {
   })
 
   it('addresses written in the text are found, without the punctuation around them', () => {
-    expect(splitLinks('Vai su https://x.it/a?b=1, o (www.y.it).')).toEqual([
-      { text: 'Vai su ' },
-      { text: 'https://x.it/a?b=1', href: 'https://x.it/a?b=1' },
-      { text: ', o (' },
-      { text: 'www.y.it', href: 'https://www.y.it' },
-      { text: ').' },
-    ])
+    const linked = (text: string) => richTextHtml(linkAddresses([{ text }]))
+    expect(linked('Vai su https://x.it/a?b=1, o (www.y.it).')).toBe(
+      'Vai su <a href="https://x.it/a?b=1">https://x.it/a?b=1</a>, o (<a href="https://www.y.it">www.y.it</a>).',
+    )
+    expect(linked('https://x.it/{nome}.')).toBe('<a href="https://x.it/{nome}">https://x.it/{nome}</a>.')
+  })
+})
+
+describe('addresses written in a text', () => {
+  it('become links, but for the ones already in a link', () => {
+    const nodes = linkAddresses(
+      parseRichText('<p>Vai su <strong>www.x.it</strong> o <a href="https://y.it">www.z.it</a></p>'),
+    )
+    expect(richTextHtml(nodes)).toBe(
+      '<p>Vai su <strong><a href="https://www.x.it">www.x.it</a></strong> o <a href="https://y.it">www.z.it</a></p>',
+    )
   })
 })
 
@@ -122,16 +134,23 @@ describe('words and fields', () => {
     expect(richTextContent('<p>a <strong>b</strong></p><ul><li><p>c</p></li><li>d<br>e</li></ul>')).toBe('a b\nc\nd\ne')
   })
 
+  it('a plain text becomes paragraphs, single line breaks stay', () => {
+    expect(richTextHtml(plainNodes('Ciao,\r\n\r\n\nprima <riga>\nseconda riga  \n\n   \n'))).toBe(
+      '<p>Ciao,</p><p>prima &lt;riga&gt;<br>seconda riga</p>',
+    )
+    expect(plainNodes(' \n')).toEqual([])
+  })
+
   it('a field keeps its format, also half of it, and what it writes is never HTML', () => {
     const values = messageFieldValues('<b>Anna</b> & co', null)
-    expect(fillMessageBody('<p>Ciao <strong>{no</strong>me}, sei {sessione}</p>', values)).toBe(
+    expect(fill('<p>Ciao <strong>{no</strong>me}, sei {sessione}</p>', values)).toBe(
       '<p>Ciao <strong>&lt;b&gt;Anna&lt;/b&gt; &amp; co</strong>, sei {sessione}</p>',
     )
   })
 
   it('without the name, also when it is in bold or starts the line', () => {
     const values = messageFieldValues('', null)
-    expect(fillMessageBody('<p>Ciao <strong>{nome}</strong>,<br><em>{nome}</em>, ti aspettiamo</p>', values)).toBe(
+    expect(fill('<p>Ciao <strong>{nome}</strong>,<br><em>{nome}</em>, ti aspettiamo</p>', values)).toBe(
       '<p>Ciao,<br>Ti aspettiamo</p>',
     )
   })
@@ -143,6 +162,10 @@ describe('schemas', () => {
   it('clean the text, refuse an empty one, check the words whatever their format', () => {
     const parse = (body: string) => communicationSchema.safeParse({ subject: 'Ciao', body, audience })
     expect(parse('<p onclick="x">a</p>').data?.body).toBe('<p>a</p>')
+    expect(parse('<hr>').error?.issues[0]).toMatchObject({ path: ['body'], message: 'Campo obbligatorio' })
+    // A page opened before the editor sends a plain text.
+    expect(parse('Ciao,\n\na < b\nfine').data?.body).toBe('<p>Ciao,</p><p>a &lt; b<br>fine</p>')
+    expect(parse('<p><a href="https://x.it/{cognome}">a</a></p>').error?.issues[0]?.message).toContain('{cognome}')
     expect(parse('<p> </p>').error?.issues[0]).toMatchObject({ path: ['body'], message: 'Campo obbligatorio' })
     expect(parse('<p>[da <em>completare</em>]</p>').error?.issues[0]?.message).toContain('Completa [da completare]')
     expect(parse('<p>{<u>cognome</u>}</p>').error?.issues[0]?.message).toContain('{cognome} non si compila')
@@ -161,10 +184,15 @@ describe('the email', () => {
     )
   })
 
+  it('never makes a link of a name', () => {
+    const { body: text } = messageContent('Ciao', '<p>{nome}, www.x.it</p>', { nome: 'www.esca.it' })
+    expect(text.html).toContain('>www.esca.it, <a href="https://www.x.it"')
+  })
+
   it('has the HTML with its own styles, the addresses written in it as links, nothing unsafe', () => {
     const email = communicationEmail(ctx, {
       to: 'a@b.it',
-      content: messageContent('Ciao', `${body}<p><script>x</script><img src=x onerror=y>&lt;b&gt;</p>`),
+      content: messageContent('Ciao', `${body}<p><script>x</script><img src=x onerror=y>&lt;b&gt;</p>`, {}),
     })
     expect(email.html).toContain('<strong>Anna</strong>')
     expect(email.html).toMatch(/<a href="https:\/\/www\.x\.it" style="[^"]+">www\.x\.it<\/a>/)

@@ -19,7 +19,6 @@ import {
 } from '../../server/domain/message-templates'
 import { inviteUser, listUsers, resendInvite, sendPasswordReset, setUserEnabled } from '../../server/domain/users'
 import { issueToken } from '../../server/domain/tokens'
-import { bodyParagraphs } from '../../server/emails/communications'
 import { describeAudience, draftFromAudience } from '../../shared/schemas/communications'
 import type { Audience } from '../../shared/types/domain'
 import { CONTACT_KINDS } from '../../shared/utils/constants'
@@ -262,7 +261,6 @@ describe('communications', () => {
     })
     expect(message.sensitive).toBeFalsy()
     expect(message.html).toContain('l’arrivo è alle &lt;10&gt;.<br>Portate il <strong>cappello</strong>.')
-    expect(message.html).not.toContain('\u2028')
     expect(message.text).toContain('l’arrivo è alle <10>.\nPortate il cappello.')
   })
 
@@ -637,12 +635,5 @@ describe('labels and text', () => {
       contactKinds: ['staff', 'volunteer'],
     })
     expect(draftFromAudience({ type: 'staff_candidates' })).toMatchObject({ type: 'contacts', contactKinds: [] })
-  })
-
-  it('split a plain text body into paragraphs, keeping single line breaks', () => {
-    expect(bodyParagraphs('Ciao,\r\n\r\n\nprima riga\nseconda riga  \n\n   \n')).toEqual([
-      'Ciao,',
-      'prima riga\u2028seconda riga',
-    ])
   })
 })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { messageTemplateSchema, type MessageTemplateInput } from '#shared/schemas/communications'
 import type { MessageTemplate } from '#shared/types/communications'
-import { MESSAGE_FIELDS_HELP } from '#shared/utils/message-fields'
+import { MESSAGE_FIELDS, MESSAGE_FIELDS_HELP } from '#shared/utils/message-fields'
 
 // A saved message (docs/spec.md, 3.7): name, subject, body. A new one when `template` is null.
 const open = defineModel<boolean>('open', { default: false })
@@ -42,6 +42,7 @@ async function onSubmit() {
 <template>
   <IcScreen
     v-model:open="open"
+    :values="state"
     :title="template ? 'Modifica il modello' : 'Nuovo modello'"
     description="Il punto di partenza di un messaggio: prima di ogni invio oggetto e testo si possono cambiare."
   >
@@ -59,7 +60,7 @@ async function onSubmit() {
           <UInput v-model="state.subject" maxlength="200" autocomplete="off" class="w-full" />
         </UFormField>
         <UFormField label="Testo" name="body" required :help="MESSAGE_FIELDS_HELP">
-          <LazyCommunicationsMessageEditor v-model="state.body" label="Testo" />
+          <LazyIcRichEditor v-model="state.body" label="Testo" :fields="MESSAGE_FIELDS" />
         </UFormField>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
           <IcScreenCancel />

@@ -6,14 +6,15 @@ import type { FieldMode, FormAnswers, FormContent } from '../types/forms'
 import type { StaffSheet } from '../types/staff'
 import {
   COORDINATOR_ROLE,
+  EMAIL_BODY_MAX,
   PERSONAL_DOCUMENT_CATEGORIES,
   STAFF_TAG_COLORS,
   STAFF_TEAMS,
   type PersonalDocumentCategory,
   type StaffRole,
-  type UploadMimeType,
   type StaffStatus,
   type StaffTeam,
+  type UploadMimeType,
 } from '../utils/constants'
 import { andList } from '../utils/format'
 import { changedKeys } from '../utils/plain'
@@ -27,6 +28,7 @@ import {
   zText,
   zUuid,
 } from './common'
+import { zRequiredRichText } from './rich-text'
 import { zFormAnswers } from './questionnaires'
 
 /** The id of a role of `staff_roles` (the server checks it exists). */
@@ -209,7 +211,7 @@ export const STAFF_AGE_FILTERS = [
 export const staffNotesSchema = z.object({ notes: zText(4000) })
 
 /** POST /api/admin/staff/:userId/outcome: the message the administration wrote (or kept). */
-export const staffOutcomeSchema = z.object({ message: zRequiredText(5000) })
+export const staffOutcomeSchema = z.object({ message: zRequiredRichText(EMAIL_BODY_MAX) })
 export type StaffOutcomeInput = z.infer<typeof staffOutcomeSchema>
 
 /** POST /api/admin/staff/approve: several applications at once. */

@@ -3,21 +3,23 @@ import {
   EMAIL_TEXT_LIMITS,
   emailFieldIssue,
   hasEmailAction,
+  isRichText,
   type AutomaticEmailKey,
   type EmailTexts,
 } from '../utils/automatic-emails'
+import { richTextChecked, richTextContent } from '../utils/rich-text'
 import { zText } from './common'
 import { zAudience } from './communications'
+import { zRichText } from './rich-text'
 
 const REQUIRED: readonly (keyof EmailTexts)[] = ['subject', 'title', 'body']
 const TEXT_KEYS = Object.keys(EMAIL_TEXT_LIMITS) as (keyof EmailTexts)[]
 
 /** The texts as typed: whatever is written renders in the preview. */
 export const emailTextsDraftSchema = z.object(
-  Object.fromEntries(TEXT_KEYS.map(key => [key, zText(EMAIL_TEXT_LIMITS[key])])) as Record<
-    keyof EmailTexts,
-    ReturnType<typeof zText>
-  >,
+  Object.fromEntries(
+    TEXT_KEYS.map(key => [key, (isRichText(key) ? zRichText : zText)(EMAIL_TEXT_LIMITS[key])]),
+  ) as Record<keyof EmailTexts, ReturnType<typeof zText>>,
 )
 
 /**
@@ -28,8 +30,10 @@ export function emailTextsSchema(key: AutomaticEmailKey) {
   return emailTextsDraftSchema.superRefine((texts, ctx) => {
     const required = hasEmailAction(key) ? [...REQUIRED, 'actionLabel' as const] : REQUIRED
     for (const field of TEXT_KEYS) {
-      const issue =
-        required.includes(field) && !texts[field] ? 'Campo obbligatorio' : emailFieldIssue(key, texts[field])
+      const [words, checked] = isRichText(field)
+        ? [richTextContent(texts[field]), richTextChecked(texts[field])]
+        : [texts[field], texts[field]]
+      const issue = required.includes(field) && !words.trim() ? 'Campo obbligatorio' : emailFieldIssue(key, checked)
       if (issue) ctx.addIssue({ code: 'custom', path: [field], message: issue })
     }
   })

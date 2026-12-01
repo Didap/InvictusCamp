@@ -6,10 +6,14 @@ import { communicationEmail, messageContent } from '../../../emails/communicatio
 /** The email as the recipients will see it, rendered by the real template. */
 export default defineEventHandler(async (event): Promise<EmailPreview> => {
   const admin = await requireAdmin(event)
-  const { subject, body, mailing } = await parseBody(event, emailPreviewSchema)
+  const { subject, body, values, mailing } = await parseBody(event, emailPreviewSchema)
   const message = communicationEmail(appEmailContext(), {
     to: admin.email,
-    content: messageContent(subject || 'Oggetto del messaggio', body || '<p>Il testo del messaggio comparirà qui.</p>'),
+    content: messageContent(
+      subject || 'Oggetto del messaggio',
+      body || '<p>Il testo del messaggio comparirà qui.</p>',
+      values,
+    ),
     // A contact that does not exist: the link of the preview stops nobody's messages.
     contactId: mailing ? randomUUID() : null,
   })

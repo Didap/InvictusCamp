@@ -3,8 +3,9 @@
 // reopened. No health details, no access links: they are kept in email_log. Their texts live in
 // shared/utils/automatic-emails.ts.
 import type { StaffOutcomeTemplate } from '../../shared/types/staff'
-import { fillEmailFields, type EmailTextsByKey } from '../../shared/utils/automatic-emails'
+import { fillEmailFields, fillEmailNodes, type EmailTextsByKey } from '../../shared/utils/automatic-emails'
 import { formatDayRange } from '../../shared/utils/format'
+import { parseRichText, richTextHtml } from '../../shared/utils/rich-text'
 import { automaticEmail, emailTexts } from './automatic'
 import { appLink } from './layout'
 import { sessionFacts } from './sessions'
@@ -31,8 +32,11 @@ export function outcomeProposal(
   firstName: string,
 ): { subject: string; message: string } {
   const { subject, body } = emailTexts(texts, template)
-  const fill = (text: string) => fillEmailFields(template, text, { nome: firstName })
-  return { subject: fill(subject), message: fill(body) }
+  const values = { nome: firstName }
+  return {
+    subject: fillEmailFields(template, subject, values),
+    message: richTextHtml(fillEmailNodes(template, parseRichText(body), values)),
+  }
 }
 
 /** "Esito della candidatura": the message the administration kept or wrote, sent when it chose to. */
