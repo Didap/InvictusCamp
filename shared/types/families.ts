@@ -151,6 +151,8 @@ export interface FamilyProfileDto {
   cards: FamilyComposition
   /** The cards filled in: the composition never goes below them (an empty card goes with the «-»). */
   filledCards: FamilyComposition
+  /** The young people with a condition among the cards, in order: the form shows their names. */
+  guests: { id: string; firstName: string; filled: boolean }[]
   healthDataConsentAt: string | null
 }
 

@@ -142,7 +142,7 @@ async function confirmPlace() {
       />
     </div>
 
-    <SessionsAnswerModal
+    <SessionsAnswerScreen
       v-model:open="declineOpen"
       :title="item.kind === 'slot' ? `Rinunci a «${item.title}»?` : 'Esci dalla lista di riserva?'"
       :answers="['declined']"
@@ -159,6 +159,6 @@ async function confirmPlace() {
         }}
         <IcContactLine as="span" lead="Se cambi idea" />
       </template>
-    </SessionsAnswerModal>
+    </SessionsAnswerScreen>
   </article>
 </template>

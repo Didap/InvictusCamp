@@ -29,7 +29,7 @@ import { andList, plural } from '#shared/utils/format'
 import { copyOf, moveAt, newId, sameContent } from '#shared/utils/plain'
 import { focusFirstError } from '~/utils/errors'
 import { answerFields, emptyFields, fieldAnswers, type AnswerFields } from '~/utils/form-answers'
-import type { EditedQuestion } from './FormQuestionModal.vue'
+import type { EditedQuestion } from './FormQuestionScreen.vue'
 
 // The editor of a form the administration builds (docs/spec.md 3.8, 3.4). Changes stay on this page until Salva, which sends
 // the whole form with the revision it was loaded at: if someone saved in between, the server refuses (409).
@@ -312,22 +312,22 @@ function sectionItems(index: number): DropdownMenuItem[][] {
 
 // ─── Questions ─────────────────────────────────────────────────────────────────────────────────────
 
-const modalOpen = ref(false)
-/** Where the modal's question is, or goes when it is new. */
+const screenOpen = ref(false)
+/** Where the open question is, or goes when it is new. */
 const editing = ref<{ sectionIndex: number; index: number; question: FormQuestion | null; preset?: FormCondition }>({
   sectionIndex: 0,
   index: 0,
   question: null,
 })
-const modalSources = computed(() => questionSources(editing.value.sectionIndex, editing.value.index))
+const editingSources = computed(() => questionSources(editing.value.sectionIndex, editing.value.index))
 
 function editQuestion(sectionIndex: number, index: number) {
   editing.value = { sectionIndex, index, question: draft.value[sectionIndex]!.questions[index]! }
-  modalOpen.value = true
+  screenOpen.value = true
 }
 function newQuestion(sectionIndex: number, index: number, preset?: FormCondition) {
   editing.value = { sectionIndex, index, question: null, preset }
-  modalOpen.value = true
+  screenOpen.value = true
 }
 
 async function applyQuestion({ question, replaces, followUp }: EditedQuestion) {
@@ -344,7 +344,7 @@ async function applyQuestion({ question, replaces, followUp }: EditedQuestion) {
   }
   if (before) prune()
   if (!followUp) return
-  // The modal closes first: the same one opens again on the new question.
+  // The screen closes first: the same one opens again on the new question.
   await nextTick()
   addFollowUp(sectionIndex, index, { question: question.id, op: 'is', values: [followUp] })
 }
@@ -792,12 +792,12 @@ function tried() {
       </UForm>
     </div>
 
-    <FamiliesFormQuestionModal
-      v-model:open="modalOpen"
+    <FamiliesFormQuestionScreen
+      v-model:open="screenOpen"
       :form-key="form.key"
       :question="editing.question"
       :saved="editing.question ? savedOf(editing.question.id) : null"
-      :sources="modalSources"
+      :sources="editingSources"
       :preset="editing.preset"
       :reserved="isReserved(draft[editing.sectionIndex])"
       @submit="applyQuestion"

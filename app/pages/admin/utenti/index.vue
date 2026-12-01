@@ -317,6 +317,6 @@ const columns: TableColumn<UserListItem>[] = [
       </div>
     </template>
 
-    <UsersInviteModal v-model:open="inviteOpen" @invited="refresh" />
+    <UsersInviteScreen v-model:open="inviteOpen" @invited="refresh" />
   </IcPage>
 </template>

@@ -377,11 +377,7 @@ function answersId(): string {
 </script>
 
 <template>
-  <UModal
-    v-model:open="open"
-    :title="question ? 'Modifica la domanda' : 'Nuova domanda'"
-    :ui="{ content: 'sm:max-w-2xl', wrapper: 'pe-12', close: 'pointer-coarse:size-11 pointer-coarse:justify-center' }"
-  >
+  <IcScreen v-model:open="open" :values="state" :title="question ? 'Modifica la domanda' : 'Nuova domanda'">
     <template #body>
       <UForm
         :id="formId"
@@ -615,13 +611,7 @@ function answersId(): string {
           :description="requiredHelp"
         />
         <div class="ms-auto flex flex-wrap justify-end gap-2">
-          <UButton
-            color="neutral"
-            variant="outline"
-            label="Annulla"
-            class="pointer-coarse:min-h-11"
-            @click="open = false"
-          />
+          <IcScreenCancel />
           <UButton
             type="submit"
             :form="formId"
@@ -631,5 +621,5 @@ function answersId(): string {
         </div>
       </div>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

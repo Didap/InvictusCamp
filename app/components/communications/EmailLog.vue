@@ -6,7 +6,7 @@ import type { CommunicationOptions, EmailLogItem } from '#shared/types/communica
 import { formatDateTime, plural } from '#shared/utils/format'
 
 // The email log (docs/spec.md, 3.7): every email the platform sent, automatic or written, with its
-// status. Filters by type, status, recipient and session; each email opens in a slideover, with its
+// status. Filters by type, status, recipient and session; each email opens full screen, with its
 // content when it is not an access email.
 const props = withDefaults(
   defineProps<{
@@ -80,10 +80,10 @@ const sessionItems = computed(() => [
 ])
 
 const selected = ref<string | null>(null)
-const slideoverOpen = ref(false)
+const emailOpen = ref(false)
 function show(email: EmailLogItem) {
   selected.value = email.id
-  slideoverOpen.value = true
+  emailOpen.value = true
 }
 
 const columns: TableColumn<EmailLogItem>[] = [
@@ -230,6 +230,6 @@ const columns: TableColumn<EmailLogItem>[] = [
       <USkeleton v-for="n in 4" :key="n" class="h-14 w-full" />
     </div>
 
-    <CommunicationsEmailSlideover v-model:open="slideoverOpen" :email-id="selected" />
+    <CommunicationsEmailScreen v-model:open="emailOpen" :email-id="selected" />
   </div>
 </template>

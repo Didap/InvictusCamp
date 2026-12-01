@@ -52,7 +52,7 @@ export async function focusFirstError(event: FormErrorEvent) {
   // fields say what is wrong (a group of choices has no id to be found by).
   await new Promise(resolve => requestAnimationFrame(resolve))
   const wrong = [...document.querySelectorAll<HTMLElement>('form [aria-invalid="true"]')]
-  // With a dialog open, its form is the last one of the page.
+  // With a screen open, its form is the last one of the page.
   const form = wrong.at(-1)?.closest('form')
   const id = event.errors[0]?.id
   const field = wrong.find(item => item.closest('form') === form) ?? (id ? document.getElementById(id) : null)

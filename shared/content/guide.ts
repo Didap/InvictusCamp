@@ -292,9 +292,11 @@ export const GUIDES: Record<UserRole, Guide> = {
         'La settimana tipo dell’anno, blocco per blocco. Ogni sessione usa quella del suo anno, a meno che non abbia una copia sua.',
       '/admin/alloggi': 'I posti letto del camp: li inserisci una volta e li assegni in ogni sessione.',
       '/admin/famiglie':
-        'Tutte le famiglie con i loro dati, le schede e i documenti. Da qui modifichi anche i moduli che le famiglie compilano e il testo della liberatoria.',
+        'Tutte le famiglie con i loro dati, le schede e i documenti. Da qui modifichi anche il testo della liberatoria.',
       '/admin/staff': 'Le persone dello staff: candidature da valutare, schede, ruoli, valutazione e disponibilità.',
       '/admin/v-team': 'Come lo staff, per i volontari del v-team.',
+      '/admin/moduli':
+        'Le domande che compilano famiglie, staff e v-team, un modulo per ognuno: da qui le aggiungi, le togli e le cambi.',
       '/admin/formazione': 'Le formazioni che proponi a staff e v-team, e chi è interessato a ognuna.',
       '/admin/risorse':
         'PDF e link per staff, v-team e famiglie: scegli chi li vede, li assegni da firmare o da leggere e guardi chi li ha aperti.',
@@ -415,12 +417,12 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Come cambio la scheda personale di staff e v-team?',
         answer:
-          'Staff e v-team hanno due moduli diversi: da «Staff» o da «V-team» premi «Modulo della scheda», oppure da «Famiglie» apri «Moduli», dove stanno con gli altri. Aggiungi e riordini le domande, anche con condizioni, e sotto «Campi fissi» decidi per nascita, codice fiscale e residenza se sono obbligatori, facoltativi o da non chiedere. Le domande sulla salute stanno nell’ultima sezione, sempre facoltative e dietro il consenso; le altre risposte finiscono nel PDF della scheda da firmare.',
+          'Staff e v-team hanno due moduli diversi: li trovi in «Moduli» con quelli delle famiglie, oppure da «Staff» o da «V-team» con «Modulo della scheda». Aggiungi e riordini le domande, anche con condizioni, e sotto «Campi fissi» decidi per nascita, codice fiscale e residenza se sono obbligatori, facoltativi o da non chiedere. Le domande sulla salute stanno nell’ultima sezione, sempre facoltative e dietro il consenso; le altre risposte finiscono nel PDF della scheda da firmare.',
       },
       {
         question: 'Come cambio le domande che le famiglie compilano?',
         answer:
-          'Da «Famiglie» apri «Moduli» e scegli: dati della famiglia, una delle tre schede dei componenti (adulto, ragazzo o ragazza con patologie, ragazzo o ragazza senza patologie) o questionario di fine sessione. Ogni scheda ha le sue domande: cambiarne una non cambia le altre, e la famiglia sceglie quale compilare all’inizio. Aggiungi, togli e riordini domande e sezioni, cambi testi, opzioni e tipo di risposta, e nell’anteprima provi a rispondere come una famiglia. I dati sulla salute vanno solo nelle schede dei componenti, che chiedono il consenso.',
+          'Apri «Moduli» e scegli: dati della famiglia, una delle tre schede dei componenti (persona adulta, ragazzi/e con esigenze specifiche, fratelli/sorelle) o questionario di fine sessione. Ogni scheda ha le sue domande: cambiarne una non cambia le altre, e la famiglia sceglie quale compilare all’inizio. Aggiungi, togli e riordini domande e sezioni, cambi testi, opzioni e tipo di risposta, e nell’anteprima provi a rispondere come una famiglia. I dati sulla salute vanno solo nelle schede dei componenti, che chiedono il consenso.',
       },
       {
         question: 'Come spiego meglio le opzioni di una domanda?',

@@ -206,21 +206,17 @@ async function saveNotes() {
         </UForm>
       </IcSection>
 
-      <UModal
+      <IcScreen
         v-model:open="editOpen"
         title="Modifica i dati della famiglia"
         description="Per conto della famiglia: la modifica viene registrata. Email e nome del referente sono dell’account (Utenti)."
       >
         <template #body>
-          <FamiliesFamilyDataForm :family="family" @saved="onDataSaved">
-            <template #cancel>
-              <UButton label="Annulla" color="neutral" variant="outline" @click="editOpen = false" />
-            </template>
-          </FamiliesFamilyDataForm>
+          <FamiliesFamilyDataForm :family="family" @saved="onDataSaved" />
         </template>
-      </UModal>
+      </IcScreen>
 
-      <FamiliesAddToSessionModal
+      <FamiliesAddToSessionScreen
         v-model:open="addOpen"
         :family-id="family.id"
         :family-name="family.name"

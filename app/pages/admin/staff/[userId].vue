@@ -496,7 +496,7 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
             </div>
           </div>
         </IcSection>
-        <StaffLabelsModal v-model:open="labelsOpen" :team="team" @deleted="refresh" />
+        <StaffLabelsScreen v-model:open="labelsOpen" :team="team" @deleted="refresh" />
 
         <IcSection title="Contatti">
           <IcDataList :items="contacts" />
@@ -658,7 +658,7 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
       </div>
     </div>
 
-    <StaffOutcomeModal
+    <StaffOutcomeScreen
       v-if="person && person.outcome.template"
       v-model:open="outcomeOpen"
       :user-id="person.userId"

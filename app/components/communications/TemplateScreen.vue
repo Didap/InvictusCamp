@@ -40,11 +40,10 @@ async function onSubmit() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
     :title="template ? 'Modifica il modello' : 'Nuovo modello'"
     description="Il punto di partenza di un messaggio: prima di ogni invio oggetto e testo si possono cambiare."
-    :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
       <UForm :schema="messageTemplateSchema" :state="state" class="space-y-5" @submit="onSubmit">
@@ -63,10 +62,10 @@ async function onSubmit() {
           <UTextarea v-model="state.body" :rows="10" autoresize :maxrows="20" class="w-full" />
         </UFormField>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
+          <IcScreenCancel />
           <UButton type="submit" icon="i-lucide-save" label="Salva il modello" :loading="saving" />
         </div>
       </UForm>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

@@ -38,11 +38,7 @@ function state(form: FormListItem): string {
 </script>
 
 <template>
-  <IcPage
-    title="Moduli"
-    description="Domande, opzioni e condizioni di quello che compilano famiglie, staff e v-team."
-    back="/admin/famiglie"
-  >
+  <IcPage title="Moduli" description="Domande, opzioni e condizioni di quello che compilano famiglie, staff e v-team.">
     <UAlert
       v-if="error"
       color="error"
@@ -55,10 +51,7 @@ function state(form: FormListItem): string {
       <IcSection v-for="group in groups" :key="group.title" :title="group.title" :description="group.description">
         <ul class="divide-y divide-default rounded-lg border border-default bg-elevated">
           <li v-for="form in group.forms" :key="form.key">
-            <NuxtLink
-              :to="`/admin/famiglie/moduli/${form.key}`"
-              class="flex items-start gap-4 p-4 hover:bg-accented sm:p-5"
-            >
+            <NuxtLink :to="`/admin/moduli/${form.key}`" class="flex items-start gap-4 p-4 hover:bg-accented sm:p-5">
               <UIcon :name="FORMS[form.key].icon" class="mt-0.5 size-5 shrink-0 text-muted" aria-hidden="true" />
               <span class="min-w-0 flex-1">
                 <span class="block font-semibold text-highlighted">{{ FORMS[form.key].title }}</span>

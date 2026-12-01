@@ -68,8 +68,9 @@ async function onSubmit() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
+    :values="state"
     title="Invita una persona"
     description="Partirà 1 email con il link per scegliere la password. Il link vale 7 giorni."
   >
@@ -114,10 +115,10 @@ async function onSubmit() {
           :ui="{ legend: 'mb-2 text-sm font-semibold text-default', fieldset: 'gap-2' }"
         />
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
+          <IcScreenCancel />
           <UButton type="submit" icon="i-lucide-send" label="Invia l’invito" :loading="saving" />
         </div>
       </UForm>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

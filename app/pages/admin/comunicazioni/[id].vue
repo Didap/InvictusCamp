@@ -39,10 +39,10 @@ const writeFailed = computed(() =>
 )
 
 const selected = ref<string | null>(null)
-const slideoverOpen = ref(false)
+const emailOpen = ref(false)
 function show(recipient: CommunicationRecipient) {
   selected.value = recipient.emailId
-  slideoverOpen.value = true
+  emailOpen.value = true
 }
 
 const columns: TableColumn<CommunicationRecipient>[] = [
@@ -162,6 +162,6 @@ const columns: TableColumn<CommunicationRecipient>[] = [
       </IcSection>
     </template>
 
-    <CommunicationsEmailSlideover v-model:open="slideoverOpen" :email-id="selected" />
+    <CommunicationsEmailScreen v-model:open="emailOpen" :email-id="selected" />
   </IcPage>
 </template>

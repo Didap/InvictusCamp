@@ -11,7 +11,7 @@ import { formatDayRange, plural } from '#shared/utils/format'
 const props = defineProps<{
   documentId?: string
   userIds?: string[]
-  /** Who `userIds` are, for the sentence of the dialog. */
+  /** Who `userIds` are, for the sentence of the screen. */
   peopleLabel?: string
   sessionId?: string
 }>()
@@ -237,15 +237,15 @@ async function submit() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
+    :values="[state.documentId, state.userIds, state.sessionId, state.dueDate]"
     title="Assegna la risorsa"
     :description="
       userIds
         ? `Scegli la risorsa che ${fixedPeople ?? 'questa persona'} deve firmare o leggere.`
         : 'Scegli chi deve firmarla o leggerla. Ognuno riceve un’email con il link.'
     "
-    :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
       <form class="space-y-5" @submit.prevent="submit">
@@ -311,7 +311,7 @@ async function submit() {
         </p>
 
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
+          <IcScreenCancel />
           <UButton
             type="submit"
             icon="i-lucide-send"
@@ -326,5 +326,5 @@ async function submit() {
         </div>
       </form>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

@@ -207,7 +207,7 @@ async function remove(member: OwnFamilyMember) {
       />
     </IcSection>
 
-    <FamiliesMemberFormModal
+    <FamiliesMemberFormScreen
       v-if="data"
       v-model:open="formOpen"
       :member="editing"
@@ -217,7 +217,7 @@ async function remove(member: OwnFamilyMember) {
       @saved="refresh"
       @stale="refresh"
     />
-    <UModal
+    <IcScreen
       v-model:open="idOpen"
       :title="`${idDocument.label} di ${idMember ? title(idMember) : ''}`"
       description="Nel gestionale lo vedete solo voi e chi organizza il camp. Lo ritrovi nella pagina Documenti."
@@ -231,6 +231,6 @@ async function remove(member: OwnFamilyMember) {
           @uploaded="idUploaded"
         />
       </template>
-    </UModal>
+    </IcScreen>
   </IcPage>
 </template>

@@ -34,11 +34,7 @@ function onSubmit(event: FormSubmitEvent<ProgrammeDayNameValues>) {
 </script>
 
 <template>
-  <UModal
-    v-model:open="open"
-    :title="day ? 'Modifica il giorno' : 'Nuovo giorno'"
-    :ui="{ wrapper: 'pe-12', close: 'pointer-coarse:size-11 pointer-coarse:justify-center' }"
-  >
+  <IcScreen v-model:open="open" :title="day ? 'Modifica il giorno' : 'Nuovo giorno'">
     <template #body>
       <UForm
         :id="formId"
@@ -57,21 +53,13 @@ function onSubmit(event: FormSubmitEvent<ProgrammeDayNameValues>) {
       </UForm>
     </template>
     <template #footer>
-      <div class="flex w-full flex-wrap justify-end gap-2">
-        <UButton
-          color="neutral"
-          variant="outline"
-          label="Annulla"
-          class="pointer-coarse:min-h-11"
-          @click="open = false"
-        />
-        <UButton
-          type="submit"
-          :form="formId"
-          :label="day ? 'Applica' : 'Aggiungi il giorno'"
-          class="pointer-coarse:min-h-11"
-        />
-      </div>
+      <IcScreenCancel />
+      <UButton
+        type="submit"
+        :form="formId"
+        :label="day ? 'Applica' : 'Aggiungi il giorno'"
+        class="pointer-coarse:min-h-11"
+      />
     </template>
-  </UModal>
+  </IcScreen>
 </template>

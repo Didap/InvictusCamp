@@ -79,11 +79,11 @@ async function add() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
+    :values="count"
     :title="`Aggiungi persone ${OF_TEAM[team]}`"
     description="Qui trovi solo chi ha indicato la disponibilità per tutta la sessione. Scegli le persone e il ruolo che avranno: le aggiungi come convocazioni da inviare, nessuna email parte adesso."
-    :ui="{ content: 'sm:max-w-3xl' }"
   >
     <template #body>
       <UEmpty
@@ -130,23 +130,15 @@ async function add() {
     </template>
 
     <template #footer>
-      <div class="flex w-full flex-wrap items-center justify-end gap-2">
-        <UButton
-          class="pointer-coarse:min-h-11"
-          color="neutral"
-          variant="outline"
-          label="Annulla"
-          @click="open = false"
-        />
-        <UButton
-          class="pointer-coarse:min-h-11"
-          icon="i-lucide-user-plus"
-          :label="count === 1 ? 'Aggiungi una persona' : `Aggiungi ${count} persone`"
-          :disabled="!count"
-          :loading="saving"
-          @click="add"
-        />
-      </div>
+      <IcScreenCancel />
+      <UButton
+        class="pointer-coarse:min-h-11"
+        icon="i-lucide-user-plus"
+        :label="count === 1 ? 'Aggiungi una persona' : `Aggiungi ${count} persone`"
+        :disabled="!count"
+        :loading="saving"
+        @click="add"
+      />
     </template>
-  </UModal>
+  </IcScreen>
 </template>

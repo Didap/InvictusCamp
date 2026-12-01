@@ -1,7 +1,7 @@
 // The forms the administration builds, those of the families (docs/spec.md 3.8) and the personal sheet of each team
 // (3.4), with what the code needs of each: the starting form, the words of its fixed fields, the questions the code
 // reads, what conditions can read besides the questions. The administration's version is in `questionnaires`
-// (server/domain/questionnaires.ts), edited in /admin/famiglie/moduli, /admin/staff/modulo and /admin/v-team/modulo.
+// (server/domain/questionnaires.ts), edited in /admin/moduli, /admin/staff/modulo and /admin/v-team/modulo.
 import type { FamilyComposition } from '../schemas/families'
 import {
   isMemberForm,
@@ -350,12 +350,12 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
     ],
   },
   adults: memberForm('adults', {
-    title: 'Scheda adulto',
+    title: 'Scheda persona adulta',
     description: 'Le domande su ogni adulto della famiglia: allergie, alimentazione, informazioni utili.',
     icon: 'i-lucide-user-round',
   }),
   youngWithCondition: memberForm('youngWithCondition', {
-    title: 'Scheda ragazzo o ragazza (con patologie)',
+    title: 'Scheda ragazzi/e con esigenze specifiche (disabilità, patologie, disturbi del neurosviluppo ecc.)',
     description:
       'Le domande sui ragazzi e le ragazze con patologie o disabilità: salute, bisogni, allergie, informazioni utili.',
     icon: 'i-lucide-accessibility',
@@ -365,7 +365,7 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
     },
   }),
   youngWithoutCondition: memberForm('youngWithoutCondition', {
-    title: 'Scheda ragazzo o ragazza (senza patologie)',
+    title: 'Scheda fratelli/sorelle',
     description:
       'Le domande su fratelli, sorelle e altri ragazzi senza patologie o disabilità: allergie, alimentazione, informazioni utili.',
     icon: 'i-lucide-smile',

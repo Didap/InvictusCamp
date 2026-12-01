@@ -23,6 +23,7 @@ import {
   hasHealthData,
   healthChangedFields,
   isHealthDocument,
+  cardsWithin,
   COMPOSITION_GROUPS,
   compositionGroupOf,
   countCards,
@@ -141,12 +142,12 @@ export function familyFields(family: FamilyRow) {
 }
 
 /**
- * A card as the composition counts it (young people with a condition only with the consent), with its place
- * and whether the family has filled it in.
+ * A card as the composition counts it (young people with a condition only with the consent), with its place,
+ * its first name and whether the family has filled it in.
  */
-type CardRow = Pick<MemberRow, 'id' | 'kind' | 'hasDisability' | 'position'> & { filled: boolean }
+type CardRow = Pick<MemberRow, 'id' | 'kind' | 'hasDisability' | 'position' | 'firstName'> & { filled: boolean }
 
-/** The family's cards: only what counting them and placing a new one needs, no names, no health details. */
+/** The family's cards in order: only what the family data form needs of them, no health details. */
 function cardRows(db: DbOrTx, familyId: string): Promise<CardRow[]> {
   return db
     .select({
@@ -154,11 +155,13 @@ function cardRows(db: DbOrTx, familyId: string): Promise<CardRow[]> {
       kind: familyMembers.kind,
       hasDisability: familyMembers.hasDisability,
       position: familyMembers.position,
+      firstName: familyMembers.firstName,
       // Saved by the family: a card the form made (empty, or a name only) goes with the «-».
       filled: sql<boolean>`${familyMembers.filledAt} is not null`,
     })
     .from(familyMembers)
     .where(eq(familyMembers.familyId, familyId))
+    .orderBy(familyMembers.position, familyMembers.id)
 }
 
 /** Where a new card goes: after the others. */
@@ -191,6 +194,9 @@ export function toFamilyProfile(family: FamilyRow, rows: CardRow[]): FamilyProfi
     ...familyFields(family),
     cards: countCards(rows),
     filledCards: countCards(rows.filter(row => row.filled)),
+    guests: rows
+      .filter(isYoungWithCondition)
+      .map(({ id, firstName, filled }) => ({ id, firstName: firstName ?? '', filled })),
     healthDataConsentAt: iso(family.healthDataConsentAt),
   }
 }
@@ -312,16 +318,35 @@ export async function saveFamilyData(
       data: { missing: ['healthConsent'] },
     })
   }
-  const removed = emptyCardsBeyond(rows, composition)
-  const kept = rows.filter(card => !removed.includes(card))
-  // Every young person with a condition added now comes with a name, one per field of the form.
-  const newGuests = Math.max(0, composition.youngWithCondition - countCards(kept).youngWithCondition)
-  const guestNames = Array.from({ length: newGuests }, (_, i) => input.data.guestNames[i] ?? '')
-  if (guestNames.some(name => !name)) {
+  const kept = COMPOSITION_GROUPS.flatMap(({ key }) =>
+    cardsWithin(
+      rows.filter(row => compositionGroupOf(row) === key),
+      composition[key],
+    ),
+  )
+  const removed = rows.filter(card => !kept.includes(card))
+  // Every young person with a condition has a name, one per field of the form: on their card, or added now.
+  const corrected = new Map(input.data.guests.map(guest => [guest.id, guest.firstName]))
+  const guests = kept.filter(isYoungWithCondition)
+  const added = input.data.guests.filter(guest => !guest.id)
+  const missing = composition.youngWithCondition - guests.length
+  // The page has names of cards that are no longer there, or adds someone whose card is already there.
+  const known = new Set(rows.filter(isYoungWithCondition).map(card => card.id))
+  if (added.length > missing || input.data.guests.some(({ id }) => id && !known.has(id))) {
+    throw createError({
+      statusCode: 409,
+      message:
+        'Nel frattempo i ragazzi e le ragazze della tua famiglia sono cambiati: ricontrolla numero e nomi e salva di nuovo.',
+      data: { reason: 'guests_changed' },
+    })
+  }
+  const unnamed = guests.some(card => !card.firstName && !corrected.has(card.id))
+  if (unnamed || added.length < missing) {
     throw createError({
       statusCode: 400,
       message: 'Scrivi il nome di ogni ragazzo o ragazza con patologie o disabilità',
-      data: { missing: ['guestNames'] },
+      // Of a page that asks them all: a card it knew went away.
+      data: { reason: 'guests_changed', missing: ['guests'] },
     })
   }
   if (needsConsent) await setHealthConsent(db, { familyId: family.id, given: true, actor: input.actor })
@@ -350,8 +375,15 @@ export async function saveFamilyData(
     const fields = card.hasDisability ? ['hasDisability'] : []
     await auditHealth(db, input.actor, { id: card.id, familyId: family.id }, fields, 'member_removed')
   }
+  for (const { id } of guests) {
+    const firstName = corrected.get(id)
+    if (!firstName) continue
+    // A card with no name at all takes the family's surname too, as the new ones do.
+    const lastName = sql`coalesce(${familyMembers.lastName}, ${surnameOf(row!.name)})`
+    await db.update(familyMembers).set({ firstName, lastName }).where(eq(familyMembers.id, id))
+  }
   const created = await createCards(db, family.id, composition, countCards(kept), nextPosition(rows), {
-    firstNames: guestNames,
+    firstNames: added.map(guest => guest.firstName),
     lastName: surnameOf(row!.name),
   })
   for (const card of created) {
@@ -373,19 +405,6 @@ export async function saveFamilyData(
     cardsCreated: created.length,
     cardsRemoved: removed.length,
   }
-}
-
-/** The empty cards to remove so that no group has more cards than the composition: the last ones first. */
-function emptyCardsBeyond(rows: CardRow[], composition: FamilyComposition): CardRow[] {
-  return COMPOSITION_GROUPS.flatMap(group => {
-    const ofGroup = rows.filter(row => compositionGroupOf(row) === group.key)
-    const excess = ofGroup.length - composition[group.key]
-    if (excess <= 0) return []
-    return ofGroup
-      .filter(row => !row.filled)
-      .sort((a, b) => b.position - a.position)
-      .slice(0, excess)
-  })
 }
 
 /**

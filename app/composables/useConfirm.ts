@@ -12,9 +12,9 @@ export interface ConfirmOptions {
 /** Asks for confirmation in a modal; resolves true when the user confirms. Call it in setup. */
 export function useConfirm() {
   const overlay = useOverlay()
-  const modal = overlay.create(IcConfirmModal)
   return async (options: ConfirmOptions): Promise<boolean> => {
-    const instance = modal.open(options)
-    return Boolean(await instance.result)
+    // Made when it asks and gone after: every screen of a page can ask, and most never do.
+    const modal = overlay.create(IcConfirmModal, { destroyOnClose: true })
+    return Boolean(await modal.open(options).result)
   }
 }

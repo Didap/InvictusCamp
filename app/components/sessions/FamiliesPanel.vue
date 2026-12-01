@@ -357,7 +357,7 @@ async function remove(item: SessionFamilyItem) {
 
       <p class="sr-only" aria-live="polite">{{ announcement }}</p>
 
-      <SessionsAddFamiliesModal
+      <SessionsAddFamiliesScreen
         v-model:open="addOpen"
         :session-id="sessionId"
         :free="slots.free"
@@ -365,7 +365,7 @@ async function remove(item: SessionFamilyItem) {
         :initial-kind="addKind"
         @added="changed"
       />
-      <SessionsAnswerModal
+      <SessionsAnswerScreen
         v-model:open="answerOpen"
         :title="answering ? `La risposta di ${answering.familyName}` : 'La risposta'"
         description="Per una risposta arrivata per telefono o di persona. Non parte nessuna email."

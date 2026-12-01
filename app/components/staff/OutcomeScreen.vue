@@ -50,7 +50,7 @@ async function send() {
 </script>
 
 <template>
-  <UModal v-model:open="open" title="Comunica l’esito" :description="`Partirà 1 email a ${name} (${email}).`">
+  <IcScreen v-model:open="open" title="Comunica l’esito" :description="`Partirà 1 email a ${name} (${email}).`">
     <template #body>
       <UForm :id="formId" :schema="staffOutcomeSchema" :state="state" class="space-y-4" @submit="send">
         <UAlert
@@ -83,23 +83,15 @@ async function send() {
     </template>
 
     <template #footer>
-      <div class="flex w-full flex-wrap justify-end gap-2">
-        <UButton
-          class="pointer-coarse:min-h-11"
-          color="neutral"
-          variant="outline"
-          label="Annulla"
-          @click="open = false"
-        />
-        <UButton
-          class="pointer-coarse:min-h-11"
-          type="submit"
-          :form="formId"
-          icon="i-lucide-send"
-          label="Invia l’email"
-          :loading="sending"
-        />
-      </div>
+      <IcScreenCancel />
+      <UButton
+        class="pointer-coarse:min-h-11"
+        type="submit"
+        :form="formId"
+        icon="i-lucide-send"
+        label="Invia l’email"
+        :loading="sending"
+      />
     </template>
-  </UModal>
+  </IcScreen>
 </template>

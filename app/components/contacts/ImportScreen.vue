@@ -97,11 +97,11 @@ async function onImport() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
+    :values="[text, file, kind, groupIds, update]"
     title="Importa un elenco"
     description="Incolla le righe o scegli un file CSV: prima di salvare vedi cosa entra. Non parte nessuna email."
-    :ui="{ content: 'sm:max-w-3xl' }"
   >
     <template #body>
       <div class="space-y-5">
@@ -215,7 +215,7 @@ async function onImport() {
         </template>
 
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
+          <IcScreenCancel />
           <UButton
             icon="i-lucide-upload"
             :label="contacts.length ? `Importa ${plural(contacts.length, 'contatto', 'contatti')}` : 'Importa'"
@@ -226,5 +226,5 @@ async function onImport() {
         </div>
       </div>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

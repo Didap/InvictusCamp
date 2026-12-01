@@ -45,7 +45,7 @@ const familyData = (answers: FamilyDataInput['answers'] = ANSWERS): FamilyDataIn
   region: 'Puglia',
   phone: '',
   composition: { adults: 1, youngWithCondition: 0, youngWithoutCondition: 1 },
-  guestNames: [],
+  guests: [],
   healthConsent: false,
   answers,
 })

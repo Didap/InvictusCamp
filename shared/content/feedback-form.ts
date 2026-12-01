@@ -1,7 +1,7 @@
 // The starting form of the end-of-session questionnaire of the families (docs/spec.md 3.13), the same
 // questions as 2026 so that the years compare. The activities to vote come from the programme of the session
 // (its copy, fixed when the session closes); the rest is this, and the administration changes it from
-// /admin/famiglie/moduli/feedback (server/domain/questionnaires.ts). Answers are stored in
+// /admin/moduli/feedback (server/domain/questionnaires.ts). Answers are stored in
 // feedback_responses: the activities by label in `votes`, the rest by question id in `answers`.
 import type { FormScale, FormSection } from '../types/forms'
 

@@ -49,8 +49,9 @@ async function onSubmit() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
+    :values="state"
     :title="contact ? 'Modifica il contatto' : 'Aggiungi un contatto'"
     description="Resta nell’anagrafica: non parte nessuna email."
   >
@@ -74,10 +75,10 @@ async function onSubmit() {
           <ContactsGroupSelect v-model="state.groupIds" aria-label="Gruppi del contatto" />
         </UFormField>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
+          <IcScreenCancel />
           <UButton type="submit" icon="i-lucide-check" :label="contact ? 'Salva' : 'Aggiungi'" :loading="saving" />
         </div>
       </UForm>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

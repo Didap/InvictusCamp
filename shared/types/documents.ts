@@ -13,7 +13,7 @@ import type {
 } from '../utils/constants'
 import type { FileDto } from './api'
 
-/** A session as the documents area shows it (choices in the assign dialog, links). */
+/** A session as the documents area shows it (choices in the assign screen, links). */
 export interface DocumentSessionRef {
   id: string
   title: string
@@ -100,7 +100,7 @@ export interface AssignablePerson {
   familyName: string | null
 }
 
-/** GET /api/admin/documents/options: the choices of the upload and assign dialogs. */
+/** GET /api/admin/documents/options: the choices of the upload and assign screens. */
 export interface DocumentOptions {
   sessions: DocumentSessionRef[]
   people: AssignablePerson[]

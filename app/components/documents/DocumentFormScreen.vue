@@ -181,15 +181,15 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
+    :values="[state, format, sessionChoice, visibility, file]"
     :title="document ? 'Modifica la risorsa' : 'Aggiungi una risorsa'"
     :description="
       document
         ? `Cambia titolo, categoria, descrizione, sessione${isLink ? ' o indirizzo' : ''}.`
         : 'Un PDF o un link per staff, v-team e famiglie.'
     "
-    :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
       <UForm
@@ -274,7 +274,7 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
           <URadioGroup v-model="kind" :items="kindItems" variant="card" :disabled="locked" class="w-full" />
         </UFormField>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
+          <IcScreenCancel />
           <UButton
             type="submit"
             :loading="saving"
@@ -284,5 +284,5 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
         </div>
       </UForm>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

@@ -292,6 +292,6 @@ const columns: TableColumn<DocumentListItem>[] = [
       </template>
     </template>
 
-    <DocumentsDocumentFormModal v-model:open="uploadOpen" @saved="onCreated" />
+    <DocumentsDocumentFormScreen v-model:open="uploadOpen" @saved="onCreated" />
   </IcPage>
 </template>

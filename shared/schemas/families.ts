@@ -114,6 +114,13 @@ export function countCards(cards: { kind: MemberKind; hasDisability: boolean }[]
   return counts
 }
 
+/** The cards of a group (in order) left when the form says `count`: a lower number takes away the last ones not filled in. */
+export function cardsWithin<T extends { filled: boolean }>(cards: readonly T[], count: number): T[] {
+  const excess = cards.length - count
+  const removed = excess > 0 ? cards.filter(card => !card.filled).slice(-excess) : []
+  return cards.filter(card => !removed.includes(card))
+}
+
 /**
  * The fields of the family data form (/famiglia/profilo): phone and residence required, the composition,
  * and the consent to health data, needed when the family declares a young person with a condition.
@@ -123,10 +130,14 @@ export const familyDataFieldsSchema = familyProfileSchema.extend({
   ...requiredResidence,
   composition: familyCompositionSchema,
   /**
-   * The first names of the young people with a condition added by this save, in order: their cards are born
-   * with the name, so the others' relationship can name them from the start.
+   * The first names of young people with a condition: of those with a card (`id`), the ones the form corrects; of
+   * those added by this save all of them, in order. The added ones' cards are born with the name, so the others'
+   * relationship can name them from the start.
    */
-  guestNames: z.array(zText(100)).max(MAX_MEMBERS_OF_A_KIND).default([]),
+  guests: z
+    .array(z.object({ id: zUuid.optional(), firstName: zPersonName }))
+    .max(MAX_MEMBERS_OF_A_KIND)
+    .default([]),
   healthConsent: z.boolean().default(false),
 })
 
@@ -149,7 +160,7 @@ const usefulInfoShape = z.object({
 
 /**
  * The health answers of a card, where they are stored (MemberAnswerColumns): checked against the form of the
- * member cards by the domain, and by the modal with the same rules.
+ * member cards by the domain, and by the screen with the same rules.
  */
 export const memberHealthSchema = z.object({
   hasDisability: z.boolean(),

@@ -37,7 +37,9 @@ watch(
   { immediate: true },
 )
 watch(open, value => {
-  if (value) refresh()
+  if (!value) return
+  fresh.name = ''
+  refresh()
 })
 
 const busy = ref(false)
@@ -113,11 +115,12 @@ const usage = (item: { people: number; convocations?: number }) => holders(item)
 </script>
 
 <template>
-  <UModal
+  <!-- The names there are saved as soon as they are written. -->
+  <IcScreen
     v-model:open="open"
+    :values="fresh.name.trim()"
     title="Ruoli e valutazione"
     description="I ruoli li dai tu, e ogni squadra ha i suoi. La valutazione è la stessa per staff e v-team e la vedi solo tu. Un nome si salva quando esci dal campo."
-    :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
       <UTabs v-model="kind" :items="kindItems" :content="false" variant="link" class="mb-4 w-full" />
@@ -199,5 +202,5 @@ const usage = (item: { people: number; convocations?: number }) => holders(item)
         <UButton type="submit" icon="i-lucide-plus" label="Aggiungi" :disabled="!fresh.name.trim()" :loading="busy" />
       </form>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

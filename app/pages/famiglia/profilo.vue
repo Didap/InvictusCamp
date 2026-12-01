@@ -2,6 +2,7 @@
 import type { FormError } from '@nuxt/ui'
 import { familyContext, formText } from '#shared/content/forms'
 import {
+  cardsWithin,
   COMPOSITION_GROUPS,
   familyDataFieldsSchema,
   GUEST_MISSING_MESSAGE,
@@ -11,7 +12,7 @@ import {
 } from '#shared/schemas/families'
 import type { FamilyDataResult, FamilyProfileDto } from '#shared/types/families'
 import type { FormView } from '#shared/types/forms'
-import { residenceForm } from '#shared/schemas/common'
+import { residenceForm, zPersonName } from '#shared/schemas/common'
 import { questionsToAnswer } from '#shared/utils/forms'
 import { formatDateTime, plural, surnameOf } from '#shared/utils/format'
 import { QUESTION_UI } from '~/utils/form-answers'
@@ -22,11 +23,12 @@ import { focusFirstError } from '~/utils/errors'
 // composition never goes below the cards filled in (the inputs stop at them): that person leaves by
 // removing their card.
 const api = useApi()
-const [{ data: profile }, { data: form, error: formError, refresh: refreshForm }] = await Promise.all([
-  useApiFetch<FamilyProfileDto>('/api/family/profile'),
-  // The questions and the words as the administration set them (/admin/famiglie/moduli), with their revision.
-  useApiFetch<FormView>('/api/family/form'),
-])
+const [{ data: profile, refresh: refreshProfile }, { data: form, error: formError, refresh: refreshForm }] =
+  await Promise.all([
+    useApiFetch<FamilyProfileDto>('/api/family/profile'),
+    // The questions and the words as the administration set them (/admin/moduli), with their revision.
+    useApiFetch<FormView>('/api/family/form'),
+  ])
 const sections = computed(() => form.value?.sections ?? [])
 /** The words of a fixed field. */
 const words = (id: string) => formText('family', form.value?.texts, id)
@@ -48,8 +50,6 @@ const state = reactive({
   phone: '',
   ...residenceForm(null),
   composition: {} as Partial<FamilyComposition>,
-  /** The names of the young people with a condition added now, asked next to their number. */
-  guestNames: [] as string[],
   healthConsent: false,
 })
 
@@ -58,12 +58,37 @@ const guestsAtLeast = computed(() => guestsMin(profile.value?.formStatus ?? 'dra
 const minOf = (key: keyof FamilyComposition) =>
   Math.max(filledCards.value[key], key === 'youngWithCondition' ? guestsAtLeast.value : 0)
 
-/** The young people with a condition this save adds: the form asks their names now, their cards are born with them. */
-const newGuests = computed(() =>
-  Math.max(0, (state.composition.youngWithCondition ?? 0) - (profile.value?.cards.youngWithCondition ?? 0)),
-)
+const guestCount = computed(() => state.composition.youngWithCondition ?? 0)
+/**
+ * The young people with a condition, each asked the name: those with a card, without the ones a lower number takes
+ * away, and those this save adds, whose cards are born with it.
+ */
+const guests = computed(() => {
+  const kept = cardsWithin(profile.value?.guests ?? [], guestCount.value)
+  return Array.from({ length: Math.max(kept.length, guestCount.value) }, (_, i) => ({
+    key: kept[i]?.id ?? `new${i}`,
+    card: kept[i],
+  }))
+})
 const guestLabel = (i: number) =>
-  newGuests.value > 1 ? `${words('guestName').label} ${i + 1}` : words('guestName').label
+  guests.value.length > 1 ? `${words('guestName').label} ${i + 1}` : words('guestName').label
+/** The names as written, by the key of the row. */
+const guestNames = ref<Record<string, string>>({})
+function loadGuestNames() {
+  guestNames.value = Object.fromEntries((profile.value?.guests ?? []).map(card => [card.id, card.firstName]))
+}
+loadGuestNames()
+/** The rows whose name was written here. */
+const written = () => guests.value.filter(({ key, card }) => guestNames.value[key] !== card?.firstName)
+/** The names to send: of those with a card only the ones changed here, or an old one would undo a correction. */
+const guestsToSend = () => written().map(({ key, card }) => ({ id: card?.id, firstName: guestNames.value[key] }))
+/** The cards changed meanwhile: theirs are the rows, keeping the names written here. */
+async function reloadGuests() {
+  const names = Object.fromEntries(written().map(({ key }) => [key, guestNames.value[key]!]))
+  await refreshProfile()
+  loadGuestNames()
+  Object.assign(guestNames.value, names)
+}
 
 const { fields, typed, visible, load, answers, problems } = useFormAnswers({
   sections: () => sections.value,
@@ -110,17 +135,16 @@ function fieldHelp(field: (typeof COMPOSITION_GROUPS)[number]): string | undefin
 }
 
 /** Declaring a young person with a condition is health data: the consent comes with it, the first time. */
-const needsConsent = computed(
-  () => (state.composition.youngWithCondition ?? 0) > 0 && !profile.value?.healthDataConsentAt,
-)
+const needsConsent = computed(() => guestCount.value > 0 && !profile.value?.healthDataConsentAt)
 
 function validate(): FormError[] {
   const errors: FormError[] = problems()
-  if ((state.composition.youngWithCondition ?? 0) < guestsAtLeast.value) {
+  if (guestCount.value < guestsAtLeast.value) {
     errors.push({ name: 'composition.youngWithCondition', message: GUEST_MISSING_MESSAGE })
   }
-  for (let i = 0; i < newGuests.value; i++) {
-    if (!state.guestNames[i]?.trim()) errors.push({ name: `guestNames.${i}`, message: 'Scrivi il nome' })
+  for (const { key } of guests.value) {
+    const { error } = zPersonName.safeParse(guestNames.value[key] ?? '')
+    if (error) errors.push({ name: `guestNames.${key}`, message: error.issues[0]!.message })
   }
   if (needsConsent.value && !state.healthConsent) {
     errors.push({ name: 'healthConsent', message: 'Senza il consenso non puoi indicare questi ragazzi e ragazze' })
@@ -138,13 +162,13 @@ async function save() {
       method: 'PUT',
       body: {
         ...state,
-        guestNames: state.guestNames.slice(0, newGuests.value),
+        guests: guestsToSend(),
         answers: answers(),
         formRevision: form.value?.revision,
       },
     })
     profile.value = result.profile
-    state.guestNames = []
+    loadGuestNames()
     state.healthConsent = false
     const title = firstTime ? 'Dati confermati' : 'Dati salvati'
     const removed = result.cardsRemoved
@@ -159,7 +183,9 @@ async function save() {
     } else notifySuccess(title, removed || (firstTime ? undefined : 'Vediamo già i dati nuovi.'))
   } catch (error) {
     notifyError(error, 'Dati non salvati')
-    if (apiErrorData(error)?.reason === 'form_changed') await reloadQuestions()
+    const reason = apiErrorData(error)?.reason
+    if (reason === 'form_changed') await reloadQuestions()
+    if (reason === 'guests_changed') await reloadGuests()
   } finally {
     saving.value = false
   }
@@ -258,17 +284,17 @@ async function save() {
               />
             </UFormField>
             <div
-              v-if="field.key === 'youngWithCondition' && newGuests"
+              v-if="field.key === 'youngWithCondition' && guests.length"
               class="grid gap-4 border-s-2 border-default ps-4 sm:grid-cols-2"
             >
               <UFormField
-                v-for="(_, i) in newGuests"
-                :key="i"
+                v-for="({ key }, i) in guests"
+                :key="key"
                 :label="guestLabel(i)"
-                :name="`guestNames.${i}`"
+                :name="`guestNames.${key}`"
                 required
               >
-                <UInput v-model="state.guestNames[i]" autocomplete="off" class="w-full" />
+                <UInput v-model="guestNames[key]" autocomplete="off" class="w-full" />
               </UFormField>
             </div>
           </template>

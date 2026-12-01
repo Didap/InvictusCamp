@@ -1,6 +1,6 @@
 // The questions of the family data (/famiglia/profilo), after the residence and the composition of the
 // family, which have columns of their own (families, family_members). The administration changes them from
-// /admin/famiglie/moduli/family (table `questionnaires`, server/domain/questionnaires.ts): what is here is only
+// /admin/moduli/family (table `questionnaires`, server/domain/questionnaires.ts): what is here is only
 // the starting form, used until the first save there. Answers are stored in families.form_answers by
 // question id, a choice as the id of its option: here the id is the first label the option had.
 import type { FormOption, FormQuestion, FormSection } from '../types/forms'

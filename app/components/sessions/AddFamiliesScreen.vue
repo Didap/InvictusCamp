@@ -121,11 +121,11 @@ async function submit() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
+    :values="selected"
     title="Aggiungi famiglie"
     description="Cerca le famiglie e scegli come aggiungerle alla sessione."
-    :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
       <div class="space-y-6">
@@ -155,7 +155,7 @@ async function submit() {
                 : 'Tutte le famiglie con un account attivo sono già nella sessione.'
             }}
           </p>
-          <div v-else class="max-h-80 overflow-y-auto rounded-lg border border-default p-3">
+          <div v-else class="rounded-lg border border-default p-3">
             <UCheckboxGroup v-model="selected" :items="items" legend="Famiglie" :ui="{ fieldset: 'gap-y-3' }" />
           </div>
         </div>
@@ -170,7 +170,7 @@ async function submit() {
           <template v-else>{{ plural(selected.length, 'famiglia scelta', 'famiglie scelte') }}</template>
         </p>
         <div class="flex flex-wrap justify-end gap-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
+          <IcScreenCancel />
           <UButton
             :label="selected.length ? `Aggiungi ${plural(selected.length, 'famiglia', 'famiglie')}` : 'Aggiungi'"
             :disabled="!selected.length || tooMany"
@@ -180,5 +180,5 @@ async function submit() {
         </div>
       </div>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

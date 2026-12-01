@@ -418,7 +418,7 @@ const description = computed(() =>
       </IcSection>
     </template>
 
-    <StaffAddStaffModal
+    <StaffAddStaffScreen
       v-if="data"
       v-model:open="addOpen"
       :session-id="sessionId"
@@ -426,7 +426,7 @@ const description = computed(() =>
       :available="data.available"
       @added="afterChange"
     />
-    <StaffSendConvocationsModal
+    <StaffSendConvocationsScreen
       :team="team"
       v-if="session"
       v-model:open="sendOpen"

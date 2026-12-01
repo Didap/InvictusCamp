@@ -18,7 +18,7 @@ const yearItems = computed(() => (years.value ?? []).map(y => ({ label: String(y
   <IcPage title="Feedback" description="Cosa hanno detto le famiglie alla fine della loro sessione.">
     <template #actions>
       <UButton
-        to="/admin/famiglie/moduli/feedback"
+        to="/admin/moduli/feedback"
         icon="i-lucide-clipboard-pen"
         color="neutral"
         variant="outline"

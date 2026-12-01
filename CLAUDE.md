@@ -42,7 +42,7 @@ Every check prints a few lines and exits with a code: read the outcome, not logs
 app/
   pages/          public auth pages, account, admin/*, famiglia/*, staff/*, firma/[id]
   layouts/        default (dashboard shell), auth (public pages)
-  components/ic/  shared building blocks <Ic...>: Page, Section, StatusBadge, StatCard, DataList,
+  components/ic/  shared building blocks <Ic...>: Page, Screen, Section, StatusBadge, StatCard, DataList,
                   CalendarMonth, FileUpload, FileLink, PdfViewer, PasswordInput, EmailSent, Logo, ConfirmModal
   components/<area>/   sessions, staff, families, documents, communications, dashboard, users, programme, lodgings, feedback,
                        groups

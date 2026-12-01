@@ -84,11 +84,11 @@ async function send() {
 </script>
 
 <template>
-  <UModal
+  <IcScreen
     v-model:open="open"
+    :values="draft"
     :title="`Invia a mano «${email.label}»`"
     description="Parte adesso, con il testo salvato, anche se l’email è spenta."
-    :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
       <div class="space-y-5">
@@ -106,7 +106,7 @@ async function send() {
           <p v-else class="text-muted">Conto i destinatari…</p>
         </div>
         <div class="flex flex-wrap justify-end gap-2">
-          <UButton color="neutral" variant="outline" label="Annulla" @click="open = false" />
+          <IcScreenCancel />
           <UButton
             icon="i-lucide-send"
             :label="summary?.count ? `Invia a ${plural(summary.count, 'persona', 'persone')}` : 'Invia'"
@@ -117,5 +117,5 @@ async function send() {
         </div>
       </div>
     </template>
-  </UModal>
+  </IcScreen>
 </template>

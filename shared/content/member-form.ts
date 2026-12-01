@@ -1,7 +1,7 @@
 // The starting forms of the members' cards (/famiglia/membri), behind the consent to health data (docs/spec.md,
 // 3.8), one per group: «Informazioni utili» in all three (allergies, diet, notes: the canteen reads them) and, for
 // the young person with a condition, the details as multiple choices, with the food selectivity as a text. The
-// administration changes each from /admin/famiglie/moduli (server/domain/questionnaires.ts). Values are
+// administration changes each from /admin/moduli (server/domain/questionnaires.ts). Values are
 // stored by key: a label can change, a key cannot. The lists of allergies and diets are also the staff's.
 import type { DisabilityInfo, UsefulInfo } from '../types/domain'
 import type { FormAnswers, FormOption, FormSection, MemberFormKey } from '../types/forms'

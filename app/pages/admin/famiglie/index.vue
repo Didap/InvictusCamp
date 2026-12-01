@@ -167,15 +167,6 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
   <IcPage title="Famiglie" width="wide">
     <template #actions>
       <UButton
-        to="/admin/famiglie/moduli"
-        icon="i-lucide-clipboard-pen"
-        color="neutral"
-        variant="outline"
-        aria-label="Moduli: modifica quelli di famiglie, staff e v-team"
-      >
-        <span class="hidden sm:inline">Moduli</span>
-      </UButton>
-      <UButton
         to="/admin/famiglie/liberatoria"
         icon="i-lucide-file-pen-line"
         color="neutral"

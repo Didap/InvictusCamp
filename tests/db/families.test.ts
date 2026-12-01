@@ -63,7 +63,7 @@ const familyData = (values: Partial<FamilyDataInput> = {}): FamilyDataInput => (
   region: 'Puglia',
   phone: '',
   composition: { adults: 1, youngWithCondition: 0, youngWithoutCondition: 1 },
-  guestNames: [],
+  guests: [],
   healthConsent: false,
   answers: ANSWERS,
   ...values,
@@ -468,14 +468,14 @@ describe('family data', () => {
     // The young person with a condition comes with a name: without it, nothing is saved.
     await expect(
       saveFamilyData(db, { familyId: family.id, data: { ...data, healthConsent: true }, actor }),
-    ).rejects.toMatchObject({ statusCode: 400, data: { missing: ['guestNames'] } })
+    ).rejects.toMatchObject({ statusCode: 400, data: { missing: ['guests'] } })
     // Refused before anything is written: no consent recorded either.
     const [refused] = await db.select().from(t.families).where(eq(t.families.id, family.id))
     expect(refused!.healthDataConsentAt).toBeNull()
 
     const saved = await saveFamilyData(db, {
       familyId: family.id,
-      data: { ...data, healthConsent: true, guestNames: ['Matteo'] },
+      data: { ...data, healthConsent: true, guests: [{ firstName: 'Matteo' }] },
       actor,
     })
     expect(saved.cardsCreated).toBe(1)
@@ -491,6 +491,50 @@ describe('family data', () => {
     expect(await auditRows('family.health_consent')).toHaveLength(1)
     expect(await auditRows('member.health_update')).toHaveLength(1)
 
+    // The form shows the names already on the cards, and corrects them; none can be left empty.
+    const { guests } = await familyProfile(db, saved.family)
+    expect(guests).toEqual([{ id: card.id, firstName: 'Matteo', filled: false }])
+    const two = { adults: 1, youngWithCondition: 2, youngWithoutCondition: 0 }
+    await expect(
+      saveFamilyData(db, {
+        familyId: family.id,
+        data: { ...data, composition: two, guests: [] },
+        actor,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, data: { missing: ['guests'] } })
+    const renamed = await saveFamilyData(db, {
+      familyId: family.id,
+      data: { ...data, composition: two, guests: [{ id: card.id, firstName: 'Mattia' }, { firstName: 'Sara' }] },
+      actor,
+    })
+    expect((await familyProfile(db, renamed.family)).guests.map(guest => guest.firstName)).toEqual(['Mattia', 'Sara'])
+    // A card of before names were asked has none: the form asks it too.
+    await db.update(t.familyMembers).set({ firstName: null, lastName: null }).where(eq(t.familyMembers.id, card.id))
+    await expect(
+      saveFamilyData(db, { familyId: family.id, data: { ...data, composition: two }, actor }),
+    ).rejects.toMatchObject({ statusCode: 400, data: { missing: ['guests'] } })
+    await saveFamilyData(db, {
+      familyId: family.id,
+      data: { ...data, composition: two, guests: [{ id: card.id, firstName: 'Mattia' }] },
+      actor,
+    })
+    const [named] = await db.select().from(t.familyMembers).where(eq(t.familyMembers.id, card.id))
+    expect(named).toMatchObject({ firstName: 'Mattia', lastName: 'Prova' })
+    // A page left open: it adds someone whose card came meanwhile, or names a card that went away.
+    for (const guests of [[{ firstName: 'Luca' }], [{ id: crypto.randomUUID(), firstName: 'Luca' }]]) {
+      await expect(
+        saveFamilyData(db, { familyId: family.id, data: { ...data, composition: two, guests }, actor }),
+      ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'guests_changed' } })
+    }
+    // The last one leaves, and an id that is not among the cards left changes nobody.
+    const sara = renamed.cards.find(row => row.firstName === 'Sara')!
+    const back = await saveFamilyData(db, {
+      familyId: family.id,
+      data: { ...data, guests: [{ id: sara.id, firstName: 'Nessuno' }] },
+      actor,
+    })
+    expect((await familyProfile(db, back.family)).guests.map(guest => guest.firstName)).toEqual(['Mattia'])
+
     // A card with only the name the form asked is still the form's: the «-» takes it away, then it comes back.
     const fewer = await saveFamilyData(db, {
       familyId: family.id,
@@ -498,7 +542,7 @@ describe('family data', () => {
       actor,
     })
     expect(fewer.cardsRemoved).toBe(1)
-    await saveFamilyData(db, { familyId: family.id, data: { ...data, guestNames: ['Matteo'] }, actor })
+    await saveFamilyData(db, { familyId: family.id, data: { ...data, guests: [{ firstName: 'Matteo' }] }, actor })
 
     // Withdrawing the consent deletes the health data: the card stays, without the condition.
     await setHealthConsent(db, { familyId: family.id, given: false, actor })
