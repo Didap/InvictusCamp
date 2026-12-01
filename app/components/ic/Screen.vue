@@ -1,11 +1,16 @@
 <script setup lang="ts">
+import type { ScreenContext } from '~/composables/useScreen'
+
 // A form or a detail over the whole window, opened from a page (DESIGN.md, 5): never a popup. «Indietro», Esc
 // and the back button of the browser or the phone ($screens) return to the page as it was, asking first when
 // something is not saved.
 const props = defineProps<{
   title: string
   description?: string
-  /** What is filled in: leaving asks when it is not as it was when the screen opened. Left out: when something was typed. */
+  /**
+   * What is filled in: leaving asks when it is not as it was when the screen opened. A form inside may say it
+   * instead (useScreen). With neither, it asks when something was typed.
+   */
   values?: unknown
 }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -16,10 +21,13 @@ const slots = defineSlots<{
 }>()
 
 const typed = ref(false)
+/** The values of the form inside, while it is there. */
+const filled = shallowRef<() => unknown>()
+const values = () => (filled.value ? filled.value() : props.values)
 /** An emptied field is as one never filled in. */
-const snapshot = () => JSON.stringify(props.values, (_, value) => (value === '' || value === null ? undefined : value))
+const snapshot = () => JSON.stringify(values(), (_, value) => (value === '' || value === null ? undefined : value))
 const opened = ref<string>()
-const dirty = computed(() => open.value && (props.values === undefined ? typed.value : snapshot() !== opened.value))
+const dirty = computed(() => open.value && (values() === undefined ? typed.value : snapshot() !== opened.value))
 const canLeave = useLeaveGuard(dirty)
 
 async function back() {
@@ -27,7 +35,15 @@ async function back() {
   if (!dirty.value && document.activeElement instanceof HTMLElement) document.activeElement.blur()
   if (await canLeave()) open.value = false
 }
-provide('ic-screen-back', back)
+/** The form comes after the screen opened: what it starts with is how the screen opened. */
+function fills(form: () => unknown) {
+  filled.value = form
+  opened.value = snapshot()
+  onScopeDispose(() => {
+    filled.value = undefined
+  })
+}
+provide<ScreenContext>('ic-screen', { back, fills })
 
 const { $screens } = useNuxtApp()
 watch(
