@@ -1,7 +1,7 @@
 // The formatted text of a message (docs/spec.md, 3.7): what is kept, its words, its fields, its text version.
 import { describe, expect, it } from 'vitest'
 import { communicationSchema, messageTemplateSchema } from '#shared/schemas/communications'
-import { fillMessageBody, messageFieldValues } from '#shared/utils/message-fields'
+import { fillMessageNodes, messageFieldValues, type MessageFieldValues } from '#shared/utils/message-fields'
 import {
   cleanRichText,
   linkAddresses,
@@ -11,11 +11,11 @@ import {
   richTextHtml,
   richTextPlain,
   safeHref,
-  splitLinks,
 } from '#shared/utils/rich-text'
 import { communicationEmail, messageContent } from '../../server/emails/communications'
 
 const ctx = { appUrl: 'http://localhost:3080' }
+const fill = (html: string, values: MessageFieldValues) => richTextHtml(fillMessageNodes(parseRichText(html), values))
 
 describe('what is kept', () => {
   it('the editor’s HTML stays as it is', () => {
@@ -110,14 +110,11 @@ describe('links', () => {
   })
 
   it('addresses written in the text are found, without the punctuation around them', () => {
-    expect(splitLinks('Vai su https://x.it/a?b=1, o (www.y.it).')).toEqual([
-      { text: 'Vai su ' },
-      { text: 'https://x.it/a?b=1', href: 'https://x.it/a?b=1' },
-      { text: ', o (' },
-      { text: 'www.y.it', href: 'https://www.y.it' },
-      { text: ').' },
-    ])
-    expect(splitLinks('https://x.it/{nome}.').map(part => part.text)).toEqual(['https://x.it/{nome}', '.'])
+    const linked = (text: string) => richTextHtml(linkAddresses([{ text }]))
+    expect(linked('Vai su https://x.it/a?b=1, o (www.y.it).')).toBe(
+      'Vai su <a href="https://x.it/a?b=1">https://x.it/a?b=1</a>, o (<a href="https://www.y.it">www.y.it</a>).',
+    )
+    expect(linked('https://x.it/{nome}.')).toBe('<a href="https://x.it/{nome}">https://x.it/{nome}</a>.')
   })
 })
 
@@ -146,14 +143,14 @@ describe('words and fields', () => {
 
   it('a field keeps its format, also half of it, and what it writes is never HTML', () => {
     const values = messageFieldValues('<b>Anna</b> & co', null)
-    expect(fillMessageBody('<p>Ciao <strong>{no</strong>me}, sei {sessione}</p>', values)).toBe(
+    expect(fill('<p>Ciao <strong>{no</strong>me}, sei {sessione}</p>', values)).toBe(
       '<p>Ciao <strong>&lt;b&gt;Anna&lt;/b&gt; &amp; co</strong>, sei {sessione}</p>',
     )
   })
 
   it('without the name, also when it is in bold or starts the line', () => {
     const values = messageFieldValues('', null)
-    expect(fillMessageBody('<p>Ciao <strong>{nome}</strong>,<br><em>{nome}</em>, ti aspettiamo</p>', values)).toBe(
+    expect(fill('<p>Ciao <strong>{nome}</strong>,<br><em>{nome}</em>, ti aspettiamo</p>', values)).toBe(
       '<p>Ciao,<br>Ti aspettiamo</p>',
     )
   })
@@ -195,7 +192,7 @@ describe('the email', () => {
   it('has the HTML with its own styles, the addresses written in it as links, nothing unsafe', () => {
     const email = communicationEmail(ctx, {
       to: 'a@b.it',
-      content: messageContent('Ciao', `${body}<p><script>x</script><img src=x onerror=y>&lt;b&gt;</p>`),
+      content: messageContent('Ciao', `${body}<p><script>x</script><img src=x onerror=y>&lt;b&gt;</p>`, {}),
     })
     expect(email.html).toContain('<strong>Anna</strong>')
     expect(email.html).toMatch(/<a href="https:\/\/www\.x\.it" style="[^"]+">www\.x\.it<\/a>/)

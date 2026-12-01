@@ -4,7 +4,7 @@ import { LOCALE } from './constants'
 import type { DayRange } from './dates'
 import { formatDayRange } from './format'
 import { applyEdits, FIELD, textFields, type TextEdit } from './plain-text'
-import { editNodes, parseRichText, richTextHtml, type RichNode } from './rich-text'
+import { editNodes, type RichNode } from './rich-text'
 
 /** {nome}: the first name of the recipient; {sessione} and {date}: the title and the days of the session. */
 export const MESSAGE_FIELDS = ['nome', 'sessione', 'date'] as const
@@ -38,22 +38,19 @@ export function messageFieldValues(
  */
 function fieldEdits(text: string, values: MessageFieldValues): TextEdit[] {
   const edits: TextEdit[] = []
-  for (const match of text.matchAll(FIELD)) {
-    const name = match[1]!
-    const value = fields.isField(name) ? values[name] : undefined
-    if (value === undefined) continue
-    const end = match.index + match[0].length
-    if (value) {
-      edits.push({ start: match.index, end, text: value })
+  for (const edit of fields.edits(text, values)) {
+    if (edit.text) {
+      edits.push(edit)
       continue
     }
-    const before = text.slice(edits.at(-1)?.end ?? 0, match.index)
-    if (match.index > 0 && text[match.index - 1] !== '\n') {
-      edits.push({ start: match.index - /[ \t]*$/.exec(before)![0].length, end, text: '' })
+    const { start, end } = edit
+    const before = text.slice(edits.at(-1)?.end ?? 0, start)
+    if (start > 0 && text[start - 1] !== '\n') {
+      edits.push({ start: start - /[ \t]*$/.exec(before)![0].length, end, text: '' })
       continue
     }
     const next = end + /^(?:[,:;.!][ \t]*|[ \t]+)?/.exec(text.slice(end))![0].length
-    edits.push({ start: match.index, end: next, text: '' })
+    edits.push({ start, end: next, text: '' })
     const [letter] = /^\p{Ll}/u.exec(text.slice(next)) ?? []
     if (letter) edits.push({ start: next, end: next + letter.length, text: letter.toLocaleUpperCase(LOCALE) })
   }
@@ -68,11 +65,6 @@ export function fillMessageFields(text: string, values: MessageFieldValues): str
 /** Writes the values in a formatted text, the body (shared/utils/rich-text.ts), in place. */
 export function fillMessageNodes(nodes: RichNode[], values: MessageFieldValues): RichNode[] {
   return editNodes(nodes, line => fieldEdits(line, values))
-}
-
-/** The same from HTML to HTML. */
-export function fillMessageBody(html: string, values: MessageFieldValues): string {
-  return richTextHtml(fillMessageNodes(parseRichText(html), values))
 }
 
 /**

@@ -170,6 +170,9 @@ export type PersonalDocumentCategory = (typeof PERSONAL_DOCUMENT_CATEGORIES)[num
 export const FILE_PURPOSES = ['personal_document', 'cv', 'document', 'signed_copy'] as const
 export type FilePurpose = (typeof FILE_PURPOSES)[number]
 
+/** The longest body of an automatic email, and of the outcome of a candidacy proposed from one: of its HTML. */
+export const EMAIL_BODY_MAX = 20_000
+
 export const EMAIL_STATUSES = ['sent', 'failed', 'simulated', 'queued', 'sending', 'withdrawn', 'disabled'] as const
 export type EmailStatus = (typeof EMAIL_STATUSES)[number]
 

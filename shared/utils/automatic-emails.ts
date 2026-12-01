@@ -2,7 +2,7 @@
 // receives it, the fields it fills and its starting texts. The administration can change the texts and
 // switch an email off; server/emails/automatic.ts renders them, deliver() honours the switch.
 // Copy rules (DESIGN.md, Voice): plain Italian, short sentences, the "tu" form, no em dashes.
-import { GUEST_AGE, type ParticipationKind, type ParticipationStatus } from './constants'
+import { EMAIL_BODY_MAX, GUEST_AGE, type ParticipationKind, type ParticipationStatus } from './constants'
 import { FIELD, textFields } from './plain-text'
 import { editNodes, type RichNode } from './rich-text'
 
@@ -46,7 +46,7 @@ export const EMAIL_TEXT_LIMITS: Record<keyof EmailTexts, number> = {
   title: 200,
   greeting: 200,
   // Of the HTML. The outcome a candidate receives (staffOutcomeSchema) has the limit of the body it is proposed from.
-  body: 20_000,
+  body: EMAIL_BODY_MAX,
   actionLabel: 60,
   after: 10_000,
   footnote: 1000,
@@ -594,20 +594,22 @@ export function emailFieldsHelp(key: AutomaticEmailKey): string {
     : `Si compilano da soli per ogni destinatario ${fields.map(field => `{${field}}`).join(', ')}.`
 }
 
+const fieldsOf = (key: AutomaticEmailKey) => textFields(AUTOMATIC_EMAILS[key].fields)
+
 /** Writes the values of the email's fields in; anything else in braces stays as written. */
 export function fillEmailFields(key: AutomaticEmailKey, text: string, values: EmailFieldValues): string {
-  return textFields(AUTOMATIC_EMAILS[key].fields).fill(text, values)
+  return fieldsOf(key).fill(text, values)
 }
 
 /** The same in a formatted text, in place. */
 export function fillEmailNodes(key: AutomaticEmailKey, nodes: RichNode[], values: EmailFieldValues): RichNode[] {
-  const fields = textFields(AUTOMATIC_EMAILS[key].fields)
+  const fields = fieldsOf(key)
   return editNodes(nodes, line => fields.edits(line, values))
 }
 
 /** The first field in braces the email cannot fill ("{cognome}", or {sessione} in a document email), or null. */
 export function emailFieldIssue(key: AutomaticEmailKey, text: string): string | null {
-  const fields = textFields(AUTOMATIC_EMAILS[key].fields)
+  const fields = fieldsOf(key)
   for (const [field, name] of text.matchAll(FIELD)) {
     if (!fields.isField(name!)) return fields.unknown(field)
   }

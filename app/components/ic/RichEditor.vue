@@ -13,16 +13,13 @@ withDefaults(defineProps<{ label: string; fields?: readonly string[]; short?: bo
 // What the editor holds may differ from what is kept (a blank line it adds at the end, to write on): the model
 // changes only when what is kept does, so a click is not a change.
 const html = ref(model.value)
-let kept = model.value
-watch(html, value => {
-  kept = cleanRichText(value)
-  model.value = kept
+const kept = computed(() => cleanRichText(html.value))
+watch(kept, value => {
+  model.value = value
 })
 // Changed from outside: a template, the starting text.
 watch(model, value => {
-  if (value === kept) return
-  kept = value
-  html.value = value
+  if (value !== kept.value) html.value = value
 })
 
 // The field around it checks the text when it is left, and again at every change once it has an error.

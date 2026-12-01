@@ -28,13 +28,12 @@ import {
 import { TEAM_SLUG } from '#shared/utils/routes'
 import { plural } from '#shared/utils/format'
 import {
-  fillMessageBody,
   fillMessageFields,
   MESSAGE_FIELDS,
   MESSAGE_FIELDS_HELP,
   messageFieldValues,
 } from '#shared/utils/message-fields'
-import { richTextContent } from '#shared/utils/rich-text'
+import { richTextChecked, richTextContent } from '#shared/utils/rich-text'
 
 // The composer (docs/spec.md, 3.7): audience, live count of the recipients, subject and formatted
 // text, the email previewed by the real template, confirmation with the number of emails, send.
@@ -170,30 +169,25 @@ watchDebounced(() => JSON.stringify(state.audience), refreshSummary, { debounce:
 const chosenSession = computed(
   () => options.value?.sessions.find(session => session.id === audienceSessionId(state.audience)) ?? null,
 )
-/** Subject and body as one recipient receives them: {nome}, {sessione}, {date} written in. */
-function filledFor(firstName: string | undefined) {
-  const values = messageFieldValues(firstName, chosenSession.value)
-  return { subject: fillMessageFields(state.subject, values), body: fillMessageBody(state.body, values) }
-}
-
 const firstRecipient = computed(() => summary.value?.recipients[0])
-const previewText = computed(() => filledFor(firstRecipient.value?.firstName))
+/** What {nome}, {sessione} and {date} become for the first recipient. */
+const fieldValues = computed(() => messageFieldValues(firstRecipient.value?.firstName, chosenSession.value))
 /** Contacts without a name, when the message uses it: their email goes without. */
 const unnamed = computed(() =>
-  `${state.subject} ${richTextContent(state.body)}`.includes('{nome}')
+  `${state.subject} ${richTextChecked(state.body)}`.includes('{nome}')
     ? (summary.value?.recipients.filter(person => !person.firstName).length ?? 0)
     : 0,
 )
 const preview = ref<EmailPreview | null>(null)
 let previewRequest = 0
 watchDebounced(
-  [() => previewText.value.subject, () => previewText.value.body, mailing] as const,
-  async ([subject, body, toContacts]) => {
+  [() => state.subject, () => state.body, fieldValues, mailing] as const,
+  async ([subject, body, values, toContacts]) => {
     const request = ++previewRequest
     try {
       const result = await api<EmailPreview>('/api/admin/communications/preview', {
         method: 'POST',
-        body: { subject: subject.slice(0, 200), body, mailing: toContacts },
+        body: { subject: subject.slice(0, 200), body, values, mailing: toContacts },
       })
       if (request === previewRequest) preview.value = result
     } catch {
@@ -238,7 +232,7 @@ async function send() {
         : ''
     const ok = await confirm({
       title: `Invierai ${emails}`,
-      description: `Destinatari: ${who}. ${fresh.count === 1 ? 'Riceve' : 'Ognuno riceve'} «${filledFor(fresh.recipients[0]?.firstName).subject.trim()}» al proprio indirizzo.${limitNote} Dopo l’invio il messaggio non si può ritirare.`,
+      description: `Destinatari: ${who}. ${fresh.count === 1 ? 'Riceve' : 'Ognuno riceve'} «${fillMessageFields(state.subject, messageFieldValues(fresh.recipients[0]?.firstName, chosenSession.value)).trim()}» al proprio indirizzo.${limitNote} Dopo l’invio il messaggio non si può ritirare.`,
       confirmLabel: `Invia ${emails}`,
     })
     if (!ok) return

@@ -3,10 +3,10 @@
 import { orList } from './format'
 
 /**
- * The paragraphs of a text: blank lines separate them, a single line break stays one (joined by `lineBreak`).
+ * The paragraphs of a text: blank lines separate them, a single line break stays one.
  * Lines lose their trailing spaces, paragraphs their blank edges, empty paragraphs go.
  */
-export function textParagraphs(text: string, lineBreak = '\n'): string[] {
+export function textParagraphs(text: string): string[] {
   return text
     .replace(/\r\n?|[\u2028\u2029]/g, '\n')
     .split(/\n[ \t]*\n/)
@@ -14,7 +14,7 @@ export function textParagraphs(text: string, lineBreak = '\n'): string[] {
       paragraph
         .split('\n')
         .map(line => line.trimEnd())
-        .join(lineBreak)
+        .join('\n')
         .trim(),
     )
     .filter(Boolean)

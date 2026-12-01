@@ -15,7 +15,7 @@ export interface MessageContent {
 }
 
 /** As for the automatic emails, the addresses written become links before the fields: a name never does. */
-export function messageContent(subject: string, html: string, values: MessageFieldValues = {}): MessageContent {
+export function messageContent(subject: string, html: string, values: MessageFieldValues): MessageContent {
   const nodes = fillMessageNodes(linkAddresses(parseRichText(html)), values)
   return {
     subject: oneLine(fillMessageFields(subject, values)),

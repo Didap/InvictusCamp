@@ -1,7 +1,7 @@
 // The formatted text of a message (docs/spec.md, 3.7): paragraphs, two levels of headings, lists, quotes, lines,
 // bold, italic, underline, strikethrough and links. It is kept as HTML, always rewritten from this short list: any
 // other tag or attribute goes and its text stays, so what is saved, shown and sent is safe by construction.
-import { applyEdits, textParagraphs, type TextEdit } from './plain-text'
+import { applyEdits, FIELD, textParagraphs, type TextEdit } from './plain-text'
 
 type RichMark = 'strong' | 'em' | 'u' | 's'
 type RichBlock = 'p' | 'h2' | 'h3' | 'ul' | 'ol' | 'li' | 'blockquote'
@@ -256,30 +256,30 @@ export function richTextChecked(html: string): string {
 // ─── Links ─────────────────────────────────────────────────────────────────────────────────────────
 
 /** A web address written in the text, without the punctuation that closes the sentence; it may hold fields. */
-const WEB_ADDRESS =
-  /\b(?:https?:\/\/|www\.)(?:[^\s<>"«»{}]|\{[\p{L}\d_]+\})*(?:[^\s<>"«».,;:!?)\]{}'’]|\{[\p{L}\d_]+\})/giu
+const WEB_ADDRESS = new RegExp(
+  `\\b(?:https?://|www\\.)(?:[^\\s<>"«»{}]|${FIELD.source})*(?:[^\\s<>"«».,;:!?)\\]{}'’]|${FIELD.source})`,
+  'giu',
+)
 
-/** A text split at the web addresses written in it, so they can be opened. */
-export function splitLinks(text: string): { text: string; href?: string }[] {
-  const parts: { text: string; href?: string }[] = []
+/** Some words split at the web addresses written in them, which become links. */
+function linkedWords(text: string): RichNode[] {
+  const nodes: RichNode[] = []
   let from = 0
   for (const match of text.matchAll(WEB_ADDRESS)) {
     const href = safeHref(match[0])
     if (!href) continue
-    if (match.index > from) parts.push({ text: text.slice(from, match.index) })
-    parts.push({ text: match[0], href })
+    if (match.index > from) nodes.push({ text: text.slice(from, match.index) })
+    nodes.push({ tag: 'a', href, children: [{ text: match[0] }] })
     from = match.index + match[0].length
   }
-  if (from < text.length) parts.push({ text: text.slice(from) })
-  return parts
+  if (from < text.length) nodes.push({ text: text.slice(from) })
+  return nodes
 }
 
 /** The nodes with the web addresses written in their words as links, out of the links already there. */
 export function linkAddresses(nodes: RichNode[]): RichNode[] {
   return nodes.flatMap((node): RichNode[] => {
-    if ('text' in node) {
-      return splitLinks(node.text).map(({ text, href }) => (href ? { tag: 'a', href, children: [{ text }] } : { text }))
-    }
+    if ('text' in node) return linkedWords(node.text)
     if (!isRichParent(node) || node.tag === 'a') return [node]
     return [{ ...node, children: linkAddresses(node.children) }]
   })

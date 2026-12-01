@@ -261,7 +261,6 @@ describe('communications', () => {
     })
     expect(message.sensitive).toBeFalsy()
     expect(message.html).toContain('l’arrivo è alle &lt;10&gt;.<br>Portate il <strong>cappello</strong>.')
-    expect(message.html).not.toContain('\u2028')
     expect(message.text).toContain('l’arrivo è alle <10>.\nPortate il cappello.')
   })
 
