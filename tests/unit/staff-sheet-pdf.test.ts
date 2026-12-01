@@ -18,8 +18,8 @@ const COLLABORATION: SheetPdfCard = {
     { label: 'Formula contrattuale', value: 'Collaborazione occasionale' },
   ],
 }
+const TITLE = 'Scheda personale · Maria Rossi'
 const SHEET: SheetPdf = {
-  title: 'Scheda personale · Maria Rossi',
   name: 'Maria Rossi',
   team: 'staff',
   personal: [
@@ -34,13 +34,13 @@ const SHEET: SheetPdf = {
 }
 const answer = (value: string): SheetPdfCard => ({ title: 'Su di te', fields: [{ label: 'Perché?', value }] })
 const pagesOf = async (sheet: Partial<SheetPdf>) =>
-  (await PDFDocument.load(await staffSheetPdf({ ...SHEET, ...sheet }))).getPageCount()
+  (await PDFDocument.load(await staffSheetPdf(TITLE, { ...SHEET, ...sheet }))).getPageCount()
 
 describe('the PDF of the personal sheet', () => {
   it('is one A4 page, as the template, with the title of the document', async () => {
-    const pdf = await PDFDocument.load(await staffSheetPdf(SHEET))
+    const pdf = await PDFDocument.load(await staffSheetPdf(TITLE, SHEET))
     expect(pdf.getPageCount()).toBe(1)
-    expect(pdf.getTitle()).toBe('Scheda personale · Maria Rossi')
+    expect(pdf.getTitle()).toBe(TITLE)
     const { width, height } = pdf.getPage(0).getSize()
     expect([Math.round(width), Math.round(height)]).toEqual([595, 842])
   })
@@ -78,9 +78,13 @@ describe('the PDF of the personal sheet', () => {
   })
 
   it('draws what its fonts do not have without failing, and takes the certificate of the signature', async () => {
-    const pdf = await staffSheetPdf({ ...SHEET, name: 'Łukasz Șerban Ελένη 😀', cards: [answer('Riga\r\n\ttab ≥ 😀')] })
+    const pdf = await staffSheetPdf(TITLE, {
+      ...SHEET,
+      name: 'Łukasz Șerban Ελένη 😀',
+      cards: [answer('Riga\r\n\ttab ≥ 😀')],
+    })
     const signed = await buildSignedPdf(pdf, {
-      documentTitle: SHEET.title,
+      documentTitle: TITLE,
       signedName: 'Maria Rossi',
       accountName: 'Maria Rossi',
       email: 'maria.rossi@example.com',

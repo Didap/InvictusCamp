@@ -15,8 +15,8 @@ import {
   type PDFPage,
   type RGB,
 } from 'pdf-lib'
-import { enumLabel, type StaffTeam } from '../../shared/utils/constants'
-import { blockLines, newPdf } from './pdf'
+import { LOCALE, enumLabel, type StaffTeam } from '../../shared/utils/constants'
+import { newPdf, textLines } from './pdf'
 import { BODY, BODY_BOLD, DISPLAY, DISPLAY_SMALL, LOGO, MARK, MONO, MOTTO } from './staff-sheet-assets'
 
 export interface SheetPdfField {
@@ -30,8 +30,6 @@ export interface SheetPdfCard {
   fields: SheetPdfField[]
 }
 export interface SheetPdf {
-  /** The title of the file. */
-  title: string
   name: string
   team: StaffTeam
   /** «Dati personali», the first card, always as wide as the page. */
@@ -44,6 +42,10 @@ const PURPOSE = {
   lead: 'Finalità del documento.',
   text: 'La presente scheda riepiloga i dati anagrafici e le informazioni comunicati dalla persona interessata. Tali dati costituiscono la base per lo svolgimento degli adempimenti previsti per la collaborazione con Invictus Camp.',
 }
+const PERSONAL_TITLE = 'Dati personali'
+/** The title of the section the form starts with, whatever it is in the form. */
+export const COLLABORATION_TITLE = 'Dati per la collaborazione'
+const DECLARATION_TITLE = 'Dichiarazione'
 const DECLARATION =
   'Con la sottoscrizione della presente scheda si dichiara che i dati riportati sono veritieri, corretti e aggiornati, e ci si impegna a comunicare tempestivamente a Invictus Camp ogni eventuale variazione.'
 const SIGNATURE_LINES = ['Luogo e data', 'Firma']
@@ -100,14 +102,14 @@ const STRIPE = [BLUE, GREEN, ORANGE, PURPLE]
 /** The cards take these in turn; purple is the declaration's. */
 const CARD_ACCENTS = [BLUE, GREEN, ORANGE]
 
-/** What each face rises over and falls under its baseline, in ems. */
+/** The faces, and what each rises over and falls under its baseline, in ems. */
 const FACES = {
-  regular: { ascent: 0.95, descent: 0.29 },
-  bold: { ascent: 0.95, descent: 0.29 },
-  display: { ascent: 0.93, descent: 0.27 },
-  title: { ascent: 0.93, descent: 0.27 },
-  motto: { ascent: 0.93, descent: 0.27 },
-  mono: { ascent: 0.78, descent: 0.34 },
+  regular: { data: BODY, ascent: 0.95, descent: 0.29 },
+  bold: { data: BODY_BOLD, ascent: 0.95, descent: 0.29 },
+  display: { data: DISPLAY, ascent: 0.93, descent: 0.27 },
+  title: { data: DISPLAY_SMALL, ascent: 0.93, descent: 0.27 },
+  motto: { data: MOTTO, ascent: 0.93, descent: 0.27 },
+  mono: { data: MONO, ascent: 0.78, descent: 0.34 },
 }
 type Face = keyof typeof FACES
 type Fonts = Record<Face, PDFFont>
@@ -149,7 +151,6 @@ interface Line {
   text: string
   style: Style
   height: number
-  kind: 'label' | 'value' | 'pill'
 }
 /** A field in a row, `x` from the left of the card's text. */
 interface Cell {
@@ -192,36 +193,34 @@ function widthOf(fonts: Fonts, text: string, style: Style): number {
   return width / PT
 }
 function wrapped(fonts: Fonts, text: string, style: Style, width: number): string[] {
-  return blockLines(fonts[style.face], text, style.size, width, part => widthOf(fonts, part, style))
+  return textLines(fonts[style.face], text, width, part => widthOf(fonts, part, style))
 }
-const upper = (text: string) => text.toLocaleUpperCase('it')
+const upper = (text: string) => text.toLocaleUpperCase(LOCALE)
+
+const isLabel = (line: Line) => line.style === STYLES.label
+const labelCount = (lines: Line[]) => lines.filter(isLabel).length
+
+function valueLines(fonts: Fonts, { value, look }: SheetPdfField, width: number): Line[] {
+  if (look === 'pill') {
+    const { pill } = STYLES
+    const lines = wrapped(fonts, value, pill, width - PILL.x * 2)
+    if (lines.length === 1) return [{ text: lines[0]!, style: pill, height: pill.line + PILL.y * 2 }]
+  }
+  const style = look === 'code' ? STYLES.code : STYLES.value
+  const broken = look === 'email' && widthOf(fonts, value, style) > width ? value.replace('@', '\n@') : value
+  return wrapped(fonts, broken, style, width).map(text => ({ text, style, height: style.line }))
+}
 
 function cellLines(fonts: Fonts, field: SheetPdfField, width: number): Line[] {
-  const labels = wrapped(fonts, upper(field.label), STYLES.label, width)
-  const style = field.look === 'code' ? STYLES.code : STYLES.value
-  const fits = widthOf(fonts, field.value, style) <= width
-  const values = wrapped(
-    fonts,
-    field.look === 'email' && !fits ? field.value.replace('@', '\n@') : field.value,
-    style,
-    width,
-  )
-  const pill = field.look === 'pill' && wrapped(fonts, field.value, STYLES.pill, width - PILL.x * 2)
+  const { label } = STYLES
+  const labels = wrapped(fonts, upper(field.label), label, width)
   return [
     ...labels.map((text, at) => ({
       text,
-      style: STYLES.label,
-      height: STYLES.label.line + (at === labels.length - 1 ? LABEL_AFTER : 0),
-      kind: 'label' as const,
+      style: label,
+      height: label.line + (at === labels.length - 1 ? LABEL_AFTER : 0),
     })),
-    ...(pill && pill.length === 1
-      ? [{ text: pill[0]!, style: STYLES.pill, height: STYLES.pill.line + PILL.y * 2, kind: 'pill' as const }]
-      : values.map(text => ({
-          text,
-          style,
-          height: style.line,
-          kind: 'value' as const,
-        }))),
+    ...valueLines(fonts, field, width),
   ]
 }
 
@@ -232,7 +231,7 @@ function fieldRows(fonts: Fonts, fields: SheetPdfField[], width: number, columns
   let open: Row | null = null
   for (const field of fields) {
     const lines = cellLines(fonts, field, column)
-    const labels = lines.filter(line => line.kind === 'label').length
+    const labels = labelCount(lines)
     if (columns > 1 && Math.max(labels, lines.length - labels) > COLUMN_LINES) {
       rows.push([{ x: 0, lines: cellLines(fonts, field, width) }])
       open = null
@@ -244,34 +243,38 @@ function fieldRows(fonts: Fonts, fields: SheetPdfField[], width: number, columns
   return rows
 }
 
-/** The part of a row that fits in `room` and the rest; nothing when that leaves fewer than two lines of an answer. */
-function cutRow(row: Row, room: number): [Row, Row] | null {
+/**
+ * The part of a row that fits in `room` and the rest; nothing when that leaves fewer than two lines of an answer. In a
+ * page of its `own` a line is enough.
+ */
+function cutRow(row: Row, room: number, own: boolean): [Row, Row] | null {
   const head: Row = []
   const tail: Row = []
   for (const { x, lines } of row) {
-    const labels = lines.filter(line => line.kind === 'label').length
     let left = room
     let taken = 0
     while (taken < lines.length && lines[taken]!.height <= left) left -= lines[taken++]!.height
-    if (taken < Math.min(lines.length, labels + 2)) return null
+    if (taken < Math.min(lines.length, own ? 1 : labelCount(lines) + 2)) return null
     head.push({ x, lines: lines.slice(0, taken) })
     tail.push({ x, lines: lines.slice(taken) })
   }
   return [head, tail]
 }
 
-function cutRows(rows: Row[], room: number): [Row[], Row[]] {
+/** The rows that fit in `room`, the last one cut if it can be, and the rest. */
+function cutRows(rows: Row[], room: number, own: boolean): [Row[], Row[]] {
   let left = room
   for (const [at, row] of rows.entries()) {
     const height = rowHeight(row)
     if (height > left) {
-      const cut = cutRow(row, left)
+      const [before, after] = [rows.slice(0, at), rows.slice(at + 1)]
+      const cut = cutRow(row, left, own && !at)
       return cut
         ? [
-            [...rows.slice(0, at), cut[0]],
-            [cut[1], ...rows.slice(at + 1)],
+            [...before, cut[0]],
+            [cut[1], ...after],
           ]
-        : [rows.slice(0, at), rows.slice(at)]
+        : [before, [row, ...after]]
     }
     left -= height + ROW_GAP
   }
@@ -282,22 +285,20 @@ function cutRows(rows: Row[], room: number): [Row[], Row[]] {
 
 const fromTop = (y: number) => (PAGE.height - y) * PT
 
-function drawLine(
-  page: PDFPage,
-  fonts: Fonts,
-  text: string,
-  x: number,
-  top: number,
-  style: Style,
-  color = style.color,
-) {
+function drawLine(page: PDFPage, fonts: Fonts, text: string, x: number, top: number, style: Style) {
   const font = fonts[style.face]
   const { ascent, descent } = FACES[style.face]
   const em = style.size / PT
   const baseline = top + (style.line - (ascent + descent) * em) / 2 + ascent * em
   page.pushOperators(pushGraphicsState(), setCharacterSpacing(spacingOf(style)))
-  page.drawText(text, { x: x * PT, y: fromTop(baseline), size: style.size, font, color })
+  page.drawText(text, { x: x * PT, y: fromTop(baseline), size: style.size, font, color: style.color })
   page.pushOperators(popGraphicsState())
+}
+
+/** Lines of one style under each other; returns where they end. */
+function drawLines(page: PDFPage, fonts: Fonts, lines: string[], x: number, top: number, style: Style): number {
+  for (const [at, line] of lines.entries()) drawLine(page, fonts, line, x, top + at * style.line, style)
+  return top + lines.length * style.line
 }
 
 function drawBox(page: PDFPage, x: number, top: number, width: number, height: number, color: RGB) {
@@ -343,11 +344,10 @@ function drawFrame(page: PDFPage, fonts: Fonts, card: Card, x: number, top: numb
   })
   const number = String(card.number)
   const numberX = left + (BADGE - widthOf(fonts, number, STYLES.number)) / 2
-  drawLine(page, fonts, number, numberX, head + (title - BADGE) / 2, STYLES.number, card.accent.text)
+  const numberStyle = { ...STYLES.number, color: card.accent.text }
+  drawLine(page, fonts, number, numberX, head + (title - BADGE) / 2, numberStyle)
   const first = head + (title - card.title.length * STYLES.title.line) / 2
-  for (const [at, text] of card.title.entries()) {
-    drawLine(page, fonts, text, left + BADGE + TITLE_GAP, first + at * STYLES.title.line, STYLES.title)
-  }
+  drawLines(page, fonts, card.title, left + BADGE + TITLE_GAP, first, STYLES.title)
   return { left, top: head + title + TITLE_AFTER }
 }
 
@@ -359,10 +359,11 @@ function drawCard(page: PDFPage, fonts: Fonts, card: Card, x: number, top: numbe
       let lineTop = y
       for (const line of cell.lines) {
         const left = body.left + cell.x
-        if (line.kind === 'pill') {
+        if (line.style === STYLES.pill) {
           const pill = { width: widthOf(fonts, line.text, line.style) + PILL.x * 2, height: line.height }
           drawShape(page, roundedPath(pill.width, pill.height, pill.height / 2), left, lineTop, card.accent.tint)
-          drawLine(page, fonts, line.text, left + PILL.x, lineTop + PILL.y, line.style, card.accent.text)
+          const style = { ...line.style, color: card.accent.text }
+          drawLine(page, fonts, line.text, left + PILL.x, lineTop + PILL.y, style)
         } else drawLine(page, fonts, line.text, left, lineTop, line.style)
         lineTop += line.height
       }
@@ -446,11 +447,7 @@ function drawHead(page: PDFPage, fonts: Fonts, logo: PDFImage, sheet: SheetPdf):
   })
   let y = TOP + (height - text) / 2
   drawLine(page, fonts, upper(KICKER), MARGIN, y, STYLES.kicker)
-  y += STYLES.kicker.line + afterKicker
-  for (const line of name) {
-    drawLine(page, fonts, line, MARGIN, y, STYLES.name)
-    y += STYLES.name.line
-  }
+  y = drawLines(page, fonts, name, MARGIN, y + STYLES.kicker.line + afterKicker, STYLES.name)
   const subtitle = `${enumLabel('staffTeam', sheet.team)} Invictus Camp · Fondazione Vanni Longo`
   drawLine(page, fonts, subtitle, MARGIN, y + beforeSubtitle, STYLES.subtitle)
   const rule = TOP + height + 6
@@ -475,10 +472,7 @@ function drawHead(page: PDFPage, fonts: Fonts, logo: PDFImage, sheet: SheetPdf):
 /** The head of the pages after the first: whose sheet it is; returns where it ends. */
 function drawRunningHead(page: PDFPage, fonts: Fonts, name: string): number {
   const lines = wrapped(fonts, upper(`${KICKER} · ${name}`), STYLES.kicker, WIDTH - PAGE_NUMBER)
-  for (const [at, line] of lines.entries()) {
-    drawLine(page, fonts, line, MARGIN, TOP + at * STYLES.kicker.line, STYLES.kicker)
-  }
-  const rule = TOP + lines.length * STYLES.kicker.line + 4
+  const rule = drawLines(page, fonts, lines, MARGIN, TOP, STYLES.kicker) + 4
   drawBox(page, MARGIN, rule, WIDTH, HAIRLINE, LINE)
   return rule + HAIRLINE
 }
@@ -489,16 +483,13 @@ function drawPageNumber(page: PDFPage, fonts: Fonts, text: string) {
 
 /** The declaration with its two lines to sign: never across two pages. */
 function declarationOf(fonts: Fonts, number: number) {
-  const card: Card = { number, accent: PURPLE, title: ['Dichiarazione'], rows: [] }
+  const card: Card = { number, accent: PURPLE, title: [DECLARATION_TITLE], rows: [] }
   const lines = wrapped(fonts, DECLARATION, STYLES.declaration, innerWidth(WIDTH))
-  const text = lines.length * STYLES.declaration.line
-  const height = frameHeight(card) + text + SIGNATURE.before + SIGNATURE.height
+  const height = frameHeight(card) + lines.length * STYLES.declaration.line + SIGNATURE.before + SIGNATURE.height
   const draw = (page: PDFPage, top: number) => {
     const body = drawFrame(page, fonts, card, MARGIN, top, WIDTH, height)
-    for (const [at, line] of lines.entries()) {
-      drawLine(page, fonts, line, body.left, body.top + at * STYLES.declaration.line, STYLES.declaration)
-    }
-    const line = body.top + text + SIGNATURE.before + SIGNATURE.height
+    const end = drawLines(page, fonts, lines, body.left, body.top, STYLES.declaration)
+    const line = end + SIGNATURE.before + SIGNATURE.height
     const width = (innerWidth(WIDTH) - SIGNATURE.gap) / 2
     for (const [at, label] of SIGNATURE_LINES.entries()) {
       const x = body.left + at * (width + SIGNATURE.gap)
@@ -515,19 +506,12 @@ const bytes = (base64: string) => Buffer.from(base64, 'base64')
 
 async function loadFonts(pdf: PDFDocument): Promise<Fonts> {
   pdf.registerFontkit(fontkit)
-  const [regular, bold, display, title, motto, mono] = await Promise.all([
-    pdf.embedFont(bytes(BODY)),
-    pdf.embedFont(bytes(BODY_BOLD)),
-    pdf.embedFont(bytes(DISPLAY)),
-    pdf.embedFont(bytes(DISPLAY_SMALL)),
-    pdf.embedFont(bytes(MOTTO)),
-    pdf.embedFont(bytes(MONO)),
-  ])
-  return { regular, bold, display, title, motto, mono }
+  const fonts = Object.entries(FACES).map(async ([face, { data }]) => [face, await pdf.embedFont(bytes(data))])
+  return Object.fromEntries(await Promise.all(fonts)) as Fonts
 }
 
-export async function staffSheetPdf(sheet: SheetPdf): Promise<Uint8Array> {
-  const pdf = await newPdf(sheet.title)
+export async function staffSheetPdf(title: string, sheet: SheetPdf): Promise<Uint8Array> {
+  const pdf = await newPdf(title)
   const fonts = await loadFonts(pdf)
   const [logo, mark] = await Promise.all([pdf.embedPng(bytes(LOGO)), pdf.embedPng(bytes(MARK))])
 
@@ -555,24 +539,22 @@ export async function staffSheetPdf(sheet: SheetPdf): Promise<Uint8Array> {
   const placeWide = (number: number, content: SheetPdfCard, columns: number) => {
     let card = cardOf(number, content, WIDTH, columns)
     if (cardHeight(card) <= HALF_MAX) keepTogether(cardHeight(card))
-    while (y + cardHeight(card) > BOTTOM) {
-      let [head, tail] = cutRows(card.rows, BOTTOM - y - frameHeight(card))
-      // A row out of measure, in a page of its own: it goes past the end, the ones after it do not.
-      if (!head.length && y === pageTop && pdf.getPageCount() > 1) [head, tail] = [tail.slice(0, 1), tail.slice(1)]
+    for (;;) {
+      const own = y === pageTop && pdf.getPageCount() > 1
+      const [head, tail] = cutRows(card.rows, BOTTOM - y - frameHeight(card), own)
       if (head.length) {
         const part = { ...card, rows: head }
         drawCard(page, fonts, part, MARGIN, y, WIDTH, cardHeight(part))
         y += cardHeight(part) + GAP
         if (!tail.length) return
+        card = { ...card, title: titleLines(`${content.title} (segue)`, WIDTH) }
       }
-      card = { ...card, title: titleLines(head.length ? `${content.title} (segue)` : content.title, WIDTH), rows: tail }
+      card = { ...card, rows: tail }
       turn()
     }
-    drawCard(page, fonts, card, MARGIN, y, WIDTH, cardHeight(card))
-    y += cardHeight(card) + GAP
   }
 
-  placeWide(1, { title: 'Dati personali', fields: sheet.personal }, 3)
+  placeWide(1, { title: PERSONAL_TITLE, fields: sheet.personal }, 3)
   for (let at = 0; at < sheet.cards.length;) {
     const pair = sheet.cards.slice(at, at + 2).map((content, beside) => cardOf(at + beside + 2, content, HALF, 1))
     const height = Math.max(...pair.map(cardHeight))

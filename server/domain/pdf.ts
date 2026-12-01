@@ -1,8 +1,10 @@
 // Plain text PDFs: a title, paragraphs and headings that wrap, a footer, on as many A4 pages as they need. The
 // demo documents of the seed, the families' releases and the sheets of a session (sessionPdf: canteen,
-// lodgings, groups, programme); the WinAnsi and wrapping helpers serve the signed copies too (signatures.ts).
+// lodgings, groups, programme); the WinAnsi and wrapping helpers serve the signed copies (signatures.ts) and the
+// personal sheet of the staff (staff-sheet-pdf.ts) too.
 // Explicit imports only.
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib'
+import { LOCALE } from '../../shared/utils/constants'
 import { todayIso, type DayRange } from '../../shared/utils/dates'
 import { formatDay, formatDayRange } from '../../shared/utils/format'
 import { sessionFileName } from './csv'
@@ -77,15 +79,14 @@ export function wrap(font: PDFFont, text: string, size: number, width: number): 
   return wrapWords(part => font.widthOfTextAtSize(part, size), text, width)
 }
 
-/** The lines a block draws: a line break starts a new line ("\r\n" too), each line wraps at `width`, in the unit of `measure`. */
-export function blockLines(
-  font: PDFFont,
-  text: string,
-  size: number,
-  width: number,
-  measure: Measure = part => font.widthOfTextAtSize(part, size),
-): string[] {
+/** Text as lines `font` can draw: a line break starts a new one ("\r\n" too), each wraps at `width` in the unit of `measure`. */
+export function textLines(font: PDFFont, text: string, width: number, measure: Measure): string[] {
   return text.split('\n').flatMap(part => wrapWords(measure, toWinAnsi(font, part), width))
+}
+
+/** The lines a block draws, of at most `width` points. */
+export function blockLines(font: PDFFont, text: string, size: number, width: number): string[] {
+  return textLines(font, text, width, part => font.widthOfTextAtSize(part, size))
 }
 
 /** An empty PDF of the gestionale, with its title. */
@@ -94,7 +95,7 @@ export async function newPdf(title: string): Promise<PDFDocument> {
   pdf.setTitle(title)
   pdf.setAuthor('Invictus Camp')
   pdf.setCreator('Gestionale Invictus Camp')
-  pdf.setLanguage('it-IT')
+  pdf.setLanguage(LOCALE)
   return pdf
 }
 

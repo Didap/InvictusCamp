@@ -419,9 +419,9 @@ describe('staff personal sheet', () => {
     )
     await save(user.id, { answers: { ...ANSWERS, ...HEALTH, q1: 'Nuoto' }, consent: true })
     await prepare(user.id)
-    const drawn = vi.mocked(staffSheetPdf).mock.lastCall![0]
+    const [title, drawn] = vi.mocked(staffSheetPdf).mock.lastCall!
+    expect(title).toBe(`Scheda personale · ${user.firstName} ${user.lastName}`)
     expect(drawn).toEqual({
-      title: `Scheda personale · ${user.firstName} ${user.lastName}`,
       name: `${user.firstName} ${user.lastName}`,
       team: 'staff',
       personal: [
@@ -454,7 +454,7 @@ describe('staff personal sheet', () => {
     const volunteer = await person('volunteer')
     await save(volunteer.user.id, { answers: { shirtSize: 'M' } })
     await prepare(volunteer.user.id)
-    const { team, cards } = vi.mocked(staffSheetPdf).mock.lastCall![0]
+    const { team, cards } = vi.mocked(staffSheetPdf).mock.lastCall![1]
     expect(team).toBe('volunteer')
     expect(cards.at(-1)!.fields).toEqual([{ label: 'Taglia della maglietta', value: 'M', look: 'pill' }])
   })

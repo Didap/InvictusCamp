@@ -16,7 +16,7 @@ export const COLLABORATION_SECTION = 'collaboration'
 export const openSections = (sections: readonly FormSection[]): FormSection[] =>
   sections.filter(section => section.id !== HEALTH_SECTION)
 
-const SHIRT_SIZE: FormQuestion = {
+export const SHIRT_SIZE: FormQuestion = {
   id: 'shirtSize',
   label: 'Qual è la taglia che ti senti più comoda?',
   short: 'Taglia della maglietta',
