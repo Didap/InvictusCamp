@@ -109,7 +109,7 @@ function sheetPdfOf({ account, team, sheet, modes, ...source }: ReturnType<typeo
       ...asked('birthPlace', label('birthPlace'), sheet.birthPlace),
       ...asked('fiscalCode', label('fiscalCode'), sheet.fiscalCode, 'code'),
       { label: 'Telefono', value: account.phone ?? 'Non indicato' },
-      { label: 'Email', value: account.email },
+      { label: 'Email', value: account.email, look: 'email' },
     ],
     cards: cards.filter(card => card.fields.length),
   }

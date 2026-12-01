@@ -67,6 +67,16 @@ describe('the PDF of the personal sheet', () => {
     expect(await pagesOf({ cards: [{ title: label, fields: [{ label, value: 'Sì' }] }] })).toBeGreaterThan(1)
   })
 
+  it('goes to the next page with a row that has no room under the head, and goes on after one out of measure', async () => {
+    const label = 'Domanda molto lunga '.repeat(50)
+    const personal = [{ label, value: 'Sì' }, ...SHEET.personal]
+    expect(await pagesOf({ name: 'Maria Antonietta '.repeat(12), personal })).toBe(2)
+    const endless = { label: label.repeat(4), value: 'Sì' }
+    expect(await pagesOf({ cards: [{ title: 'Domande', fields: [endless, { label: 'Perché?', value: 'No' }] }] })).toBe(
+      3,
+    )
+  })
+
   it('draws what its fonts do not have without failing, and takes the certificate of the signature', async () => {
     const pdf = await staffSheetPdf({ ...SHEET, name: 'Łukasz Șerban Ελένη 😀', cards: [answer('Riga\r\n\ttab ≥ 😀')] })
     const signed = await buildSignedPdf(pdf, {

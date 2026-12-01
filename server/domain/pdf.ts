@@ -41,10 +41,10 @@ export function toWinAnsi(font: PDFFont, text: string): string {
 }
 
 /** How wide a text is. */
-export type Measure = (text: string) => number
+type Measure = (text: string) => number
 
 /** Lines of at most `width`, in the unit of `measure`; words longer than a line are cut. */
-export function wrapWords(measure: Measure, text: string, width: number): string[] {
+function wrapWords(measure: Measure, text: string, width: number): string[] {
   const lines: string[] = []
   let line = ''
   for (const word of text.split(/\s+/).filter(Boolean)) {
@@ -77,9 +77,25 @@ export function wrap(font: PDFFont, text: string, size: number, width: number): 
   return wrapWords(part => font.widthOfTextAtSize(part, size), text, width)
 }
 
-/** The lines a block draws: a line break starts a new line ("\r\n" too), each line wraps at `width`. */
-export function blockLines(font: PDFFont, text: string, size: number, width: number): string[] {
-  return text.split('\n').flatMap(part => wrap(font, toWinAnsi(font, part), size, width))
+/** The lines a block draws: a line break starts a new line ("\r\n" too), each line wraps at `width`, in the unit of `measure`. */
+export function blockLines(
+  font: PDFFont,
+  text: string,
+  size: number,
+  width: number,
+  measure: Measure = part => font.widthOfTextAtSize(part, size),
+): string[] {
+  return text.split('\n').flatMap(part => wrapWords(measure, toWinAnsi(font, part), width))
+}
+
+/** An empty PDF of the gestionale, with its title. */
+export async function newPdf(title: string): Promise<PDFDocument> {
+  const pdf = await PDFDocument.create()
+  pdf.setTitle(title)
+  pdf.setAuthor('Invictus Camp')
+  pdf.setCreator('Gestionale Invictus Camp')
+  pdf.setLanguage('it-IT')
+  return pdf
 }
 
 /**
@@ -102,10 +118,7 @@ function blockOf(block: PdfBlock): [keyof typeof STYLES, string] {
 }
 
 export async function textPdf(title: string, blocks: PdfBlock[], footer: string): Promise<Uint8Array> {
-  const pdf = await PDFDocument.create()
-  pdf.setTitle(title)
-  pdf.setAuthor('Invictus Camp')
-  pdf.setCreator('Gestionale Invictus Camp')
+  const pdf = await newPdf(title)
   const font = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
   let page = pdf.addPage(PAGE)

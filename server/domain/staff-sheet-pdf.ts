@@ -5,25 +5,25 @@
 // goes on as many A4 pages as it needs. Explicit imports only.
 import fontkit from '@pdf-lib/fontkit'
 import {
-  PDFDocument,
   popGraphicsState,
   pushGraphicsState,
   rgb,
   setCharacterSpacing,
+  type PDFDocument,
   type PDFFont,
   type PDFImage,
   type PDFPage,
   type RGB,
 } from 'pdf-lib'
 import { enumLabel, type StaffTeam } from '../../shared/utils/constants'
-import { toWinAnsi, wrapWords } from './pdf'
+import { blockLines, newPdf } from './pdf'
 import { BODY, BODY_BOLD, DISPLAY, DISPLAY_SMALL, LOGO, MARK, MONO, MOTTO } from './staff-sheet-assets'
 
 export interface SheetPdfField {
   label: string
   value: string
-  /** A code to read letter by letter, or a short value in a pill. */
-  look?: 'code' | 'pill'
+  /** A code to read letter by letter, a short value in a pill, an email that on two lines breaks at the «@». */
+  look?: 'code' | 'pill' | 'email'
 }
 export interface SheetPdfCard {
   title: string
@@ -73,7 +73,7 @@ const COLUMN_GAP = 6
 const SIGNATURE = { before: 8, height: 13, gap: 8, label: 1.82 }
 /** The tallest card that goes in half a page's width, with another one beside it. */
 const HALF_MAX = 85
-/** In a wide card an answer of more lines than these takes the whole width. */
+/** In a wide card a question or an answer of more lines than these takes the whole width. */
 const COLUMN_LINES = 3
 
 const hex = (value: string): RGB => {
@@ -191,16 +191,21 @@ function widthOf(fonts: Fonts, text: string, style: Style): number {
   for (const letter of text) width += letterWidth(font, letter) * style.size + spacingOf(style)
   return width / PT
 }
-/** A line break in `text` starts a new line ("\r\n" too), each line wraps at `width`. */
 function wrapped(fonts: Fonts, text: string, style: Style, width: number): string[] {
-  const measure = (part: string) => widthOf(fonts, part, style)
-  return text.split('\n').flatMap(part => wrapWords(measure, toWinAnsi(fonts[style.face], part), width))
+  return blockLines(fonts[style.face], text, style.size, width, part => widthOf(fonts, part, style))
 }
 const upper = (text: string) => text.toLocaleUpperCase('it')
 
 function cellLines(fonts: Fonts, field: SheetPdfField, width: number): Line[] {
   const labels = wrapped(fonts, upper(field.label), STYLES.label, width)
   const style = field.look === 'code' ? STYLES.code : STYLES.value
+  const fits = widthOf(fonts, field.value, style) <= width
+  const values = wrapped(
+    fonts,
+    field.look === 'email' && !fits ? field.value.replace('@', '\n@') : field.value,
+    style,
+    width,
+  )
   const pill = field.look === 'pill' && wrapped(fonts, field.value, STYLES.pill, width - PILL.x * 2)
   return [
     ...labels.map((text, at) => ({
@@ -211,7 +216,7 @@ function cellLines(fonts: Fonts, field: SheetPdfField, width: number): Line[] {
     })),
     ...(pill && pill.length === 1
       ? [{ text: pill[0]!, style: STYLES.pill, height: STYLES.pill.line + PILL.y * 2, kind: 'pill' as const }]
-      : wrapped(fonts, field.value, style, width).map(text => ({
+      : values.map(text => ({
           text,
           style,
           height: style.line,
@@ -227,7 +232,8 @@ function fieldRows(fonts: Fonts, fields: SheetPdfField[], width: number, columns
   let open: Row | null = null
   for (const field of fields) {
     const lines = cellLines(fonts, field, column)
-    if (columns > 1 && lines.filter(line => line.kind === 'value').length > COLUMN_LINES) {
+    const labels = lines.filter(line => line.kind === 'label').length
+    if (columns > 1 && Math.max(labels, lines.length - labels) > COLUMN_LINES) {
       rows.push([{ x: 0, lines: cellLines(fonts, field, width) }])
       open = null
       continue
@@ -290,7 +296,7 @@ function drawLine(
   const em = style.size / PT
   const baseline = top + (style.line - (ascent + descent) * em) / 2 + ascent * em
   page.pushOperators(pushGraphicsState(), setCharacterSpacing(spacingOf(style)))
-  page.drawText(toWinAnsi(font, text), { x: x * PT, y: fromTop(baseline), size: style.size, font, color })
+  page.drawText(text, { x: x * PT, y: fromTop(baseline), size: style.size, font, color })
   page.pushOperators(popGraphicsState())
 }
 
@@ -521,11 +527,7 @@ async function loadFonts(pdf: PDFDocument): Promise<Fonts> {
 }
 
 export async function staffSheetPdf(sheet: SheetPdf): Promise<Uint8Array> {
-  const pdf = await PDFDocument.create()
-  pdf.setTitle(sheet.title)
-  pdf.setAuthor('Invictus Camp')
-  pdf.setCreator('Gestionale Invictus Camp')
-  pdf.setLanguage('it-IT')
+  const pdf = await newPdf(sheet.title)
   const fonts = await loadFonts(pdf)
   const [logo, mark] = await Promise.all([pdf.embedPng(bytes(LOGO)), pdf.embedPng(bytes(MARK))])
 
@@ -554,11 +556,15 @@ export async function staffSheetPdf(sheet: SheetPdf): Promise<Uint8Array> {
     let card = cardOf(number, content, WIDTH, columns)
     if (cardHeight(card) <= HALF_MAX) keepTogether(cardHeight(card))
     while (y + cardHeight(card) > BOTTOM) {
-      const [head, tail] = cutRows(card.rows, BOTTOM - y - frameHeight(card))
+      let [head, tail] = cutRows(card.rows, BOTTOM - y - frameHeight(card))
+      // A row out of measure, in a page of its own: it goes past the end, the ones after it do not.
+      if (!head.length && y === pageTop && pdf.getPageCount() > 1) [head, tail] = [tail.slice(0, 1), tail.slice(1)]
       if (head.length) {
         const part = { ...card, rows: head }
         drawCard(page, fonts, part, MARGIN, y, WIDTH, cardHeight(part))
-      } else if (y === pageTop) break
+        y += cardHeight(part) + GAP
+        if (!tail.length) return
+      }
       card = { ...card, title: titleLines(head.length ? `${content.title} (segue)` : content.title, WIDTH), rows: tail }
       turn()
     }
