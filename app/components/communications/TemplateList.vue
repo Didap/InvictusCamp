@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { MessageTemplate } from '#shared/types/communications'
+import { richTextContent } from '#shared/utils/rich-text'
 
 // The saved messages (docs/spec.md, 3.7): each one opens the composer already written; add, edit, delete.
 const api = useApi()
@@ -51,7 +52,7 @@ async function remove(template: MessageTemplate) {
         <div class="min-w-0 flex-1">
           <p class="font-semibold text-highlighted">{{ template.name }}</p>
           <p class="mt-1 text-sm text-default">{{ template.subject }}</p>
-          <p class="mt-1 line-clamp-2 text-sm text-muted">{{ template.body }}</p>
+          <p class="mt-1 line-clamp-2 text-sm text-muted">{{ richTextContent(template.body) }}</p>
         </div>
         <div class="flex shrink-0 flex-wrap gap-2">
           <UButton

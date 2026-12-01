@@ -19,6 +19,8 @@ import {
 import { AUTOMATIC_EMAIL_KEYS, AUTOMATIC_EMAILS } from '../utils/automatic-emails'
 import { andList, orList, plural } from '../utils/format'
 import { fieldIssue, messageIssue } from '../utils/message-fields'
+import { storable } from '../utils/plain'
+import { cleanRichText, richTextContent } from '../utils/rich-text'
 import { zListQuery, zOptional, zRequiredText, zText } from './common'
 
 export const AUDIENCE_TYPES = [
@@ -100,25 +102,30 @@ export const zAudience = z.discriminatedUnion('type', [
 
 export const audienceRequestSchema = z.object({ audience: zAudience })
 
+/** The formatted text of a message, as shared/utils/rich-text.ts keeps it: anything else in it goes. */
+const zBody = z.string().max(60_000, { error: 'Il testo è troppo lungo' }).overwrite(storable).overwrite(cleanRichText)
+const zRequiredBody = zBody.refine(html => html !== '', { error: 'Campo obbligatorio' })
+
 const communicationFields = z.object({
   subject: zRequiredText(200),
-  body: zRequiredText(20_000),
+  body: zRequiredBody,
   audience: zAudience,
 })
 
-/** Adds the issue `check` finds in the subject and in the body, each under its own field. */
+/** Adds the issue `check` finds in the subject and in the words of the body, each under its own field. */
 function checkTexts(check: (text: string) => string | null) {
   return (message: { subject: string; body: string }, ctx: z.RefinementCtx) => {
+    const texts = { subject: message.subject, body: richTextContent(message.body) }
     for (const key of ['subject', 'body'] as const) {
-      const issue = check(message[key])
+      const issue = check(texts[key])
       if (issue) ctx.addIssue({ code: 'custom', path: [key], message: issue })
     }
   }
 }
 
 /**
- * A message sent now. Plain text body: blank lines separate paragraphs. The fields in braces must be
- * ones filled by themselves, and the parts in square brackets of a template must be completed.
+ * A message sent now. The fields in braces must be ones filled by themselves, and the parts in square
+ * brackets of a template must be completed.
  */
 export const communicationSchema = communicationFields.superRefine((message, ctx) => {
   // A session audience whose session is still to choose counts as one: its own error says what is missing.
@@ -128,15 +135,15 @@ export const communicationSchema = communicationFields.superRefine((message, ctx
 export type CommunicationInput = z.infer<typeof communicationSchema>
 
 /** A draft can be saved before the body is written, and with the template's parts still to complete. */
-export const communicationDraftSchema = communicationFields.extend({ body: zText(20_000) })
+export const communicationDraftSchema = communicationFields.extend({ body: zBody })
 export type CommunicationDraftInput = z.infer<typeof communicationDraftSchema>
 
 /** `mailing`: to the contacts of the «Anagrafica», with the link to stop receiving the messages. */
-export const emailPreviewSchema = z.object({ subject: zText(200), body: zText(20_000), mailing: z.boolean() })
+export const emailPreviewSchema = z.object({ subject: zText(200), body: zBody, mailing: z.boolean() })
 
 /** A saved message to start from. Its parts in square brackets are completed in each message. */
 export const messageTemplateSchema = z
-  .object({ name: zRequiredText(80), subject: zRequiredText(200), body: zRequiredText(20_000) })
+  .object({ name: zRequiredText(80), subject: zRequiredText(200), body: zRequiredBody })
   .superRefine(checkTexts(text => fieldIssue(text)))
 export type MessageTemplateInput = z.infer<typeof messageTemplateSchema>
 

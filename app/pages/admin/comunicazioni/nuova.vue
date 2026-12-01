@@ -21,10 +21,16 @@ import type {
 import { CONTACT_KINDS, EMAIL_DAILY_LIMIT, EMAIL_MAILING_LIMIT, STAFF_TEAMS } from '#shared/utils/constants'
 import { TEAM_SLUG } from '#shared/utils/routes'
 import { plural } from '#shared/utils/format'
-import { fillMessageFields, MESSAGE_FIELDS_HELP, messageFieldValues } from '#shared/utils/message-fields'
+import {
+  fillMessageBody,
+  fillMessageFields,
+  MESSAGE_FIELDS_HELP,
+  messageFieldValues,
+} from '#shared/utils/message-fields'
+import { richTextContent } from '#shared/utils/rich-text'
 
-// The composer (docs/spec.md, 3.7): audience, live count of the recipients, subject and plain text
-// body, the email previewed by the real template, confirmation with the number of emails, send.
+// The composer (docs/spec.md, 3.7): audience, live count of the recipients, subject and formatted
+// text, the email previewed by the real template, confirmation with the number of emails, send.
 // Opened with ?groupIds=, ?kinds= or ?contactIds= (from the «Anagrafica»), ?audience=session_families&sessionId=…,
 // ?audience=session_staff&sessionId=…[&team=staff|v-team], ?userIds=id1,id2 (the "Scrivi" buttons of the pages of
 // families and staff), ?bozza=<id> (a saved draft) or
@@ -87,7 +93,7 @@ const audienceTypes = AUDIENCE_TYPES.filter(type => type !== 'users' || fromPeop
 // ─── Template ──────────────────────────────────────────────────────────────────────────────────────
 /** Writes the template's subject and body in, after asking when that replaces what is written. */
 async function applyTemplate(template: MessageTemplate) {
-  const written = state.subject.trim() || state.body.trim()
+  const written = state.subject.trim() || richTextContent(state.body).trim()
   const same = state.subject === template.subject && state.body === template.body
   if (written && !same) {
     const ok = await confirm({
@@ -160,14 +166,14 @@ const chosenSession = computed(
 /** Subject and body as one recipient receives them: {nome}, {sessione}, {date} written in. */
 function filledFor(firstName: string | undefined) {
   const values = messageFieldValues(firstName, chosenSession.value)
-  return { subject: fillMessageFields(state.subject, values), body: fillMessageFields(state.body, values) }
+  return { subject: fillMessageFields(state.subject, values), body: fillMessageBody(state.body, values) }
 }
 
 const firstRecipient = computed(() => summary.value?.recipients[0])
 const previewText = computed(() => filledFor(firstRecipient.value?.firstName))
 /** Contacts without a name, when the message uses it: their email goes without. */
 const unnamed = computed(() =>
-  `${state.subject} ${state.body}`.includes('{nome}')
+  `${state.subject} ${richTextContent(state.body)}`.includes('{nome}')
     ? (summary.value?.recipients.filter(person => !person.firstName).length ?? 0)
     : 0,
 )
@@ -180,7 +186,7 @@ watchDebounced(
     try {
       const result = await api<EmailPreview>('/api/admin/communications/preview', {
         method: 'POST',
-        body: { subject: subject.slice(0, 200), body: body.slice(0, 20_000), mailing: toContacts },
+        body: { subject: subject.slice(0, 200), body, mailing: toContacts },
       })
       if (request === previewRequest) preview.value = result
     } catch {
@@ -365,10 +371,7 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
           </div>
         </IcSection>
 
-        <IcSection
-          title="Messaggio"
-          description="Testo semplice: una riga vuota separa i paragrafi. Non scrivere dettagli sulla salute delle persone."
-        >
+        <IcSection title="Messaggio" description="Non scrivere dettagli sulla salute delle persone.">
           <div class="space-y-5">
             <UDropdownMenu v-if="templateItems.length" :items="templateItems" :content="{ align: 'start' }">
               <UButton
@@ -383,7 +386,7 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
               <UInput v-model="state.subject" maxlength="200" class="w-full" />
             </UFormField>
             <UFormField label="Testo" name="body" required :help="MESSAGE_FIELDS_HELP">
-              <UTextarea v-model="state.body" :rows="10" autoresize :maxrows="30" class="w-full" />
+              <CommunicationsMessageEditor v-model="state.body" label="Testo" />
             </UFormField>
           </div>
         </IcSection>

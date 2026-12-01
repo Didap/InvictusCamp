@@ -23,6 +23,7 @@ import { bodyParagraphs } from '../../server/emails/communications'
 import { describeAudience, draftFromAudience } from '../../shared/schemas/communications'
 import type { Audience } from '../../shared/types/domain'
 import { CONTACT_KINDS } from '../../shared/utils/constants'
+import { cleanRichText } from '../../shared/utils/rich-text'
 import { makeAdmin, makeFamily, makeSession, makeStaff, makeUser, t, useTestDb } from './helpers'
 
 const db = useTestDb()
@@ -238,7 +239,7 @@ describe('communications', () => {
 
     const result = await sendCommunication(db, ctx, {
       subject: 'Orari di arrivo',
-      body: 'Care famiglie,\n\nl’arrivo è alle <10>.\nPortate il cappello.',
+      body: '<p>Care famiglie,</p><p>l’arrivo è alle &lt;10&gt;.<br>Portate il <strong>cappello</strong>.</p>',
       audience: { type: 'session_families', sessionId: session.id },
       sentBy: admin.id,
     })
@@ -260,7 +261,7 @@ describe('communications', () => {
       sessionId: session.id,
     })
     expect(message.sensitive).toBeFalsy()
-    expect(message.html).toContain('l’arrivo è alle &lt;10&gt;.<br>Portate il cappello.')
+    expect(message.html).toContain('l’arrivo è alle &lt;10&gt;.<br>Portate il <strong>cappello</strong>.')
     expect(message.html).not.toContain('\u2028')
     expect(message.text).toContain('l’arrivo è alle <10>.\nPortate il cappello.')
   })
@@ -274,7 +275,7 @@ describe('communications', () => {
 
     const result = await sendCommunication(db, ctx, {
       subject: 'Ti aspettiamo a {sessione}',
-      body: 'Ciao {nome},\n\nci vediamo {date}.',
+      body: '<p>Ciao {nome},</p><p>ci vediamo {date}.</p>',
       audience: { type: 'session_families', sessionId: session.id },
       sentBy: admin.id,
     })
@@ -283,7 +284,10 @@ describe('communications', () => {
     expect(message.text).toContain('Ciao Anna,')
     expect(message.text).toContain('ci vediamo 31 maggio\u2009–\u20094 giugno 2027.')
     const [row] = await db.select().from(t.communications).where(eq(t.communications.id, result.communicationId))
-    expect(row).toMatchObject({ subject: 'Ti aspettiamo a {sessione}', body: 'Ciao {nome},\n\nci vediamo {date}.' })
+    expect(row).toMatchObject({
+      subject: 'Ti aspettiamo a {sessione}',
+      body: '<p>Ciao {nome},</p><p>ci vediamo {date}.</p>',
+    })
   })
 
   it('a message to contacts carries the link to unsubscribe, and goes without the name a contact does not have', async () => {
@@ -293,7 +297,7 @@ describe('communications', () => {
     await addContact({ email: 'senza.nome@example.it' }, [group])
     const { communicationId, messages } = await sendCommunication(db, ctx, {
       subject: 'Novità',
-      body: 'Ciao {nome},\n\n{nome}, ti aspettiamo.',
+      body: '<p>Ciao {nome},</p><p>{nome}, ti aspettiamo.</p>',
       audience: contactAudience({ groupIds: [group] }),
       sentBy: admin.id,
     })
@@ -375,6 +379,8 @@ describe('email templates', () => {
     expect(names).toEqual(
       expect.arrayContaining(['Convocazione famiglie', 'Convocazione staff', 'Promemoria documenti']),
     )
+    // Migration 0044 turned their plain texts into paragraphs.
+    for (const { body } of await listMessageTemplates(db)) expect(cleanRichText(body)).toBe(body)
   })
 
   it('are added, edited and deleted; an unknown id is a 404', async () => {

@@ -10,7 +10,7 @@ export default defineEventHandler(async (event): Promise<EmailPreview> => {
   const message = communicationEmail(appEmailContext(), {
     to: admin.email,
     subject: subject || 'Oggetto del messaggio',
-    body: body || 'Il testo del messaggio comparirà qui.',
+    body: body || '<p>Il testo del messaggio comparirà qui.</p>',
     // A contact that does not exist: the link of the preview stops nobody's messages.
     contactId: mailing ? randomUUID() : null,
   })

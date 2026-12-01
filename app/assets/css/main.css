@@ -171,3 +171,53 @@
     }
   }
 }
+
+/*
+ * The formatted text of a message (shared/utils/rich-text.ts): the same in the editor and where it is read. The
+ * editor's own styles space every block for a document, here they follow the email's.
+ */
+.rich-text {
+  & > * {
+    margin-block: 0 0.75rem;
+  }
+  & :is(p, li) {
+    line-height: 1.6;
+  }
+  & h2 {
+    margin-block: 1.25rem 0.5rem;
+    font-size: var(--text-xl);
+    font-weight: 700;
+  }
+  & h3 {
+    margin-block: 1rem 0.5rem;
+    font-size: var(--text-lg);
+    font-weight: 700;
+  }
+  & ul {
+    list-style: disc;
+    padding-inline-start: 1.5rem;
+  }
+  & ol {
+    list-style: decimal;
+    padding-inline-start: 1.5rem;
+  }
+  & li > p {
+    margin: 0;
+  }
+  & blockquote {
+    border-inline-start: 3px solid var(--ui-border-accented);
+    padding-inline-start: 1rem;
+    color: var(--ui-text-muted);
+  }
+  & a {
+    color: var(--ui-primary);
+    text-decoration: underline;
+  }
+  & hr {
+    margin-block: 1.25rem;
+    border-color: var(--ui-border-accented);
+  }
+  & > :first-child {
+    margin-block-start: 0;
+  }
+}

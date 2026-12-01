@@ -10,7 +10,12 @@ import type { CommunicationDetail, CommunicationListItem } from '../../shared/ty
 import type { Audience, SavedAudience } from '../../shared/types/domain'
 import { EMAIL_STATUSES, type EmailStatus, type UserStatus } from '../../shared/utils/constants'
 import { fullName } from '../../shared/utils/format'
-import { fillMessageFields, messageFieldValues, type FieldSession } from '../../shared/utils/message-fields'
+import {
+  fillMessageBody,
+  fillMessageFields,
+  messageFieldValues,
+  type FieldSession,
+} from '../../shared/utils/message-fields'
 import {
   campSessions,
   communications,
@@ -329,7 +334,7 @@ export async function sendCommunication(
       toUserId: recipient.userId,
       contactId: recipient.contactId,
       subject: fillMessageFields(input.subject, values),
-      body: fillMessageFields(input.body, values),
+      body: fillMessageBody(input.body, values),
       communicationId,
       sessionId,
     })

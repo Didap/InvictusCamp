@@ -309,6 +309,13 @@
       "when": 1796114901755,
       "tag": "0043_contacts_mailing",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796115484631,
+      "tag": "0044_message_rich_text",
+      "breakpoints": true
     }
   ]
 }

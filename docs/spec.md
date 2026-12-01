@@ -325,7 +325,7 @@ availability or receive convocations. The administration can move a person to th
 
 ### 3.7 Communications and the email log
 
-- The administration writes a message (subject, plain text body; blank lines are paragraphs) to an
+- The administration writes a message (subject, formatted text) to an
   audience (`Audience` in `shared/types/domain.ts`): **contacts of the «Anagrafica»** (3.16), i.e. whoever is in any of
   the groups, of any of the types or among the single contacts chosen, each once; the families of a session (by kind
   and status); the staff or v-team of a session (by team and status). «Scrivi» on the page of a family or of a person
@@ -337,6 +337,13 @@ availability or receive convocations. The administration can move a person to th
   `List-Unsubscribe` header, the link to receive no more of them (3.16). Who unsubscribed or has the account disabled
   receives nothing, also when that happens while the email waits in the queue; a contact deleted meanwhile neither.
   The messages to a session or to a person are about their participation: no link, and unsubscribing does not stop them.
+- **The text** is written in an editor (`CommunicationsMessageEditor`, the one of Nuxt UI): two levels of headings,
+  bold, italic, underline, strikethrough, links on words, lists, quotes, lines, undo, and the fields below from a menu.
+  A web address typed or pasted becomes a link by itself, also in the automatic emails, whose texts stay plain. It is
+  kept as HTML rewritten from that short list (`shared/utils/rich-text.ts`): any other tag, attribute or address
+  (`javascript:`…) goes and its words stay, at every save and again when it is shown or sent. The email has its HTML
+  with inline styles (`server/emails/rich-text.ts`) and a text version with the address of each link. Migration 0044
+  turned the plain texts saved before into paragraphs.
 - **Templates** ("Modelli", a tab of Comunicazioni): saved messages (name, subject, body) the composer starts
   from with "Parti da un modello"; the administration adds, edits and deletes them. Migration 0006 brings three
   examples: Convocazione staff, Convocazione famiglie, Promemoria documenti. A template may hold parts in

@@ -1,9 +1,11 @@
-// The message written in the dashboard (template `communication`). Plain text from the composer:
-// blank lines separate paragraphs, a single line break stays a line break. Not sensitive: the log
-// keeps its content.
+// The message written in the dashboard (template `communication`), its text formatted in the composer
+// (shared/utils/rich-text.ts). Not sensitive: the log keeps its content. Here too what the automatic emails, whose
+// texts are plain, share with it.
 import { textParagraphs } from '../../shared/utils/plain-text'
+import { parseRichText, richTextContent, richTextPlain } from '../../shared/utils/rich-text'
 import { unsubscribePath } from '../../shared/utils/routes'
 import { appLink, renderEmail, type EmailContent } from './layout'
+import { richTextEmailHtml } from './rich-text'
 import type { EmailContext, EmailMessage } from './types'
 
 /** Stands for a line break inside a paragraph while the layout escapes the text. */
@@ -37,12 +39,13 @@ export interface CommunicationEmailInput {
 
 export function communicationEmail(ctx: EmailContext, input: CommunicationEmailInput): EmailMessage {
   const subject = oneLine(input.subject)
-  const paragraphs = bodyParagraphs(input.body)
-  const preview = oneLine((paragraphs[0] ?? '').replaceAll(LINE_BREAK, ' '))
-  const rendered = renderTextEmail(ctx, {
+  const nodes = parseRichText(input.body)
+  const preview = oneLine(richTextContent(input.body))
+  const rendered = renderEmail(ctx, {
     preheader: preview.length > 140 ? `${preview.slice(0, 139)}…` : preview,
     title: subject,
-    paragraphs,
+    paragraphs: [],
+    body: { html: richTextEmailHtml(nodes), text: richTextPlain(nodes) },
     footnote: 'Messaggio di Invictus Camp.',
     ...(input.contactId ? { unsubscribeUrl: appLink(ctx, unsubscribePath(input.contactId)) } : {}),
   })

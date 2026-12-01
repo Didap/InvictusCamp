@@ -371,7 +371,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         steps: [
           'In «Comunicazioni» premi «Scrivi un messaggio».',
           'Scegli a chi: i contatti dell’anagrafica (gruppi, tipi o singole persone), le famiglie o lo staff di una sessione. Per scrivere a un gruppo puoi partire anche da «Anagrafica»: «Gruppi», poi la matita accanto al nome.',
-          'Scrivi oggetto e testo, oppure «Parti da un modello». {nome} diventa il nome di chi riceve; con una sessione anche {sessione} e {date}.',
+          'Scrivi oggetto e testo, oppure «Parti da un modello». La barra sopra il testo mette grassetto, corsivo, sottolineato, titoli, elenchi e link. {nome} diventa il nome di chi riceve; con una sessione anche {sessione} e {date}.',
           'Guarda l’anteprima e invia: prima ti dice quante persone ricevono l’email. I messaggi ai contatti hanno in fondo il link per non riceverne più: chi lo usa compare in «Anagrafica» con «Non vuole messaggi» e non riceve i successivi.',
         ],
       },
