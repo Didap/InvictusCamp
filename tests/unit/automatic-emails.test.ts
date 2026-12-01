@@ -93,6 +93,22 @@ describe('texts written in the dashboard', () => {
     expect(email.html).not.toContain('href="https://www.esca.it"')
   })
 
+  it('fill the fields of an address, encoded, and check them too', () => {
+    const body = '<p>Vai su https://x.it/?n={nome}, o <a href="https://y.it/{nome}">qui</a>.</p>'
+    const email = familySessionEmail(
+      { ...ctx, texts: { 'session.confirmed': { ...custom, body } } },
+      'session.confirmed',
+      { ...recipient, firstName: 'Anna & co' },
+      session,
+    )
+    expect(email.html).toMatch(
+      /<a href="https:\/\/x\.it\/\?n=Anna%20%26%20co" [^>]+>https:\/\/x\.it\/\?n=Anna &amp; co<\/a>, o/,
+    )
+    expect(email.html).toMatch(/<a href="https:\/\/y\.it\/Anna%20%26%20co" [^>]+>qui<\/a>/)
+    const wrong = { ...custom, body: '<p><a href="https://y.it/{cognome}">qui</a></p>' }
+    expect(emailTextsSchema('session.confirmed').safeParse(wrong).error?.issues[0]?.path).toEqual(['body'])
+  })
+
   it('come out switched off when the administration switched them off', () => {
     const off = new Set(['session.confirmed'])
     expect(familySessionEmail({ ...ctx, off }, 'session.confirmed', recipient, session).switchedOff).toBe(true)

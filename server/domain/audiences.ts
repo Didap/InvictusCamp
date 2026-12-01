@@ -10,12 +10,7 @@ import type { CommunicationDetail, CommunicationListItem } from '../../shared/ty
 import type { Audience, SavedAudience } from '../../shared/types/domain'
 import { EMAIL_STATUSES, type EmailStatus, type UserStatus } from '../../shared/utils/constants'
 import { fullName } from '../../shared/utils/format'
-import {
-  fillMessageBody,
-  fillMessageFields,
-  messageFieldValues,
-  type FieldSession,
-} from '../../shared/utils/message-fields'
+import { messageFieldValues, type FieldSession } from '../../shared/utils/message-fields'
 import {
   campSessions,
   communications,
@@ -317,8 +312,7 @@ export async function sendCommunication(
   const contentFor = (firstName: string): MessageContent => {
     let content = contents.get(firstName)
     if (!content) {
-      const values = messageFieldValues(firstName, session)
-      content = messageContent(fillMessageFields(input.subject, values), fillMessageBody(input.body, values))
+      content = messageContent(input.subject, input.body, messageFieldValues(firstName, session))
       contents.set(firstName, content)
     }
     return content

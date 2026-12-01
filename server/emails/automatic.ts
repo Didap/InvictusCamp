@@ -1,7 +1,8 @@
 // Renders an automatic email (shared/utils/automatic-emails.ts) with the texts the administration wrote,
 // or its defaults: the fields in braces filled for the recipient, the facts and the button's address
 // from the platform. The body and the closing are formatted (shared/utils/rich-text.ts): the web addresses written in
-// them become links before the fields are filled, so a name that looks like one never does.
+// them become links before the fields are filled, so a name that looks like one never does
+// (but in the outcome of a candidacy, which the administration reads and edits with the name already in it).
 import {
   automaticEmailDefinition,
   fillEmailFields,

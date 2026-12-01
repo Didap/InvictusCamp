@@ -19,7 +19,7 @@ import {
 import { AUTOMATIC_EMAIL_KEYS, AUTOMATIC_EMAILS } from '../utils/automatic-emails'
 import { andList, orList, plural } from '../utils/format'
 import { fieldIssue, messageIssue } from '../utils/message-fields'
-import { richTextContent } from '../utils/rich-text'
+import { richTextChecked } from '../utils/rich-text'
 import { ID_LIST_MAX, zListQuery, zOptional, zRequiredRichText, zRequiredText, zRichText, zText } from './common'
 import { zGroupIds } from './contacts'
 
@@ -115,7 +115,7 @@ const communicationFields = z.object({
 /** Adds the issue `check` finds in the subject and in the words of the body, each under its own field. */
 function checkTexts(check: (text: string) => string | null) {
   return (message: { subject: string; body: string }, ctx: z.RefinementCtx) => {
-    const texts = { subject: message.subject, body: richTextContent(message.body) }
+    const texts = { subject: message.subject, body: richTextChecked(message.body) }
     for (const key of ['subject', 'body'] as const) {
       const issue = check(texts[key])
       if (issue) ctx.addIssue({ code: 'custom', path: [key], message: issue })

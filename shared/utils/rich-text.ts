@@ -176,6 +176,10 @@ export const richTextHtml = (nodes: RichNode[]) => nodes.map(serialize).join('')
 /** Any HTML as the HTML kept here; '' when it says nothing. */
 export const cleanRichText = (html: string) => richTextHtml(parseRichText(html))
 
+/** The same for what a form sends: without a tag it is a plain text, from a page opened before the editor. */
+export const readRichText = (value: string) =>
+  /<[a-z]/i.test(value) ? cleanRichText(value) : richTextHtml(plainNodes(value))
+
 // ─── Lines ─────────────────────────────────────────────────────────────────────────────────────────
 
 /** The lines of words: what a paragraph, a heading or an item of a list holds, up to the next block. */
@@ -211,7 +215,7 @@ export function richTextContent(html: string | RichNode[]): string {
 
 /**
  * Edits the words of some nodes, in place, line by line, whatever their format: the new words take the one of the first
- * they replace, so a field half in bold is still one field.
+ * they replace, so a field half in bold is still one field. The addresses of the links are edited too.
  */
 export function editNodes(nodes: RichNode[], editsOf: (line: string) => TextEdit[]): RichNode[] {
   for (const line of linesOf(nodes)) {
@@ -233,17 +237,27 @@ export function editNodes(nodes: RichNode[], editsOf: (line: string) => TextEdit
       leaf.text = applyEdits(leaf.text, own)
     }
   }
+  for (const link of linksOf(nodes)) {
+    const edits = editsOf(link.href).map(edit => ({ ...edit, text: encodeURIComponent(edit.text) }))
+    link.href = applyEdits(link.href, edits)
+  }
   return nodes
 }
 
-/** The same from HTML to HTML. */
-export const editRichText = (html: string, editsOf: (line: string) => TextEdit[]): string =>
-  richTextHtml(editNodes(parseRichText(html), editsOf))
+const linksOf = (nodes: RichNode[]): Extract<RichNode, { tag: 'a' }>[] =>
+  nodes.flatMap(node => (!isRichParent(node) ? [] : node.tag === 'a' ? [node] : linksOf(node.children)))
+
+/** What the checks of a text read: its words and the addresses of its links. */
+export function richTextChecked(html: string): string {
+  const nodes = parseRichText(html)
+  return [richTextContent(nodes), ...linksOf(nodes).map(link => link.href)].join('\n')
+}
 
 // ─── Links ─────────────────────────────────────────────────────────────────────────────────────────
 
-/** A web address written in the text, without the punctuation that closes the sentence. */
-const WEB_ADDRESS = /\b(?:https?:\/\/|www\.)[^\s<>"«»]*[^\s<>"«».,;:!?)\]}'’]/gi
+/** A web address written in the text, without the punctuation that closes the sentence; it may hold fields. */
+const WEB_ADDRESS =
+  /\b(?:https?:\/\/|www\.)(?:[^\s<>"«»{}]|\{[\p{L}\d_]+\})*(?:[^\s<>"«».,;:!?)\]{}'’]|\{[\p{L}\d_]+\})/giu
 
 /** A text split at the web addresses written in it, so they can be opened. */
 export function splitLinks(text: string): { text: string; href?: string }[] {

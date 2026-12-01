@@ -4,11 +4,12 @@ import { LOCALE } from './constants'
 import type { DayRange } from './dates'
 import { formatDayRange } from './format'
 import { applyEdits, FIELD, textFields, type TextEdit } from './plain-text'
-import { editRichText } from './rich-text'
+import { editNodes, parseRichText, richTextHtml, type RichNode } from './rich-text'
 
 /** {nome}: the first name of the recipient; {sessione} and {date}: the title and the days of the session. */
 export const MESSAGE_FIELDS = ['nome', 'sessione', 'date'] as const
 type MessageField = (typeof MESSAGE_FIELDS)[number]
+export type MessageFieldValues = Partial<Record<MessageField, string>>
 const fields = textFields(MESSAGE_FIELDS)
 /** What {sessione} and {date} are written from. */
 export type FieldSession = DayRange & { title: string }
@@ -23,7 +24,7 @@ const TO_COMPLETE = /\[[^\]\n]+\]/
 export function messageFieldValues(
   firstName: string | undefined,
   session: FieldSession | null | undefined,
-): Partial<Record<MessageField, string>> {
+): MessageFieldValues {
   return {
     nome: firstName,
     sessione: session?.title,
@@ -35,7 +36,7 @@ export function messageFieldValues(
  * Where the values go in a text; fields without a value, and anything else in braces, stay as they are. For a
  * contact without a name «Ciao {nome},» becomes «Ciao,», and «{nome}, ti aspettiamo» starts from «Ti aspettiamo».
  */
-function fieldEdits(text: string, values: Partial<Record<MessageField, string>>): TextEdit[] {
+function fieldEdits(text: string, values: MessageFieldValues): TextEdit[] {
   const edits: TextEdit[] = []
   for (const match of text.matchAll(FIELD)) {
     const name = match[1]!
@@ -60,13 +61,18 @@ function fieldEdits(text: string, values: Partial<Record<MessageField, string>>)
 }
 
 /** Writes the values in a plain text, the subject. */
-export function fillMessageFields(text: string, values: Partial<Record<MessageField, string>>): string {
+export function fillMessageFields(text: string, values: MessageFieldValues): string {
   return applyEdits(text, fieldEdits(text, values))
 }
 
-/** Writes the values in a formatted text, the body (shared/utils/rich-text.ts). */
-export function fillMessageBody(html: string, values: Partial<Record<MessageField, string>>): string {
-  return editRichText(html, line => fieldEdits(line, values))
+/** Writes the values in a formatted text, the body (shared/utils/rich-text.ts), in place. */
+export function fillMessageNodes(nodes: RichNode[], values: MessageFieldValues): RichNode[] {
+  return editNodes(nodes, line => fieldEdits(line, values))
+}
+
+/** The same from HTML to HTML. */
+export function fillMessageBody(html: string, values: MessageFieldValues): string {
+  return richTextHtml(fillMessageNodes(parseRichText(html), values))
 }
 
 /**

@@ -117,6 +117,7 @@ describe('links', () => {
       { text: 'www.y.it', href: 'https://www.y.it' },
       { text: ').' },
     ])
+    expect(splitLinks('https://x.it/{nome}.').map(part => part.text)).toEqual(['https://x.it/{nome}', '.'])
   })
 })
 
@@ -164,6 +165,10 @@ describe('schemas', () => {
   it('clean the text, refuse an empty one, check the words whatever their format', () => {
     const parse = (body: string) => communicationSchema.safeParse({ subject: 'Ciao', body, audience })
     expect(parse('<p onclick="x">a</p>').data?.body).toBe('<p>a</p>')
+    expect(parse('<hr>').error?.issues[0]).toMatchObject({ path: ['body'], message: 'Campo obbligatorio' })
+    // A page opened before the editor sends a plain text.
+    expect(parse('Ciao,\n\na < b\nfine').data?.body).toBe('<p>Ciao,</p><p>a &lt; b<br>fine</p>')
+    expect(parse('<p><a href="https://x.it/{cognome}">a</a></p>').error?.issues[0]?.message).toContain('{cognome}')
     expect(parse('<p> </p>').error?.issues[0]).toMatchObject({ path: ['body'], message: 'Campo obbligatorio' })
     expect(parse('<p>[da <em>completare</em>]</p>').error?.issues[0]?.message).toContain('Completa [da completare]')
     expect(parse('<p>{<u>cognome</u>}</p>').error?.issues[0]?.message).toContain('{cognome} non si compila')
@@ -180,6 +185,11 @@ describe('the email', () => {
     expect(richTextPlain(parseRichText(body))).toBe(
       'Ciao Anna, www.x.it\n\nil sito (https://y.it/z) a@b.it\n\n1. uno\n   - sotto\n2. due\n\n> detto\n\n---\n\nfine',
     )
+  })
+
+  it('never makes a link of a name', () => {
+    const { body: text } = messageContent('Ciao', '<p>{nome}, www.x.it</p>', { nome: 'www.esca.it' })
+    expect(text.html).toContain('>www.esca.it, <a href="https://www.x.it"')
   })
 
   it('has the HTML with its own styles, the addresses written in it as links, nothing unsafe', () => {

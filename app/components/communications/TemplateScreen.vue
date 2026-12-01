@@ -42,6 +42,7 @@ async function onSubmit() {
 <template>
   <IcScreen
     v-model:open="open"
+    :values="state"
     :title="template ? 'Modifica il modello' : 'Nuovo modello'"
     description="Il punto di partenza di un messaggio: prima di ogni invio oggetto e testo si possono cambiare."
   >

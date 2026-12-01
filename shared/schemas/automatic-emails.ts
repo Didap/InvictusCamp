@@ -7,7 +7,7 @@ import {
   type AutomaticEmailKey,
   type EmailTexts,
 } from '../utils/automatic-emails'
-import { richTextContent } from '../utils/rich-text'
+import { richTextChecked } from '../utils/rich-text'
 import { zRichText, zText } from './common'
 import { zAudience } from './communications'
 
@@ -29,8 +29,8 @@ export function emailTextsSchema(key: AutomaticEmailKey) {
   return emailTextsDraftSchema.superRefine((texts, ctx) => {
     const required = hasEmailAction(key) ? [...REQUIRED, 'actionLabel' as const] : REQUIRED
     for (const field of TEXT_KEYS) {
-      const words = isRichText(field) ? richTextContent(texts[field]) : texts[field]
-      const issue = required.includes(field) && !words ? 'Campo obbligatorio' : emailFieldIssue(key, words)
+      const written = isRichText(field) ? richTextChecked(texts[field]) : texts[field]
+      const issue = required.includes(field) && !written.trim() ? 'Campo obbligatorio' : emailFieldIssue(key, written)
       if (issue) ctx.addIssue({ code: 'custom', path: [field], message: issue })
     }
   })

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { ITALIAN_REGIONS, type ItalianRegion } from '../utils/constants'
 import { isIsoDay, todayIso } from '../utils/dates'
 import { storable } from '../utils/plain'
-import { cleanRichText } from '../utils/rich-text'
+import { readRichText, richTextContent } from '../utils/rich-text'
 
 // Italian messages for every schema, on the client (UForm) and on the server (parseBody).
 z.config(z.locales.it())
@@ -72,12 +72,12 @@ export const zRequiredText = (max: number) =>
     .min(1, { error: 'Campo obbligatorio' })
     .max(max, { error: `Al massimo ${max} caratteri` })
 
-/** A formatted text, as shared/utils/rich-text.ts keeps it: anything else in it goes. '' when it says nothing. */
+/** A formatted text, as shared/utils/rich-text.ts keeps it: anything else in it goes. */
 export const zRichText = (max: number) =>
-  z.string().max(max, { error: 'Il testo è troppo lungo' }).overwrite(storable).overwrite(cleanRichText)
+  z.string().max(max, { error: 'Il testo è troppo lungo' }).overwrite(storable).overwrite(readRichText)
 
 export const zRequiredRichText = (max: number) =>
-  zRichText(max).refine(html => html !== '', { error: 'Campo obbligatorio' })
+  zRichText(max).refine(html => richTextContent(html).trim() !== '', { error: 'Campo obbligatorio' })
 
 const ADDRESS_MAX = 2000
 const ADDRESS_TOO_LONG = `L’indirizzo è troppo lungo: al massimo ${ADDRESS_MAX} caratteri`

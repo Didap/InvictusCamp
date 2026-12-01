@@ -1,5 +1,6 @@
 // The message written in the dashboard (template `communication`), its text formatted in the composer
 // (shared/utils/rich-text.ts). Not sensitive: the log keeps its content.
+import { fillMessageFields, fillMessageNodes, type MessageFieldValues } from '../../shared/utils/message-fields'
 import { linkAddresses, parseRichText } from '../../shared/utils/rich-text'
 import { unsubscribePath } from '../../shared/utils/routes'
 import { appLink, oneLine, renderEmail, type FormattedText } from './layout'
@@ -13,9 +14,14 @@ export interface MessageContent {
   body: FormattedText
 }
 
-export function messageContent(subject: string, html: string): MessageContent {
-  const nodes = linkAddresses(parseRichText(html))
-  return { subject: oneLine(subject), preheader: firstWords(nodes), body: formattedText(nodes) }
+/** As for the automatic emails, the addresses written become links before the fields: a name never does. */
+export function messageContent(subject: string, html: string, values: MessageFieldValues = {}): MessageContent {
+  const nodes = fillMessageNodes(linkAddresses(parseRichText(html)), values)
+  return {
+    subject: oneLine(fillMessageFields(subject, values)),
+    preheader: firstWords(nodes),
+    body: formattedText(nodes),
+  }
 }
 
 export interface CommunicationEmailInput {
