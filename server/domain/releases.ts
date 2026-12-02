@@ -16,7 +16,7 @@ import {
 } from '../../shared/content/release'
 import type { ReleaseTextSaveValues } from '../../shared/schemas/releases'
 import type { ReleaseTextDto } from '../../shared/types/families'
-import { fullName, isCardToComplete } from '../../shared/utils/format'
+import { fullName, isCardUnfilled } from '../../shared/utils/format'
 import { formQuestions, isAnswered } from '../../shared/utils/forms'
 import { documents, families, releaseTexts, signatureRequests, users } from '../db/schema'
 import type { EmailContext, EmailMessage } from '../emails/types'
@@ -103,7 +103,9 @@ function photosOf(family: Family): ReleasePhotos | null {
  */
 function releaseData(family: Family, holder: string, cards: Card[]) {
   const photos = photosOf(family)
-  if (!photos || !cards.length || cards.some(isCardToComplete)) return null
+  // The release of the family reads names, birth dates and relationships: what the release per person will need
+  // (birthplace, codice fiscale, contacts) keeps the cards to complete, never archives a release in force.
+  if (!photos || !cards.length || cards.some(isCardUnfilled)) return null
   const input: ReleaseInput = {
     familyName: family.name,
     referent: holder,

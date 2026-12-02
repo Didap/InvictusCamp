@@ -18,14 +18,17 @@ export function isIsoDay(value: unknown): value is IsoDay {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
+/** The calendar day in Italy, as YYYY-MM-DD: built once, card checks call it for every card. */
+const ITALIAN_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
 /** Today in Italy. */
 export function todayIso(now: Date = new Date()): IsoDay {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now)
+  return ITALIAN_DAY.format(now)
 }
 
 function toUtc(day: IsoDay): number {

@@ -31,6 +31,7 @@ import {
   MAX_MEMBERS_OF_A_KIND,
   MEMBERS_FILTER_MAX,
   NO_HEALTH,
+  signerContactsSchema,
   type AdminFamilyListQuery,
   type FamilyComposition,
   type FamilyDataInput,
@@ -60,6 +61,8 @@ import type {
 import { GUEST_AGE, type ItalianRegion, type MemberRelationship } from '../../shared/utils/constants'
 import { addDays, ageOn, todayIso, type IsoDay } from '../../shared/utils/dates'
 import {
+  asksGuardianship,
+  cardSigner,
   familyNameOf,
   guestAgeStatus,
   isCardToComplete,
@@ -444,6 +447,12 @@ function toMember(row: MemberRow): FamilyMemberDto {
     relationship: row.relationship,
     kind: row.kind,
     isReferent: row.isReferent,
+    isHolder: row.userId !== null,
+    birthPlace: row.birthPlace,
+    fiscalCode: row.fiscalCode,
+    email: row.email,
+    phone: row.phone,
+    underGuardianship: row.underGuardianship,
     filledAt: iso(row.filledAt),
   }
 }
@@ -611,6 +620,51 @@ async function requireAnotherReferent(db: DbOrTx, familyId: string, memberId: st
   if (!other) throw createError({ statusCode: 409, message })
 }
 
+/**
+ * The card of the account holder, which every family is born with (registration, invitation): the first adult and a
+ * referent, who signs their own release. One per family (`family_members.userId`).
+ */
+export async function insertHolderCard(
+  db: DbOrTx,
+  familyId: string,
+  user: { id: string; firstName: string; lastName: string },
+  birthDate: string | null = null,
+): Promise<void> {
+  await db.insert(familyMembers).values({
+    familyId,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    birthDate,
+    relationship: 'parent',
+    isReferent: true,
+    userId: user.id,
+  })
+}
+
+/**
+ * What the release needs of a card: everyone's birthplace and codice fiscale; email and phone only of who signs their
+ * own without an account, the guardianship only of an adult young person with a condition (asked from 18).
+ */
+function signerColumns(member: MemberInput, holder: boolean, hasDisability: boolean) {
+  const card = { holder, birthDate: member.birthDate, hasDisability }
+  const underGuardianship = member.underGuardianship && asksGuardianship(card)
+  const alone = cardSigner({ ...card, underGuardianship }) === 'self'
+  const contacts = alone ? signerContactsSchema.safeParse(member) : null
+  if (contacts && !contacts.success) {
+    throw createError({
+      statusCode: 400,
+      message: 'Scrivi un’email e un telefono validi: questa persona firma da sé la sua liberatoria',
+    })
+  }
+  return {
+    birthPlace: member.birthPlace,
+    fiscalCode: member.fiscalCode,
+    email: contacts?.data.email ?? null,
+    phone: contacts?.data.phone ?? null,
+    underGuardianship,
+  }
+}
+
 /** The relationship stored: none for the young person with a condition, required for everyone else. */
 function relationshipOf(member: MemberInput, hasDisability: boolean): MemberRelationship | null {
   if (isYoungWithCondition({ kind: member.kind, hasDisability })) return null
@@ -649,6 +703,7 @@ export async function addFamilyMember(
       relationship: relationshipOf(input.member, health.hasDisability),
       kind: input.member.kind,
       isReferent: input.member.isReferent,
+      ...signerColumns(input.member, false, health.hasDisability),
       ...healthColumns(health),
       position: nextPosition(rows),
     })
@@ -690,6 +745,7 @@ export async function updateFamilyMember(
       relationship: relationshipOf(input.member, after.hasDisability),
       kind: input.member.kind,
       isReferent: input.member.isReferent,
+      ...signerColumns(input.member, row.userId !== null, after.hasDisability),
       filledAt: row.filledAt ?? new Date(),
       ...healthColumns(after),
     })
@@ -704,6 +760,12 @@ export async function removeFamilyMember(
   input: { familyId: string; memberId: string; actor: Actor },
 ): Promise<void> {
   const row = await requireFamilyMember(db, input.familyId, input.memberId)
+  if (row.userId) {
+    throw createError({
+      statusCode: 409,
+      message: 'È la scheda di chi ha l’account della famiglia: puoi modificarla, non rimuoverla',
+    })
+  }
   if (row.isReferent) {
     await requireAnotherReferent(
       db,
@@ -747,7 +809,8 @@ export async function setHealthConsent(
   if (withHealth.length) {
     await db
       .update(familyMembers)
-      .set(healthColumns(NO_HEALTH))
+      // The guardianship is asked only of a young person with a condition: it goes with the condition.
+      .set({ ...healthColumns(NO_HEALTH), underGuardianship: false })
       .where(
         inArray(
           familyMembers.id,
@@ -914,6 +977,12 @@ const CARD_CHECK_COLUMNS = {
   birthDate: familyMembers.birthDate,
   relationship: familyMembers.relationship,
   hasDisability: familyMembers.hasDisability,
+  userId: familyMembers.userId,
+  birthPlace: familyMembers.birthPlace,
+  fiscalCode: familyMembers.fiscalCode,
+  email: familyMembers.email,
+  phone: familyMembers.phone,
+  underGuardianship: familyMembers.underGuardianship,
 }
 
 /** The cards of a family as CARD_CHECK_COLUMNS, in order. */

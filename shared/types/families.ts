@@ -76,6 +76,14 @@ export interface FamilyMemberDto {
   relationship: MemberRelationship | null
   kind: MemberKind
   isReferent: boolean
+  /** The card of the account holder (cardSigner). */
+  isHolder: boolean
+  birthPlace: string | null
+  fiscalCode: string | null
+  /** Of who signs their own release without an account. */
+  email: string | null
+  phone: string | null
+  underGuardianship: boolean
   /** When the family saved the card; null while it is the form's (isEmptyCard). */
   filledAt: string | null
 }

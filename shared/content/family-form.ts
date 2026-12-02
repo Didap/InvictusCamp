@@ -19,6 +19,20 @@ export const ACCOMMODATION_NEED_LABELS: Readonly<Record<LodgingFeature, string>>
 
 const options = (...labels: string[]): FormOption[] => labels.map(optionOf)
 
+/** Who the camp calls in an emergency: the release of every member carries them, two lines as in the Fondazione's. */
+export const EMERGENCY_CONTACTS: FormSection = {
+  id: 'emergency',
+  title: 'Contatti di emergenza',
+  description:
+    'Le persone da chiamare se succede qualcosa durante il soggiorno: le riportiamo nella liberatoria di ogni componente.',
+  questions: [
+    { id: 'emergencyName1', label: 'Primo contatto: nome e cognome', type: 'text', required: true },
+    { id: 'emergencyPhone1', label: 'Primo contatto: telefono', type: 'text', required: true },
+    { id: 'emergencyName2', label: 'Secondo contatto: nome e cognome', type: 'text' },
+    { id: 'emergencyPhone2', label: 'Secondo contatto: telefono', type: 'text' },
+  ],
+}
+
 /** What a family allows of its photos and videos: the release carries the words of the option it chose. */
 export const PHOTO_USES = ['none', 'private', 'promotional'] as const
 export type PhotoUse = (typeof PHOTO_USES)[number]
@@ -119,6 +133,7 @@ export const FAMILY_FORM_SECTIONS: FormSection[] = [
       },
     ],
   },
+  EMERGENCY_CONTACTS,
   {
     id: 'release',
     title: 'Autorizzazioni',

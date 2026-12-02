@@ -2,12 +2,12 @@
 import type { RadioGroupItem } from '@nuxt/ui'
 import { formText, memberContext } from '#shared/content/forms'
 import { joinMemberAnswers, splitMemberAnswers } from '#shared/content/member-form'
-import { COMPOSITION_GROUPS, compositionGroupOf, memberSchema } from '#shared/schemas/families'
+import { COMPOSITION_GROUPS, compositionGroupOf, memberSchemaFor } from '#shared/schemas/families'
 import type { OwnFamilyMember } from '#shared/types/families'
 import { MEMBER_FORMS, type FormAnswers, type FormView, type MemberFormKey } from '#shared/types/forms'
 import type { MemberGender, MemberKind, MemberRelationship } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
-import { fullName, isEmptyCard } from '#shared/utils/format'
+import { asksGuardianship, cardSigner, fullName, isEmptyCard } from '#shared/utils/format'
 import { focusFirstError } from '~/utils/errors'
 
 // Adds or edits a member of the signed-in family. It starts from who the card is about, which picks one of the
@@ -33,6 +33,11 @@ interface State {
   relationship: MemberRelationship | undefined
   kind: MemberKind | undefined
   isReferent: boolean
+  birthPlace: string
+  fiscalCode: string
+  email: string
+  phone: string
+  underGuardianship: boolean
   health: { hasDisability: boolean }
 }
 
@@ -45,6 +50,11 @@ function initialState(member: OwnFamilyMember | null): State {
     relationship: member?.relationship ?? undefined,
     kind: member?.kind,
     isReferent: member?.isReferent ?? false,
+    birthPlace: member?.birthPlace ?? '',
+    fiscalCode: member?.fiscalCode ?? '',
+    email: member?.email ?? '',
+    phone: member?.phone ?? '',
+    underGuardianship: member?.underGuardianship ?? false,
     health: { hasDisability: member?.health?.hasDisability ?? false },
   }
 }
@@ -57,6 +67,18 @@ const group = computed<MemberFormKey | undefined>(() =>
 /** Only a young person can be the one with a condition, whom the others' relationship refers to: none of their own. */
 const withCondition = computed(() => group.value === 'youngWithCondition')
 const form = computed(() => (group.value ? props.forms[group.value] : null))
+
+/** The holder's card asks no email nor phone: theirs are the account's and the family's. */
+const holder = computed(() => Boolean(props.member?.isHolder))
+const schema = computed(() => memberSchemaFor(holder.value))
+/** The guardianship is asked of an adult young person with a condition; email and phone of who signs alone. */
+const signer = computed(() => {
+  const card = { holder: holder.value, birthDate: state.birthDate, hasDisability: withCondition.value }
+  return {
+    asksGuardianship: asksGuardianship(card),
+    alone: cardSigner({ ...card, underGuardianship: state.underGuardianship }) === 'self',
+  }
+})
 const { fields, typed, visible, load, answers, problems } = useFormAnswers({
   sections: () => form.value?.sections ?? [],
   context: () =>
@@ -130,6 +152,12 @@ async function save() {
     relationship: withCondition.value ? null : state.relationship,
     kind: state.kind,
     isReferent: state.isReferent,
+    birthPlace: state.birthPlace,
+    fiscalCode: state.fiscalCode,
+    // The server keeps each only for whom it is asked.
+    email: state.email,
+    phone: state.phone,
+    underGuardianship: state.underGuardianship,
     ...(props.consent
       ? {
           health: { hasDisability: withCondition.value, ...splitMemberAnswers(answers()) },
@@ -173,7 +201,7 @@ async function save() {
   >
     <template #body>
       <UForm
-        :schema="memberSchema"
+        :schema="schema"
         :state="state"
         :validate="() => (consent ? problems() : [])"
         class="space-y-5"
@@ -223,6 +251,38 @@ async function save() {
               :ui="{ description: 'whitespace-pre-wrap' }"
             />
           </UFormField>
+
+          <div class="grid gap-5 sm:grid-cols-2">
+            <UFormField :label="words('birthPlace').label" name="birthPlace" :help="words('birthPlace').help" required>
+              <UInput v-model="state.birthPlace" autocomplete="off" class="w-full" />
+            </UFormField>
+            <UFormField :label="words('fiscalCode').label" name="fiscalCode" required>
+              <UInput
+                v-model="state.fiscalCode"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                maxlength="20"
+                class="w-full uppercase"
+              />
+            </UFormField>
+          </div>
+          <UFormField v-if="signer.asksGuardianship" name="underGuardianship">
+            <UCheckbox
+              v-model="state.underGuardianship"
+              :label="personal(words('underGuardianship').label)"
+              :description="words('underGuardianship').help"
+              :ui="{ description: 'whitespace-pre-wrap' }"
+            />
+          </UFormField>
+          <div v-if="signer.alone" class="grid gap-5 sm:grid-cols-2">
+            <UFormField :label="words('email').label" name="email" :help="words('email').help" required>
+              <UInput v-model="state.email" type="email" autocomplete="off" class="w-full" />
+            </UFormField>
+            <UFormField :label="words('phone').label" name="phone" :help="words('phone').help" required>
+              <UInput v-model="state.phone" type="tel" autocomplete="off" class="w-full" />
+            </UFormField>
+          </div>
 
           <FamiliesFormQuestions v-if="consent" layout="groups" :sections="visible" :fields="fields" :text="personal" />
           <UAlert

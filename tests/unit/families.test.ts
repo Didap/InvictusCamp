@@ -2,10 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { registerFamilySchema, registerStaffSchema } from '#shared/schemas/auth'
 import { DISABILITY_CHOICES, joinMemberAnswers, splitMemberAnswers } from '#shared/content/member-form'
 import { FORMS, memberContext } from '#shared/content/forms'
-import { adminFamilyListQuerySchema, compositionGroupOf, guestsMin, memberSchema } from '#shared/schemas/families'
+import {
+  adminFamilyListQuerySchema,
+  compositionGroupOf,
+  guestsMin,
+  memberSchema,
+  memberSchemaFor,
+} from '#shared/schemas/families'
 import type { FormAnswers } from '#shared/types/forms'
 import { fitAnswers, formProblems, formQuestions, visibleSections } from '#shared/utils/forms'
-import { familyNameOf, guestAgeStatus, isCardToComplete, surnameOf } from '#shared/utils/format'
+import { cardSigner, familyNameOf, guestAgeStatus, isCardToComplete, surnameOf } from '#shared/utils/format'
 
 /** The names of the fields a parse refuses, as the form shows them. */
 function refused(result: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }): string[] {
@@ -76,9 +82,26 @@ describe('family member', () => {
     kind: 'adult',
     birthDate: '1985-03-02',
     gender: 'female',
+    birthPlace: 'Taranto',
+    fiscalCode: 'RSSMRA85T10A562S',
+    email: 'anna@example.com',
+    phone: '333 1234567',
   }
   const young = { ...adult, firstName: 'Luca', relationship: 'sibling', kind: 'young', birthDate: '2015-04-12' }
   const details = Object.fromEntries(DISABILITY_CHOICES.map(field => [field.key, [field.options[0].value]]))
+  /** What isCardToComplete reads besides the person, as a card of a minor has it. */
+  const releaseData = {
+    filledAt: '2026-12-01T10:00:00.000Z',
+    userId: null,
+    birthPlace: 'Taranto',
+    fiscalCode: 'RSSMRA85T10A562S',
+    email: null,
+    phone: null,
+    underGuardianship: false,
+  } as { userId: string | null; email: string | null; phone: string | null; fiscalCode: string | null } & Record<
+    string,
+    unknown
+  >
 
   it('needs the birth date of everyone', () => {
     expect(memberSchema.safeParse(adult).success).toBe(true)
@@ -97,10 +120,51 @@ describe('family member', () => {
   })
 
   it('counts a card without the relationship it needs as still to complete', () => {
-    const card = { firstName: 'Luca', kind: 'young', birthDate: '2015-04-12', relationship: null } as const
+    const card = {
+      ...releaseData,
+      firstName: 'Luca',
+      kind: 'young',
+      birthDate: '2015-04-12',
+      relationship: null,
+    } as const
     expect(isCardToComplete({ ...card, hasDisability: true })).toBe(false)
     // After the consent is withdrawn the young person is like the others: the relationship is missing.
     expect(isCardToComplete({ ...card, hasDisability: false })).toBe(true)
+  })
+
+  it('tells who signs the release of each card', () => {
+    const today = '2026-12-02'
+    const card = { holder: false, birthDate: '1985-03-02', hasDisability: false, underGuardianship: false }
+    expect(cardSigner({ ...card, holder: true }, today)).toBe('holder')
+    expect(cardSigner(card, today)).toBe('self')
+    expect(cardSigner({ ...card, birthDate: '2008-12-03' }, today)).toBe('guardian')
+    expect(cardSigner({ ...card, birthDate: '2008-12-02' }, today)).toBe('self')
+    // An adult young person with a condition: the holder signs only as their guardian.
+    const guest = { ...card, birthDate: '2006-01-01', hasDisability: true }
+    expect(cardSigner(guest, today)).toBe('self')
+    expect(cardSigner({ ...guest, underGuardianship: true }, today)).toBe('guardian')
+    expect(cardSigner({ ...card, underGuardianship: true }, today)).toBe('self')
+  })
+
+  it('asks birthplace and codice fiscale of everyone, email and phone of who signs alone', () => {
+    const { email: _, phone: __, ...withoutContacts } = adult
+    const form = memberSchemaFor(false)
+    expect(refused(form.safeParse(withoutContacts))).toEqual(['email', 'phone'])
+    expect(form.safeParse({ ...adult, email: 'anna@' }).error!.issues[0]!.message).toBe('Indirizzo email non valido')
+    // The holder's card asks neither; the API leaves them to the domain, which knows whose card it is.
+    expect(memberSchemaFor(true).safeParse(withoutContacts).success).toBe(true)
+    expect(memberSchema.safeParse(withoutContacts).success).toBe(true)
+    // Hidden, as for a minor, what the fields hold never blocks a save.
+    expect(form.safeParse({ ...young, email: 'non è un’email', phone: 'x' }).success).toBe(true)
+    expect(refused(memberSchema.safeParse({ ...adult, birthPlace: ' ', fiscalCode: 'RSSMRA85T10A562X' }))).toEqual([
+      'birthPlace',
+      'fiscalCode',
+    ])
+    const card = { ...releaseData, firstName: 'Anna', kind: 'adult', birthDate: '1985-03-02', relationship: 'parent' }
+    expect(isCardToComplete({ ...card, hasDisability: false })).toBe(true)
+    expect(isCardToComplete({ ...card, hasDisability: false, userId: 'u1' })).toBe(false)
+    expect(isCardToComplete({ ...card, hasDisability: false, email: 'a@b.it', phone: '1' })).toBe(false)
+    expect(isCardToComplete({ ...card, hasDisability: false, userId: 'u1', fiscalCode: null })).toBe(true)
   })
 
   it('fits the camp when one young person with a condition is 5 to 21', () => {

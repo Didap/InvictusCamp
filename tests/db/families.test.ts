@@ -28,7 +28,17 @@ import {
   type FamilyDataInput,
   type MemberInput,
 } from '../../shared/schemas/families'
-import { makeAdmin, makeDocument, makeFamily, makeSession, t, useTestDb } from './helpers'
+import {
+  EMERGENCY_ANSWERS,
+  holderCardOf,
+  makeAdmin,
+  makeDocument,
+  makeFamily,
+  makeSession,
+  RELEASE_DATA,
+  t,
+  useTestDb,
+} from './helpers'
 
 const db = useTestDb()
 const uploadsDir = mkdtempSync(join(tmpdir(), 'invictus-a3-'))
@@ -41,6 +51,7 @@ const child = (values: Partial<MemberInput> = {}): MemberInput => ({
   relationship: 'sibling',
   kind: 'young',
   isReferent: false,
+  ...RELEASE_DATA,
   ...values,
 })
 
@@ -51,6 +62,7 @@ const ANSWERS = {
   sessionPreferences: [WEEKEND],
   dog: false,
   photoUse: 'private',
+  ...EMERGENCY_ANSWERS,
 }
 
 /** The family data as /famiglia/profilo sends it: the account holder and one young person. */
@@ -299,6 +311,33 @@ describe('health documents', () => {
 })
 
 describe('members', () => {
+  it('keep the holder’s card, and email and phone only of who signs their own release', async () => {
+    const { user, family, referent, actor } = await familyWithReferent()
+    await db.update(t.familyMembers).set({ userId: user.id }).where(eq(t.familyMembers.id, referent.id))
+    await expect(removeFamilyMember(db, { familyId: family.id, memberId: referent.id, actor })).rejects.toMatchObject({
+      statusCode: 409,
+    })
+    const asAdult = { kind: 'adult', relationship: 'parent', birthDate: '1982-01-01' } as const
+    const holder = await updateFamilyMember(db, {
+      familyId: family.id,
+      memberId: referent.id,
+      member: child({ ...asAdult, firstName: 'Anna', isReferent: true, email: 'anna@example.com', phone: '1' }),
+      actor,
+    })
+    expect(holder).toMatchObject({ isHolder: true, email: null, phone: null, fiscalCode: RELEASE_DATA.fiscalCode })
+    const minor = await addFamilyMember(db, { familyId: family.id, member: child({ email: 'm@example.com' }), actor })
+    expect(minor).toMatchObject({ isHolder: false, email: null, phone: null })
+    await expect(
+      addFamilyMember(db, { familyId: family.id, member: child({ ...asAdult, firstName: 'Paolo' }), actor }),
+    ).rejects.toMatchObject({ statusCode: 400 })
+    const adult = await addFamilyMember(db, {
+      familyId: family.id,
+      member: child({ ...asAdult, firstName: 'Paolo', email: 'paolo@example.com', phone: '333 1' }),
+      actor,
+    })
+    expect(adult).toMatchObject({ email: 'paolo@example.com', phone: '333 1', underGuardianship: false })
+  })
+
   it('keep at least one referent', async () => {
     const { family, referent, actor } = await familyWithReferent()
     await expect(removeFamilyMember(db, { familyId: family.id, memberId: referent.id, actor })).rejects.toMatchObject({
@@ -335,7 +374,7 @@ describe('family data', () => {
       }),
     ).rejects.toMatchObject({
       statusCode: 400,
-      data: { missing: ['sessionPreferences', 'dog', 'photoUse'] },
+      data: { missing: ['sessionPreferences', 'dog', 'emergencyName1', 'emergencyPhone1', 'photoUse'] },
     })
     await expect(
       saveFamilyData(db, {
@@ -355,6 +394,7 @@ describe('family data', () => {
           sessionPreferences: [WEEK, WEEKEND, WEEK],
           dog: true,
           photoUse: 'none',
+          ...EMERGENCY_ANSWERS,
         },
       }),
       actor,
@@ -364,6 +404,7 @@ describe('family data', () => {
       sessionPreferences: [WEEKEND, WEEK],
       dog: true,
       photoUse: 'none',
+      ...EMERGENCY_ANSWERS,
     })
     expect(saved).toMatchObject({ postalCode: '74121', region: 'Puglia', formStatus: 'submitted' })
   })
@@ -652,14 +693,17 @@ describe('administration', () => {
   })
 
   it('sends the age notice once, when every card is complete and no young person with a condition fits', async () => {
-    const { family, actor } = await familyWithReferent()
-    await db.update(t.familyMembers).set({ birthDate: '1980-01-01' }).where(eq(t.familyMembers.familyId, family.id))
+    const { user, family, actor } = await familyWithReferent()
+    await db
+      .update(t.familyMembers)
+      .set({ birthDate: '1980-01-01', ...holderCardOf(user) })
+      .where(eq(t.familyMembers.familyId, family.id))
     await setHealthConsent(db, { familyId: family.id, given: true, actor })
     const ctx = { appUrl: 'http://localhost' }
     const today = '2026-11-13'
     await addFamilyMember(db, {
       familyId: family.id,
-      member: child({ birthDate: '2001-05-01', health: withDisability }),
+      member: child({ birthDate: '2001-05-01', health: withDisability, underGuardianship: true }),
       actor,
     })
     const [notice] = await guestAgeNotice(db, { familyId: family.id, ctx, today })

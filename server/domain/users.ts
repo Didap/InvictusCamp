@@ -6,11 +6,12 @@ import type { InviteUserInput, UserListQuery } from '../../shared/schemas/users'
 import type { Paginated } from '../../shared/types/api'
 import type { UserListItem } from '../../shared/types/users'
 import { familyNameOf } from '../../shared/utils/format'
-import { authTokens, familyMembers, families, staffProfiles, users } from '../db/schema'
+import { authTokens, families, staffProfiles, users } from '../db/schema'
 import { inviteEmail, resetPasswordEmail } from '../emails/auth'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import { enterRegistry } from './contacts'
+import { insertHolderCard } from './families'
 import type { DbOrTx } from './db'
 import { leaveOpenSessions } from './staff'
 import { issueToken } from './tokens'
@@ -75,13 +76,7 @@ export async function inviteUser(
         phone: input.phone || null,
       })
       .returning({ id: families.id })
-    await db.insert(familyMembers).values({
-      familyId: family!.id,
-      firstName: input.firstName,
-      lastName: input.lastName,
-      relationship: 'parent',
-      isReferent: true,
-    })
+    await insertHolderCard(db, family!.id, user!)
   }
   const staffStatus = input.role === 'staff' ? (input.staffStatus ?? 'registered') : null
   if (staffStatus) {

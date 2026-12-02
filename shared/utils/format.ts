@@ -2,6 +2,7 @@
 // the same on screen and in the inbox. Days are formatted as calendar days (no time zone shift);
 // instants are shown in Italian time.
 import {
+  ADULT_AGE,
   enumLabel,
   GUEST_AGE,
   LOCALE,
@@ -155,7 +156,61 @@ export function guestAgeStatus(
   return fits ? 'in' : 'out'
 }
 
-/** A card the family still has to fill in: empty, without the birth date, or without a relationship. */
+/**
+ * Who signs the release of a card (docs/spec.md 3.8): `holder` the account holder their own; `guardian` the holder
+ * for a minor, or for an adult young person with a condition they represent; `self` anyone else of age, without an
+ * account, by a code sent to their email.
+ */
+export type CardSigner = 'holder' | 'guardian' | 'self'
+type SignerCard = { holder: boolean; birthDate: string | null; hasDisability: boolean; underGuardianship: boolean }
+export function cardSigner(card: SignerCard, today: IsoDay = todayIso()): CardSigner {
+  if (card.holder) return 'holder'
+  if (!card.birthDate || ageOn(card.birthDate, today) < ADULT_AGE) return 'guardian'
+  return card.underGuardianship && asksGuardianship(card, today) ? 'guardian' : 'self'
+}
+
+/** Whether the card asks about a guardian or support administrator: a young person with a condition, of age. */
+export function asksGuardianship(
+  card: { birthDate: string | null; hasDisability: boolean },
+  today: IsoDay = todayIso(),
+): boolean {
+  return card.hasDisability && Boolean(card.birthDate) && ageOn(card.birthDate!, today) >= ADULT_AGE
+}
+
+/**
+ * What the release still needs of a card filled in, in the words of the form: everyone's birthplace and codice
+ * fiscale, and the email and phone of who signs their own without an account.
+ */
+export function releaseDataMissing(
+  card: SignerCard & {
+    birthPlace: string | null
+    fiscalCode: string | null
+    email: string | null
+    phone: string | null
+  },
+): string[] {
+  const alone = cardSigner(card) === 'self'
+  return [
+    !card.birthPlace && 'luogo di nascita',
+    !card.fiscalCode && 'codice fiscale',
+    alone && !card.email && 'email',
+    alone && !card.phone && 'telefono',
+  ].filter(missing => typeof missing === 'string')
+}
+
+/** A card without what everyone's says: empty, without the birth date or without a relationship. */
+export function isCardUnfilled(member: {
+  firstName: string | null
+  filledAt: Date | string | null
+  kind: MemberKind
+  birthDate: string | null
+  relationship: string | null
+  hasDisability: boolean
+}): boolean {
+  return isEmptyCard(member) || !member.birthDate || missingRelationship(member)
+}
+
+/** A card the family still has to fill in: unfilled, or without what the release needs. */
 export function isCardToComplete(member: {
   firstName: string | null
   filledAt: Date | string | null
@@ -163,8 +218,14 @@ export function isCardToComplete(member: {
   birthDate: string | null
   relationship: string | null
   hasDisability: boolean
+  userId: string | null
+  birthPlace: string | null
+  fiscalCode: string | null
+  email: string | null
+  phone: string | null
+  underGuardianship: boolean
 }) {
-  return isEmptyCard(member) || !member.birthDate || missingRelationship(member)
+  return isCardUnfilled(member) || releaseDataMissing({ ...member, holder: member.userId !== null }).length > 0
 }
 
 /**

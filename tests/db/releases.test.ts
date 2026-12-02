@@ -12,7 +12,7 @@ import { FORMS } from '../../shared/content/forms'
 import { formSaveSchema } from '../../shared/schemas/questionnaires'
 import type { FormAnswers } from '../../shared/types/forms'
 import { formQuestions } from '../../shared/utils/forms'
-import { makeAdmin, makeFamily, t, useTestDb } from './helpers'
+import { holderCardOf, makeAdmin, makeFamily, t, useTestDb } from './helpers'
 
 const db = useTestDb()
 const uploadsDir = mkdtempSync(join(tmpdir(), 'invictus-release-'))
@@ -29,7 +29,14 @@ describe('release', () => {
     const input = { familyId: family.id, ctx, uploadsDir, actor }
     const [anna] = await db
       .insert(t.familyMembers)
-      .values({ familyId: family.id, firstName: 'Anna', lastName: 'Rossi', relationship: 'parent', isReferent: true })
+      .values({
+        familyId: family.id,
+        firstName: 'Anna',
+        lastName: 'Rossi',
+        relationship: 'parent',
+        isReferent: true,
+        ...holderCardOf(user),
+      })
       .returning()
     // An adult without the birth date: not complete yet.
     expect(await familyRelease(db, input)).toEqual([])
@@ -39,6 +46,10 @@ describe('release', () => {
     expect(email).toMatchObject({ template: 'signature.request', to: user.email })
     const [document] = await db.select().from(t.documents).where(eq(t.documents.familyId, family.id))
     expect(document).toMatchObject({ title: 'Liberatoria · Famiglia Rossi', category: 'consent', archivedAt: null })
+    // A card filled in before the release asked for codice fiscale and birthplace: the release in force stays.
+    await db.update(t.familyMembers).set({ birthPlace: null, fiscalCode: null }).where(eq(t.familyMembers.id, anna!.id))
+    expect(await familyRelease(db, input)).toEqual([])
+    expect((await db.select().from(t.documents).where(eq(t.documents.familyId, family.id)))[0]!.archivedAt).toBeNull()
     // A release is the family's own: never assigned to anyone else, never restored once replaced.
     await expect(
       assignDocument(db, ctx, { documentId: document!.id, target: { type: 'all_families' }, actor }),
@@ -87,6 +98,7 @@ describe('release', () => {
       lastName: 'Nguyễn',
       relationship: 'parent',
       birthDate: '1980-01-01',
+      ...holderCardOf(user),
     })
     const input = { familyId: family.id, ctx, uploadsDir, actor: { userId: user.id, ip: null } }
     expect(await familyRelease(db, input)).toEqual([])
@@ -110,6 +122,7 @@ describe('release', () => {
       relationship: 'parent',
       birthDate: '1982-03-04',
       isReferent: true,
+      ...holderCardOf(user),
     })
     const actor = { userId: user.id, ip: null }
     expect(await familyRelease(db, { familyId: family.id, ctx, uploadsDir, actor })).toHaveLength(1)
@@ -159,6 +172,7 @@ describe('release and the question on photos', () => {
       relationship: 'parent',
       birthDate: '1985-04-12',
       isReferent: true,
+      ...holderCardOf(user),
     })
     const input = { familyId: family.id, ctx, uploadsDir, actor: { userId: user.id, ip: null } }
     const inForce = async () =>

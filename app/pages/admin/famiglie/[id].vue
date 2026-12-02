@@ -40,6 +40,25 @@ function memberSummary(member: FamilyMemberDto): string {
   return isEmptyCard(member) ? 'Scheda non ancora compilata dalla famiglia' : memberLine(member, true)
 }
 
+/** What the release reads of each card, by id; a card filled in before 02/12/2026 has none of it. */
+const releaseLines = computed(
+  () =>
+    new Map(
+      (family.value?.members ?? []).map(member => [
+        member.id,
+        [
+          member.birthPlace && `Nascita: ${member.birthPlace}`,
+          member.fiscalCode && `C.F. ${member.fiscalCode}`,
+          member.email,
+          member.phone,
+          member.underGuardianship && 'Con tutore o amministratore di sostegno',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      ]),
+    ),
+)
+
 const writeTo = computed(() =>
   family.value ? `/admin/comunicazioni/nuova?userIds=${family.value.referent.userId}` : '/admin/comunicazioni/nuova',
 )
@@ -140,7 +159,17 @@ async function saveNotes() {
           >
             <span class="font-semibold text-highlighted">{{ memberName(member, family.members) }}</span>
             <UBadge v-if="member.isReferent" color="primary" variant="subtle" icon="i-lucide-star" label="Referente" />
+            <UBadge
+              v-if="member.isHolder"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-user-round"
+              label="Account"
+            />
             <span class="basis-full text-sm text-muted sm:basis-auto">{{ memberSummary(member) }}</span>
+            <span v-if="releaseLines.get(member.id)" class="basis-full text-sm text-muted">{{
+              releaseLines.get(member.id)
+            }}</span>
           </li>
         </ul>
         <p v-else class="text-muted">La famiglia non ha ancora indicato i componenti.</p>

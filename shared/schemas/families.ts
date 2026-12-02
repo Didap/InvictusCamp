@@ -14,11 +14,14 @@ import {
   type MemberKind,
   type PersonalDocumentCategory,
 } from '../utils/constants'
-import { missingRelationship } from '../utils/format'
+import { cardSigner, missingRelationship } from '../utils/format'
 import { changedKeys } from '../utils/plain'
 import {
   blankAsMissing,
   zBirthDate,
+  zEmail,
+  zFiscalCode,
+  zOptionalText,
   zListQuery,
   zPersonName,
   zPhone,
@@ -182,13 +185,35 @@ const memberFields = z.object({
   relationship: z.enum(MEMBER_RELATIONSHIPS, { error: 'Scegli il legame di parentela' }).nullable().optional(),
   kind: z.enum(MEMBER_KINDS, { error: 'Scegli di chi è la scheda' }),
   isReferent: z.boolean().default(false),
+  /** What the release needs of everyone. */
+  birthPlace: zRequiredText(100),
+  fiscalCode: zFiscalCode,
+  /**
+   * Of who signs their own release without an account (cardSigner `self`): checked and kept only for them
+   * (signerContactsSchema), so what a hidden field holds never blocks a save.
+   */
+  email: zOptionalText(254),
+  phone: zOptionalText(40),
+  /** An adult young person with a condition represented by the holder; kept only for them (asksGuardianship). */
+  underGuardianship: z.boolean().default(false),
   health: memberHealthSchema.optional(),
   /** The revision of the form of the cards the answers are for: another one means it changed meanwhile (409). */
   formRevision: z.number().int().min(0).optional(),
 })
 const relationshipFields = memberFields.pick({ kind: true, relationship: true, health: true })
+const signerFields = z.object({
+  birthDate: zBirthDate,
+  underGuardianship: z.boolean().default(false),
+  health: z.object({ hasDisability: z.boolean() }).optional(),
+})
 
-// Whenever the fields a check reads are valid, also while another field is wrong: every missing field at once.
+/** The email and phone of who signs their own release: the form checks them, and so does the domain (signerColumns). */
+export const signerContactsSchema = z.object({ email: zEmail, phone: zRequiredPhone })
+
+/**
+ * A member of the family, as the API takes it. Whenever the fields a check reads are valid, also while another field is
+ * wrong: every missing field at once. Email and phone the domain checks, which knows whose card it is.
+ */
 export const memberSchema = memberFields
   // Only a young person can be the one with a condition (the composition counts them so).
   .refine(member => !member.health?.hasDisability || member.kind === 'young', {
@@ -206,6 +231,32 @@ export const memberSchema = memberFields
     },
   )
 export type MemberInput = z.output<typeof memberSchema>
+
+/** The form of a card that is not the holder's: with the email and phone of who signs alone. */
+const otherMemberSchema = (['email', 'phone'] as const).reduce(
+  (schema, field) =>
+    schema.refine(
+      member =>
+        cardSigner({ ...member, holder: false, hasDisability: member.health?.hasDisability ?? false }) !== 'self' ||
+        signerContactsSchema.shape[field].safeParse(member[field]).success,
+      {
+        path: [field],
+        error: issue =>
+          (issue.input as Partial<MemberInput> | undefined)?.[field]
+            ? field === 'email'
+              ? 'Indirizzo email non valido'
+              : 'Numero di telefono non valido'
+            : 'Campo obbligatorio: firma da sé la sua liberatoria',
+        when: ({ value }) => signerFields.safeParse(value).success,
+      },
+    ),
+  memberSchema,
+)
+
+/** The schema of the form of a card: the holder's asks no email nor phone, theirs are the account's and the family's. */
+export function memberSchemaFor(holder: boolean) {
+  return holder ? memberSchema : otherMemberSchema
+}
 
 export const NO_HEALTH: MemberHealth = { hasDisability: false, disability: null, info: null, answers: {} }
 
