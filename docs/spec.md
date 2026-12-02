@@ -74,6 +74,11 @@ Everyone: `/account`, `/firma/:requestId`, `/guida` (3.15), `/privacy` (3.17, op
   says so).
 - Password reset by email (1 hour). Changing the password closes the sessions on other devices.
 - A `disabled` account cannot sign in and its open sessions stop at the next request.
+- A family account can move to the administration («Sposta nell’amministrazione», from the menu of its row): same
+  account, email and password; the family goes with all it holds (members, participations, questionnaires,
+  documents, signatures, the account's files), as if the account were deleted and an administrator invited. In the
+  Anagrafica its address passes from «Famiglia» to «Altro». Open sessions stop, so the next sign-in is as
+  administration. No email; audited as `user.role_change`. Not for staff, whose history stays with the sessions.
 
 ### 3.2 Life of a session
 

@@ -9,7 +9,7 @@ import { teamPath } from '#shared/utils/routes'
 
 // Every account (docs/spec.md, 3.1): search, filter by role and status, sort by name, role, status or
 // last sign-in (on the server: the list comes a page at a time), invite a person, send the invitation
-// again, send a password link, disable and enable (never your own account).
+// again, send a password link, move a family account to the administration, disable and enable (never your own account).
 const PAGE_SIZE = 25
 const route = useRoute()
 const router = useRouter()
@@ -108,6 +108,17 @@ async function disable(user: UserListItem) {
   if (ok) await run(`/api/admin/users/${user.id}/disable`, 'Account disattivato')
 }
 
+async function makeAdmin(user: UserListItem) {
+  const family = user.familyName ? `La scheda «${user.familyName}»` : 'La scheda della famiglia'
+  const ok = await confirm({
+    title: `Sposti ${fullName(user)} nell’amministrazione?`,
+    description: `L’account resta lo stesso, con la stessa email e la stessa password. ${family} si cancella con tutto quello che contiene: componenti, iscrizioni alle sessioni, questionari, documenti e firme. Non si può annullare. Al prossimo accesso entra nell’area dell’amministrazione. Non parte nessuna email.`,
+    confirmLabel: 'Sposta nell’amministrazione',
+    danger: true,
+  })
+  if (ok) await run(`/api/admin/users/${user.id}/make-admin`, 'Account spostato nell’amministrazione', fullName(user))
+}
+
 async function enable(user: UserListItem) {
   await run(`/api/admin/users/${user.id}/enable`, 'Account riattivato', `${fullName(user)} può di nuovo accedere.`)
 }
@@ -140,6 +151,14 @@ function actionsFor(user: UserListItem): DropdownMenuItem[][] {
     access.push({ label: 'Invia il link per la password', icon: 'i-lucide-key-round', onSelect: () => sendReset(user) })
   }
   const state: DropdownMenuItem[] = []
+  if (user.role === 'family') {
+    state.push({
+      label: 'Sposta nell’amministrazione',
+      icon: 'i-lucide-shield-check',
+      color: 'error',
+      onSelect: () => makeAdmin(user),
+    })
+  }
   if (user.id !== me.value?.id) {
     state.push(
       user.status === 'disabled'

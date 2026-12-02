@@ -1,12 +1,22 @@
 // Accounts managed by the administration (docs/spec.md, 3.1): invite a person (family, staff or
 // administration), send the invitation again, disable and enable an account (never your own), send a
-// password reset link. Every function returns the emails to deliver after the commit.
+// password reset link, make a family account an administrator. Every function returns the emails to deliver
+// after the commit.
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import type { InviteUserInput, UserListQuery } from '../../shared/schemas/users'
 import type { Paginated } from '../../shared/types/api'
 import type { UserListItem } from '../../shared/types/users'
 import { familyNameOf } from '../../shared/utils/format'
-import { authTokens, families, staffProfiles, users } from '../db/schema'
+import {
+  authTokens,
+  contacts,
+  documentViews,
+  families,
+  files,
+  signatureRequests,
+  staffProfiles,
+  users,
+} from '../db/schema'
 import { inviteEmail, resetPasswordEmail } from '../emails/auth'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
@@ -156,6 +166,41 @@ export async function setUserEnabled(db: DbOrTx, userId: string, enabled: boolea
     ip: actor.ip,
   })
   return updated!
+}
+
+/**
+ * Makes a family account an administrator, with the same email and password: the family goes with all it holds
+ * (members, participations, questionnaires, documents, signatures, the files of the account), as if the account
+ * were deleted and an administrator invited; in the Anagrafica the address passes from «Famiglia» to «Altro». The
+ * open sessions stop, so the next sign-in carries the new role. Only family accounts. The caller removes the bytes
+ * of the returned files after the commit.
+ */
+export async function promoteToAdmin(db: DbOrTx, userId: string, actor: Actor): Promise<{ storageKeys: string[] }> {
+  const user = await findUser(db, userId)
+  if (user.role !== 'family') throw httpError(409, 'Solo un account famiglia può passare all’amministrazione')
+  // Members, participations, questionnaires and the family's documents go with the family (cascade).
+  const [family] = await db.delete(families).where(eq(families.userId, user.id)).returning({ id: families.id })
+  await db.delete(signatureRequests).where(eq(signatureRequests.userId, user.id))
+  await db.delete(documentViews).where(eq(documentViews.userId, user.id))
+  // The personal documents go with their files (cascade).
+  const removed = await db
+    .delete(files)
+    .where(eq(files.ownerUserId, user.id))
+    .returning({ storageKey: files.storageKey })
+  await db
+    .update(contacts)
+    .set({ kind: 'other' })
+    .where(and(eq(contacts.email, user.email), eq(contacts.kind, 'family')))
+  await db.update(users).set({ role: 'admin', passwordChangedAt: new Date() }).where(eq(users.id, user.id))
+  await writeAudit(db, {
+    actorUserId: actor.userId,
+    action: 'user.role_change',
+    entityType: 'user',
+    entityId: user.id,
+    data: { from: user.role, to: 'admin', familyId: family?.id ?? null, files: removed.length },
+    ip: actor.ip,
+  })
+  return { storageKeys: removed.map(row => row.storageKey) }
 }
 
 /**
