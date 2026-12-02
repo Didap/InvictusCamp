@@ -17,7 +17,8 @@ import {
   issueSignatureCode,
   signRequest,
 } from '../../server/domain/signatures'
-import { DEFAULT_RELEASE_TEXTS, RELEASE_APPROVAL_IDS } from '../../shared/content/release'
+import { RELEASE_APPROVAL_IDS } from '../../shared/content/release'
+import { DEFAULT_RELEASE_TEXTS } from '../../shared/content/release-texts'
 import { ADULT_RELEASE_DATA, RELEASE_DATA, holderCardOf, makeAdmin, makeFamily, t, useTestDb } from './helpers'
 
 const db = useTestDb()
@@ -124,7 +125,7 @@ describe('releases', () => {
     expect(await titles(family.id)).toEqual(['Liberatoria · Anna Rossi'])
   })
 
-  it('keep the release of before until each person the holder signs for has theirs', async () => {
+  it('keep the release of before until each person has theirs', async () => {
     const { user, family, anna, actor, input } = await makeRossi()
     // The release of before: one for the family, no person.
     const before = await createGeneratedDocument(db, uploadsDir, {
@@ -138,22 +139,35 @@ describe('releases', () => {
     })
     await db.update(t.documents).set({ memberId: null }).where(eq(t.documents.id, before.documentId))
     // An adult sibling signs their own (not yet: it needs the signature without an account); Luca is to complete.
-    await db.insert(t.familyMembers).values({
-      familyId: family.id,
-      firstName: 'Marco',
-      lastName: 'Rossi',
-      birthDate: '1990-01-01',
-      relationship: 'sibling',
-      position: 2,
-      ...ADULT_RELEASE_DATA,
-    })
+    const [marco] = await db
+      .insert(t.familyMembers)
+      .values({
+        familyId: family.id,
+        firstName: 'Marco',
+        lastName: 'Rossi',
+        birthDate: '1990-01-01',
+        relationship: 'sibling',
+        position: 2,
+        ...ADULT_RELEASE_DATA,
+      })
+      .returning()
     const luca = await addChild(family.id, { fiscalCode: null })
 
     expect(await familyReleases(db, input)).toHaveLength(1)
     expect(await titles(family.id)).toEqual(['Liberatoria · Anna Rossi', 'Liberatoria · Famiglia Rossi'])
 
+    // Luca has his: the release of before still covers Marco.
     await db.update(t.familyMembers).set({ fiscalCode: 'RSSLCU15H21L049Y' }).where(eq(t.familyMembers.id, luca.id))
     expect(await familyReleases(db, input)).toHaveLength(1)
+    expect(await titles(family.id)).toEqual([
+      'Liberatoria · Anna Rossi',
+      'Liberatoria · Famiglia Rossi',
+      'Liberatoria · Luca Rossi',
+    ])
+
+    // Without Marco everyone has theirs: the release of before goes.
+    await removeFamilyMember(db, { familyId: family.id, memberId: marco!.id, actor })
+    expect(await familyReleases(db, input)).toEqual([])
     expect(await titles(family.id)).toEqual(['Liberatoria · Anna Rossi', 'Liberatoria · Luca Rossi'])
 
     // A card removed takes its release out of force; the document stays, archived.

@@ -2,7 +2,8 @@
 // genitori-tutori-maggiorenni.pdf» and «Liberatoria ragazzi.pdf»): what the families sign until the administration
 // saves its own text. One builder for both, the words of the form for minors where they differ. Formatted text
 // (shared/utils/rich-text.ts) with the fields of shared/content/release.ts.
-import type { ReleaseKind } from '../utils/constants'
+import { RELEASE_KINDS, type ReleaseKind } from '../utils/constants'
+import { cleanRichText } from '../utils/rich-text'
 
 const h2 = (text: string) => `<h2>${text}</h2>`
 const h3 = (text: string) => `<h3>${text}</h3>`
@@ -12,7 +13,12 @@ const ul = (...items: string[]) => `<ul>${items.map(item => `<li><p>${item}</p><
 const IMAGE_LAW =
   'Ai sensi degli artt. 10 Codice Civile e 96-97 Legge 22 aprile 1941 n. 633 sul diritto d’autore, autorizzo Fondazione Vanni Longo ETS all’utilizzo gratuito della mia immagine, ripresa durante le attività,'
 
-export function foundationRelease(kind: ReleaseKind): string {
+/** The texts the families sign until the camp saves its own, as the editor keeps them. */
+export const DEFAULT_RELEASE_TEXTS = Object.fromEntries(
+  RELEASE_KINDS.map(kind => [kind, cleanRichText(foundationRelease(kind))]),
+) as Record<ReleaseKind, string>
+
+function foundationRelease(kind: ReleaseKind): string {
   const minor = kind === 'guardian'
   /** The words of the form for adults, or those of the form for minors. */
   const m = (adult: string, guardian: string) => (minor ? guardian : adult)
@@ -384,7 +390,7 @@ function privacy(m: (adult: string, guardian: string) => string): string[] {
       `{casella} <strong>ACCONSENTO</strong> al trattamento dei dati personali comuni${m('', ' propri e del minore')} per le finalità organizzative, amministrative, gestionali, assicurative e di sicurezza connesse all’iscrizione e alla partecipazione a Invictus Camp.`,
     ),
     p(
-      `{casella} <strong>ACCONSENTO ESPLICITAMENTE</strong> al trattamento di eventuali dati particolari relativi alla salute, alle allergie, alle intolleranze, alle terapie farmacologiche, alle limitazioni, alle esigenze specifiche o ad altre condizioni personali${minor}, ove da me comunicati, per finalità strettamente connesse alla sicurezza, all’organizzazione, alla gestione della partecipazione e all’eventuale gestione di emergenze.`,
+      `{consenso_salute} <strong>ACCONSENTO ESPLICITAMENTE</strong> al trattamento di eventuali dati particolari relativi alla salute, alle allergie, alle intolleranze, alle terapie farmacologiche, alle limitazioni, alle esigenze specifiche o ad altre condizioni personali${minor}, ove da me comunicati, per finalità strettamente connesse alla sicurezza, all’organizzazione, alla gestione della partecipazione e all’eventuale gestione di emergenze.`,
     ),
     p(
       '{casella} <strong>ACCONSENTO</strong> alla comunicazione dei dati strettamente necessari a soggetti coinvolti nell’organizzazione, nella sicurezza, nell’assicurazione, nella gestione amministrativa o nell’eventuale gestione di emergenze, nei limiti indicati nella presente informativa.',

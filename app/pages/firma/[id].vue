@@ -39,11 +39,13 @@ const form = reactive({
 })
 /** A release: each signature of the Fondazione's form is a box, and the consent is all of them ticked. */
 const approvalItems = RELEASE_APPROVALS.map(approval => ({ label: approval.label, value: approval.id }))
+// At once, before the form checks the field on the change.
 watch(
   () => form.approvals.length,
   () => {
     if (page.value?.release) form.consent = RELEASE_APPROVALS.every(approval => form.approvals.includes(approval.id))
   },
+  { flush: 'sync' },
 )
 const codeState = ref<SignatureCodeState | null>(null)
 watch(

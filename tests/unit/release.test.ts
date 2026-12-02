@@ -2,15 +2,15 @@
 // for one person, which the PDF draws.
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_RELEASE_TEXTS,
   releaseBlocks,
   releaseFieldIssue,
   SAMPLE_RELEASE_INPUTS,
   type ReleaseBlock,
 } from '../../shared/content/release'
+import { DEFAULT_RELEASE_TEXTS } from '../../shared/content/release-texts'
 
 const ADULT_FIELDS =
-  '<p>{firmatario}</p><p>{contatti}</p><p>{uso_esterno} a</p><p>{uso_interno} b</p><p>{nessun_uso} c</p>'
+  '<p>{firmatario}</p><p>{contatti}</p><p>{consenso_salute} s</p><p>{uso_esterno} a</p><p>{uso_interno} b</p><p>{nessun_uso} c</p>'
 const ofType = <Type extends ReleaseBlock['type']>(blocks: ReleaseBlock[], type: Type) =>
   blocks.filter((block): block is Extract<ReleaseBlock, { type: Type }> => block.type === type)
 const words = (block: { runs: { text: string }[] }) => block.runs.map(run => run.text).join('')
@@ -25,7 +25,7 @@ describe('release text', () => {
     )
     expect(releaseFieldIssue(`${ADULT_FIELDS}<p>{partecipante}</p>`, 'adult')).toMatch(/^\{partecipante\} c’è solo/)
     expect(releaseFieldIssue('<p>{firmatario}</p>', 'adult')).toBe(
-      'Mancano {contatti}, {uso_esterno}, {uso_interno} e {nessun_uso}: la liberatoria li compila per ogni persona.',
+      'Mancano {contatti}, {consenso_salute}, {uso_esterno}, {uso_interno} e {nessun_uso}: la liberatoria li compila per ogni persona.',
     )
   })
 
@@ -36,6 +36,15 @@ describe('release text', () => {
       '{ente} va da solo in un paragrafo: diventa una tabella.',
     )
     expect(releaseFieldIssue(`${ADULT_FIELDS}<p>Sì {casella}</p>`, 'adult')).toBe(
+      '{casella} va all’inizio di un paragrafo.',
+    )
+    expect(releaseFieldIssue(`${ADULT_FIELDS}<h2>{ente}</h2>`, 'adult')).toBe(
+      '{ente} va da solo in un paragrafo: diventa una tabella.',
+    )
+    expect(releaseFieldIssue(`${ADULT_FIELDS}<p>{ente}<br>Dati</p>`, 'adult')).toBe(
+      '{ente} va da solo in un paragrafo: diventa una tabella.',
+    )
+    expect(releaseFieldIssue(`${ADULT_FIELDS}<p>{casella} uno<br>{casella} due</p>`, 'adult')).toBe(
       '{casella} va all’inizio di un paragrafo.',
     )
     // A box in an item of a list is at the start of its line.
@@ -61,11 +70,18 @@ describe('release blocks', () => {
     const contacts = ofType(blocks, 'table').find(table => table.rows[0]?.label === 'Contatto di emergenza 1')
     expect(contacts!.rows).toEqual([{ label: 'Contatto di emergenza 1', value: 'Marco Rossi, tel. +39 333 765 4321' }])
 
-    // Every declaration ticked; of the three options on photos, only the family's («promotional»).
+    // Every declaration ticked; of the three options on photos, only the family's («promotional»); the consent on
+    // health data as the family gave it.
     const boxes = ofType(blocks, 'box')
     const photos = boxes.filter(box => /UTILIZZO|NON AUTORIZZO/.test(words(box)))
     expect(photos.map(box => box.checked)).toEqual([true, false, false])
+    const health = boxes.find(box => words(box).startsWith('ACCONSENTO ESPLICITAMENTE'))!
+    expect(health.checked).toBe(true)
     expect(boxes.filter(box => !photos.includes(box)).every(box => box.checked)).toBe(true)
+    const withoutConsent = releaseBlocks(DEFAULT_RELEASE_TEXTS.guardian, { ...input, healthConsent: false })
+    expect(ofType(withoutConsent, 'box').find(box => words(box).startsWith('ACCONSENTO ESPLICITAMENTE'))!.checked).toBe(
+      false,
+    )
     expect(words(photos[0]!)).toMatch(/^AUTORIZZO UTILIZZO ESTERNO/)
 
     const signs = ofType(blocks, 'sign').map(sign => sign.label)

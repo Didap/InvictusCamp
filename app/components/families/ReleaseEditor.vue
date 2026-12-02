@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RELEASE_FIELDS, RELEASE_FIELDS_HELP, releaseFieldIssue } from '#shared/content/release'
-import { releaseTextSaveSchema, type ReleaseTextSaveInput } from '#shared/schemas/releases'
+import { releasePreviewSchema, type ReleaseTextSaveInput } from '#shared/schemas/releases'
 import type { ReleaseRenewResult, ReleaseTextDto } from '#shared/types/families'
 import type { ReleaseKind } from '#shared/utils/constants'
 import { plural } from '#shared/utils/format'
@@ -42,7 +42,7 @@ const outdatedSummary = computed(() => {
 
 /** The first problem of the text, as the server would say it. */
 function textIssue(input: { kind: ReleaseKind; body: string }): string | null {
-  const check = releaseTextSaveSchema.safeParse({ ...input, revision: 0 })
+  const check = releasePreviewSchema.safeParse(input)
   return check.success ? null : check.error.issues[0]!.message
 }
 
@@ -91,6 +91,13 @@ async function preview() {
     revokePreview()
     previewUrl.value = URL.createObjectURL(pdf)
   } catch (error) {
+    // Asked as a file, the answer of a refusal comes as one too: its message is in it.
+    const refused = error as { data?: unknown }
+    if (refused.data instanceof Blob)
+      refused.data = await refused.data
+        .text()
+        .then(text => JSON.parse(text))
+        .catch(() => null)
     notifyError(error, 'Anteprima non pronta')
   } finally {
     previewing.value = false

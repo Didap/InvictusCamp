@@ -16,7 +16,7 @@ import {
   type RGB,
 } from 'pdf-lib'
 import { LOCALE, enumLabel, type StaffTeam } from '../../shared/utils/constants'
-import { newPdf, textLines } from './pdf'
+import { newPdf, textLines, toWinAnsi } from './pdf'
 import { BODY, BODY_BOLD, DISPLAY, DISPLAY_SMALL, LOGO, MARK, MONO, MOTTO } from './staff-sheet-assets'
 
 export interface SheetPdfField {
@@ -53,11 +53,11 @@ const GENERATED = 'Documento generato automaticamente dal gestionale Invictus Ca
 
 // ─── Measures and styles ───────────────────────────────────────────────────────────────────────────
 
-export const PT = 72 / 25.4
-export const PAGE = { width: 210, height: 297 }
+const PT = 72 / 25.4
+const PAGE = { width: 210, height: 297 }
 export const MARGIN = 16
 export const WIDTH = PAGE.width - MARGIN * 2
-export const TOP = 20
+const TOP = 20
 /** The line over the footer: a card ends before it. */
 const FOOTER = 270.3
 export const BOTTOM = FOOTER - 2
@@ -89,21 +89,21 @@ const CREAM = hex('#faf7f2')
 export const PAPER = hex('#fffdf9')
 export const LINE = hex('#e7e1d6')
 
-export interface Accent {
+interface Accent {
   solid: RGB
   text: RGB
   tint: RGB
 }
 export const BLUE: Accent = { solid: hex('#2177bb'), text: hex('#1d6aa6'), tint: hex('#e3eef8') }
-export const GREEN: Accent = { solid: hex('#008d36'), text: hex('#007a2f'), tint: hex('#e2f2e7') }
-export const ORANGE: Accent = { solid: hex('#f29100'), text: hex('#b85f00'), tint: hex('#fff1dc') }
-export const PURPLE: Accent = { solid: hex('#93197f'), text: hex('#93197f'), tint: hex('#f5e6f2') }
+const GREEN: Accent = { solid: hex('#008d36'), text: hex('#007a2f'), tint: hex('#e2f2e7') }
+const ORANGE: Accent = { solid: hex('#f29100'), text: hex('#b85f00'), tint: hex('#fff1dc') }
+const PURPLE: Accent = { solid: hex('#93197f'), text: hex('#93197f'), tint: hex('#f5e6f2') }
 const STRIPE = [BLUE, GREEN, ORANGE, PURPLE]
 /** The cards take these in turn; purple is the declaration's. */
 const CARD_ACCENTS = [BLUE, GREEN, ORANGE]
 
 /** The faces, and what each rises over and falls under its baseline, in ems. */
-export const FACES = {
+const FACES = {
   regular: { data: BODY, ascent: 0.95, descent: 0.29 },
   bold: { data: BODY_BOLD, ascent: 0.95, descent: 0.29 },
   display: { data: DISPLAY, ascent: 0.93, descent: 0.27 },
@@ -111,7 +111,7 @@ export const FACES = {
   motto: { data: MOTTO, ascent: 0.93, descent: 0.27 },
   mono: { data: MONO, ascent: 0.78, descent: 0.34 },
 }
-export type Face = keyof typeof FACES
+type Face = keyof typeof FACES
 export type Fonts = Record<Face, PDFFont>
 
 export interface Style {
@@ -296,7 +296,7 @@ export function drawLine(page: PDFPage, fonts: Fonts, text: string, x: number, t
 }
 
 /** Lines of one style under each other; returns where they end. */
-export function drawLines(page: PDFPage, fonts: Fonts, lines: string[], x: number, top: number, style: Style): number {
+function drawLines(page: PDFPage, fonts: Fonts, lines: string[], x: number, top: number, style: Style): number {
   for (const [at, line] of lines.entries()) drawLine(page, fonts, line, x, top + at * style.line, style)
   return top + lines.length * style.line
 }
@@ -372,12 +372,12 @@ function drawCard(page: PDFPage, fonts: Fonts, card: Card, x: number, top: numbe
   }
 }
 
-export interface Run {
+interface Run {
   text: string
   style: Style
 }
 /** Runs of different styles one after the other, on one line. */
-export function drawRuns(page: PDFPage, fonts: Fonts, runs: Run[], x: number, top: number) {
+function drawRuns(page: PDFPage, fonts: Fonts, runs: Run[], x: number, top: number) {
   for (const { text, style } of runs) {
     drawLine(page, fonts, text, x, top, style)
     x += widthOf(fonts, text, style)
@@ -456,7 +456,7 @@ export function drawHead(page: PDFPage, fonts: Fonts, logo: PDFImage, head: PdfH
   let y = TOP + (height - text) / 2
   drawLine(page, fonts, upper(head.kicker), MARGIN, y, STYLES.kicker)
   y = drawLines(page, fonts, name, MARGIN, y + STYLES.kicker.line + afterKicker, STYLES.name)
-  drawLine(page, fonts, head.subtitle, MARGIN, y + beforeSubtitle, STYLES.subtitle)
+  drawLine(page, fonts, toWinAnsi(fonts.regular, head.subtitle), MARGIN, y + beforeSubtitle, STYLES.subtitle)
   const rule = TOP + height + 6
   drawBox(page, MARGIN, rule, WIDTH, HAIRLINE, LINE)
   if (!head.purpose) return rule + HAIRLINE

@@ -5,11 +5,12 @@
 // the first save); the holder signs it in Documenti. When the data of a person changes their release is made again
 // with the text in force and the old one archived (its pending signature cancelled). A new text alone changes
 // nothing: the administration asks for it (renewReleases). The release of before, one per family (no member),
-// stays in force until each person has theirs. Who signs alone (`self`) is not here yet: their release needs a
+// stays in force until each person has theirs. Who signs alone (`self`) has none yet: their release needs a
 // signature without an account. No health data in it. Explicit imports only, so the database tests can load it.
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { EMERGENCY_CONTACTS, PHOTO_USES, type PhotoUse } from '../../shared/content/family-form'
-import { DEFAULT_RELEASE_TEXTS, releaseBlocks, releaseTitle, type ReleaseInput } from '../../shared/content/release'
+import { releaseBlocks, releaseTitle, type ReleaseInput } from '../../shared/content/release'
+import { DEFAULT_RELEASE_TEXTS } from '../../shared/content/release-texts'
 import type { ReleaseTextSaveValues } from '../../shared/schemas/releases'
 import type { ReleaseTextDto } from '../../shared/types/families'
 import { RELEASE_KINDS, type ReleaseKind } from '../../shared/utils/constants'
@@ -40,6 +41,7 @@ const FAMILY_COLUMNS = {
   userId: families.userId,
   formStatus: families.formStatus,
   formAnswers: families.formAnswers,
+  healthDataConsentAt: families.healthDataConsentAt,
   address: families.address,
   postalCode: families.postalCode,
   city: families.city,
@@ -139,6 +141,7 @@ function releasePlan(family: Family, cards: Card[]): Map<string, ReleaseInput> {
       participant: signs === 'holder' ? null : person(card),
       contacts,
       photoUse,
+      healthConsent: family.healthDataConsentAt !== null,
     })
   }
   return plan
@@ -207,9 +210,9 @@ export async function familyReleases(
     })
   }
 
-  // The release of before covers the family until each person whose release the holder signs has theirs.
+  // The release of before covers the family until each person has theirs, who signs alone too.
   const before = current.find(release => !release.memberId)
-  if (before && cards.every(card => signerOf(card) === 'self' || inForce.has(card.id))) {
+  if (before && cards.every(card => inForce.has(card.id))) {
     await setDocumentArchived(db, { documentId: before.id, archived: true, actor: input.actor })
   }
   return signatureRequestEmails(db, input.ctx, requestIds)

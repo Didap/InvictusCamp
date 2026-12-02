@@ -4,7 +4,7 @@
 // shared/content/release.ts. Measures in millimetres from the top left corner, type in points. Explicit imports only.
 import type { PDFPage } from 'pdf-lib'
 import type { ReleaseBlock, ReleaseRun } from '../../shared/content/release'
-import { newPdf } from './pdf'
+import { newPdf, toWinAnsi } from './pdf'
 import { LOGO, MARK } from './staff-sheet-assets'
 import {
   BLUE,
@@ -65,8 +65,9 @@ interface Word {
 type Line = Word[]
 
 /**
- * The words of some runs in lines of at most `width`, broken at the spaces only: a run may start inside a word
- * («DICHIARA» in bold, then «,»). A "\n" breaks the line.
+ * The words of some runs in lines of at most `width`, broken at the spaces: a run may start inside a word
+ * («DICHIARA» in bold, then «,»), a word wider than the line (an address) is cut where it must. A "\n" breaks the
+ * line; a letter the fonts lack becomes its plain form, as everywhere in the PDFs (toWinAnsi).
  */
 function runLines(fonts: Fonts, runs: ReleaseRun[], width: number, regular: Style, bold: Style): Line[] {
   const lines: Line[] = [[]]
@@ -75,27 +76,28 @@ function runLines(fonts: Fonts, runs: ReleaseRun[], width: number, regular: Styl
   const breakLine = () => {
     lines.push([])
     used = 0
+    spaced = false
+  }
+  const place = (text: string, style: Style) => {
+    const space = spaced && lines.at(-1)!.length ? ' ' : ''
+    if (space && used + widthOf(fonts, space + text, style) > width) breakLine()
+    const word = (spaced && lines.at(-1)!.length ? ' ' : '') + text
+    lines.at(-1)!.push({ text: word, style })
+    used += widthOf(fonts, word, style)
+    spaced = false
   }
   for (const run of runs) {
     const style = run.bold ? bold : regular
     for (const [at, part] of run.text.split('\n').entries()) {
-      if (at) {
-        breakLine()
-        spaced = false
-      }
-      for (const piece of part.split(/( +)/)) {
-        if (!piece) continue
-        if (piece.startsWith(' ')) {
-          spaced = true
-          continue
+      if (at) breakLine()
+      for (const piece of toWinAnsi(fonts[style.face], part).split(/( +)/)) {
+        if (piece.startsWith(' ')) spaced = true
+        else if (piece) {
+          for (const [index, chunk] of wrapped(fonts, piece, style, width).entries()) {
+            if (index) breakLine()
+            place(chunk, style)
+          }
         }
-        const space = spaced && lines.at(-1)!.length ? widthOf(fonts, ' ', style) : 0
-        const needed = widthOf(fonts, piece, style)
-        if (space && used + space + needed > width) breakLine()
-        const own = space && lines.at(-1)!.length ? ' ' : ''
-        lines.at(-1)!.push({ text: own + piece, style })
-        used += (own ? space : 0) + needed
-        spaced = false
       }
     }
   }
@@ -147,11 +149,11 @@ export async function releasePdf(title: string, release: ReleasePdf): Promise<Ui
   const room = (height: number) => {
     if (y + height > BOTTOM && y > pageTop) turn()
   }
-  /** Lines of words, each on this page if it fits: a long paragraph goes on in the next. */
-  const drawFlow = (lines: Line[], x: number, style: Style, first?: (top: number) => void) => {
+  /** Lines of words, each on this page if it fits: a long paragraph goes on in the next. `beside` draws by each. */
+  const drawFlow = (lines: Line[], x: number, style: Style, beside?: (top: number, first: boolean) => void) => {
     for (const [at, line] of lines.entries()) {
       room(style.line)
-      if (at === 0) first?.(y)
+      beside?.(y, at === 0)
       drawWords(page, fonts, line, x, y)
       y += style.line
     }
@@ -174,11 +176,11 @@ export async function releasePdf(title: string, release: ReleasePdf): Promise<Ui
       case 'paragraph': {
         const indent = MARGIN + (block.depth + (block.quote ? 1 : 0)) * INDENT
         const lines = runLines(fonts, block.runs, MARGIN + WIDTH - indent, TEXT, STYLE.bold)
-        const top = y
-        drawFlow(lines, indent, TEXT, lineTop => {
-          if (block.marker) drawLine(page, fonts, block.marker, indent - MARKER, lineTop, TEXT)
+        drawFlow(lines, indent, TEXT, (lineTop, first) => {
+          if (first && block.marker) drawLine(page, fonts, block.marker, indent - MARKER, lineTop, TEXT)
+          // A quote: a bar beside each line, on whatever page it falls.
+          if (block.quote) drawBox(page, indent - INDENT + 1, lineTop, 0.8, TEXT.line, LINE)
         })
-        if (block.quote && y > top) drawBox(page, indent - INDENT + 1, top, 0.8, y - top, LINE)
         const inList = block.marker && next?.type === 'paragraph' && next.marker
         y += inList ? SPACE.item : SPACE.paragraph
         break
@@ -187,7 +189,7 @@ export async function releasePdf(title: string, release: ReleasePdf): Promise<Ui
         const indent = MARGIN + block.depth * INDENT
         const text = indent + BOX.size + BOX.gap
         const lines = runLines(fonts, block.runs, MARGIN + WIDTH - text, TEXT, STYLE.bold)
-        drawFlow(lines, text, TEXT, lineTop => drawCheckbox(page, indent, lineTop, block.checked))
+        drawFlow(lines, text, TEXT, (lineTop, first) => first && drawCheckbox(page, indent, lineTop, block.checked))
         y += SPACE.paragraph
         break
       }

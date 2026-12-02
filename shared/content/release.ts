@@ -1,15 +1,14 @@
 // The release (liberatoria) of a person (docs/spec.md 3.8), as the Fondazione wrote it: one text per kind
-// (RELEASE_KINDS), edited from /admin/famiglie/liberatoria (table release_texts; until the first save the text of
+// (RELEASE_KINDS), edited from /admin/famiglie/liberatoria (table release_texts; until the first save the texts of
 // release-texts.ts), formatted (titles, bold, lists) and filled with who signs, who takes part, the emergency
-// contacts and the family's choice on photos. Signed in Documenti, its PDF drawn by server/domain/release-pdf.ts
-// from the blocks below. No health data: no field carries any.
-import { RELEASE_KINDS, type ReleaseKind } from '../utils/constants'
+// contacts, the family's choice on photos and its consent on health data. Signed in Documenti, its PDF drawn by
+// server/domain/release-pdf.ts from the blocks below. No health data: no field carries any.
+import type { ReleaseKind } from '../utils/constants'
 import { andList, formatDay } from '../utils/format'
 import { FIELD, textFields } from '../utils/plain-text'
-import { cleanRichText, isRichParent, parseRichText, richTextContent, type RichNode } from '../utils/rich-text'
+import { isRichParent, parseRichText, richTextContent, type RichNode } from '../utils/rich-text'
 import type { PhotoUse } from './family-form'
-import { CONTROLLER } from './privacy'
-import { foundationRelease } from './release-texts'
+import { FOUNDATION } from './foundation'
 
 export interface ReleasePerson {
   name: string
@@ -28,12 +27,14 @@ export interface ReleaseInput {
   /** The emergency contacts of the family's data, one or two. */
   contacts: { name: string; phone: string }[]
   photoUse: PhotoUse
+  /** The family's explicit consent to the processing of health data (`families.healthDataConsentAt`). */
+  healthConsent: boolean
 }
 
 /** Alone in a paragraph, each becomes a table. */
 const TABLES = ['firmatario', 'partecipante', 'ente', 'contatti'] as const
-/** At the start of a paragraph: a ticked box, the box of an option on photos, a line to sign. */
-const MARKS = ['casella', 'uso_esterno', 'uso_interno', 'nessun_uso', 'firma'] as const
+/** At the start of a paragraph: a ticked box, the box of the consent on health data, of an option on photos, a line to sign. */
+const MARKS = ['casella', 'consenso_salute', 'uso_esterno', 'uso_interno', 'nessun_uso', 'firma'] as const
 type TableField = (typeof TABLES)[number]
 type MarkField = (typeof MARKS)[number]
 export const RELEASE_FIELDS = [...TABLES, ...MARKS] as const
@@ -46,18 +47,13 @@ export const RELEASE_TEXT_MAX = 100_000
 
 /** The help under the text in the editor. */
 export const RELEASE_FIELDS_HELP =
-  'Si compilano da soli per ogni persona. Da soli in un paragrafo diventano una tabella: {firmatario} (chi firma), {partecipante} (il minore o la persona con tutore: solo nel testo per loro), {ente} (i dati della Fondazione), {contatti} (i contatti di emergenza). All’inizio di un paragrafo: {casella} diventa una casella spuntata; {uso_esterno}, {uso_interno} e {nessun_uso} le caselle della scelta su foto e video, spuntata quella della famiglia; {firma} una riga da firmare, con le parole del paragrafo sotto (due di seguito stanno affiancate).'
-
-/** The texts the families sign until the camp saves its own. */
-export const DEFAULT_RELEASE_TEXTS = Object.fromEntries(
-  RELEASE_KINDS.map(kind => [kind, cleanRichText(foundationRelease(kind))]),
-) as Record<ReleaseKind, string>
+  'Si compilano da soli per ogni persona. Da soli in un paragrafo diventano una tabella: {firmatario} (chi firma), {partecipante} (il minore o la persona con tutore: solo nel testo per loro), {ente} (i dati della Fondazione), {contatti} (i contatti di emergenza). All’inizio di un paragrafo: {casella} diventa una casella spuntata; {consenso_salute} la casella del consenso ai dati sulla salute, spuntata se la famiglia l’ha dato; {uso_esterno}, {uso_interno} e {nessun_uso} le caselle della scelta su foto e video, spuntata quella della famiglia; {firma} una riga da firmare, con le parole del paragrafo sotto (due di seguito stanno affiancate).'
 
 export const releaseTitle = (name: string) => `Liberatoria · ${name}`
 
 /** The boxes ticked before the code, for each signature of the Fondazione's form (server/domain/signatures.ts). */
 export const RELEASE_APPROVALS = [
-  { id: 'privacy', label: 'Ho letto l’informativa privacy e presto i consensi che riporta' },
+  { id: 'privacy', label: 'Ho letto l’informativa privacy e presto i consensi spuntati nel documento' },
   { id: 'image', label: 'Confermo la scelta sull’uso dell’immagine indicata nel documento' },
   { id: 'declaration', label: 'Ho letto tutto il modulo, ne ho compreso il contenuto e ne accetto le condizioni' },
   {
@@ -90,6 +86,7 @@ export const SAMPLE_RELEASE_INPUTS: Record<ReleaseKind, ReleaseInput> = {
       { name: 'Lucia Bianchi', phone: '+39 099 123 456' },
     ],
     photoUse: 'private',
+    healthConsent: true,
   },
   guardian: {
     kind: 'guardian',
@@ -105,6 +102,7 @@ export const SAMPLE_RELEASE_INPUTS: Record<ReleaseKind, ReleaseInput> = {
     participant: { name: 'Luca Rossi', birthDate: '2015-06-21', birthPlace: 'Taranto', fiscalCode: 'RSSLCU15H21L049Y' },
     contacts: [{ name: 'Marco Rossi', phone: '+39 333 765 4321' }],
     photoUse: 'promotional',
+    healthConsent: true,
   },
 }
 
@@ -117,7 +115,7 @@ const has = (lines: string[], name: string) => lines.some(line => line.includes(
 
 /**
  * What stops the text from being a release of this kind, or null: a field it cannot fill, a brace left alone, a
- * table or a box out of its place, a field missing.
+ * table or a box out of its place (what the PDF would leave in braces), a field missing.
  */
 export function releaseFieldIssue(body: string, kind: ReleaseKind): string | null {
   const lines = richTextContent(body).split('\n')
@@ -128,15 +126,13 @@ export function releaseFieldIssue(body: string, kind: ReleaseKind): string | nul
     if (/[{}]/.test(line.replace(BRACED, ''))) {
       return 'C’è una parentesi graffa aperta o chiusa da sola: le graffe servono solo per i campi, come {ente}.'
     }
-    const trimmed = line.trim()
-    for (const [field, name] of line.matchAll(FIELD)) {
-      if ((TABLES as readonly string[]).includes(name!) && trimmed !== field) {
-        return `${field} va da solo in un paragrafo: diventa una tabella.`
-      }
-      if ((MARKS as readonly string[]).includes(name!) && !trimmed.startsWith(field)) {
-        return `${field} va all’inizio di un paragrafo.`
-      }
-    }
+  }
+  for (const block of releaseBlocks(body, SAMPLE_RELEASE_INPUTS[kind])) {
+    const [field] = 'runs' in block ? (plain(block.runs).match(FIELD) ?? []) : []
+    if (!field) continue
+    return isTable(field.slice(1, -1))
+      ? `${field} va da solo in un paragrafo: diventa una tabella.`
+      : `${field} va all’inizio di un paragrafo.`
   }
   if (kind === 'adult' && has(lines, 'partecipante')) {
     return '{partecipante} c’è solo nella liberatoria per minori e persone con tutore: qui firma chi partecipa.'
@@ -145,6 +141,7 @@ export function releaseFieldIssue(body: string, kind: ReleaseKind): string | nul
     'firmatario',
     ...(kind === 'guardian' ? ['partecipante'] : []),
     'contatti',
+    'consenso_salute',
     ...Object.keys(PHOTO_MARKS),
   ]
   const missing = required.filter(name => !has(lines, name))
@@ -195,11 +192,11 @@ function tableRows(field: TableField, input: ReleaseInput): ReleaseRow[] {
       return input.participant ? personRows(input.participant) : []
     case 'ente':
       return [
-        { label: 'Denominazione', value: CONTROLLER.name },
-        { label: 'Sede legale', value: CONTROLLER.address },
-        { label: 'Codice fiscale', value: CONTROLLER.fiscalCode },
-        { label: 'Email', value: CONTROLLER.email },
-        { label: 'PEC', value: CONTROLLER.certifiedEmail },
+        { label: 'Denominazione', value: FOUNDATION.name },
+        { label: 'Sede legale', value: FOUNDATION.address },
+        { label: 'Codice fiscale', value: FOUNDATION.fiscalCode },
+        { label: 'Email', value: FOUNDATION.email },
+        { label: 'PEC', value: FOUNDATION.certifiedEmail },
       ]
     case 'contatti':
       return input.contacts.map((contact, at) => ({
@@ -250,7 +247,8 @@ function lineBlock(
   if (!isMark(field)) return { type: 'paragraph', runs, ...place }
   const rest = dropStart(runs, plain(runs).indexOf('{') + field.length + 2)
   if (field === 'firma') return { type: 'sign', label: plain(rest).trim() || 'Firma' }
-  const checked = field === 'casella' || PHOTO_MARKS[field] === input.photoUse
+  const checked =
+    field === 'casella' || (field === 'consenso_salute' ? input.healthConsent : PHOTO_MARKS[field] === input.photoUse)
   return { type: 'box', checked, runs: rest, depth: place.depth }
 }
 

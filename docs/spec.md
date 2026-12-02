@@ -511,7 +511,7 @@ availability or receive convocations. The administration can move a person to th
   administration's edits, the holder's from `/account`), a new release with the text in force replaces it: the old
   one is archived and its pending signature cancelled; a card no longer complete archives its release until it is,
   a card removed archives it for good. A release is never assigned to anyone else nor restored once archived. The
-  release of before (one per family, no person) stays in force until each person the holder signs for has theirs.
+  release of before (one per family, no person) stays in force until each person has theirs, who signs alone too.
 - **Signing a release**: the Fondazione's form has four signatures (privacy and consents, image, final declaration,
   approval of the clauses under artt. 1341-1342 c.c.): the signing page asks a box for each instead of the single
   «Ho letto il documento», and the server refuses the code without all four. They are in the audit
@@ -520,11 +520,13 @@ availability or receive convocations. The administration can move a person to th
   key = kind, audited `release_text.update` with the text before): formatted text (titles, bold, lists) the
   administration edits, the Fondazione's until the first save (`shared/content/release-texts.ts`). Its fields: alone
   in a paragraph {firmatario}, {partecipante} (only in `guardian`), {ente} (the Fondazione's data) and {contatti}
-  become tables; at the start of a paragraph {casella} is a ticked box, {uso_esterno} / {uso_interno} /
-  {nessun_uso} the boxes of the choice on photos (promotional / private / none, the family's ticked), {firma} a line
-  to sign with the words of the paragraph under it (two in a row side by side). {firmatario}, {contatti}, the three
-  boxes on photos and, in `guardian`, {partecipante} are required; a field it cannot fill, out of its place or a
-  lone brace is refused. «Prepara l'anteprima» shows the PDF of the text in the editor, saved or not, filled with an
+  become tables; at the start of a paragraph {casella} is a ticked box, {consenso_salute} the box of the explicit
+  consent on health data (ticked when the family gave it in the app, `healthDataConsentAt`: withdrawing it redoes the
+  releases), {uso_esterno} / {uso_interno} / {nessun_uso} the boxes of the choice on photos (promotional / private /
+  none, the family's ticked), {firma} a line to sign with the words of the paragraph under it (two in a row side by
+  side). {firmatario}, {contatti}, {consenso_salute}, the three boxes on photos and, in `guardian`, {partecipante}
+  are required; a field it cannot fill, out of its place (what the PDF would leave in braces) or a lone brace is
+  refused. «Prepara l'anteprima» shows the PDF of the text in the editor, saved or not, filled with an
   example person. The PDF has the look of the personal sheet (3.4): stripe, logo, the name of who takes part, blue
   titles. Two people editing: a save carrying an older revision is refused. A new text alone redoes nothing: the
   releases of that kind written with another one stay until their person's data changes, or until «Chiedi la firma
