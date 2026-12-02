@@ -47,6 +47,7 @@ export default defineEventHandler(async event => {
         birthDate: input.birthDate,
         relationship: 'parent',
         isReferent: true,
+        userId: user!.id,
       })
       return { user: user!, token: await issueToken(tx, user!.id, 'verify_email') }
     })

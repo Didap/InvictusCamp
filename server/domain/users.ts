@@ -81,6 +81,7 @@ export async function inviteUser(
       lastName: input.lastName,
       relationship: 'parent',
       isReferent: true,
+      userId: user!.id,
     })
   }
   const staffStatus = input.role === 'staff' ? (input.staffStatus ?? 'registered') : null

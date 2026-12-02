@@ -22,7 +22,16 @@ import { memberSchema, type FamilyDataInput } from '../../shared/schemas/familie
 import { formSaveSchema } from '../../shared/schemas/questionnaires'
 import { MEMBER_FORMS, type FormContent, type FormKey, type FormSection } from '../../shared/types/forms'
 import { OTHER, formQuestions, optionOf } from '../../shared/utils/forms'
-import { makeAdmin, makeFamily, makeSession, t, useTestDb } from './helpers'
+import {
+  ADULT_RELEASE_DATA,
+  EMERGENCY_ANSWERS,
+  makeAdmin,
+  makeFamily,
+  makeSession,
+  RELEASE_DATA,
+  t,
+  useTestDb,
+} from './helpers'
 
 const db = useTestDb()
 
@@ -34,6 +43,7 @@ const ANSWERS = {
   sessionPreferences: [WEEK, WEEKEND],
   dog: false,
   photoUse: 'private',
+  ...EMERGENCY_ANSWERS,
 }
 
 const familyData = (answers: FamilyDataInput['answers'] = ANSWERS): FamilyDataInput => ({
@@ -123,15 +133,16 @@ describe('family form', () => {
   })
 
   it('keeps the questions the code reads, with what the code needs of them', async () => {
+    const release = (all: FormSection[]) => all.find(section => section.id === 'release')!
     const without = sections()
-    without[2]!.questions = [{ id: 'other', label: 'Altro', type: 'text' }]
+    release(without).questions = [{ id: 'other', label: 'Altro', type: 'text' }]
     await expect(save(without, 0)).rejects.toMatchObject({ statusCode: 400 })
 
     // Moved, with new texts, options renamed and one more: fine. The rest is the code's once saved.
     const moved = sections()
-    const consent = moved[2]!.questions.shift()!
+    const consent = release(moved).questions.shift()!
     moved[0]!.questions.push({ ...consent, label: 'Possiamo fotografarvi?', help: 'Per il sito.' })
-    moved[2]!.questions.push({ id: 'other', label: 'Altro', type: 'text' })
+    release(moved).questions.push({ id: 'other', label: 'Altro', type: 'text' })
     const needs = question(moved, 'accommodationNeeds')
     needs.options = [
       { id: 'Cucina', label: 'Angolo cottura' },
@@ -165,10 +176,10 @@ describe('family form', () => {
   it('puts the question on photos in the place of the two of before, whose answers stay', async () => {
     const { user, family } = await confirmedFamily()
     // As the administration saved it before: two questions, one with its own words and one in a section of its own.
-    const before = sections().map(section => ({
-      ...section,
-      questions: section.questions.filter(item => item.id !== 'photoUse'),
-    }))
+    // Before the emergency contacts too: they come back in their own section, before the one on photos.
+    const before = sections()
+      .filter(section => section.id !== 'emergency')
+      .map(section => ({ ...section, questions: section.questions.filter(item => item.id !== 'photoUse') }))
     before[2] = {
       id: 'release',
       title: 'Le nostre autorizzazioni',
@@ -185,6 +196,7 @@ describe('family form', () => {
     expect(form.sections.map(section => section.title)).toContain('Le nostre autorizzazioni')
     expect(form.sections.map(section => section.title)).not.toContain('Altro')
     expect(form.sections.find(section => section.id === 'release')!.questions).toEqual([PHOTO_USE])
+    expect(form.sections.map(section => section.id).slice(-2)).toEqual(['emergency', 'release'])
     expect(form.retired.map(item => [item.id, item.label])).toEqual([
       ['photoConsent', 'Testo di Nicola'],
       ['publicationConsent', 'Pubblicazione?'],
@@ -442,6 +454,7 @@ describe('member cards form', () => {
       birthDate: '2015-04-01',
       gender: 'male',
       kind: 'young',
+      ...RELEASE_DATA,
       health: { hasDisability: true, ...health },
       ...extra,
     })
@@ -529,6 +542,7 @@ describe('member cards form', () => {
         gender: 'female',
         kind: 'adult',
         relationship: 'parent',
+        ...ADULT_RELEASE_DATA,
         health: { hasDisability: false, disability: DETAILS, answers: { crises: 'no', size: 'S', job: 'Maestra' } },
       }),
       actor,
@@ -564,6 +578,7 @@ describe('member cards form', () => {
       birthDate: '1980-04-01',
       kind: 'adult',
       relationship: 'parent',
+      ...ADULT_RELEASE_DATA,
     }
     expect(memberSchema.safeParse(fields).error!.issues.map(issue => [issue.path[0], issue.message])).toEqual([
       ['gender', 'Scegli il genere'],
@@ -644,6 +659,7 @@ describe('member cards form', () => {
           gender: 'male',
           kind: 'young',
           relationship: 'sibling',
+          ...RELEASE_DATA,
           health: { hasDisability: false, disability: DETAILS, info: { allergies: ['gluten'] }, answers },
           formRevision,
         }),

@@ -330,6 +330,13 @@
       "when": 1796119212974,
       "tag": "0046_convocation_rich_text",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796215099201,
+      "tag": "0047_release_data",
+      "breakpoints": true
     }
   ]
 }

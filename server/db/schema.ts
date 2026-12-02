@@ -233,6 +233,21 @@ export const familyMembers = pgTable(
     kind: text().$type<MemberKind>().notNull().default('adult'),
     /** The person the camp talks to. */
     isReferent: boolean().notNull().default(false),
+    /**
+     * The card of the account holder, who signs their own release and those of whom they represent (cardSigner).
+     * One per family: set when the account is created, never moved.
+     */
+    userId: uuid()
+      .unique()
+      .references(() => users.id, { onDelete: 'set null' }),
+    /** What the release needs of everyone (02/12/2026): null on the cards filled in before. */
+    birthPlace: text(),
+    fiscalCode: text(),
+    /** Of an adult who signs their own release without an account; the holder's are the account's and the family's. */
+    email: text(),
+    phone: text(),
+    /** An adult young person with a condition whom the holder represents, as guardian or support administrator. */
+    underGuardianship: boolean().notNull().default(false),
     hasDisability: boolean().notNull().default(false),
     /** Special category data: family and administration only. */
     disability: jsonb().$type<DisabilityInfo>(),

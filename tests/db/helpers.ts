@@ -10,6 +10,14 @@ import { TEST_URL } from './url'
 
 export { t }
 
+/** The answers on emergency contacts the family data requires (02/12/2026). */
+export const EMERGENCY_ANSWERS = { emergencyName1: 'Paola Prova', emergencyPhone1: '333 1112223' }
+
+/** What a card needs for the release: birthplace and codice fiscale of everyone. */
+export const RELEASE_DATA = { birthPlace: 'Taranto', fiscalCode: 'RSSMRA85T10A562S', underGuardianship: false }
+/** Of an adult other than the holder, who signs their own: email and phone too. */
+export const ADULT_RELEASE_DATA = { ...RELEASE_DATA, email: 'adulto@example.com', phone: '333 4445556' }
+
 /** The test database, emptied before every test of the file. */
 export function useTestDb(): Db {
   const { db, client } = createDb(TEST_URL, { max: 2 })

@@ -60,6 +60,7 @@ import type {
 import { GUEST_AGE, type ItalianRegion, type MemberRelationship } from '../../shared/utils/constants'
 import { addDays, ageOn, todayIso, type IsoDay } from '../../shared/utils/dates'
 import {
+  cardSigner,
   familyNameOf,
   guestAgeStatus,
   isCardToComplete,
@@ -444,6 +445,12 @@ function toMember(row: MemberRow): FamilyMemberDto {
     relationship: row.relationship,
     kind: row.kind,
     isReferent: row.isReferent,
+    isHolder: row.userId !== null,
+    birthPlace: row.birthPlace,
+    fiscalCode: row.fiscalCode,
+    email: row.email,
+    phone: row.phone,
+    underGuardianship: row.underGuardianship,
     filledAt: iso(row.filledAt),
   }
 }
@@ -612,6 +619,27 @@ async function requireAnotherReferent(db: DbOrTx, familyId: string, memberId: st
 }
 
 /** The relationship stored: none for the young person with a condition, required for everyone else. */
+/**
+ * What the release needs of a card: everyone's birthplace and codice fiscale; email and phone only of who signs their
+ * own without an account, the guardianship only of a young person with a condition.
+ */
+function signerColumns(member: MemberInput, holder: boolean, hasDisability: boolean) {
+  const alone = cardSigner({ ...member, holder, hasDisability }) === 'self'
+  if (alone && (!member.email || !member.phone)) {
+    throw createError({
+      statusCode: 400,
+      message: 'Scrivi email e telefono: questa persona firma da sé la sua liberatoria',
+    })
+  }
+  return {
+    birthPlace: member.birthPlace,
+    fiscalCode: member.fiscalCode,
+    email: alone ? member.email! : null,
+    phone: alone ? member.phone! : null,
+    underGuardianship: hasDisability && member.underGuardianship,
+  }
+}
+
 function relationshipOf(member: MemberInput, hasDisability: boolean): MemberRelationship | null {
   if (isYoungWithCondition({ kind: member.kind, hasDisability })) return null
   if (!member.relationship) throw createError({ statusCode: 400, message: 'Scegli il legame di parentela' })
@@ -649,6 +677,7 @@ export async function addFamilyMember(
       relationship: relationshipOf(input.member, health.hasDisability),
       kind: input.member.kind,
       isReferent: input.member.isReferent,
+      ...signerColumns(input.member, false, health.hasDisability),
       ...healthColumns(health),
       position: nextPosition(rows),
     })
@@ -690,6 +719,7 @@ export async function updateFamilyMember(
       relationship: relationshipOf(input.member, after.hasDisability),
       kind: input.member.kind,
       isReferent: input.member.isReferent,
+      ...signerColumns(input.member, row.userId !== null, after.hasDisability),
       filledAt: row.filledAt ?? new Date(),
       ...healthColumns(after),
     })
@@ -704,6 +734,12 @@ export async function removeFamilyMember(
   input: { familyId: string; memberId: string; actor: Actor },
 ): Promise<void> {
   const row = await requireFamilyMember(db, input.familyId, input.memberId)
+  if (row.userId) {
+    throw createError({
+      statusCode: 409,
+      message: 'È la scheda di chi ha l’account della famiglia: puoi modificarla, non rimuoverla',
+    })
+  }
   if (row.isReferent) {
     await requireAnotherReferent(
       db,
@@ -914,6 +950,12 @@ const CARD_CHECK_COLUMNS = {
   birthDate: familyMembers.birthDate,
   relationship: familyMembers.relationship,
   hasDisability: familyMembers.hasDisability,
+  userId: familyMembers.userId,
+  birthPlace: familyMembers.birthPlace,
+  fiscalCode: familyMembers.fiscalCode,
+  email: familyMembers.email,
+  phone: familyMembers.phone,
+  underGuardianship: familyMembers.underGuardianship,
 }
 
 /** The cards of a family as CARD_CHECK_COLUMNS, in order. */

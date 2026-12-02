@@ -17,7 +17,14 @@ import {
 import { ENUM_META, ITALIAN_REGIONS, type FormQuestionType } from '../utils/constants'
 import { ageOn, todayIso } from '../utils/dates'
 import { formQuestions, optionOf, settleConditions } from '../utils/forms'
-import { ACCOMMODATION_NEED_LABELS, FAMILY_FORM_SECTIONS, PHOTO_USE, PHOTO_USE_BEFORE, PHOTO_USES } from './family-form'
+import {
+  ACCOMMODATION_NEED_LABELS,
+  EMERGENCY_CONTACTS,
+  FAMILY_FORM_SECTIONS,
+  PHOTO_USE,
+  PHOTO_USE_BEFORE,
+  PHOTO_USES,
+} from './family-form'
 import { FEEDBACK_FORM_SECTIONS } from './feedback-form'
 import { DISABILITY_IDS, MEMBER_FORM_SECTIONS } from './member-form'
 import { HEALTH_SECTION, STAFF_FORM_SECTIONS, VOLUNTEER_FORM_SECTIONS } from './staff-form'
@@ -191,6 +198,33 @@ const memberTexts = (key: MemberFormKey): FixedText[] => [
     help: 'Chi parla con il camp per organizzare il soggiorno. Può essercene più di una.',
     withHelp: true,
   },
+  {
+    id: 'birthPlace',
+    group: 'Per la liberatoria',
+    label: 'Luogo di nascita',
+    help: 'Il comune, o lo Stato se è nato o nata all’estero.',
+    withHelp: true,
+  },
+  { id: 'fiscalCode', group: 'Per la liberatoria', label: 'Codice fiscale' },
+  ...(key === 'youngWithCondition'
+    ? [
+        {
+          id: 'underGuardianship',
+          group: 'Per la liberatoria',
+          label: 'Ha un tutore o un amministratore di sostegno',
+          help: 'Lo chiediamo dai 18 anni. Se sì, la sua liberatoria la firmi tu; se no, la firma da sé con un codice che riceve via email.',
+          withHelp: true,
+        },
+      ]
+    : []),
+  {
+    id: 'email',
+    group: 'Per la liberatoria',
+    label: 'Email',
+    help: 'Dai 18 anni ognuno firma la sua liberatoria: gli mandiamo il codice per firmarla a questo indirizzo.',
+    withHelp: true,
+  },
+  { id: 'phone', group: 'Per la liberatoria', label: 'Telefono' },
 ]
 
 const FEEDBACK_TEXTS: FixedText[] = [
@@ -332,6 +366,18 @@ export const FORMS: Readonly<Record<FormKey, FormDefinition>> = {
         types: ['multiselect'],
         options: Object.values(ACCOMMODATION_NEED_LABELS),
       },
+      ...Object.fromEntries(
+        EMERGENCY_CONTACTS.questions.map(question => [
+          question.id,
+          {
+            reason: 'La legge la liberatoria di ogni componente, che riporta i contatti di emergenza.',
+            types: ['text'],
+            // The second contact is the administration's to make required.
+            ...(question.required ? { required: true } : {}),
+            always: true,
+          } satisfies QuestionLock,
+        ]),
+      ),
       photoUse: {
         reason:
           'La legge la liberatoria da firmare, che riporta le parole dell’opzione scelta; l’informativa privacy ne dice il significato in breve.',
@@ -422,7 +468,7 @@ export function lockOf(key: FormKey, id: string): QuestionLock | undefined {
 
 /** A saved form with what the code changed since: in the form at once, in the saved row at the next save. */
 export function upgradeForm(key: FormKey, form: FormContent): FormContent {
-  if (key === 'family') return withPhotoUse(form)
+  if (key === 'family') return withEmergencyContacts(withPhotoUse(form))
   return isMemberForm(key) ? ofOneGroup(key, form) : form
 }
 
@@ -478,6 +524,16 @@ function withPhotoUse(form: FormContent): FormContent {
     sections: sections.filter(section => section.questions.length),
     retired: [...form.retired.filter(question => !before.has(question.id)), ...out],
   }
+}
+
+/** The emergency contacts (02/12/2026), in a form saved before them: their section, before the one on photos. */
+function withEmergencyContacts(form: FormContent): FormContent {
+  const ids = new Set(EMERGENCY_CONTACTS.questions.map(question => question.id))
+  if ([...formQuestions(form.sections), ...form.retired].some(question => ids.has(question.id))) return form
+  const at = form.sections.findIndex(section => section.questions.some(question => question.id === PHOTO_USE.id))
+  const sections = [...form.sections]
+  sections.splice(at < 0 ? sections.length : at, 0, EMERGENCY_CONTACTS)
+  return { ...form, sections }
 }
 
 /** The words of a fixed field: the administration's, or the starting ones. */

@@ -14,11 +14,14 @@ import {
   type MemberKind,
   type PersonalDocumentCategory,
 } from '../utils/constants'
-import { missingRelationship } from '../utils/format'
+import { cardSigner, missingRelationship } from '../utils/format'
 import { changedKeys } from '../utils/plain'
 import {
   blankAsMissing,
   zBirthDate,
+  zEmail,
+  zFiscalCode,
+  zOptional,
   zListQuery,
   zPersonName,
   zPhone,
@@ -182,29 +185,60 @@ const memberFields = z.object({
   relationship: z.enum(MEMBER_RELATIONSHIPS, { error: 'Scegli il legame di parentela' }).nullable().optional(),
   kind: z.enum(MEMBER_KINDS, { error: 'Scegli di chi è la scheda' }),
   isReferent: z.boolean().default(false),
+  /** What the release needs of everyone. */
+  birthPlace: zRequiredText(100),
+  fiscalCode: zFiscalCode,
+  /** Of who signs their own release without an account (cardSigner `self`); kept only for them. */
+  email: zOptional(zEmail),
+  phone: zOptional(zPhone),
+  /** An adult young person with a condition represented by the holder; kept only for them. */
+  underGuardianship: z.boolean().default(false),
   health: memberHealthSchema.optional(),
   /** The revision of the form of the cards the answers are for: another one means it changed meanwhile (409). */
   formRevision: z.number().int().min(0).optional(),
 })
 const relationshipFields = memberFields.pick({ kind: true, relationship: true, health: true })
+const signerFields = memberFields.pick({ birthDate: true, health: true, underGuardianship: true })
 
-// Whenever the fields a check reads are valid, also while another field is wrong: every missing field at once.
-export const memberSchema = memberFields
-  // Only a young person can be the one with a condition (the composition counts them so).
-  .refine(member => !member.health?.hasDisability || member.kind === 'young', {
-    path: ['kind'],
-    error: 'Solo un ragazzo o una ragazza può avere una patologia o disabilità indicata',
+/** Who signs the release of the card being saved: without consent no card is the one with a condition. */
+export function memberSigner(member: z.output<typeof signerFields>, holder: boolean) {
+  return cardSigner({ ...member, holder, hasDisability: member.health?.hasDisability ?? false })
+}
+
+/**
+ * A member of the family; the holder's card (`holder`) asks no email nor phone: theirs are the account's and the
+ * family's. Whenever the fields a check reads are valid, also while another field is wrong: every missing field at once.
+ */
+export function memberSchemaFor(holder: boolean) {
+  const signsAlone = (member: z.output<typeof signerFields>) => memberSigner(member, holder) === 'self'
+  const contact = (field: 'email' | 'phone') => ({
+    path: [field],
+    error: 'Campo obbligatorio: firma da sé la sua liberatoria',
+    when: ({ value }: { value: unknown }) => signerFields.safeParse(value).success,
   })
-  .refine(
-    // Without `health` (no consent) the server knows whether a young person's card is the one with a condition.
-    member =>
-      !missingRelationship({ ...member, hasDisability: member.health?.hasDisability ?? member.kind === 'young' }),
-    {
-      path: ['relationship'],
-      error: 'Scegli il legame di parentela',
-      when: ({ value }) => relationshipFields.safeParse(value).success,
-    },
+  return (
+    memberFields
+      // Only a young person can be the one with a condition (the composition counts them so).
+      .refine(member => !member.health?.hasDisability || member.kind === 'young', {
+        path: ['kind'],
+        error: 'Solo un ragazzo o una ragazza può avere una patologia o disabilità indicata',
+      })
+      .refine(
+        // Without `health` (no consent) the server knows whether a young person's card is the one with a condition.
+        member =>
+          !missingRelationship({ ...member, hasDisability: member.health?.hasDisability ?? member.kind === 'young' }),
+        {
+          path: ['relationship'],
+          error: 'Scegli il legame di parentela',
+          when: ({ value }) => relationshipFields.safeParse(value).success,
+        },
+      )
+      .refine(member => !signsAlone(member) || Boolean(member.email), contact('email'))
+      .refine(member => !signsAlone(member) || Boolean(member.phone), contact('phone'))
   )
+}
+/** Any card but the holder's. */
+export const memberSchema = memberSchemaFor(false)
 export type MemberInput = z.output<typeof memberSchema>
 
 export const NO_HEALTH: MemberHealth = { hasDisability: false, disability: null, info: null, answers: {} }

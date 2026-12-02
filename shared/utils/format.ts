@@ -155,7 +155,28 @@ export function guestAgeStatus(
   return fits ? 'in' : 'out'
 }
 
-/** A card the family still has to fill in: empty, without the birth date, or without a relationship. */
+/** From this age a person signs their own release, unless the holder represents them. */
+export const ADULT_AGE = 18
+
+/**
+ * Who signs the release of a card (docs/spec.md 3.8): `holder` the account holder their own; `guardian` the holder
+ * for a minor, or for an adult young person with a condition they represent; `self` anyone else of age, without an
+ * account, by a code sent to their email.
+ */
+export type CardSigner = 'holder' | 'guardian' | 'self'
+export function cardSigner(
+  card: { holder: boolean; birthDate: string | null; hasDisability: boolean; underGuardianship: boolean },
+  today: IsoDay = todayIso(),
+): CardSigner {
+  if (card.holder) return 'holder'
+  if (!card.birthDate || ageOn(card.birthDate, today) < ADULT_AGE) return 'guardian'
+  return card.hasDisability && card.underGuardianship ? 'guardian' : 'self'
+}
+
+/**
+ * A card the family still has to fill in: empty, without the birth date, a relationship, what the release needs of
+ * everyone (birthplace, codice fiscale) or, of who signs their own without an account, email and phone.
+ */
 export function isCardToComplete(member: {
   firstName: string | null
   filledAt: Date | string | null
@@ -163,8 +184,16 @@ export function isCardToComplete(member: {
   birthDate: string | null
   relationship: string | null
   hasDisability: boolean
+  userId: string | null
+  birthPlace: string | null
+  fiscalCode: string | null
+  email: string | null
+  phone: string | null
+  underGuardianship: boolean
 }) {
-  return isEmptyCard(member) || !member.birthDate || missingRelationship(member)
+  if (isEmptyCard(member) || !member.birthDate || missingRelationship(member)) return true
+  if (!member.birthPlace || !member.fiscalCode) return true
+  return cardSigner({ ...member, holder: member.userId !== null }) === 'self' && (!member.email || !member.phone)
 }
 
 /**

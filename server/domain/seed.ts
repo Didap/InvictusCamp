@@ -552,8 +552,13 @@ const DEMO_ANSWERS: FormAnswers = {
   sessionPreferences: ['Sessioni nel weekend (2 notti)', 'Sessioni settimanali estive (4 notti)'],
   accommodationNeeds: ['Bagno senza barriere architettoniche'],
   dog: false,
+  emergencyName1: 'Contatto di emergenza (esempio)',
+  emergencyPhone1: '+39 099 000 0000',
   photoUse: 'private',
 }
+/** A codice fiscale with the right control letter, the same for every demo person. */
+const DEMO_FISCAL_CODE = 'RSSMRA85T10A562S'
+const DEMO_PHONE = '+39 333 000 0000'
 
 /** An example layout of the camp: villette with a kitchen at the camp, rooms at the B&B Melina. */
 type NewLodging = typeof t.lodgings.$inferInsert
@@ -743,6 +748,14 @@ export async function seedDemo(
             : null,
           // Some allergies and diets for the canteen summary.
           usefulInfo: consent ? (DEMO_USEFUL_INFO[(index + position) % DEMO_USEFUL_INFO.length] ?? null) : null,
+          // What the release needs: the first is the holder; the other adults sign their own, with email and phone.
+          userId: position === 0 ? user.id : null,
+          birthPlace: f.city,
+          fiscalCode: DEMO_FISCAL_CODE,
+          ...(position > 0 && kind === 'adult'
+            ? { email: `${m.firstName.toLowerCase()}.${user.email}`, phone: DEMO_PHONE }
+            : {}),
+          underGuardianship: Boolean(m.disability),
           position,
         }
       }),
