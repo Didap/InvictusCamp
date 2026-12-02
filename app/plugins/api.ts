@@ -5,6 +5,13 @@ import { isPublicPath } from '#shared/utils/routes'
 export default defineNuxtPlugin(() => {
   const api = $fetch.create({
     async onResponseError({ response }) {
+      // A file asked for (a PDF): the answer of a refusal comes as one too, its message inside.
+      if (response._data instanceof Blob) {
+        response._data = await response._data
+          .text()
+          .then(text => JSON.parse(text))
+          .catch(() => undefined)
+      }
       if (response.status !== 401) return
       await useUserSession().clear()
       const route = useRouter().currentRoute.value

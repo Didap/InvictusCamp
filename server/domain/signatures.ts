@@ -22,6 +22,7 @@ import type {
 import {
   DOCUMENT_AUDIENCES,
   LOCALE,
+  RELEASE_APPROVALS,
   TIME_ZONE,
   VISIBLE_TEAMS,
   VISIBLE_TO,
@@ -32,7 +33,6 @@ import {
   type StaffTeam,
 } from '../../shared/utils/constants'
 import { todayIso } from '../../shared/utils/dates'
-import { RELEASE_APPROVALS } from '../../shared/content/release'
 import { fullName } from '../../shared/utils/format'
 import {
   campSessions,

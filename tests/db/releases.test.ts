@@ -17,7 +17,7 @@ import {
   issueSignatureCode,
   signRequest,
 } from '../../server/domain/signatures'
-import { RELEASE_APPROVAL_IDS } from '../../shared/content/release'
+import { RELEASE_APPROVAL_IDS } from '../../shared/utils/constants'
 import { DEFAULT_RELEASE_TEXTS } from '../../shared/content/release-texts'
 import { ADULT_RELEASE_DATA, RELEASE_DATA, holderCardOf, makeAdmin, makeFamily, t, useTestDb } from './helpers'
 

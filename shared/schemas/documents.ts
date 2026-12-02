@@ -1,6 +1,11 @@
 import { z } from 'zod'
-import { RELEASE_APPROVAL_IDS } from '../content/release'
-import { DOCUMENT_CATEGORIES, RESOURCE_VISIBILITIES, STAFF_RESOURCE_MODES, STAFF_TEAMS } from '../utils/constants'
+import {
+  DOCUMENT_CATEGORIES,
+  RELEASE_APPROVAL_IDS,
+  RESOURCE_VISIBILITIES,
+  STAFF_RESOURCE_MODES,
+  STAFF_TEAMS,
+} from '../utils/constants'
 import { zIsoDay, zRequiredText, zText, zUuid, zWebAddress } from './common'
 
 /** Who sees a resource: the teams, or (null) only who it is assigned to. Chosen each time: it has no default. */

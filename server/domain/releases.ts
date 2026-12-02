@@ -13,7 +13,7 @@ import { releaseBlocks, releaseTitle, type ReleaseInput } from '../../shared/con
 import { DEFAULT_RELEASE_TEXTS } from '../../shared/content/release-texts'
 import type { ReleaseTextSaveValues } from '../../shared/schemas/releases'
 import type { ReleaseTextDto } from '../../shared/types/families'
-import { RELEASE_KINDS, type ReleaseKind } from '../../shared/utils/constants'
+import type { ReleaseKind } from '../../shared/utils/constants'
 import { cardSigner, formatTown, fullName, isCardToComplete } from '../../shared/utils/format'
 import { documents, families, releaseTexts, signatureRequests, users } from '../db/schema'
 import type { EmailContext, EmailMessage } from '../emails/types'
@@ -59,10 +59,6 @@ const lockKey = (kind: ReleaseKind) => sql`hashtext(${`release_text:${kind}`})`
 const templateOf = (kind: ReleaseKind, body: string): Template => ({ kind, body, digest: sha256(body) })
 const dataDigest = (input: ReleaseInput) => sha256(JSON.stringify(input))
 
-const SUBTITLES: Record<ReleaseKind, (input: ReleaseInput) => string> = {
-  adult: () => 'Modulo per maggiorenni · Invictus Camp · Fondazione Vanni Longo',
-  guardian: input => `Modulo per minori e persone con tutore · firma ${input.signer.name}`,
-}
 const DESCRIPTION = 'Preparata dal gestionale con i dati della famiglia: si firma con il codice che arriva via email.'
 
 /** The text of a kind as it is now; `lock` keeps saves and renewals of that kind apart until the commit. */
@@ -90,22 +86,11 @@ async function getReleaseText(db: DbOrTx, kind: ReleaseKind, lock = false): Prom
   }
 }
 
-async function templates(db: DbOrTx): Promise<Record<ReleaseKind, Template>> {
-  const texts = await Promise.all(RELEASE_KINDS.map(kind => getReleaseText(db, kind)))
-  return Object.fromEntries(texts.map(text => [text.kind, templateOf(text.kind, text.body)])) as Record<
-    ReleaseKind,
-    Template
-  >
-}
-
 /** The answer to a question of the family's data, as text: '' when not answered. */
 function answer(family: Family, id: string): string {
   const value = family.formAnswers[id]
   return typeof value === 'string' ? value.trim() : ''
 }
-
-const holderOf = (cards: Card[]) => cards.find(card => card.userId !== null)
-const signerOf = (card: Card) => cardSigner({ ...card, holder: card.userId !== null })
 
 /**
  * What the release of each person is written from, by card: none while the family has not confirmed its data or
@@ -116,7 +101,7 @@ function releasePlan(family: Family, cards: Card[]): Map<string, ReleaseInput> {
   const photoUse = answer(family, 'photoUse') as PhotoUse
   if (family.formStatus !== 'submitted' || !PHOTO_USES.includes(photoUse)) return plan
   const [name1, phone1, name2, phone2] = EMERGENCY_CONTACTS.questions.map(question => answer(family, question.id))
-  const holder = holderOf(cards)
+  const holder = cards.find(card => card.userId !== null)
   if (!name1 || !phone1 || !holder || isCardToComplete(holder)) return plan
 
   const person = (card: Card) => ({
@@ -133,7 +118,7 @@ function releasePlan(family: Family, cards: Card[]): Map<string, ReleaseInput> {
   }
   const contacts = [{ name: name1, phone: phone1 }, ...(name2 && phone2 ? [{ name: name2, phone: phone2 }] : [])]
   for (const card of cards) {
-    const signs = signerOf(card)
+    const signs = cardSigner({ ...card, holder: card === holder })
     if (signs === 'self' || isCardToComplete(card)) continue
     plan.set(card.id, {
       kind: signs === 'holder' ? 'adult' : 'guardian',
@@ -184,11 +169,14 @@ export async function familyReleases(
     else await setDocumentArchived(db, { documentId: release.id, archived: true, actor: input.actor })
   }
 
-  const texts = plan.size > inForce.size ? await templates(db) : null
+  // The text of each kind, read the first time a release of that kind is made.
+  const texts: Partial<Record<ReleaseKind, Template>> = input.renewWith
+    ? { [input.renewWith.kind]: input.renewWith }
+    : {}
   const requestIds: string[] = []
   for (const [memberId, data] of plan) {
     if (inForce.has(memberId)) continue
-    const template = input.renewWith?.kind === data.kind ? input.renewWith : texts![data.kind]
+    const template = (texts[data.kind] ??= templateOf(data.kind, (await getReleaseText(db, data.kind)).body))
     const created = await createGeneratedDocument(db, input.uploadsDir, {
       owner: { familyId: family.id, memberId },
       signerId: family.userId,
@@ -223,7 +211,10 @@ export function releaseFile(body: string, data: ReleaseInput): Promise<Uint8Arra
   const name = (data.participant ?? data.signer).name
   return releasePdf(releaseTitle(name), {
     name,
-    subtitle: SUBTITLES[data.kind](data),
+    subtitle:
+      data.kind === 'adult'
+        ? 'Modulo per maggiorenni · Invictus Camp · Fondazione Vanni Longo'
+        : `Modulo per minori e persone con tutore · firma ${data.signer.name}`,
     blocks: releaseBlocks(body, data),
   })
 }

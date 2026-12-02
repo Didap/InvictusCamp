@@ -296,7 +296,7 @@ export function drawLine(page: PDFPage, fonts: Fonts, text: string, x: number, t
 }
 
 /** Lines of one style under each other; returns where they end. */
-function drawLines(page: PDFPage, fonts: Fonts, lines: string[], x: number, top: number, style: Style): number {
+export function drawLines(page: PDFPage, fonts: Fonts, lines: string[], x: number, top: number, style: Style): number {
   for (const [at, line] of lines.entries()) drawLine(page, fonts, line, x, top + at * style.line, style)
   return top + lines.length * style.line
 }
@@ -372,30 +372,53 @@ function drawCard(page: PDFPage, fonts: Fonts, card: Card, x: number, top: numbe
   }
 }
 
-interface Run {
+export interface Run {
   text: string
   style: Style
 }
 /** Runs of different styles one after the other, on one line. */
-function drawRuns(page: PDFPage, fonts: Fonts, runs: Run[], x: number, top: number) {
+export function drawRuns(page: PDFPage, fonts: Fonts, runs: Run[], x: number, top: number) {
   for (const { text, style } of runs) {
     drawLine(page, fonts, text, x, top, style)
     x += widthOf(fonts, text, style)
   }
 }
-/** The words of `runs` in lines of at most `width`. */
-function runLines(fonts: Fonts, runs: Run[], width: number): Run[][] {
+/**
+ * The words of `runs` in lines of at most `width`, broken at the spaces: a run may start inside a word («DICHIARA» in
+ * bold, then «,»), a word wider than the line (an address) is cut where it must. A "\n" breaks the line; a letter the
+ * fonts lack becomes its plain form, as everywhere in the PDFs (toWinAnsi).
+ */
+export function runLines(fonts: Fonts, runs: Run[], width: number): Run[][] {
   const lines: Run[][] = [[]]
-  let left = width
+  let used = 0
+  let spaced = false
+  const breakLine = () => {
+    lines.push([])
+    used = 0
+    spaced = false
+  }
+  const place = (text: string, style: Style) => {
+    let space = spaced && lines.at(-1)!.length ? ' ' : ''
+    if (space && used + widthOf(fonts, space + text, style) > width) {
+      breakLine()
+      space = ''
+    }
+    lines.at(-1)!.push({ text: space + text, style })
+    used += widthOf(fonts, space + text, style)
+    spaced = false
+  }
   for (const { text, style } of runs) {
-    for (const word of text.split(' ')) {
-      const run = { text: `${word} `, style }
-      if (widthOf(fonts, word, style) > left) {
-        lines.push([])
-        left = width
+    for (const [at, part] of text.split('\n').entries()) {
+      if (at) breakLine()
+      for (const piece of toWinAnsi(fonts[style.face], part).split(/( +)/)) {
+        if (piece.startsWith(' ')) spaced = true
+        else if (piece) {
+          for (const [index, chunk] of wrapped(fonts, piece, style, width).entries()) {
+            if (index) breakLine()
+            place(chunk, style)
+          }
+        }
       }
-      lines.at(-1)!.push(run)
-      left -= widthOf(fonts, run.text, style)
     }
   }
   return lines
@@ -432,7 +455,7 @@ export function newPage(pdf: PDFDocument, fonts: Fonts, mark: PDFImage): PDFPage
 }
 
 /** What the head of a first page says: the kicker over the name, a line under it, what the document is for. */
-export interface PdfHead {
+interface PdfHead {
   kicker: string
   name: string
   subtitle: string

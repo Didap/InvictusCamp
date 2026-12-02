@@ -4,7 +4,6 @@ import { releasePreviewSchema, type ReleaseTextSaveInput } from '#shared/schemas
 import type { ReleaseRenewResult, ReleaseTextDto } from '#shared/types/families'
 import type { ReleaseKind } from '#shared/utils/constants'
 import { plural } from '#shared/utils/format'
-import { cleanRichText } from '#shared/utils/rich-text'
 
 // The editor of the release of one kind (docs/spec.md 3.8): the formatted text with its fields, the PDF of the text
 // as it is filled for an example person, and the releases in force written with another text, which can be made
@@ -28,10 +27,11 @@ const reset = () => (body.value = release.value?.body ?? '')
 watch(
   () => release.value?.body,
   (saved, before) => {
-    if (saved !== undefined && cleanRichText(body.value) === before) body.value = saved
+    if (saved !== undefined && body.value === before) body.value = saved
   },
 )
-const dirty = computed(() => !!release.value && cleanRichText(body.value) !== release.value.body)
+// The editor gives its text as it is kept (IcRichEditor): compared as it is.
+const dirty = computed(() => !!release.value && body.value !== release.value.body)
 const fieldIssue = computed(() => releaseFieldIssue(body.value, props.kind) ?? undefined)
 const outdatedSummary = computed(() => {
   if (!release.value) return ''
@@ -91,13 +91,6 @@ async function preview() {
     revokePreview()
     previewUrl.value = URL.createObjectURL(pdf)
   } catch (error) {
-    // Asked as a file, the answer of a refusal comes as one too: its message is in it.
-    const refused = error as { data?: unknown }
-    if (refused.data instanceof Blob)
-      refused.data = await refused.data
-        .text()
-        .then(text => JSON.parse(text))
-        .catch(() => null)
     notifyError(error, 'Anteprima non pronta')
   } finally {
     previewing.value = false

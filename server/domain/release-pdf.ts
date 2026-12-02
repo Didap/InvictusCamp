@@ -4,7 +4,7 @@
 // shared/content/release.ts. Measures in millimetres from the top left corner, type in points. Explicit imports only.
 import type { PDFPage } from 'pdf-lib'
 import type { ReleaseBlock, ReleaseRun } from '../../shared/content/release'
-import { newPdf, toWinAnsi } from './pdf'
+import { newPdf } from './pdf'
 import { LOGO, MARK } from './staff-sheet-assets'
 import {
   BLUE,
@@ -13,8 +13,10 @@ import {
   drawBox,
   drawHead,
   drawLine,
+  drawLines,
   drawPageNumber,
   drawRunningHead,
+  drawRuns,
   drawShape,
   GAP,
   HAIRLINE,
@@ -27,13 +29,14 @@ import {
   newPage,
   PAPER,
   roundedPath,
+  runLines,
   SOFT,
   STYLES,
   upper,
   widthOf,
   WIDTH,
   wrapped,
-  type Fonts,
+  type Run,
   type Style,
 } from './staff-sheet-pdf'
 
@@ -57,59 +60,9 @@ const SIGN = { height: 12, gap: 8, after: 4, label: 1.5 }
 /** A title stays on its page only with this many lines of what follows. */
 const KEEP_LINES = 3
 
-/** Some words of one style, on one line. */
-interface Word {
-  text: string
-  style: Style
-}
-type Line = Word[]
-
-/**
- * The words of some runs in lines of at most `width`, broken at the spaces: a run may start inside a word
- * («DICHIARA» in bold, then «,»), a word wider than the line (an address) is cut where it must. A "\n" breaks the
- * line; a letter the fonts lack becomes its plain form, as everywhere in the PDFs (toWinAnsi).
- */
-function runLines(fonts: Fonts, runs: ReleaseRun[], width: number, regular: Style, bold: Style): Line[] {
-  const lines: Line[] = [[]]
-  let used = 0
-  let spaced = false
-  const breakLine = () => {
-    lines.push([])
-    used = 0
-    spaced = false
-  }
-  const place = (text: string, style: Style) => {
-    const space = spaced && lines.at(-1)!.length ? ' ' : ''
-    if (space && used + widthOf(fonts, space + text, style) > width) breakLine()
-    const word = (spaced && lines.at(-1)!.length ? ' ' : '') + text
-    lines.at(-1)!.push({ text: word, style })
-    used += widthOf(fonts, word, style)
-    spaced = false
-  }
-  for (const run of runs) {
-    const style = run.bold ? bold : regular
-    for (const [at, part] of run.text.split('\n').entries()) {
-      if (at) breakLine()
-      for (const piece of toWinAnsi(fonts[style.face], part).split(/( +)/)) {
-        if (piece.startsWith(' ')) spaced = true
-        else if (piece) {
-          for (const [index, chunk] of wrapped(fonts, piece, style, width).entries()) {
-            if (index) breakLine()
-            place(chunk, style)
-          }
-        }
-      }
-    }
-  }
-  return lines
-}
-
-function drawWords(page: PDFPage, fonts: Fonts, line: Line, x: number, top: number) {
-  for (const word of line) {
-    drawLine(page, fonts, word.text, x, top, word.style)
-    x += widthOf(fonts, word.text, word.style)
-  }
-}
+/** The runs of a block in the styles of its text: bold where it is. */
+const styled = (runs: ReleaseRun[], regular: Style, bold: Style = STYLE.bold): Run[] =>
+  runs.map(run => ({ text: run.text, style: run.bold ? bold : regular }))
 
 /** A box beside the first line of its words: ticked with a check mark, or empty. */
 function drawCheckbox(page: PDFPage, x: number, top: number, checked: boolean) {
@@ -126,7 +79,7 @@ function drawCheckbox(page: PDFPage, x: number, top: number, checked: boolean) {
   drawShape(page, check, x, y, PAPER)
 }
 
-export interface ReleasePdf {
+interface ReleasePdf {
   /** Who takes part: the name of the head. */
   name: string
   subtitle: string
@@ -150,11 +103,11 @@ export async function releasePdf(title: string, release: ReleasePdf): Promise<Ui
     if (y + height > BOTTOM && y > pageTop) turn()
   }
   /** Lines of words, each on this page if it fits: a long paragraph goes on in the next. `beside` draws by each. */
-  const drawFlow = (lines: Line[], x: number, style: Style, beside?: (top: number, first: boolean) => void) => {
+  const drawFlow = (lines: Run[][], x: number, style: Style, beside?: (top: number, first: boolean) => void) => {
     for (const [at, line] of lines.entries()) {
       room(style.line)
       beside?.(y, at === 0)
-      drawWords(page, fonts, line, x, y)
+      drawRuns(page, fonts, line, x, y)
       y += style.line
     }
   }
@@ -166,7 +119,7 @@ export async function releasePdf(title: string, release: ReleasePdf): Promise<Ui
     switch (block.type) {
       case 'heading': {
         const style = block.level === 2 ? STYLE.h2 : STYLE.h3
-        const lines = runLines(fonts, block.runs, WIDTH, style, style)
+        const lines = runLines(fonts, styled(block.runs, style, style), WIDTH)
         if (y > pageTop) y += block.level === 2 ? SPACE.h2 : SPACE.h3
         room(lines.length * style.line + SPACE.afterHeading + KEEP_LINES * TEXT.line)
         drawFlow(lines, MARGIN, style)
@@ -175,7 +128,7 @@ export async function releasePdf(title: string, release: ReleasePdf): Promise<Ui
       }
       case 'paragraph': {
         const indent = MARGIN + (block.depth + (block.quote ? 1 : 0)) * INDENT
-        const lines = runLines(fonts, block.runs, MARGIN + WIDTH - indent, TEXT, STYLE.bold)
+        const lines = runLines(fonts, styled(block.runs, TEXT), MARGIN + WIDTH - indent)
         drawFlow(lines, indent, TEXT, (lineTop, first) => {
           if (first && block.marker) drawLine(page, fonts, block.marker, indent - MARKER, lineTop, TEXT)
           // A quote: a bar beside each line, on whatever page it falls.
@@ -188,7 +141,7 @@ export async function releasePdf(title: string, release: ReleasePdf): Promise<Ui
       case 'box': {
         const indent = MARGIN + block.depth * INDENT
         const text = indent + BOX.size + BOX.gap
-        const lines = runLines(fonts, block.runs, MARGIN + WIDTH - text, TEXT, STYLE.bold)
+        const lines = runLines(fonts, styled(block.runs, TEXT), MARGIN + WIDTH - text)
         drawFlow(lines, text, TEXT, (lineTop, first) => first && drawCheckbox(page, indent, lineTop, block.checked))
         y += SPACE.paragraph
         break
@@ -209,12 +162,8 @@ export async function releasePdf(title: string, release: ReleasePdf): Promise<Ui
         let rowTop = y + TABLE.y
         for (const [index, row] of rows.entries()) {
           const labelTop = rowTop + (STYLE.value.line - STYLES.label.line) / 2
-          for (const [line, text] of row.label.entries()) {
-            drawLine(page, fonts, text, MARGIN + TABLE.x, labelTop + line * STYLES.label.line, STYLES.label)
-          }
-          for (const [line, text] of row.value.entries()) {
-            drawLine(page, fonts, text, MARGIN + TABLE.x + TABLE.label, rowTop + line * STYLE.value.line, STYLE.value)
-          }
+          drawLines(page, fonts, row.label, MARGIN + TABLE.x, labelTop, STYLES.label)
+          drawLines(page, fonts, row.value, MARGIN + TABLE.x + TABLE.label, rowTop, STYLE.value)
           rowTop += heights[index]! + TABLE.row
         }
         y += height + SPACE.paragraph
@@ -232,9 +181,7 @@ export async function releasePdf(title: string, release: ReleasePdf): Promise<Ui
         for (const [index, lines] of labels.entries()) {
           const x = MARGIN + index * (width + SIGN.gap)
           drawBox(page, x, line - HAIRLINE, width, HAIRLINE, NAVY)
-          for (const [row, text] of lines.entries()) {
-            drawLine(page, fonts, text, x, line + SIGN.label + row * STYLE.sign.line, STYLE.sign)
-          }
+          drawLines(page, fonts, lines, x, line + SIGN.label, STYLE.sign)
         }
         y += height + SIGN.after
         break

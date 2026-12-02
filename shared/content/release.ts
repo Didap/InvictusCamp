@@ -6,11 +6,11 @@
 import type { ReleaseKind } from '../utils/constants'
 import { andList, formatDay } from '../utils/format'
 import { FIELD, textFields } from '../utils/plain-text'
-import { isRichParent, parseRichText, richTextContent, type RichNode } from '../utils/rich-text'
+import { isInline, isRichParent, parseRichText, richTextContent, type RichNode } from '../utils/rich-text'
 import type { PhotoUse } from './family-form'
 import { FOUNDATION } from './foundation'
 
-export interface ReleasePerson {
+interface ReleasePerson {
   name: string
   birthDate: string | null
   birthPlace: string
@@ -36,9 +36,10 @@ const TABLES = ['firmatario', 'partecipante', 'ente', 'contatti'] as const
 /** At the start of a paragraph: a ticked box, the box of the consent on health data, of an option on photos, a line to sign. */
 const MARKS = ['casella', 'consenso_salute', 'uso_esterno', 'uso_interno', 'nessun_uso', 'firma'] as const
 type TableField = (typeof TABLES)[number]
-type MarkField = (typeof MARKS)[number]
 export const RELEASE_FIELDS = [...TABLES, ...MARKS] as const
 const fields = textFields(RELEASE_FIELDS)
+const isTable = textFields(TABLES).isField
+const isMark = textFields(MARKS).isField
 
 /** The box of each option of the question on photos: the family's choice is the one ticked. */
 const PHOTO_MARKS = { uso_esterno: 'promotional', uso_interno: 'private', nessun_uso: 'none' } as const
@@ -51,35 +52,20 @@ export const RELEASE_FIELDS_HELP =
 
 export const releaseTitle = (name: string) => `Liberatoria · ${name}`
 
-/** The boxes ticked before the code, for each signature of the Fondazione's form (server/domain/signatures.ts). */
-export const RELEASE_APPROVALS = [
-  { id: 'privacy', label: 'Ho letto l’informativa privacy e presto i consensi spuntati nel documento' },
-  { id: 'image', label: 'Confermo la scelta sull’uso dell’immagine indicata nel documento' },
-  { id: 'declaration', label: 'Ho letto tutto il modulo, ne ho compreso il contenuto e ne accetto le condizioni' },
-  {
-    id: 'clauses',
-    label: 'Approvo specificamente le clausole elencate nell’ultimo articolo (artt. 1341 e 1342 del Codice civile)',
-  },
-] as const
-export type ReleaseApproval = (typeof RELEASE_APPROVALS)[number]['id']
-export const RELEASE_APPROVAL_IDS = RELEASE_APPROVALS.map(approval => approval.id) as [
-  ReleaseApproval,
-  ...ReleaseApproval[],
-]
-
 /** The people the editor's preview fills the texts with. */
+const SAMPLE_SIGNER: ReleaseInput['signer'] = {
+  name: 'Anna Rossi',
+  birthDate: '1985-04-12',
+  birthPlace: 'Taranto',
+  fiscalCode: 'RSSNNA85D52L049X',
+  residence: 'Via Roma 10, 74024 Manduria (TA)',
+  phone: '+39 333 123 4567',
+  email: 'anna.rossi@example.com',
+}
 export const SAMPLE_RELEASE_INPUTS: Record<ReleaseKind, ReleaseInput> = {
   adult: {
     kind: 'adult',
-    signer: {
-      name: 'Anna Rossi',
-      birthDate: '1985-04-12',
-      birthPlace: 'Taranto',
-      fiscalCode: 'RSSNNA85D52L049X',
-      residence: 'Via Roma 10, 74024 Manduria (TA)',
-      phone: '+39 333 123 4567',
-      email: 'anna.rossi@example.com',
-    },
+    signer: SAMPLE_SIGNER,
     participant: null,
     contacts: [
       { name: 'Marco Rossi', phone: '+39 333 765 4321' },
@@ -90,15 +76,7 @@ export const SAMPLE_RELEASE_INPUTS: Record<ReleaseKind, ReleaseInput> = {
   },
   guardian: {
     kind: 'guardian',
-    signer: {
-      name: 'Anna Rossi',
-      birthDate: '1985-04-12',
-      birthPlace: 'Taranto',
-      fiscalCode: 'RSSNNA85D52L049X',
-      residence: 'Via Roma 10, 74024 Manduria (TA)',
-      phone: '+39 333 123 4567',
-      email: 'anna.rossi@example.com',
-    },
+    signer: SAMPLE_SIGNER,
     participant: { name: 'Luca Rossi', birthDate: '2015-06-21', birthPlace: 'Taranto', fiscalCode: 'RSSLCU15H21L049Y' },
     contacts: [{ name: 'Marco Rossi', phone: '+39 333 765 4321' }],
     photoUse: 'promotional',
@@ -155,7 +133,7 @@ export interface ReleaseRun {
   text: string
   bold: boolean
 }
-export interface ReleaseRow {
+interface ReleaseRow {
   label: string
   value: string
 }
@@ -206,8 +184,6 @@ function tableRows(field: TableField, input: ReleaseInput): ReleaseRow[] {
   }
 }
 
-const INLINE: readonly string[] = ['strong', 'em', 'u', 's', 'a', 'br']
-
 /** The words of some inline nodes, bold where they are. A line break stays a "\n". */
 function runsOf(nodes: RichNode[], bold = false): ReleaseRun[] {
   return nodes.flatMap((node): ReleaseRun[] => {
@@ -231,8 +207,6 @@ function dropStart(runs: ReleaseRun[], count: number): ReleaseRun[] {
 }
 
 const plain = (runs: ReleaseRun[]) => runs.map(run => run.text).join('')
-const isTable = (name: string | undefined): name is TableField => (TABLES as readonly string[]).includes(name ?? '')
-const isMark = (name: string | undefined): name is MarkField => (MARKS as readonly string[]).includes(name ?? '')
 
 /** A line of words as its block: a table, a box, a line to sign, or the words as they are. */
 function lineBlock(
@@ -242,7 +216,7 @@ function lineBlock(
 ): ReleaseBlock | null {
   const words = plain(runs).trim()
   if (!words) return null
-  const field = fieldAt(words)
+  const field = fieldAt(words) ?? ''
   if (isTable(field) && words === `{${field}}`) return { type: 'table', rows: tableRows(field, input) }
   if (!isMark(field)) return { type: 'paragraph', runs, ...place }
   const rest = dropStart(runs, plain(runs).indexOf('{') + field.length + 2)
@@ -266,7 +240,7 @@ export function releaseBlocks(body: string, input: ReleaseInput): ReleaseBlock[]
       inline = []
     }
     for (const node of nodes) {
-      if ('text' in node || INLINE.includes(node.tag)) {
+      if (isInline(node)) {
         inline.push(node)
         continue
       }
