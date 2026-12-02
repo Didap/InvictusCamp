@@ -198,7 +198,19 @@ export function releaseDataMissing(
   ].filter(missing => typeof missing === 'string')
 }
 
-/** A card the family still has to fill in: empty, without the birth date, a relationship or what the release needs. */
+/** A card without what everyone's says: empty, without the birth date or without a relationship. */
+export function isCardUnfilled(member: {
+  firstName: string | null
+  filledAt: Date | string | null
+  kind: MemberKind
+  birthDate: string | null
+  relationship: string | null
+  hasDisability: boolean
+}): boolean {
+  return isEmptyCard(member) || !member.birthDate || missingRelationship(member)
+}
+
+/** A card the family still has to fill in: unfilled, or without what the release needs. */
 export function isCardToComplete(member: {
   firstName: string | null
   filledAt: Date | string | null
@@ -213,8 +225,7 @@ export function isCardToComplete(member: {
   phone: string | null
   underGuardianship: boolean
 }) {
-  if (isEmptyCard(member) || !member.birthDate || missingRelationship(member)) return true
-  return releaseDataMissing({ ...member, holder: member.userId !== null }).length > 0
+  return isCardUnfilled(member) || releaseDataMissing({ ...member, holder: member.userId !== null }).length > 0
 }
 
 /**

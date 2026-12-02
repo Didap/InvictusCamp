@@ -46,6 +46,10 @@ describe('release', () => {
     expect(email).toMatchObject({ template: 'signature.request', to: user.email })
     const [document] = await db.select().from(t.documents).where(eq(t.documents.familyId, family.id))
     expect(document).toMatchObject({ title: 'Liberatoria · Famiglia Rossi', category: 'consent', archivedAt: null })
+    // A card filled in before the release asked for codice fiscale and birthplace: the release in force stays.
+    await db.update(t.familyMembers).set({ birthPlace: null, fiscalCode: null }).where(eq(t.familyMembers.id, anna!.id))
+    expect(await familyRelease(db, input)).toEqual([])
+    expect((await db.select().from(t.documents).where(eq(t.documents.familyId, family.id)))[0]!.archivedAt).toBeNull()
     // A release is the family's own: never assigned to anyone else, never restored once replaced.
     await expect(
       assignDocument(db, ctx, { documentId: document!.id, target: { type: 'all_families' }, actor }),

@@ -485,7 +485,8 @@ availability or receive convocations. The administration can move a person to th
   gender. The gender was asked later than the rest (30/11/2026): a card filled in without it stays complete, and the
   family is told it has a question to answer.
 - **What the release needs** (02/12/2026, the Fondazione's model: one release per person): every card asks birthplace
-  and codice fiscale (checked like the staff's), never health data; a card without them is again to complete. Who signs
+  and codice fiscale (checked like the staff's), never health data; a card without them is again to complete, though the
+  release of the family of now (which reads names, birth dates and relationships) stays in force. Who signs
   (`cardSigner`): the account holder their own, from their card (`family_members.userId`, set when the account is
   created and, for the accounts of before, by migration 0047 on the adult with the holder's name, else the first
   adult; that card cannot be removed); the holder for a minor, and for an adult young person with a condition the card
