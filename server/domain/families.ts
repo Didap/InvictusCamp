@@ -608,6 +608,13 @@ async function auditHealth(
   })
 }
 
+/** The health audit of every member of a family about to be deleted (its account moves to the administration). */
+export async function auditFamilyRemoval(db: DbOrTx, familyId: string, actor: Actor): Promise<void> {
+  for (const row of await listMemberRows(db, familyId)) {
+    await auditHealth(db, actor, row, healthChangedFields(healthOf(row), NO_HEALTH), 'member_removed')
+  }
+}
+
 /** 409 unless another member of the family is a referent. */
 async function requireAnotherReferent(db: DbOrTx, familyId: string, memberId: string, message: string) {
   const [other] = await db

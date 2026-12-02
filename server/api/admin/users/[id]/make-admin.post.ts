@@ -8,6 +8,8 @@ export default defineEventHandler(async event => {
   const { storageKeys } = await useDb().transaction(tx =>
     promoteToAdmin(tx, userId, { userId: admin.id, ip: clientIp(event) }),
   )
-  await removeStoredBytes(uploadsDir(), storageKeys).catch(() => {})
+  await removeStoredBytes(uploadsDir(), storageKeys).catch(error => {
+    console.error('[files] file dell’account non rimossi dal disco:', error instanceof Error ? error.message : error)
+  })
   return { role: 'admin' as const }
 })
