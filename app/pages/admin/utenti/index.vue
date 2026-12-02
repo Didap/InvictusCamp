@@ -110,21 +110,25 @@ async function disable(user: UserListItem) {
 
 async function makeAdmin(user: UserListItem) {
   const family = user.familyName ? `La scheda «${user.familyName}»` : 'La scheda della famiglia'
-  const invited = user.status === 'invited'
+  const copy =
+    user.status === 'invited'
+      ? {
+          keeps: 'la stessa email',
+          next: 'L’invito ricevuto come famiglia smette di funzionare: dopo, invia di nuovo l’invito da questo menu.',
+          done: `Invia di nuovo l’invito a ${fullName(user)}: ora vale per l’amministrazione.`,
+        }
+      : {
+          keeps: 'la stessa email e la stessa password',
+          next: 'Al prossimo accesso entra nell’area dell’amministrazione.',
+          done: `${fullName(user)} entra nell’amministrazione al prossimo accesso.`,
+        }
   const ok = await confirm({
     title: `Sposti ${fullName(user)} nell’amministrazione?`,
-    description: `L’account resta lo stesso, con la stessa email${invited ? '' : ' e la stessa password'}. ${family} si cancella con tutto quello che contiene: componenti, iscrizioni alle sessioni, questionari, documenti e firme. Non si può annullare. ${invited ? 'L’invito ricevuto come famiglia smette di funzionare: dopo, invia di nuovo l’invito da questo menu.' : 'Al prossimo accesso entra nell’area dell’amministrazione.'} Non parte nessuna email.`,
+    description: `L’account resta lo stesso, con ${copy.keeps}. ${family} si cancella con tutto quello che contiene: componenti, iscrizioni alle sessioni, questionari, documenti e firme. Non si può annullare. ${copy.next} Non parte nessuna email.`,
     confirmLabel: 'Sposta nell’amministrazione',
     danger: true,
   })
-  if (ok)
-    await run(
-      `/api/admin/users/${user.id}/make-admin`,
-      'Account spostato nell’amministrazione',
-      invited
-        ? `Invia di nuovo l’invito a ${fullName(user)}: ora vale per l’amministrazione.`
-        : `${fullName(user)} entra nell’amministrazione al prossimo accesso.`,
-    )
+  if (ok) await run(`/api/admin/users/${user.id}/make-admin`, 'Account spostato nell’amministrazione', copy.done)
 }
 
 async function enable(user: UserListItem) {

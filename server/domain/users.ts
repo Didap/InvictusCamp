@@ -2,29 +2,20 @@
 // administration), send the invitation again, disable and enable an account (never your own), send a
 // password reset link, make a family account an administrator. Every function returns the emails to deliver
 // after the commit.
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm'
 import type { InviteUserInput, UserListQuery } from '../../shared/schemas/users'
 import type { Paginated } from '../../shared/types/api'
 import type { UserListItem } from '../../shared/types/users'
 import { familyNameOf } from '../../shared/utils/format'
-import {
-  authTokens,
-  contacts,
-  documentViews,
-  families,
-  files,
-  signatureRequests,
-  staffProfiles,
-  users,
-} from '../db/schema'
+import { authTokens, documentViews, families, files, signatureRequests, staffProfiles, users } from '../db/schema'
 import { inviteEmail, resetPasswordEmail } from '../emails/auth'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
-import { enterRegistry } from './contacts'
-import { auditFamilyRemoval, insertHolderCard } from './families'
+import { enterRegistry, moveContactKind } from './contacts'
+import { deleteFamilyOf, insertHolderCard } from './families'
 import type { DbOrTx } from './db'
 import { leaveOpenSessions } from './staff'
-import { issueToken } from './tokens'
+import { expireTokens, issueToken } from './tokens'
 import { DomainError } from './errors'
 
 type UserRow = typeof users.$inferSelect
@@ -135,14 +126,6 @@ export async function resendInvite(
   return { user, messages: [inviteEmail(ctx, { ...recipientOf(user), role: user.role, token })] }
 }
 
-/** The pending links of an account (invitation, password reset) stop working. */
-async function expireLinks(db: DbOrTx, userId: string, now: Date): Promise<void> {
-  await db
-    .update(authTokens)
-    .set({ usedAt: now })
-    .where(and(eq(authTokens.userId, userId), isNull(authTokens.usedAt)))
-}
-
 /**
  * Disables or enables an account. A disabled account cannot sign in, its open sessions stop at the
  * next request and its pending links stop working; enabled again it goes back to `active`, or to
@@ -158,7 +141,7 @@ export async function setUserEnabled(db: DbOrTx, userId: string, enabled: boolea
   const status = enabled ? (user.passwordHash ? 'active' : 'invited') : 'disabled'
   const [updated] = await db.update(users).set({ status }).where(eq(users.id, user.id)).returning()
   if (!enabled) {
-    await expireLinks(db, user.id, now)
+    await expireTokens(db, user.id, now)
     // Out of the session staff: group and lodging of the open sessions go free, the closed keep theirs.
     await leaveOpenSessions(db, user.id)
   } else await enterRegistry(db, [user.id])
@@ -174,22 +157,13 @@ export async function setUserEnabled(db: DbOrTx, userId: string, enabled: boolea
 }
 
 /**
- * Makes a family account an administrator, with the same email and password: the family goes with all it holds
- * (members, with their health audit, participations, questionnaires, documents, signatures, the files of the
- * account), as if the account were deleted and an administrator invited; in the Anagrafica the address passes from
- * «Famiglia» to «Altro». Open sessions and pending links stop, so the next sign-in carries the new role. Only family
- * accounts. The caller removes the bytes of the returned files after the commit.
+ * Makes a family account an administrator with the same sign-in, as if the account were deleted and an
+ * administrator invited. Only family accounts. The caller removes the bytes of the returned files after the commit.
  */
 export async function promoteToAdmin(db: DbOrTx, userId: string, actor: Actor): Promise<{ storageKeys: string[] }> {
   const user = await findUser(db, userId)
   if (user.role !== 'family') throw httpError(409, 'Solo un account famiglia può passare all’amministrazione')
-  const now = new Date()
-  const [family] = await db.select({ id: families.id }).from(families).where(eq(families.userId, user.id)).limit(1)
-  if (family) {
-    await auditFamilyRemoval(db, family.id, actor)
-    // Members, participations, questionnaires and the family's documents go with the family (cascade).
-    await db.delete(families).where(eq(families.id, family.id))
-  }
+  const familyId = await deleteFamilyOf(db, user.id, actor)
   await db.delete(signatureRequests).where(eq(signatureRequests.userId, user.id))
   await db.delete(documentViews).where(eq(documentViews.userId, user.id))
   // The personal documents go with their files (cascade).
@@ -197,19 +171,17 @@ export async function promoteToAdmin(db: DbOrTx, userId: string, actor: Actor): 
     .delete(files)
     .where(eq(files.ownerUserId, user.id))
     .returning({ storageKey: files.storageKey })
-  await db
-    .update(contacts)
-    .set({ kind: 'other' })
-    .where(and(eq(contacts.email, user.email), eq(contacts.kind, 'family')))
-  // The links sent to the family stop working: a new invitation, if needed, comes from the menu.
-  await expireLinks(db, user.id, now)
-  await db.update(users).set({ role: 'admin', passwordChangedAt: now }).where(eq(users.id, user.id))
+  await moveContactKind(db, user.id, ['family'], 'other')
+  // The links sent to the family stop working: a new invitation, if needed, comes from the menu. The open sessions,
+  // of the old role, end at their next request (requireUser).
+  await expireTokens(db, user.id)
+  await db.update(users).set({ role: 'admin' }).where(eq(users.id, user.id))
   await writeAudit(db, {
     actorUserId: actor.userId,
     action: 'user.role_change',
     entityType: 'user',
     entityId: user.id,
-    data: { from: user.role, to: 'admin', familyId: family?.id ?? null, files: removed.length },
+    data: { from: user.role, to: 'admin', familyId, files: removed.length },
     ip: actor.ip,
   })
   return { storageKeys: removed.map(row => row.storageKey) }

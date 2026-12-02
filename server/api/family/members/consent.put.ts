@@ -1,7 +1,6 @@
 import { healthConsentSchema } from '#shared/schemas/families'
 import type { HealthConsentResult } from '#shared/types/families'
 import { setHealthConsent } from '../../../domain/families'
-import { removeStoredBytes } from '../../../domain/storage'
 
 /**
  * Gives or withdraws the consent to health data; withdrawing deletes the details already entered and
@@ -13,6 +12,6 @@ export default defineEventHandler(async (event): Promise<HealthConsentResult> =>
   const { storageKeys, ...result } = await useDb().transaction(tx =>
     setHealthConsent(tx, { familyId: family.id, given, actor: { userId: user.id, ip: clientIp(event) } }),
   )
-  await removeStoredBytes(uploadsDir(), storageKeys).catch(() => {})
+  await removeFileBytes(storageKeys)
   return result
 })

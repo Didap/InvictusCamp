@@ -608,11 +608,21 @@ async function auditHealth(
   })
 }
 
-/** The health audit of every member of a family about to be deleted (its account moves to the administration). */
-export async function auditFamilyRemoval(db: DbOrTx, familyId: string, actor: Actor): Promise<void> {
-  for (const row of await listMemberRows(db, familyId)) {
-    await auditHealth(db, actor, row, healthChangedFields(healthOf(row), NO_HEALTH), 'member_removed')
-  }
+/** The health audit of a member deleted with its details. */
+function auditMemberRemoved(db: DbOrTx, actor: Actor, row: MemberRow) {
+  return auditHealth(db, actor, row, healthChangedFields(healthOf(row), NO_HEALTH), 'member_removed')
+}
+
+/**
+ * Deletes the family of an account (it moves to the administration) with what the family holds: members, with
+ * their health audit, participations, questionnaires, its documents (cascade). Its id, or null without a family.
+ */
+export async function deleteFamilyOf(db: DbOrTx, userId: string, actor: Actor): Promise<string | null> {
+  const [family] = await db.select({ id: families.id }).from(families).where(eq(families.userId, userId)).limit(1)
+  if (!family) return null
+  for (const row of await listMemberRows(db, family.id)) await auditMemberRemoved(db, actor, row)
+  await db.delete(families).where(eq(families.id, family.id))
+  return family.id
 }
 
 /** 409 unless another member of the family is a referent. */
@@ -782,7 +792,7 @@ export async function removeFamilyMember(
     )
   }
   await db.delete(familyMembers).where(eq(familyMembers.id, row.id))
-  await auditHealth(db, input.actor, row, healthChangedFields(healthOf(row), NO_HEALTH), 'member_removed')
+  await auditMemberRemoved(db, input.actor, row)
 }
 
 /**

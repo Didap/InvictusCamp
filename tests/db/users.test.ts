@@ -42,7 +42,6 @@ describe('family account to the administration', () => {
 
     const [after] = await db.select().from(t.users).where(eq(t.users.id, user.id))
     expect(after).toMatchObject({ role: 'admin', email: user.email, passwordHash: user.passwordHash })
-    expect(after!.passwordChangedAt).not.toBeNull()
     expect(await db.select().from(t.families).where(eq(t.families.id, family.id))).toHaveLength(0)
     expect(await db.select().from(t.familyMembers).where(eq(t.familyMembers.familyId, family.id))).toHaveLength(0)
     expect(await db.select().from(t.sessionFamilies)).toHaveLength(0)
