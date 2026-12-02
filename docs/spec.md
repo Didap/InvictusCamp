@@ -791,6 +791,12 @@ five years, who is told what at the camp, photos) is what invictuscamp.it and it
 
 ## 4. Emails
 
+**Do not reply.** Emails leave from `noreply@invictuscamp.it` with no reply-to, so the layout
+(`server/emails/layout.ts`) opens the small print of every one with «Non rispondere a questa email» and a link to
+`/scrivici`: a public page (contacts of the Anagrafica have no account) with the addresses to write to. Signed-in
+families and staff see their own (`useContact`), everyone else the addresses of families, staff, v-team and the
+general one.
+
 **Daily limit.** At most 100 emails leave per day (`server/domain/email-quota.ts`), the quota of Resend's free plan.
 Resend counts a UTC day, so the count restarts at 01:00 Italian time (02:00 in summer). If Resend refuses for its own
 quota (received emails count there too, and the plan also stops at 3,000 a month), ordinary emails go back in the

@@ -18,7 +18,11 @@ export const PUBLIC_PATHS = [
   '/verifica-email',
   '/privacy',
   '/disiscrizione',
+  '/scrivici',
 ] as const
+
+/** How to write to the camp: every email links it, since the address emails leave from receives nothing. */
+export const WRITE_TO_US_PATH = '/scrivici'
 
 /** The page that stops the messages to a contact (spec 3.16), and the address mail clients call by themselves. */
 export const unsubscribePath = (contactId: string) => `/disiscrizione/${contactId}`

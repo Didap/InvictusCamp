@@ -6,7 +6,7 @@
 import { BASE, LOCAL, launch, newContext, resolvePath, signIn, slugOf, visit } from './lib/browser.mjs'
 
 export const PAGES = {
-  guest: ['/accedi', '/registrati', '/candidati', '/password-dimenticata', '/privacy'],
+  guest: ['/accedi', '/registrati', '/candidati', '/password-dimenticata', '/privacy', '/scrivici'],
   admin: [
     '/admin',
     '/admin/sessioni',
@@ -48,6 +48,7 @@ export const PAGES = {
     '/account',
     '/guida',
     '/privacy',
+    '/scrivici',
   ],
   famiglia: [
     '/famiglia',
@@ -61,6 +62,7 @@ export const PAGES = {
     '/firma/{signature}',
     '/guida',
     '/privacy',
+    '/scrivici',
   ],
   staff: [
     '/staff',

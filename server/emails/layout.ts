@@ -1,6 +1,7 @@
 // The one layout of every email: cream page, white card, the brand mark, one clear action.
 // Table-based and inline-styled so it renders the same in Gmail, Outlook and Apple Mail.
 // Copy rules (DESIGN.md, Voice): plain Italian, short sentences, the "tu" form, no em dashes.
+import { WRITE_TO_US_PATH } from '../../shared/utils/routes'
 import type { EmailContext } from './types'
 
 export const C = {
@@ -68,7 +69,12 @@ export const PARAGRAPH = `margin:0 0 16px;font-family:${FONT};font-size:16px;lin
 const ACCOUNT_REASON = 'Ricevi questa email perché hai un account sul gestionale del camp.'
 const CONTACT_REASON = 'Ricevi questa email perché sei tra i contatti del camp.'
 
+/** First line of the small print: emails leave from noreply@, so a reply reaches nobody. */
+const NO_REPLY = 'Non rispondere a questa email'
+const NO_REPLY_WHY = 'l’indirizzo da cui parte non riceve messaggi. Per scriverci usa i contatti sul portale'
+
 export function renderEmail(ctx: EmailContext, content: EmailContent): { html: string; text: string } {
+  const writeToUs = appLink(ctx, WRITE_TO_US_PATH)
   const details = content.details?.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;background:${C.soft};border-radius:8px">${content.details
         .map(
@@ -109,6 +115,7 @@ ${action}
 ${content.after?.html ?? ''}
 </td></tr>
 <tr><td style="padding:20px 8px 0;font-family:${FONT};font-size:13px;line-height:1.5;color:${C.muted}">
+<strong style="color:${C.ink}">${NO_REPLY}</strong>: ${NO_REPLY_WHY}: <a href="${escapeHtml(writeToUs)}" style="color:${C.primary};text-decoration:underline">Scrivici dal portale</a>.<br><br>
 ${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}Invictus Camp, Maruggio (TA). ${
     content.unsubscribeUrl
       ? `${CONTACT_REASON} <a href="${escapeHtml(content.unsubscribeUrl)}" style="color:${C.muted};text-decoration:underline">Non voglio più ricevere questi messaggi</a>.`
@@ -130,6 +137,8 @@ ${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}Invictus Cam
     ...(content.details?.length ? [''] : []),
     ...(content.action ? [`${content.action.label}: ${content.action.url}`, ''] : []),
     ...(content.after?.text ? [content.after.text, ''] : []),
+    `${NO_REPLY.toUpperCase()}: ${NO_REPLY_WHY}: ${writeToUs}`,
+    '',
     ...(content.footnote ? [content.footnote, ''] : []),
     'Invictus Camp, Maruggio (TA)',
     ...(content.unsubscribeUrl
