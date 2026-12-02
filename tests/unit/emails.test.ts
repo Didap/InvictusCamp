@@ -30,6 +30,13 @@ describe('emails', () => {
     expect(html).toContain('href="https://gestionale.invictuscamp.it/scrivici"')
     expect(text).toContain('NON RISPONDERE A QUESTA EMAIL')
     expect(text).toContain('https://gestionale.invictuscamp.it/scrivici')
+
+    const replied = renderEmail(
+      { ...ctx, repliesRead: true },
+      { title: 'Prova', preheader: '', body: formattedText(plainNodes('Ciao')) },
+    )
+    expect(replied.html).not.toContain('Non rispondere')
+    expect(replied.text).not.toContain('NON RISPONDERE')
   })
 
   it('keeps access links out of the log and points them at the app', () => {

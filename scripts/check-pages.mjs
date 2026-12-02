@@ -77,9 +77,10 @@ export const PAGES = {
     '/firma/{signature}',
     '/guida',
     '/privacy',
+    '/scrivici',
   ],
   // Before the approval the area is the home alone: the other pages lead back there.
-  candidato: ['/staff', '/guida', '/privacy'],
+  candidato: ['/staff', '/guida', '/privacy', '/scrivici'],
 }
 
 if (!LOCAL) {

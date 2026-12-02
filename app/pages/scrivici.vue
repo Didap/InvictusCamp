@@ -34,7 +34,7 @@ const addresses = [
     <div class="space-y-4">
       <p>
         Le email del gestionale partono da un indirizzo che non riceve messaggi: se rispondi lì, nessuno ti legge.
-        {{ ownAddress ? 'Per scriverci usa questo indirizzo.' : 'Per scriverci usa l’indirizzo giusto per te.' }}
+        {{ ownAddress ? 'Per scriverci usa questo indirizzo.' : 'Per scriverci usa uno di questi indirizzi.' }}
       </p>
       <IcContactLine v-if="ownAddress" class="text-lg" />
       <dl v-else class="grid gap-y-4">
