@@ -27,10 +27,22 @@ export default defineEventHandler(async event => {
     if (!user) throw invalid()
     // The administration usually creates these with the invitation; make sure they exist.
     if (user.role === 'family') {
-      await tx
+      const [created] = await tx
         .insert(tables.families)
         .values({ userId: user.id, name: familyNameOf(user.lastName) })
         .onConflictDoNothing()
+        .returning({ id: tables.families.id })
+      // Like the invitation's: the holder's card, who signs their own release.
+      if (created) {
+        await tx.insert(tables.familyMembers).values({
+          familyId: created.id,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          relationship: 'parent',
+          isReferent: true,
+          userId: user.id,
+        })
+      }
       await tx
         .update(tables.families)
         .set({ privacyConsentAt: sql`coalesce(${tables.families.privacyConsentAt}, now())` })

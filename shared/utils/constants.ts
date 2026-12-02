@@ -264,6 +264,9 @@ export const LOCALE = 'it-IT'
 /** The ages of the young people with a condition the camp takes, both included. */
 export const GUEST_AGE = { min: 5, max: 21 } as const
 
+/** From this age a person signs for themselves: the family's account, their own release unless represented. */
+export const ADULT_AGE = 18
+
 /** Whether the guests of a family fit the camp's ages: unknown while a birth date is missing. */
 export type GuestAgeStatus = 'unknown' | 'in' | 'out'
 

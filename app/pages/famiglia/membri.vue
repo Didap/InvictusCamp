@@ -65,7 +65,13 @@ async function idUploaded() {
 const title = (member: OwnFamilyMember) => memberName(member, members.value)
 
 function summary(member: OwnFamilyMember): string {
-  return isEmptyCard(member) ? 'Scheda da compilare: nome, genere, parentela, data di nascita' : memberLine(member)
+  if (isEmptyCard(member)) {
+    return 'Scheda da compilare: nome, genere, parentela, data di nascita, luogo di nascita, codice fiscale'
+  }
+  // A card filled in before the release asked them (02/12/2026).
+  if (!member.birthPlace || !member.fiscalCode)
+    return `${memberLine(member)} · Mancano luogo di nascita e codice fiscale`
+  return memberLine(member)
 }
 
 async function remove(member: OwnFamilyMember) {
@@ -175,6 +181,7 @@ async function remove(member: OwnFamilyMember) {
               @click="openForm(member)"
             />
             <UButton
+              v-if="!member.isHolder"
               icon="i-lucide-trash-2"
               color="neutral"
               variant="ghost"

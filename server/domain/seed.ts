@@ -755,7 +755,6 @@ export async function seedDemo(
           ...(position > 0 && kind === 'adult'
             ? { email: `${m.firstName.toLowerCase()}.${user.email}`, phone: DEMO_PHONE }
             : {}),
-          underGuardianship: Boolean(m.disability),
           position,
         }
       }),

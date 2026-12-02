@@ -40,18 +40,24 @@ function memberSummary(member: FamilyMemberDto): string {
   return isEmptyCard(member) ? 'Scheda non ancora compilata dalla famiglia' : memberLine(member, true)
 }
 
-/** What the release reads of the card; a card filled in before 02/12/2026 has none of it. */
-function releaseSummary(member: FamilyMemberDto): string {
-  return [
-    member.birthPlace && `Nascita: ${member.birthPlace}`,
-    member.fiscalCode && `C.F. ${member.fiscalCode}`,
-    member.email,
-    member.phone,
-    member.underGuardianship && 'Con tutore o amministratore di sostegno',
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
+/** What the release reads of each card, by id; a card filled in before 02/12/2026 has none of it. */
+const releaseLines = computed(
+  () =>
+    new Map(
+      (family.value?.members ?? []).map(member => [
+        member.id,
+        [
+          member.birthPlace && `Nascita: ${member.birthPlace}`,
+          member.fiscalCode && `C.F. ${member.fiscalCode}`,
+          member.email,
+          member.phone,
+          member.underGuardianship && 'Con tutore o amministratore di sostegno',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      ]),
+    ),
+)
 
 const writeTo = computed(() =>
   family.value ? `/admin/comunicazioni/nuova?userIds=${family.value.referent.userId}` : '/admin/comunicazioni/nuova',
@@ -161,8 +167,8 @@ async function saveNotes() {
               label="Account"
             />
             <span class="basis-full text-sm text-muted sm:basis-auto">{{ memberSummary(member) }}</span>
-            <span v-if="releaseSummary(member)" class="basis-full text-sm text-muted">{{
-              releaseSummary(member)
+            <span v-if="releaseLines.get(member.id)" class="basis-full text-sm text-muted">{{
+              releaseLines.get(member.id)
             }}</span>
           </li>
         </ul>

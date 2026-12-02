@@ -2,6 +2,7 @@
 // the same on screen and in the inbox. Days are formatted as calendar days (no time zone shift);
 // instants are shown in Italian time.
 import {
+  ADULT_AGE,
   enumLabel,
   GUEST_AGE,
   LOCALE,
@@ -154,9 +155,6 @@ export function guestAgeStatus(
   })
   return fits ? 'in' : 'out'
 }
-
-/** From this age a person signs their own release, unless the holder represents them. */
-export const ADULT_AGE = 18
 
 /**
  * Who signs the release of a card (docs/spec.md 3.8): `holder` the account holder their own; `guardian` the holder

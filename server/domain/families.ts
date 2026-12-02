@@ -57,7 +57,7 @@ import type {
   OwnFamilyMember,
   PersonalDocumentDto,
 } from '../../shared/types/families'
-import { GUEST_AGE, type ItalianRegion, type MemberRelationship } from '../../shared/utils/constants'
+import { ADULT_AGE, GUEST_AGE, type ItalianRegion, type MemberRelationship } from '../../shared/utils/constants'
 import { addDays, ageOn, todayIso, type IsoDay } from '../../shared/utils/dates'
 import {
   cardSigner,
@@ -618,13 +618,13 @@ async function requireAnotherReferent(db: DbOrTx, familyId: string, memberId: st
   if (!other) throw createError({ statusCode: 409, message })
 }
 
-/** The relationship stored: none for the young person with a condition, required for everyone else. */
 /**
  * What the release needs of a card: everyone's birthplace and codice fiscale; email and phone only of who signs their
- * own without an account, the guardianship only of a young person with a condition.
+ * own without an account, the guardianship only of an adult young person with a condition (asked from 18).
  */
 function signerColumns(member: MemberInput, holder: boolean, hasDisability: boolean) {
-  const alone = cardSigner({ ...member, holder, hasDisability }) === 'self'
+  const underGuardianship = hasDisability && member.underGuardianship && ageOn(member.birthDate) >= ADULT_AGE
+  const alone = cardSigner({ holder, birthDate: member.birthDate, hasDisability, underGuardianship }) === 'self'
   if (alone && (!member.email || !member.phone)) {
     throw createError({
       statusCode: 400,
@@ -636,10 +636,11 @@ function signerColumns(member: MemberInput, holder: boolean, hasDisability: bool
     fiscalCode: member.fiscalCode,
     email: alone ? member.email! : null,
     phone: alone ? member.phone! : null,
-    underGuardianship: hasDisability && member.underGuardianship,
+    underGuardianship,
   }
 }
 
+/** The relationship stored: none for the young person with a condition, required for everyone else. */
 function relationshipOf(member: MemberInput, hasDisability: boolean): MemberRelationship | null {
   if (isYoungWithCondition({ kind: member.kind, hasDisability })) return null
   if (!member.relationship) throw createError({ statusCode: 400, message: 'Scegli il legame di parentela' })
@@ -783,7 +784,8 @@ export async function setHealthConsent(
   if (withHealth.length) {
     await db
       .update(familyMembers)
-      .set(healthColumns(NO_HEALTH))
+      // The guardianship is asked only of a young person with a condition: it goes with the condition.
+      .set({ ...healthColumns(NO_HEALTH), underGuardianship: false })
       .where(
         inArray(
           familyMembers.id,

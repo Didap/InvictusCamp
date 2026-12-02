@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { STAFF_TEAMS } from '../utils/constants'
+import { ADULT_AGE, STAFF_TEAMS } from '../utils/constants'
 import { ageOn } from '../utils/dates'
 import { zBirthDate, zEmail, zPassword, zPersonName, zPhone, zRequiredPhone, zRequiredText, zToken } from './common'
 
@@ -20,7 +20,7 @@ export const registerFamilySchema = z.object({
   firstName: zPersonName,
   lastName: zPersonName,
   /** The referent's, an adult: their card is born with it (everyone's age is required). */
-  birthDate: zBirthDate.refine(day => ageOn(day) >= 18, {
+  birthDate: zBirthDate.refine(day => ageOn(day) >= ADULT_AGE, {
     error: 'Il referente della famiglia è maggiorenne',
     // Only on a valid date: a wrong one already says so.
     when: payload => payload.issues.length === 0,

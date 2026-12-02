@@ -5,9 +5,9 @@ import { joinMemberAnswers, splitMemberAnswers } from '#shared/content/member-fo
 import { COMPOSITION_GROUPS, compositionGroupOf, memberSchemaFor, memberSigner } from '#shared/schemas/families'
 import type { OwnFamilyMember } from '#shared/types/families'
 import { MEMBER_FORMS, type FormAnswers, type FormView, type MemberFormKey } from '#shared/types/forms'
-import type { MemberGender, MemberKind, MemberRelationship } from '#shared/utils/constants'
+import { ADULT_AGE, type MemberGender, type MemberKind, type MemberRelationship } from '#shared/utils/constants'
 import { ageOn, todayIso } from '#shared/utils/dates'
-import { ADULT_AGE, fullName, isEmptyCard } from '#shared/utils/format'
+import { fullName, isEmptyCard } from '#shared/utils/format'
 import { focusFirstError } from '~/utils/errors'
 
 // Adds or edits a member of the signed-in family. It starts from who the card is about, which picks one of the
@@ -84,6 +84,12 @@ const signsAlone = computed(
       holder.value,
     ) === 'self',
 )
+// Hidden, email and phone are not asked: what was typed there would still be checked, on fields nobody sees.
+watch(signsAlone, alone => {
+  if (alone) return
+  state.email = ''
+  state.phone = ''
+})
 const { fields, typed, visible, load, answers, problems } = useFormAnswers({
   sections: () => form.value?.sections ?? [],
   context: () =>
@@ -159,9 +165,10 @@ async function save() {
     isReferent: state.isReferent,
     birthPlace: state.birthPlace,
     fiscalCode: state.fiscalCode,
-    email: signsAlone.value ? state.email : null,
-    phone: signsAlone.value ? state.phone : null,
-    underGuardianship: withCondition.value && adult.value && state.underGuardianship,
+    // The server keeps each only for whom it is asked.
+    email: state.email,
+    phone: state.phone,
+    underGuardianship: state.underGuardianship,
     ...(props.consent
       ? {
           health: { hasDisability: withCondition.value, ...splitMemberAnswers(answers()) },
