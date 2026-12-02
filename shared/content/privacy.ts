@@ -23,7 +23,7 @@ interface PrivacySection {
   blocks: PrivacyBlock[]
 }
 
-export const PRIVACY_UPDATED = '2026-12-01'
+export const PRIVACY_UPDATED = '2026-12-02'
 
 /** Who decides why and how the data is used, and where to write: as invictuscamp.it says it (30/11/2026). */
 const CONTROLLER = {
@@ -339,7 +339,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Staff e v-team',
-            text: 'Il consenso si dà nella «Scheda personale» ed è facoltativo: senza, si può collaborare lo stesso, ma non possiamo tenere conto di allergie e altre esigenze. I certificati medici sono facoltativi: chi ne carica uno acconsente a farcelo conservare, e ritira il consenso eliminandolo da «Documenti».',
+            text: 'Il consenso si dà nella «Scheda personale». Chi non ha niente da segnalare può non darlo; chi ha allergie, intolleranze o altre esigenze di salute deve darlo, perché senza non possiamo tenerne conto e non possiamo inserirlo in una sessione. I certificati medici sono facoltativi: chi ne carica uno acconsente a farcelo conservare, e ritira il consenso eliminandolo da «Documenti».',
           },
           {
             label: 'Ritirare il consenso',

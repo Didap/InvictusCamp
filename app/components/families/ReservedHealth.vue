@@ -21,7 +21,7 @@ async function load() {
     v-slot="{ data }"
     :load="load"
     :consent-at="consentAt"
-    no-consent="La famiglia non ha dato il consenso al trattamento dei dati sulla salute: non ci sono dati da mostrare."
+    no-consent="La famiglia non ha segnalato disabilità, allergie, diete o altre informazioni sulla salute dei componenti."
   >
     <p v-if="!data.withHealth.length" class="text-muted">Nessun componente con dati sulla salute.</p>
     <div

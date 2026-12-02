@@ -205,7 +205,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         title: 'Completare e firmare la scheda personale',
         steps: [
           'Apri «Scheda personale», compila i dati anagrafici e rispondi alle domande: quelle con l’asterisco sono obbligatorie. Staff e v-team hanno ognuno le sue.',
-          'Allergie, intolleranze, preferenze alimentari e le altre informazioni sulla salute sono sempre facoltative: se le indichi, spunta il consenso.',
+          'Se hai allergie, intolleranze, preferenze alimentari o altre esigenze di salute, indicale e spunta il consenso: restano riservate, ma senza non possiamo inserirti in una sessione.',
           'Premi «Salva la scheda».',
           'Il gestionale prepara la scheda in PDF: premi «Leggi e firma» e firmala con il codice che ti arriva via email. Se vedi «Prepara il PDF da firmare», premilo prima.',
           'Se poi cambi la scheda, il nome o il telefono, la scheda si rifà e va firmata di nuovo.',
