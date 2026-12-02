@@ -148,9 +148,14 @@ describe('family member', () => {
 
   it('asks birthplace and codice fiscale of everyone, email and phone of who signs alone', () => {
     const { email: _, phone: __, ...withoutContacts } = adult
-    expect(refused(memberSchema.safeParse(withoutContacts))).toEqual(['email', 'phone'])
+    const form = memberSchemaFor(false)
+    expect(refused(form.safeParse(withoutContacts))).toEqual(['email', 'phone'])
+    expect(form.safeParse({ ...adult, email: 'anna@' }).error!.issues[0]!.message).toBe('Indirizzo email non valido')
+    // The holder's card asks neither; the API leaves them to the domain, which knows whose card it is.
     expect(memberSchemaFor(true).safeParse(withoutContacts).success).toBe(true)
-    expect(memberSchema.safeParse({ ...young, email: '', phone: '' }).success).toBe(true)
+    expect(memberSchema.safeParse(withoutContacts).success).toBe(true)
+    // Hidden, as for a minor, what the fields hold never blocks a save.
+    expect(form.safeParse({ ...young, email: 'non è un’email', phone: 'x' }).success).toBe(true)
     expect(refused(memberSchema.safeParse({ ...adult, birthPlace: ' ', fiscalCode: 'RSSMRA85T10A562X' }))).toEqual([
       'birthPlace',
       'fiscalCode',

@@ -30,6 +30,7 @@ import {
 } from '../../shared/schemas/families'
 import {
   EMERGENCY_ANSWERS,
+  holderCardOf,
   makeAdmin,
   makeDocument,
   makeFamily,
@@ -695,7 +696,7 @@ describe('administration', () => {
     const { user, family, actor } = await familyWithReferent()
     await db
       .update(t.familyMembers)
-      .set({ birthDate: '1980-01-01', userId: user.id, ...RELEASE_DATA })
+      .set({ birthDate: '1980-01-01', ...holderCardOf(user) })
       .where(eq(t.familyMembers.familyId, family.id))
     await setHealthConsent(db, { familyId: family.id, given: true, actor })
     const ctx = { appUrl: 'http://localhost' }

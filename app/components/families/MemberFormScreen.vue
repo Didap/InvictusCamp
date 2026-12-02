@@ -2,12 +2,12 @@
 import type { RadioGroupItem } from '@nuxt/ui'
 import { formText, memberContext } from '#shared/content/forms'
 import { joinMemberAnswers, splitMemberAnswers } from '#shared/content/member-form'
-import { COMPOSITION_GROUPS, compositionGroupOf, memberSchemaFor, memberSigner } from '#shared/schemas/families'
+import { COMPOSITION_GROUPS, compositionGroupOf, memberSchemaFor } from '#shared/schemas/families'
 import type { OwnFamilyMember } from '#shared/types/families'
 import { MEMBER_FORMS, type FormAnswers, type FormView, type MemberFormKey } from '#shared/types/forms'
-import { ADULT_AGE, type MemberGender, type MemberKind, type MemberRelationship } from '#shared/utils/constants'
-import { ageOn, todayIso } from '#shared/utils/dates'
-import { fullName, isEmptyCard } from '#shared/utils/format'
+import type { MemberGender, MemberKind, MemberRelationship } from '#shared/utils/constants'
+import { todayIso } from '#shared/utils/dates'
+import { asksGuardianship, cardSigner, fullName, isEmptyCard } from '#shared/utils/format'
 import { focusFirstError } from '~/utils/errors'
 
 // Adds or edits a member of the signed-in family. It starts from who the card is about, which picks one of the
@@ -71,24 +71,13 @@ const form = computed(() => (group.value ? props.forms[group.value] : null))
 /** The holder's card asks no email nor phone: theirs are the account's and the family's. */
 const holder = computed(() => Boolean(props.member?.isHolder))
 const schema = computed(() => memberSchemaFor(holder.value))
-const adult = computed(() => Boolean(state.birthDate) && ageOn(state.birthDate) >= ADULT_AGE)
-/** Who signs this person's release: email and phone only of who signs alone, by a code sent there. */
-const signsAlone = computed(
-  () =>
-    memberSigner(
-      {
-        birthDate: state.birthDate,
-        underGuardianship: state.underGuardianship,
-        health: { hasDisability: withCondition.value },
-      },
-      holder.value,
-    ) === 'self',
-)
-// Hidden, email and phone are not asked: what was typed there would still be checked, on fields nobody sees.
-watch(signsAlone, alone => {
-  if (alone) return
-  state.email = ''
-  state.phone = ''
+/** The guardianship is asked of an adult young person with a condition; email and phone of who signs alone. */
+const signer = computed(() => {
+  const card = { holder: holder.value, birthDate: state.birthDate, hasDisability: withCondition.value }
+  return {
+    asksGuardianship: asksGuardianship(card),
+    alone: cardSigner({ ...card, underGuardianship: state.underGuardianship }) === 'self',
+  }
 })
 const { fields, typed, visible, load, answers, problems } = useFormAnswers({
   sections: () => form.value?.sections ?? [],
@@ -278,7 +267,7 @@ async function save() {
               />
             </UFormField>
           </div>
-          <UFormField v-if="withCondition && adult" name="underGuardianship">
+          <UFormField v-if="signer.asksGuardianship" name="underGuardianship">
             <UCheckbox
               v-model="state.underGuardianship"
               :label="personal(words('underGuardianship').label)"
@@ -286,7 +275,7 @@ async function save() {
               :ui="{ description: 'whitespace-pre-wrap' }"
             />
           </UFormField>
-          <div v-if="signsAlone" class="grid gap-5 sm:grid-cols-2">
+          <div v-if="signer.alone" class="grid gap-5 sm:grid-cols-2">
             <UFormField :label="words('email').label" name="email" :help="words('email').help" required>
               <UInput v-model="state.email" type="email" autocomplete="off" class="w-full" />
             </UFormField>

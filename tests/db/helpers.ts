@@ -15,6 +15,8 @@ export const EMERGENCY_ANSWERS = { emergencyName1: 'Paola Prova', emergencyPhone
 
 /** What a card needs for the release: birthplace and codice fiscale of everyone. */
 export const RELEASE_DATA = { birthPlace: 'Taranto', fiscalCode: 'RSSMRA85T10A562S', underGuardianship: false }
+/** The columns that make a card the holder's, with what the release needs. */
+export const holderCardOf = (user: { id: string }) => ({ userId: user.id, ...RELEASE_DATA })
 /** Of an adult other than the holder, who signs their own: email and phone too. */
 export const ADULT_RELEASE_DATA = { ...RELEASE_DATA, email: 'adulto@example.com', phone: '333 4445556' }
 

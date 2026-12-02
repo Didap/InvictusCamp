@@ -2,7 +2,7 @@
 import { hasHealthData } from '#shared/schemas/families'
 import type { FamilyMemberCard, FamilyMembersResponse, OwnFamilyMember } from '#shared/types/families'
 import { enumMeta } from '#shared/utils/constants'
-import { andList, isEmptyCard, memberLine, memberName, plural } from '#shared/utils/format'
+import { andList, isEmptyCard, memberLine, memberName, plural, releaseDataMissing } from '#shared/utils/format'
 
 // The members of the family. Health details (disability) only after the explicit consent, which the
 // family gives or withdraws at the bottom of the page (docs/spec.md, 3.8).
@@ -68,10 +68,13 @@ function summary(member: OwnFamilyMember): string {
   if (isEmptyCard(member)) {
     return 'Scheda da compilare: nome, genere, parentela, data di nascita, luogo di nascita, codice fiscale'
   }
-  // A card filled in before the release asked them (02/12/2026).
-  if (!member.birthPlace || !member.fiscalCode)
-    return `${memberLine(member)} · Mancano luogo di nascita e codice fiscale`
-  return memberLine(member)
+  // A card filled in before the release asked for them (02/12/2026), or of someone who now signs alone.
+  const missing = releaseDataMissing({
+    ...member,
+    holder: member.isHolder,
+    hasDisability: member.health?.hasDisability ?? false,
+  })
+  return missing.length ? `${memberLine(member)} · Da aggiungere: ${andList(missing)}` : memberLine(member)
 }
 
 async function remove(member: OwnFamilyMember) {

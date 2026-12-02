@@ -12,7 +12,7 @@ import { FORMS } from '../../shared/content/forms'
 import { formSaveSchema } from '../../shared/schemas/questionnaires'
 import type { FormAnswers } from '../../shared/types/forms'
 import { formQuestions } from '../../shared/utils/forms'
-import { makeAdmin, makeFamily, RELEASE_DATA, t, useTestDb } from './helpers'
+import { holderCardOf, makeAdmin, makeFamily, t, useTestDb } from './helpers'
 
 const db = useTestDb()
 const uploadsDir = mkdtempSync(join(tmpdir(), 'invictus-release-'))
@@ -35,8 +35,7 @@ describe('release', () => {
         lastName: 'Rossi',
         relationship: 'parent',
         isReferent: true,
-        userId: user.id,
-        ...RELEASE_DATA,
+        ...holderCardOf(user),
       })
       .returning()
     // An adult without the birth date: not complete yet.
@@ -95,8 +94,7 @@ describe('release', () => {
       lastName: 'Nguyễn',
       relationship: 'parent',
       birthDate: '1980-01-01',
-      userId: user.id,
-      ...RELEASE_DATA,
+      ...holderCardOf(user),
     })
     const input = { familyId: family.id, ctx, uploadsDir, actor: { userId: user.id, ip: null } }
     expect(await familyRelease(db, input)).toEqual([])
@@ -120,8 +118,7 @@ describe('release', () => {
       relationship: 'parent',
       birthDate: '1982-03-04',
       isReferent: true,
-      userId: user.id,
-      ...RELEASE_DATA,
+      ...holderCardOf(user),
     })
     const actor = { userId: user.id, ip: null }
     expect(await familyRelease(db, { familyId: family.id, ctx, uploadsDir, actor })).toHaveLength(1)
@@ -171,8 +168,7 @@ describe('release and the question on photos', () => {
       relationship: 'parent',
       birthDate: '1985-04-12',
       isReferent: true,
-      userId: user.id,
-      ...RELEASE_DATA,
+      ...holderCardOf(user),
     })
     const input = { familyId: family.id, ctx, uploadsDir, actor: { userId: user.id, ip: null } }
     const inForce = async () =>

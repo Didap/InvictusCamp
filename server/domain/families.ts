@@ -31,6 +31,7 @@ import {
   MAX_MEMBERS_OF_A_KIND,
   MEMBERS_FILTER_MAX,
   NO_HEALTH,
+  signerContactsSchema,
   type AdminFamilyListQuery,
   type FamilyComposition,
   type FamilyDataInput,
@@ -57,9 +58,10 @@ import type {
   OwnFamilyMember,
   PersonalDocumentDto,
 } from '../../shared/types/families'
-import { ADULT_AGE, GUEST_AGE, type ItalianRegion, type MemberRelationship } from '../../shared/utils/constants'
+import { GUEST_AGE, type ItalianRegion, type MemberRelationship } from '../../shared/utils/constants'
 import { addDays, ageOn, todayIso, type IsoDay } from '../../shared/utils/dates'
 import {
+  asksGuardianship,
   cardSigner,
   familyNameOf,
   guestAgeStatus,
@@ -619,23 +621,46 @@ async function requireAnotherReferent(db: DbOrTx, familyId: string, memberId: st
 }
 
 /**
+ * The card of the account holder, which every family is born with (registration, invitation): the first adult and a
+ * referent, who signs their own release. One per family (`family_members.userId`).
+ */
+export async function insertHolderCard(
+  db: DbOrTx,
+  familyId: string,
+  user: { id: string; firstName: string; lastName: string },
+  birthDate: string | null = null,
+): Promise<void> {
+  await db.insert(familyMembers).values({
+    familyId,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    birthDate,
+    relationship: 'parent',
+    isReferent: true,
+    userId: user.id,
+  })
+}
+
+/**
  * What the release needs of a card: everyone's birthplace and codice fiscale; email and phone only of who signs their
  * own without an account, the guardianship only of an adult young person with a condition (asked from 18).
  */
 function signerColumns(member: MemberInput, holder: boolean, hasDisability: boolean) {
-  const underGuardianship = hasDisability && member.underGuardianship && ageOn(member.birthDate) >= ADULT_AGE
-  const alone = cardSigner({ holder, birthDate: member.birthDate, hasDisability, underGuardianship }) === 'self'
-  if (alone && (!member.email || !member.phone)) {
+  const card = { holder, birthDate: member.birthDate, hasDisability }
+  const underGuardianship = member.underGuardianship && asksGuardianship(card)
+  const alone = cardSigner({ ...card, underGuardianship }) === 'self'
+  const contacts = alone ? signerContactsSchema.safeParse(member) : null
+  if (contacts && !contacts.success) {
     throw createError({
       statusCode: 400,
-      message: 'Scrivi email e telefono: questa persona firma da sé la sua liberatoria',
+      message: 'Scrivi un’email e un telefono validi: questa persona firma da sé la sua liberatoria',
     })
   }
   return {
     birthPlace: member.birthPlace,
     fiscalCode: member.fiscalCode,
-    email: alone ? member.email! : null,
-    phone: alone ? member.phone! : null,
+    email: contacts?.data.email ?? null,
+    phone: contacts?.data.phone ?? null,
     underGuardianship,
   }
 }

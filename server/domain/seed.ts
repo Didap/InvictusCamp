@@ -21,7 +21,7 @@ import { CALENDAR_2027, calendarTitle, sessionName } from '../../shared/content/
 import { FEEDBACK_VOTES } from '../../shared/content/feedback-form'
 import { programmeTemplate } from '../../shared/content/programme-template'
 import { DEFAULT_FAMILY_SLOTS, DEFAULT_LOCATION, DEFAULT_STAFF_NEEDED } from '../../shared/utils/constants'
-import { familyNameOf } from '../../shared/utils/format'
+import { cardSigner, familyNameOf } from '../../shared/utils/format'
 import * as t from '../db/schema'
 import { enterRegistry } from './contacts'
 import type { Db, DbOrTx } from './db'
@@ -725,6 +725,14 @@ export async function seedDemo(
     await db.insert(t.familyMembers).values(
       members.map((m, position) => {
         const kind = m.relationship === 'sibling' || m.disability ? ('young' as const) : ('adult' as const)
+        // Everyone's birth date is required: the young ones have theirs above, the adults one between 1972 and 1986.
+        const birthDate = m.birthDate ?? `${1972 + ((index * 3 + position) % 15)}-0${(position % 9) + 1}-15`
+        const signer = {
+          holder: position === 0,
+          birthDate,
+          hasDisability: Boolean(m.disability),
+          underGuardianship: false,
+        }
         return {
           familyId: family!.id,
           firstName: m.firstName,
@@ -733,8 +741,7 @@ export async function seedDemo(
           relationship: m.relationship ?? null,
           gender: DEMO_MEN.has(m.firstName) ? ('male' as const) : ('female' as const),
           kind,
-          // Everyone's birth date is required: the young ones have theirs above, the adults one between 1972 and 1986.
-          birthDate: m.birthDate ?? `${1972 + ((index * 3 + position) % 15)}-0${(position % 9) + 1}-15`,
+          birthDate,
           isReferent: position === 0,
           hasDisability: Boolean(m.disability),
           disability: m.disability
@@ -748,11 +755,11 @@ export async function seedDemo(
             : null,
           // Some allergies and diets for the canteen summary.
           usefulInfo: consent ? (DEMO_USEFUL_INFO[(index + position) % DEMO_USEFUL_INFO.length] ?? null) : null,
-          // What the release needs: the first is the holder; the other adults sign their own, with email and phone.
+          // What the release needs: the first is the holder; who signs their own has email and phone too.
           userId: position === 0 ? user.id : null,
           birthPlace: f.city,
           fiscalCode: DEMO_FISCAL_CODE,
-          ...(position > 0 && kind === 'adult'
+          ...(cardSigner(signer) === 'self'
             ? { email: `${m.firstName.toLowerCase()}.${user.email}`, phone: DEMO_PHONE }
             : {}),
           position,
