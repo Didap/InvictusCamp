@@ -87,6 +87,13 @@ export type MemberRelationship = (typeof MEMBER_RELATIONSHIPS)[number]
 export const MEMBER_KINDS = ['adult', 'young'] as const
 export type MemberKind = (typeof MEMBER_KINDS)[number]
 
+/**
+ * The two releases of the Fondazione (docs/spec.md 3.8): `adult` who signs for themselves (the holder), `guardian` the
+ * holder for a minor or for whom they represent as guardian (cardSigner).
+ */
+export const RELEASE_KINDS = ['adult', 'guardian'] as const
+export type ReleaseKind = (typeof RELEASE_KINDS)[number]
+
 /** A member's gender, as the family says it. */
 export const MEMBER_GENDERS = ['male', 'female', 'other'] as const
 export type MemberGender = (typeof MEMBER_GENDERS)[number]
@@ -455,6 +462,11 @@ const convocationStatus: Record<ConvocationStatus, EnumMeta> = {
   cancelled: { label: 'Annullata', icon: 'i-lucide-ban', color: 'error' },
 }
 
+const releaseKind: Record<ReleaseKind, EnumMeta> = {
+  adult: { label: 'Maggiorenni', icon: 'i-lucide-user', color: 'neutral' },
+  guardian: { label: 'Minori e persone con tutore', icon: 'i-lucide-users', color: 'neutral' },
+}
+
 const memberRelationship: Record<MemberRelationship, EnumMeta> = {
   parent: { label: 'Genitore', icon: 'i-lucide-user', color: 'neutral' },
   sibling: { label: 'Fratello/Sorella', icon: 'i-lucide-users', color: 'neutral' },
@@ -656,6 +668,7 @@ export const ENUM_META = {
   staffAvailability,
   convocationStatus,
   memberRelationship,
+  releaseKind,
   memberKind,
   memberGender,
   familyFormStatus,

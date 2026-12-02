@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { z } from 'zod'
+import { RELEASE_APPROVALS, type ReleaseApproval } from '#shared/content/release'
 import { zReadConsent, zSignedName } from '#shared/schemas/documents'
 import type { MySignatureItem, SignatureCodeState, SignaturePage } from '#shared/types/documents'
 import { LOCALE, TIME_ZONE, enumLabel } from '#shared/utils/constants'
@@ -30,7 +31,20 @@ const isLink = computed(() => doc.value?.format === 'link')
 const noun = computed(() => (isLink.value ? 'il link' : 'il documento'))
 const copyUrl = computed(() => `/api/signatures/${requestId.value}/copy`)
 
-const form = reactive({ consent: false, name: '', code: [] as (number | undefined)[] })
+const form = reactive({
+  consent: false,
+  name: '',
+  code: [] as (number | undefined)[],
+  approvals: [] as ReleaseApproval[],
+})
+/** A release: each signature of the Fondazione's form is a box, and the consent is all of them ticked. */
+const approvalItems = RELEASE_APPROVALS.map(approval => ({ label: approval.label, value: approval.id }))
+watch(
+  () => form.approvals.length,
+  () => {
+    if (page.value?.release) form.consent = RELEASE_APPROVALS.every(approval => form.approvals.includes(approval.id))
+  },
+)
 const codeState = ref<SignatureCodeState | null>(null)
 watch(
   () => page.value?.code,
@@ -70,14 +84,17 @@ const expiresAtTime = computed(() =>
     : '',
 )
 
-const detailsSchema = z.object({ consent: zReadConsent, name: zSignedName })
-const signSchema = detailsSchema.extend({
-  code: z.array(z.number().optional()).refine(digits => digits.filter(digit => digit !== undefined).length === 6, {
+const zApproved = z.boolean().refine(value => value === true, { error: 'Spunta tutte le caselle per firmare' })
+const detailsSchema = computed(() =>
+  z.object({ consent: page.value?.release ? zApproved : zReadConsent, name: zSignedName }),
+)
+const zCode = z
+  .array(z.number().optional())
+  .refine(digits => digits.filter(digit => digit !== undefined).length === 6, {
     error: 'Inserisci le 6 cifre del codice',
-  }),
-})
+  })
 const readSchema = z.object({ consent: zReadConsent })
-const schema = computed(() => (codeState.value ? signSchema : detailsSchema))
+const schema = computed(() => (codeState.value ? detailsSchema.value.extend({ code: zCode }) : detailsSchema.value))
 
 const overdue = computed(() => !!page.value?.dueDate && page.value.dueDate < todayIso())
 
@@ -109,7 +126,12 @@ async function sign() {
   try {
     page.value = await api<SignaturePage>(`/api/signatures/${requestId.value}/sign`, {
       method: 'POST',
-      body: { consent: form.consent, name: form.name, code: codeString.value },
+      body: {
+        consent: form.consent,
+        name: form.name,
+        code: codeString.value,
+        ...(page.value?.release ? { approvals: form.approvals } : {}),
+      },
     })
     notifySuccess('Documento firmato', 'Ti abbiamo inviato una email di conferma.')
     await showOutcome()
@@ -279,7 +301,19 @@ async function confirmRead() {
           description="Firma elettronica semplice: il codice che ricevi via email conferma che sei proprio tu."
         >
           <UForm :schema="schema" :state="form" class="max-w-xl space-y-6" @submit="onSubmit">
-            <UFormField name="consent">
+            <UFormField
+              v-if="page.release"
+              name="consent"
+              label="Le firme del modulo"
+              description="Come sulla carta, ogni parte del modulo ha la sua firma: spunta tutte le caselle."
+            >
+              <UCheckboxGroup
+                v-model="form.approvals"
+                :items="approvalItems"
+                :ui="{ item: 'py-1', label: 'font-semibold', base: 'size-5', container: 'h-6' }"
+              />
+            </UFormField>
+            <UFormField v-else name="consent">
               <UCheckbox
                 v-model="form.consent"
                 label="Ho letto il documento e lo accetto"

@@ -97,6 +97,7 @@ import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { FEEDBACK_REMINDER_DAYS, ownResponse, questionnaireOpen } from './feedback'
 import { checkedAnswers, formView, getForm, getForms, getMemberForms, requireRevision } from './questionnaires'
+import { setDocumentArchived } from './signatures'
 import { deleteStoredFile } from './storage'
 import { createError } from './errors'
 
@@ -367,6 +368,11 @@ export async function saveFamilyData(
     .returning()
 
   if (removed.length) {
+    await archiveReleasesOf(
+      db,
+      removed.map(card => card.id),
+      input.actor,
+    )
     await db.delete(familyMembers).where(
       inArray(
         familyMembers.id,
@@ -774,8 +780,23 @@ export async function removeFamilyMember(
       'Non puoi rimuovere l’unica persona di riferimento: indica prima un altro componente come referente',
     )
   }
+  await archiveReleasesOf(db, [row.id], input.actor)
   await db.delete(familyMembers).where(eq(familyMembers.id, row.id))
   await auditHealth(db, input.actor, row, healthChangedFields(healthOf(row), NO_HEALTH), 'member_removed')
+}
+
+/**
+ * The releases in force of cards that go (server/domain/releases.ts): archived first, their pending signature
+ * cancelled. The documents stay, with the signatures already given, no longer tied to a card.
+ */
+async function archiveReleasesOf(db: DbOrTx, memberIds: string[], actor: Actor): Promise<void> {
+  const releases = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(and(inArray(documents.memberId, memberIds), isNull(documents.archivedAt)))
+  for (const release of releases) {
+    await setDocumentArchived(db, { documentId: release.id, archived: true, actor })
+  }
 }
 
 /**
@@ -970,6 +991,7 @@ const sessionRefColumns = {
 
 /** What the card rules read (isCardToComplete, guestAgeStatus) and the release lists: no health details. */
 const CARD_CHECK_COLUMNS = {
+  id: familyMembers.id,
   filledAt: familyMembers.filledAt,
   firstName: familyMembers.firstName,
   lastName: familyMembers.lastName,

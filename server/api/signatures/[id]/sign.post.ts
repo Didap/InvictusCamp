@@ -19,6 +19,7 @@ export default defineEventHandler(async (event): Promise<SignaturePage> => {
       userId: user.id,
       code: input.code,
       name: input.name,
+      approvals: input.approvals,
       ip: clientIp(event),
       userAgent: getRequestHeader(event, 'user-agent') ?? null,
     }),

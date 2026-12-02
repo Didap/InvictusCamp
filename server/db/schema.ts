@@ -199,13 +199,14 @@ export const questionnaires = pgTable('questionnaires', {
 })
 
 /**
- * The text of a release the administration edits, one row per key: 'family' is the release every family
- * signs (server/domain/releases.ts). No row: the draft of the code (shared/content/release.ts). `revision`
- * grows at every save, as for the questionnaires.
+ * The text of a release the administration edits, one row per kind (RELEASE_KINDS, server/domain/releases.ts):
+ * 'adult' and 'guardian'; 'family', the release of before, one per family, is no longer read. No row: the text
+ * of the Fondazione in the code (shared/content/release-texts.ts). `revision` grows at every save, as for the
+ * questionnaires.
  */
 export const releaseTexts = pgTable('release_texts', {
   key: text().primaryKey(),
-  /** Plain text with the fields in braces; blank lines separate paragraphs. */
+  /** Formatted text (shared/utils/rich-text.ts) with the fields in braces (shared/content/release.ts). */
   body: text().notNull(),
   revision: integer().notNull().default(1),
   updatedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
@@ -689,11 +690,16 @@ export const documents = pgTable(
     url: text(),
     requiresSignature: boolean().notNull().default(true),
     /**
-     * A document the gestionale prepares for one family, its release (server/domain/releases.ts), with the
-     * digest of the data it was made from, a dot, the digest of its text: never edited, assigned or restored
-     * by hand.
+     * A document the gestionale prepares for one family, the release of one of its people (server/domain/releases.ts),
+     * with the digest of the data it was made from, a dot, the digest of its text: never edited, assigned or
+     * restored by hand.
      */
     familyId: uuid().references(() => families.id, { onDelete: 'cascade' }),
+    /**
+     * The person of the family the release is for (02/12/2026): null on the release of before, one per family.
+     * Set null when the card goes, and the release archived with it.
+     */
+    memberId: uuid().references((): AnyPgColumn => familyMembers.id, { onDelete: 'set null' }),
     /**
      * Or for one staff or v-team member, the PDF of their personal sheet (server/domain/staff-sheets.ts), with
      * the digest of the sheet in `sourceDigest`: the same rules.
@@ -717,6 +723,11 @@ export const documents = pgTable(
     uniqueIndex('documents_staff_sheet_key')
       .on(t.staffUserId)
       .where(sql`${t.archivedAt} is null`),
+    // One release in force per person, as for the sheets.
+    uniqueIndex('documents_member_release_key')
+      .on(t.memberId)
+      .where(sql`${t.archivedAt} is null`),
+    check('documents_member', sql`${t.memberId} is null or ${t.familyId} is not null`),
     check('documents_source', sql`(${t.fileId} is null) <> (${t.url} is null)`),
     check('documents_link', sql`${t.url} is null or (${t.url} ~ '^https?://' and not ${t.requiresSignature})`),
     // A document the gestionale prepares for one person is in nobody's «Risorse».

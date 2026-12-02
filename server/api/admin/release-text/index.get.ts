@@ -1,8 +1,9 @@
 import { releaseTextDto } from '#server/domain/releases'
-import type { ReleaseTextDto } from '#shared/types/families'
+import { releaseKindQuerySchema } from '#shared/schemas/releases'
 
-/** The text of the family release, with how many releases in force were written with another text. */
-export default defineEventHandler(async (event): Promise<ReleaseTextDto> => {
+/** The text of a kind of release, with the state of its releases in force (docs/spec.md 3.8). */
+export default defineEventHandler(async event => {
   await requireAdmin(event)
-  return releaseTextDto(useDb())
+  const { kind } = await parseQuery(event, releaseKindQuerySchema)
+  return releaseTextDto(useDb(), kind)
 })

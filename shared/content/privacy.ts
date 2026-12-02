@@ -26,7 +26,7 @@ interface PrivacySection {
 export const PRIVACY_UPDATED = '2026-12-01'
 
 /** Who decides why and how the data is used, and where to write: as invictuscamp.it says it (30/11/2026). */
-const CONTROLLER = {
+export const CONTROLLER = {
   name: 'Fondazione Vanni Longo ETS',
   address: 'Via Umberto I, 55, 74020 Maruggio (TA)',
   fiscalCode: '90218300730',

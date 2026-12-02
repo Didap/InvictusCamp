@@ -498,25 +498,37 @@ availability or receive convocations. The administration can move a person to th
   use or promotional use. It took the place of two yes/no questions (30/11/2026): a form saved before has it in
   their place at once (`upgradeForm`), their answers read as of questions taken out, and who had confirmed the data
   is asked it: none of the old answers allowed sharing the photos with the other families.
-- **Release** (liberatoria): when the family data is confirmed with the preference on photos and every card is complete, the camp prepares the
-  release with the members (name, birth date, relationship; never health data) as a PDF document of the family
-  (category consent, `documents.familyId`, `sourceDigest` = digest of its data, a dot, digest of its text) for the
-  account holder to sign in Documenti (audited `family.release`). When those data change (the family's or the
-  administration's edits, the holder's name from `/account`), a new release with the text in force replaces it: the old one is archived and its
-  pending signature cancelled; cards no longer complete archive it until they are. A release is never assigned
-  to anyone else nor restored once archived.
-- **The release text** (`/admin/famiglie/liberatoria`, from the Famiglie list; table `release_texts`, audited
-  `release_text.update` with the text before): the administration writes it, with the fields {famiglia},
-  {referente} (who signs: the account holder), {componenti} (alone in a paragraph, a line per member with birth
-  date and relationship; inside a sentence, the names) and {autorizzazione} (the option chosen on photos, with its
-  words: they are part of the text, so new words alone redo nothing). {componenti} and {autorizzazione} are required;
-  in place of the second a text of before may keep {foto} and {pubblicazione} («autorizza» / «non autorizza»). A field
-  it cannot fill or a lone brace is
-  refused; blank lines separate paragraphs; a preview fills it with an example family. Until the first save the
-  families sign the draft of the code (shared/content/release.ts), and the PDF says so. Two people editing: a
-  save carrying an older revision is refused. A new text alone redoes nothing: the releases written with another
-  one stay until the family's data changes, or until «Chiedi la firma sul nuovo testo» redoes them all (signed
-  ones too: the confirm says how many emails leave and how many were signed).
+- **Releases** (liberatorie, 02/12/2026): one per person, on the two forms of the Fondazione Vanni Longo, of the kind of
+  who signs it (`cardSigner`): `adult` («Modulo per maggiorenni»), the holder's own; `guardian` («Modulo per
+  minori»), signed by the holder for a minor or for an adult they represent as guardian. Who signs their own without
+  an account (`self`) gets theirs with the signature without an account (next step). When the family data is
+  confirmed with the emergency contacts and the choice on photos, and the cards of the holder and of the person are
+  complete, the camp prepares the release as a PDF document of the family and of the person (category consent,
+  `documents.familyId` and `memberId`, one in force per person, `sourceDigest` = digest of its data, a dot, digest of
+  its text), for the holder to sign in Documenti (audited `family.release`, one email each). It carries who signs
+  (name, birth, codice fiscale, residence, phone, email), who takes part (name, birth, codice fiscale), the emergency
+  contacts and the choice on photos; never health data. When those data change (the family's or the
+  administration's edits, the holder's from `/account`), a new release with the text in force replaces it: the old
+  one is archived and its pending signature cancelled; a card no longer complete archives its release until it is,
+  a card removed archives it for good. A release is never assigned to anyone else nor restored once archived. The
+  release of before (one per family, no person) stays in force until each person the holder signs for has theirs.
+- **Signing a release**: the Fondazione's form has four signatures (privacy and consents, image, final declaration,
+  approval of the clauses under artt. 1341-1342 c.c.): the signing page asks a box for each instead of the single
+  «Ho letto il documento», and the server refuses the code without all four. They are in the audit
+  (`signature.sign`) and in the certificate page of the signed copy.
+- **The release texts** (`/admin/famiglie/liberatoria`, from the Famiglie list, a tab per kind; table `release_texts`,
+  key = kind, audited `release_text.update` with the text before): formatted text (titles, bold, lists) the
+  administration edits, the Fondazione's until the first save (`shared/content/release-texts.ts`). Its fields: alone
+  in a paragraph {firmatario}, {partecipante} (only in `guardian`), {ente} (the Fondazione's data) and {contatti}
+  become tables; at the start of a paragraph {casella} is a ticked box, {uso_esterno} / {uso_interno} /
+  {nessun_uso} the boxes of the choice on photos (promotional / private / none, the family's ticked), {firma} a line
+  to sign with the words of the paragraph under it (two in a row side by side). {firmatario}, {contatti}, the three
+  boxes on photos and, in `guardian`, {partecipante} are required; a field it cannot fill, out of its place or a
+  lone brace is refused. «Prepara l'anteprima» shows the PDF of the text in the editor, saved or not, filled with an
+  example person. The PDF has the look of the personal sheet (3.4): stripe, logo, the name of who takes part, blue
+  titles. Two people editing: a save carrying an older revision is refused. A new text alone redoes nothing: the
+  releases of that kind written with another one stay until their person's data changes, or until «Chiedi la firma
+  sul nuovo testo» redoes them all (signed ones too: the confirm says how many emails leave and how many were signed).
 - **Ages**: the camp takes young people with a condition from 5 to 21 (`GUEST_AGE`), counted today, as the
   admin list shows and filters them. One of them within the ages is enough. When
   every card is complete (after a save or a removal) and none is, the family gets one email (`family.age_notice`, never naming a

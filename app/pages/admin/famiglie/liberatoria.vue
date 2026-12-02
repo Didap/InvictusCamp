@@ -1,25 +1,25 @@
 <script setup lang="ts">
-import type { ReleaseTextDto } from '#shared/types/families'
+import { enumLabel, RELEASE_KINDS } from '#shared/utils/constants'
 
-// The release every family signs (docs/spec.md 3.8): its text, which the camp writes here. The editor is
-// FamiliesReleaseEditor.
-const { data: release, error } = await useApiFetch<ReleaseTextDto>('/api/admin/release-text')
+// The releases every person signs before taking part (docs/spec.md 3.8): the two texts of the Fondazione, for who
+// signs their own and for the parent or guardian of a minor or of a person under guardianship. One editor each
+// (FamiliesReleaseEditor), both kept mounted so a text not saved stays when the tab changes.
+const tabs = RELEASE_KINDS.map(kind => ({ label: enumLabel('releaseKind', kind), value: kind, slot: kind }))
+const tab = ref<string>(RELEASE_KINDS[0])
 </script>
 
 <template>
   <IcPage
     title="Liberatoria"
-    description="Il testo che ogni famiglia firma prima di partecipare al camp."
+    description="I testi che si firmano per ogni persona prima di partecipare al camp."
     back="/admin/famiglie"
   >
-    <UAlert
-      v-if="error"
-      color="error"
-      variant="subtle"
-      icon="i-lucide-circle-alert"
-      title="Liberatoria non caricata"
-      :description="apiErrorMessage(error)"
-    />
-    <FamiliesReleaseEditor v-else-if="release" :release="release" @saved="release = $event" />
+    <UTabs v-model="tab" :items="tabs" :unmount-on-hide="false" variant="link" class="w-full">
+      <template v-for="kind in RELEASE_KINDS" :key="kind" #[kind]>
+        <div class="pt-6">
+          <FamiliesReleaseEditor :kind="kind" />
+        </div>
+      </template>
+    </UTabs>
   </IcPage>
 </template>

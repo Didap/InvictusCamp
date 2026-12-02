@@ -252,6 +252,8 @@ export interface SignaturePage {
   accountName: string
   /** The last code sent, while it can still be used. */
   code: SignatureCodeState | null
+  /** A release of a person: signed after ticking the boxes of RELEASE_APPROVALS, not the one of the reading. */
+  release: boolean
 }
 
 export interface SignatureCodeState {

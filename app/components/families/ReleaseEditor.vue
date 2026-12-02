@@ -1,66 +1,67 @@
 <script setup lang="ts">
-import {
-  RELEASE_FIELDS_HELP,
-  RELEASE_TEXT_MAX,
-  releaseFieldIssue,
-  releaseText,
-  SAMPLE_RELEASE_INPUT,
-} from '#shared/content/release'
+import { RELEASE_FIELDS, RELEASE_FIELDS_HELP, releaseFieldIssue } from '#shared/content/release'
 import { releaseTextSaveSchema, type ReleaseTextSaveInput } from '#shared/schemas/releases'
 import type { ReleaseRenewResult, ReleaseTextDto } from '#shared/types/families'
+import type { ReleaseKind } from '#shared/utils/constants'
 import { plural } from '#shared/utils/format'
+import { cleanRichText } from '#shared/utils/rich-text'
 
-// The editor of the family release (docs/spec.md 3.8): the text with its fields, a preview filled with an
-// example family, and the releases in force written with another text, whose families can be asked to sign
-// again. Salva sends the text with the revision it was loaded at: if someone saved in between, the server
-// refuses (409). `saved` hands the new state to the page.
-const props = defineProps<{ release: ReleaseTextDto }>()
-const emit = defineEmits<{ saved: [release: ReleaseTextDto] }>()
+// The editor of the release of one kind (docs/spec.md 3.8): the formatted text with its fields, the PDF of the text
+// as it is filled for an example person, and the releases in force written with another text, which can be made
+// again and signed. Salva sends the text with the revision it was loaded at: if someone saved in between, the
+// server refuses (409).
+const props = defineProps<{ kind: ReleaseKind }>()
 
 const api = useApi()
 const confirm = useConfirm()
 const toast = useToast()
 
-const body = ref(props.release.body)
-const reset = () => (body.value = props.release.body)
+const { data: release, error } = await useApiFetch<ReleaseTextDto>('/api/admin/release-text', {
+  query: { kind: props.kind },
+  key: `release-text-${props.kind}`,
+})
+
+const body = ref(release.value?.body ?? '')
+const reset = () => (body.value = release.value?.body ?? '')
 // A new saved text replaces the draft only where nothing was typed since the last one: what was written
 // while a save was on its way stays.
 watch(
-  () => props.release.body,
+  () => release.value?.body,
   (saved, before) => {
-    if (body.value.trim() === before) body.value = saved
+    if (saved !== undefined && cleanRichText(body.value) === before) body.value = saved
   },
 )
-const dirty = computed(() => body.value.trim() !== props.release.body)
-const fieldIssue = computed(() => releaseFieldIssue(body.value) ?? undefined)
-const preview = computed(() => releaseText(body.value, SAMPLE_RELEASE_INPUT, props.release.words))
+const dirty = computed(() => !!release.value && cleanRichText(body.value) !== release.value.body)
+const fieldIssue = computed(() => releaseFieldIssue(body.value, props.kind) ?? undefined)
 const outdatedSummary = computed(() => {
-  const { inForce, outdated, outdatedSigned } = props.release
+  if (!release.value) return ''
+  const { inForce, outdated, outdatedSigned } = release.value
   const signed = outdatedSigned ? ` (${plural(outdatedSigned, 'già firmata', 'già firmate')})` : ''
-  return `${outdated} di ${plural(inForce, 'liberatoria', 'liberatorie')} in vigore ${outdated === 1 ? 'ha' : 'hanno'} un testo di prima${signed}. Si rifanno con questo testo alla prossima modifica dei dati della famiglia, oppure subito con il pulsante.`
+  return `${outdated} di ${plural(inForce, 'liberatoria', 'liberatorie')} in vigore ${outdated === 1 ? 'ha' : 'hanno'} un testo di prima${signed}. Si rifanno con questo testo quando cambiano i dati della persona, oppure subito con il pulsante.`
 })
+
+/** The first problem of the text, as the server would say it. */
+function textIssue(input: { kind: ReleaseKind; body: string }): string | null {
+  const check = releaseTextSaveSchema.safeParse({ ...input, revision: 0 })
+  return check.success ? null : check.error.issues[0]!.message
+}
 
 const saving = ref(false)
 async function onSave() {
-  const input: ReleaseTextSaveInput = { revision: props.release.revision, body: body.value }
-  const check = releaseTextSaveSchema.safeParse(input)
-  if (!check.success) {
-    toast.add({
-      title: 'Testo non salvato',
-      description: check.error.issues[0]!.message,
-      color: 'error',
-      icon: 'i-lucide-circle-alert',
-    })
+  if (!release.value) return
+  const input: ReleaseTextSaveInput = { kind: props.kind, revision: release.value.revision, body: body.value }
+  const issue = textIssue(input)
+  if (issue) {
+    toast.add({ title: 'Testo non salvato', description: issue, color: 'error', icon: 'i-lucide-circle-alert' })
     return
   }
   saving.value = true
   try {
-    const release = await api<ReleaseTextDto>('/api/admin/release-text', { method: 'PUT', body: input })
-    emit('saved', release)
+    release.value = await api<ReleaseTextDto>('/api/admin/release-text', { method: 'PUT', body: input })
     notifySuccess(
       'Testo salvato',
       'Le nuove liberatorie usano già questo testo.' +
-        (release.outdated ? ' Sotto trovi quelle con il testo di prima.' : ''),
+        (release.value.outdated ? ' Sotto trovi quelle con il testo di prima.' : ''),
     )
   } catch (error) {
     notifyError(error, 'Testo non salvato')
@@ -69,15 +70,41 @@ async function onSave() {
   }
 }
 
+// The preview: the PDF of the text in the editor, saved or not, filled with an example person.
+const previewUrl = ref('')
+const previewing = ref(false)
+const revokePreview = () => previewUrl.value && URL.revokeObjectURL(previewUrl.value)
+onBeforeUnmount(revokePreview)
+async function preview() {
+  const issue = textIssue({ kind: props.kind, body: body.value })
+  if (issue) {
+    toast.add({ title: 'Anteprima non pronta', description: issue, color: 'error', icon: 'i-lucide-circle-alert' })
+    return
+  }
+  previewing.value = true
+  try {
+    const pdf = await api<Blob>('/api/admin/release-text/preview', {
+      method: 'POST',
+      body: { kind: props.kind, body: body.value },
+      responseType: 'blob',
+    })
+    revokePreview()
+    previewUrl.value = URL.createObjectURL(pdf)
+  } catch (error) {
+    notifyError(error, 'Anteprima non pronta')
+  } finally {
+    previewing.value = false
+  }
+}
+
 const renewing = ref(false)
 async function renew() {
-  const { outdated, outdatedSigned } = props.release
-  const signed = outdatedSigned
-    ? `, anche per ${plural(outdatedSigned, 'famiglia che l’aveva già firmata', 'famiglie che l’avevano già firmata')}`
-    : ''
+  if (!release.value) return
+  const { outdated, outdatedSigned, revision } = release.value
+  const signed = outdatedSigned ? `, anche ${plural(outdatedSigned, 'quella già firmata', 'quelle già firmate')}` : ''
   const ok = await confirm({
     title: 'Chiedere di nuovo la firma?',
-    description: `${plural(outdated, 'famiglia riceve', 'famiglie ricevono')} la liberatoria con questo testo e un’email per firmarla: partono ${outdated} email. La liberatoria di prima viene archiviata${signed}.`,
+    description: `${plural(outdated, 'liberatoria viene rifatta', 'liberatorie vengono rifatte')} con questo testo e chi firma riceve un’email per ciascuna: partono ${outdated} email. Le liberatorie di prima vengono archiviate${signed}.`,
     confirmLabel: 'Chiedi la firma',
     cancelLabel: 'Annulla',
   })
@@ -86,9 +113,9 @@ async function renew() {
   try {
     const result = await api<ReleaseRenewResult>('/api/admin/release-text/renew', {
       method: 'POST',
-      body: { revision: props.release.revision },
+      body: { kind: props.kind, revision },
     })
-    emit('saved', result.release)
+    release.value = result.release
     notifySuccess(
       'Firma richiesta',
       `${plural(result.renewed, 'liberatoria rifatta', 'liberatorie rifatte')} con questo testo.`,
@@ -104,49 +131,53 @@ useLeaveGuard(dirty, 'al testo della liberatoria')
 </script>
 
 <template>
-  <div>
+  <UAlert
+    v-if="error"
+    color="error"
+    variant="subtle"
+    icon="i-lucide-circle-alert"
+    title="Liberatoria non caricata"
+    :description="apiErrorMessage(error)"
+  />
+  <div v-else-if="release">
     <IcSaveBar
       :dirty="dirty"
       :saving="saving"
       :updated-at="release.updatedAt"
       :updated-by-name="release.updatedByName"
-      never-saved="Il testo di esempio del gestionale, mai modificato"
+      never-saved="Il testo della Fondazione, mai modificato"
       discard-description="Il testo torna com’era all’ultimo salvataggio."
       @save="onSave"
       @discard="reset"
     />
 
-    <UAlert
-      v-if="!release.revision"
-      color="info"
-      variant="subtle"
-      icon="i-lucide-info"
-      title="Testo di esempio"
-      description="Le famiglie firmano questa bozza finché non salvi il testo del camp."
-      class="mb-8"
-    />
-
     <IcSection
       title="Testo"
-      description="La famiglia lo firma in Documenti quando ha confermato i dati e completato le schede. Non riporta dati sulla salute."
+      description="Chi firma lo trova in Documenti quando la famiglia ha confermato i suoi dati e le schede sono complete. Non riporta dati sulla salute."
     >
       <UFormField label="Testo della liberatoria" name="body" :help="RELEASE_FIELDS_HELP" :error="fieldIssue" required>
-        <UTextarea v-model="body" :rows="16" :maxlength="RELEASE_TEXT_MAX" autoresize class="w-full" />
+        <LazyIcRichEditor v-model="body" label="Testo della liberatoria" :fields="RELEASE_FIELDS" />
       </UFormField>
     </IcSection>
 
-    <IcSection title="Anteprima" description="Il testo compilato con una famiglia di esempio, come arriva nel PDF.">
-      <article class="rounded-lg border border-default bg-elevated p-4 sm:p-5">
-        <h3 class="font-bold text-highlighted">{{ preview.title }}</h3>
-        <p v-for="(paragraph, i) in preview.paragraphs" :key="i" class="mt-3 text-sm whitespace-pre-line">
-          {{ paragraph }}
-        </p>
-      </article>
+    <IcSection
+      title="Anteprima"
+      description="Il PDF con il testo qui sopra, anche non salvato, compilato con una persona di esempio."
+    >
+      <UButton
+        icon="i-lucide-file-text"
+        color="neutral"
+        variant="outline"
+        :loading="previewing"
+        :label="previewUrl ? 'Aggiorna l’anteprima' : 'Prepara l’anteprima'"
+        @click="preview"
+      />
+      <IcPdfViewer v-if="previewUrl" :src="previewUrl" title="Anteprima della liberatoria" class="mt-4" />
     </IcSection>
 
     <IcSection title="Liberatorie in vigore">
       <p v-if="!release.inForce" class="text-sm text-muted">
-        Nessuna famiglia ha ancora una liberatoria: il gestionale la prepara quando la famiglia completa dati e schede.
+        Nessuna liberatoria di questo tipo: il gestionale la prepara quando la famiglia completa dati e schede.
       </p>
       <p v-else-if="!release.outdated" class="text-sm">
         {{ plural(release.inForce, 'liberatoria in vigore', 'liberatorie in vigore') }}, tutte con questo testo.

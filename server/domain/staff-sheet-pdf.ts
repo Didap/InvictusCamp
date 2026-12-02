@@ -53,17 +53,17 @@ const GENERATED = 'Documento generato automaticamente dal gestionale Invictus Ca
 
 // ─── Measures and styles ───────────────────────────────────────────────────────────────────────────
 
-const PT = 72 / 25.4
-const PAGE = { width: 210, height: 297 }
-const MARGIN = 16
-const WIDTH = PAGE.width - MARGIN * 2
-const TOP = 20
+export const PT = 72 / 25.4
+export const PAGE = { width: 210, height: 297 }
+export const MARGIN = 16
+export const WIDTH = PAGE.width - MARGIN * 2
+export const TOP = 20
 /** The line over the footer: a card ends before it. */
 const FOOTER = 270.3
-const BOTTOM = FOOTER - 2
-const GAP = 5
+export const BOTTOM = FOOTER - 2
+export const GAP = 5
 const HALF = (WIDTH - GAP) / 2
-const HAIRLINE = 0.265
+export const HAIRLINE = 0.265
 /** What the number of the page takes beside the running head. */
 const PAGE_NUMBER = 40
 const CARD = { border: 1.6, radius: 4, top: 5, side: 6, bottom: 5.5 }
@@ -82,28 +82,28 @@ const hex = (value: string): RGB => {
   const [r, g, b] = [1, 3, 5].map(at => parseInt(value.slice(at, at + 2), 16) / 255)
   return rgb(r!, g!, b!)
 }
-const NAVY = hex('#1e2340')
-const MUTED = hex('#5b6178')
-const SOFT = hex('#8a8fa3')
+export const NAVY = hex('#1e2340')
+export const MUTED = hex('#5b6178')
+export const SOFT = hex('#8a8fa3')
 const CREAM = hex('#faf7f2')
-const PAPER = hex('#fffdf9')
-const LINE = hex('#e7e1d6')
+export const PAPER = hex('#fffdf9')
+export const LINE = hex('#e7e1d6')
 
-interface Accent {
+export interface Accent {
   solid: RGB
   text: RGB
   tint: RGB
 }
-const BLUE: Accent = { solid: hex('#2177bb'), text: hex('#1d6aa6'), tint: hex('#e3eef8') }
-const GREEN: Accent = { solid: hex('#008d36'), text: hex('#007a2f'), tint: hex('#e2f2e7') }
-const ORANGE: Accent = { solid: hex('#f29100'), text: hex('#b85f00'), tint: hex('#fff1dc') }
-const PURPLE: Accent = { solid: hex('#93197f'), text: hex('#93197f'), tint: hex('#f5e6f2') }
+export const BLUE: Accent = { solid: hex('#2177bb'), text: hex('#1d6aa6'), tint: hex('#e3eef8') }
+export const GREEN: Accent = { solid: hex('#008d36'), text: hex('#007a2f'), tint: hex('#e2f2e7') }
+export const ORANGE: Accent = { solid: hex('#f29100'), text: hex('#b85f00'), tint: hex('#fff1dc') }
+export const PURPLE: Accent = { solid: hex('#93197f'), text: hex('#93197f'), tint: hex('#f5e6f2') }
 const STRIPE = [BLUE, GREEN, ORANGE, PURPLE]
 /** The cards take these in turn; purple is the declaration's. */
 const CARD_ACCENTS = [BLUE, GREEN, ORANGE]
 
 /** The faces, and what each rises over and falls under its baseline, in ems. */
-const FACES = {
+export const FACES = {
   regular: { data: BODY, ascent: 0.95, descent: 0.29 },
   bold: { data: BODY_BOLD, ascent: 0.95, descent: 0.29 },
   display: { data: DISPLAY, ascent: 0.93, descent: 0.27 },
@@ -111,10 +111,10 @@ const FACES = {
   motto: { data: MOTTO, ascent: 0.93, descent: 0.27 },
   mono: { data: MONO, ascent: 0.78, descent: 0.34 },
 }
-type Face = keyof typeof FACES
-type Fonts = Record<Face, PDFFont>
+export type Face = keyof typeof FACES
+export type Fonts = Record<Face, PDFFont>
 
-interface Style {
+export interface Style {
   face: Face
   /** Points. */
   size: number
@@ -124,8 +124,8 @@ interface Style {
   /** Between two letters, in ems. */
   spacing?: number
 }
-const lineOf = (size: number, height: number) => (size / PT) * height
-const STYLES = {
+export const lineOf = (size: number, height: number) => (size / PT) * height
+export const STYLES = {
   kicker: { face: 'bold', size: 8.5, line: 3.7, color: BLUE.text, spacing: 0.16 },
   name: { face: 'display', size: 25, line: lineOf(25, 1.02), color: NAVY },
   subtitle: { face: 'regular', size: 9.5, line: 4.23, color: MUTED },
@@ -186,16 +186,16 @@ function letterWidth(font: PDFFont, letter: string): number {
   return width
 }
 /** Millimetres. The letters of `text` are spaced, the last one too, as in the template. */
-function widthOf(fonts: Fonts, text: string, style: Style): number {
+export function widthOf(fonts: Fonts, text: string, style: Style): number {
   const font = fonts[style.face]
   let width = 0
   for (const letter of text) width += letterWidth(font, letter) * style.size + spacingOf(style)
   return width / PT
 }
-function wrapped(fonts: Fonts, text: string, style: Style, width: number): string[] {
+export function wrapped(fonts: Fonts, text: string, style: Style, width: number): string[] {
   return textLines(fonts[style.face], text, width, part => widthOf(fonts, part, style))
 }
-const upper = (text: string) => text.toLocaleUpperCase(LOCALE)
+export const upper = (text: string) => text.toLocaleUpperCase(LOCALE)
 
 const isLabel = (line: Line) => line.style === STYLES.label
 const labelCount = (lines: Line[]) => lines.filter(isLabel).length
@@ -285,7 +285,7 @@ function cutRows(rows: Row[], room: number, own: boolean): [Row[], Row[]] {
 
 const fromTop = (y: number) => (PAGE.height - y) * PT
 
-function drawLine(page: PDFPage, fonts: Fonts, text: string, x: number, top: number, style: Style) {
+export function drawLine(page: PDFPage, fonts: Fonts, text: string, x: number, top: number, style: Style) {
   const font = fonts[style.face]
   const { ascent, descent } = FACES[style.face]
   const em = style.size / PT
@@ -296,22 +296,22 @@ function drawLine(page: PDFPage, fonts: Fonts, text: string, x: number, top: num
 }
 
 /** Lines of one style under each other; returns where they end. */
-function drawLines(page: PDFPage, fonts: Fonts, lines: string[], x: number, top: number, style: Style): number {
+export function drawLines(page: PDFPage, fonts: Fonts, lines: string[], x: number, top: number, style: Style): number {
   for (const [at, line] of lines.entries()) drawLine(page, fonts, line, x, top + at * style.line, style)
   return top + lines.length * style.line
 }
 
-function drawBox(page: PDFPage, x: number, top: number, width: number, height: number, color: RGB) {
+export function drawBox(page: PDFPage, x: number, top: number, width: number, height: number, color: RGB) {
   page.drawRectangle({ x: x * PT, y: fromTop(top + height), width: width * PT, height: height * PT, color })
 }
 
 /** An SVG path in millimetres, filled, its origin at `x`, `top`. */
-function drawShape(page: PDFPage, path: string, x: number, top: number, color: RGB) {
+export function drawShape(page: PDFPage, path: string, x: number, top: number, color: RGB) {
   page.drawSvgPath(path, { x: x * PT, y: fromTop(top), scale: PT, color })
 }
 
 /** A rectangle with rounded corners: `left` the radius of the two on the left, `right` of the others. */
-function roundedPath(width: number, height: number, left: number, right = left): string {
+export function roundedPath(width: number, height: number, left: number, right = left): string {
   return [
     `M ${left} 0 H ${width - right} A ${right} ${right} 0 0 1 ${width} ${right}`,
     `V ${height - right} A ${right} ${right} 0 0 1 ${width - right} ${height}`,
@@ -372,12 +372,12 @@ function drawCard(page: PDFPage, fonts: Fonts, card: Card, x: number, top: numbe
   }
 }
 
-interface Run {
+export interface Run {
   text: string
   style: Style
 }
 /** Runs of different styles one after the other, on one line. */
-function drawRuns(page: PDFPage, fonts: Fonts, runs: Run[], x: number, top: number) {
+export function drawRuns(page: PDFPage, fonts: Fonts, runs: Run[], x: number, top: number) {
   for (const { text, style } of runs) {
     drawLine(page, fonts, text, x, top, style)
     x += widthOf(fonts, text, style)
@@ -402,7 +402,7 @@ function runLines(fonts: Fonts, runs: Run[], width: number): Run[][] {
 }
 
 /** A new page with what they all have: the background, the stripe, the faint mark and the footer. */
-function newPage(pdf: PDFDocument, fonts: Fonts, mark: PDFImage): PDFPage {
+export function newPage(pdf: PDFDocument, fonts: Fonts, mark: PDFImage): PDFPage {
   const page = pdf.addPage([PAGE.width * PT, PAGE.height * PT])
   drawBox(page, 0, 0, PAGE.width, PAGE.height, CREAM)
   const width = 105
@@ -431,10 +431,18 @@ function newPage(pdf: PDFDocument, fonts: Fonts, mark: PDFImage): PDFPage {
   return page
 }
 
-/** The head of the first page: the name beside the logo, then what the sheet is for; returns where it ends. */
-function drawHead(page: PDFPage, fonts: Fonts, logo: PDFImage, sheet: SheetPdf): number {
+/** What the head of a first page says: the kicker over the name, a line under it, what the document is for. */
+export interface PdfHead {
+  kicker: string
+  name: string
+  subtitle: string
+  purpose?: { lead: string; text: string }
+}
+
+/** The head of the first page: the name beside the logo, then what the document is for; returns where it ends. */
+export function drawHead(page: PDFPage, fonts: Fonts, logo: PDFImage, head: PdfHead): number {
   const image = { width: 33, height: (33 * logo.height) / logo.width }
-  const name = wrapped(fonts, sheet.name, STYLES.name, WIDTH - image.width - 10)
+  const name = wrapped(fonts, head.name, STYLES.name, WIDTH - image.width - 10)
   const afterKicker = 2.2
   const beforeSubtitle = 2.4
   const text = STYLES.kicker.line + afterKicker + name.length * STYLES.name.line + beforeSubtitle + STYLES.subtitle.line
@@ -446,17 +454,17 @@ function drawHead(page: PDFPage, fonts: Fonts, logo: PDFImage, sheet: SheetPdf):
     height: image.height * PT,
   })
   let y = TOP + (height - text) / 2
-  drawLine(page, fonts, upper(KICKER), MARGIN, y, STYLES.kicker)
+  drawLine(page, fonts, upper(head.kicker), MARGIN, y, STYLES.kicker)
   y = drawLines(page, fonts, name, MARGIN, y + STYLES.kicker.line + afterKicker, STYLES.name)
-  const subtitle = `${enumLabel('staffTeam', sheet.team)} Invictus Camp · Fondazione Vanni Longo`
-  drawLine(page, fonts, subtitle, MARGIN, y + beforeSubtitle, STYLES.subtitle)
+  drawLine(page, fonts, head.subtitle, MARGIN, y + beforeSubtitle, STYLES.subtitle)
   const rule = TOP + height + 6
   drawBox(page, MARGIN, rule, WIDTH, HAIRLINE, LINE)
+  if (!head.purpose) return rule + HAIRLINE
 
   const box = { top: rule + HAIRLINE + 6, border: 1.2, x: 5, y: 4 }
   const runs: Run[] = [
-    { text: PURPOSE.lead, style: STYLES.purposeLead },
-    { text: PURPOSE.text, style: STYLES.purpose },
+    { text: head.purpose.lead, style: STYLES.purposeLead },
+    { text: head.purpose.text, style: STYLES.purpose },
   ]
   const lines = runLines(fonts, runs, WIDTH - box.border - box.x * 2)
   const boxHeight = lines.length * STYLES.purpose.line + box.y * 2
@@ -469,14 +477,14 @@ function drawHead(page: PDFPage, fonts: Fonts, logo: PDFImage, sheet: SheetPdf):
   return box.top + boxHeight
 }
 
-/** The head of the pages after the first: whose sheet it is; returns where it ends. */
-function drawRunningHead(page: PDFPage, fonts: Fonts, name: string): number {
-  const lines = wrapped(fonts, upper(`${KICKER} · ${name}`), STYLES.kicker, WIDTH - PAGE_NUMBER)
+/** The head of the pages after the first: what the document is and whose; returns where it ends. */
+export function drawRunningHead(page: PDFPage, fonts: Fonts, text: string): number {
+  const lines = wrapped(fonts, upper(text), STYLES.kicker, WIDTH - PAGE_NUMBER)
   const rule = drawLines(page, fonts, lines, MARGIN, TOP, STYLES.kicker) + 4
   drawBox(page, MARGIN, rule, WIDTH, HAIRLINE, LINE)
   return rule + HAIRLINE
 }
-function drawPageNumber(page: PDFPage, fonts: Fonts, text: string) {
+export function drawPageNumber(page: PDFPage, fonts: Fonts, text: string) {
   const top = TOP + (STYLES.kicker.line - STYLES.subtitle.line) / 2
   drawLine(page, fonts, text, MARGIN + WIDTH - widthOf(fonts, text, STYLES.subtitle), top, STYLES.subtitle)
 }
@@ -502,9 +510,9 @@ function declarationOf(fonts: Fonts, number: number) {
 
 // ─── The sheet ─────────────────────────────────────────────────────────────────────────────────────
 
-const bytes = (base64: string) => Buffer.from(base64, 'base64')
+export const bytes = (base64: string) => Buffer.from(base64, 'base64')
 
-async function loadFonts(pdf: PDFDocument): Promise<Fonts> {
+export async function loadFonts(pdf: PDFDocument): Promise<Fonts> {
   pdf.registerFontkit(fontkit)
   const fonts = Object.entries(FACES).map(async ([face, { data }]) => [face, await pdf.embedFont(bytes(data))])
   return Object.fromEntries(await Promise.all(fonts)) as Fonts
@@ -516,11 +524,17 @@ export async function staffSheetPdf(title: string, sheet: SheetPdf): Promise<Uin
   const [logo, mark] = await Promise.all([pdf.embedPng(bytes(LOGO)), pdf.embedPng(bytes(MARK))])
 
   let page = newPage(pdf, fonts, mark)
-  let y = drawHead(page, fonts, logo, sheet) + GAP
+  const head: PdfHead = {
+    kicker: KICKER,
+    name: sheet.name,
+    subtitle: `${enumLabel('staffTeam', sheet.team)} Invictus Camp · Fondazione Vanni Longo`,
+    purpose: PURPOSE,
+  }
+  let y = drawHead(page, fonts, logo, head) + GAP
   let pageTop = y
   const turn = () => {
     page = newPage(pdf, fonts, mark)
-    pageTop = y = drawRunningHead(page, fonts, sheet.name) + GAP
+    pageTop = y = drawRunningHead(page, fonts, `${KICKER} · ${sheet.name}`) + GAP
   }
   /** On this page if `height` fits, otherwise on a new one. */
   const keepTogether = (height: number) => {

@@ -32,6 +32,7 @@ import {
   type StaffTeam,
 } from '../../shared/utils/constants'
 import { todayIso } from '../../shared/utils/dates'
+import { RELEASE_APPROVALS } from '../../shared/content/release'
 import { fullName } from '../../shared/utils/format'
 import {
   campSessions,
@@ -274,7 +275,7 @@ export async function createGeneratedDocument(
   db: DbOrTx,
   uploadsDir: string,
   input: {
-    owner: { familyId: string } | { staffUserId: string }
+    owner: { familyId: string; memberId: string } | { staffUserId: string }
     signerId: string
     title: string
     description: string
@@ -733,6 +734,7 @@ export async function signaturePage(
     email: user.email,
     accountName: fullName(user),
     code: codeAlive ? codeState(request.otpExpiresAt!, request.otpAttempts) : null,
+    release: document.memberId !== null,
   }
 }
 
@@ -809,6 +811,8 @@ export async function signRequest(
     userId: string
     code: string
     name: string
+    /** Of a release: the boxes ticked before the code. */
+    approvals?: readonly string[]
     ip: string | null
     userAgent: string | null
     now?: Date
@@ -820,6 +824,11 @@ export async function signRequest(
   // A link is never to sign, by the CHECK of the table: what is to sign has its PDF.
   if (!document.requiresSignature || !file) {
     throw fail(409, 'Questo documento si legge soltanto: conferma la lettura')
+  }
+  // A release asks each signature of the Fondazione's form, the clauses of artt. 1341-1342 among them.
+  const approvals = document.memberId ? RELEASE_APPROVALS : []
+  if (approvals.some(approval => !input.approvals?.includes(approval.id))) {
+    throw fail(400, 'Spunta tutte le caselle prima di firmare')
   }
   if (!request.otpHash) return { ok: false, reason: 'no_code', attemptsLeft: 0 }
   const now = input.now ?? new Date()
@@ -874,6 +883,7 @@ export async function signRequest(
       userAgent,
       sha256: documentSha256,
       requestId: request.id,
+      approvals: approvals.map(approval => approval.label),
     },
   })
   const [signed] = await db
@@ -900,7 +910,11 @@ export async function signRequest(
     action: 'signature.sign',
     entityType: 'signature_request',
     entityId: request.id,
-    data: { documentId: document.id, sha256: documentSha256 },
+    data: {
+      documentId: document.id,
+      sha256: documentSha256,
+      ...(approvals.length ? { approvals: approvals.map(approval => approval.id) } : {}),
+    },
     ip: input.ip,
   })
   const message = signatureSignedEmail(ctx, {
@@ -967,6 +981,8 @@ export interface CertificateData {
   userAgent: string | null
   sha256: string
   requestId: string
+  /** What the signer approved ticking its box, besides signing: the signatures of a release. */
+  approvals?: string[]
 }
 
 /** "Regolamento 2027 (firmato).pdf" */
@@ -1121,6 +1137,16 @@ export async function buildSignedPdf(
     ['Dispositivo (user agent)', data.userAgent || 'Non registrato', regular, 10],
     ['Impronta SHA-256 del documento originale', data.sha256, mono, 10],
     ['Identificativo della richiesta di firma', data.requestId, mono, 10],
+    ...(data.approvals?.length
+      ? [
+          ['Approvato spuntando ciascuna casella', data.approvals.join('; '), regular, 10] as [
+            string,
+            string,
+            PDFFont,
+            number,
+          ],
+        ]
+      : []),
     ['Metodo', SIGNATURE_METHOD, regular, 11.5],
   ]
   for (const [label, value, font, size] of rows) {
