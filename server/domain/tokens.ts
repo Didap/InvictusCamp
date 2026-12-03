@@ -14,12 +14,28 @@ export const TOKEN_TTL_MS: Record<TokenPurpose, number> = {
   reset_password: 1 * HOUR,
 }
 
-/** Creates a token for `userId` and returns it (raw). */
-export async function issueToken(db: DbOrTx, userId: string, purpose: TokenPurpose, now = new Date()): Promise<string> {
+/** The pending tokens of an account stop working: all of them, or those of one purpose. */
+export async function expireTokens(
+  db: DbOrTx,
+  userId: string,
+  now = new Date(),
+  purpose?: TokenPurpose,
+): Promise<void> {
   await db
     .update(authTokens)
     .set({ usedAt: now })
-    .where(and(eq(authTokens.userId, userId), eq(authTokens.purpose, purpose), isNull(authTokens.usedAt)))
+    .where(
+      and(
+        eq(authTokens.userId, userId),
+        purpose ? eq(authTokens.purpose, purpose) : undefined,
+        isNull(authTokens.usedAt),
+      ),
+    )
+}
+
+/** Creates a token for `userId` and returns it (raw); the previous ones of the same purpose stop working. */
+export async function issueToken(db: DbOrTx, userId: string, purpose: TokenPurpose, now = new Date()): Promise<string> {
+  await expireTokens(db, userId, now, purpose)
   const token = randomToken()
   await db.insert(authTokens).values({
     userId,

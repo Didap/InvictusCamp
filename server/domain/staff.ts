@@ -78,7 +78,7 @@ import {
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { loadEmailSettings } from './automatic-emails'
 import { writeAudit } from './audit'
-import { enterRegistry, moveContactTeam } from './contacts'
+import { enterRegistry, moveContactKind } from './contacts'
 import type { DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
@@ -361,7 +361,7 @@ export async function setStaffTeam(
     .set({ team: input.team, contractType: null, roles })
     .where(eq(staffProfiles.id, profile.id))
   await leaveTeamRoles(db, input)
-  await moveContactTeam(db, input.userId, input.team)
+  await moveContactKind(db, input.userId, STAFF_TEAMS, input.team)
   const dropped = profile.roles.filter(id => !roles.includes(id))
   const cancelled = await cancelUnseenResources(db, input)
   await writeAudit(db, {
