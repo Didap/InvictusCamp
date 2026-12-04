@@ -3,13 +3,14 @@ import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
 import { USER_LIST_SORTS, type UserListSort } from '#shared/schemas/users'
 import type { Paginated } from '#shared/types/api'
 import type { UserListItem } from '#shared/types/users'
-import { OF_TEAM } from '#shared/utils/constants'
+import { OF_TEAM, type UserStatus } from '#shared/utils/constants'
 import { formatDateTime, fullName, plural } from '#shared/utils/format'
 import { teamPath } from '#shared/utils/routes'
 
 // Every account (docs/spec.md, 3.1): search, filter by role and status, sort by name, role, status or
 // last sign-in (on the server: the list comes a page at a time), invite a person, send the invitation
-// again, send a password link, move a family account to the administration, disable and enable (never your own account).
+// again, send a password link, move a family account to the administration, delete an account (never your own) and,
+// with «Mostra gli eliminati», restore it.
 const PAGE_SIZE = 25
 const route = useRoute()
 const router = useRouter()
@@ -22,18 +23,20 @@ const fromQuery = (value: unknown, fallback = 'all') => (typeof value === 'strin
 const q = ref(fromQuery(route.query.q, ''))
 const role = ref(fromQuery(route.query.role))
 const status = ref(fromQuery(route.query.status))
+const showDeleted = ref(route.query.deleted === '1')
 const page = ref(Number(route.query.page) || 1)
 const sort = ref<UserListSort>(USER_LIST_SORTS.find(value => value === route.query.sort) ?? ('name' as const))
 const order = ref<'asc' | 'desc'>(route.query.order === 'desc' ? 'desc' : 'asc')
 const search = refDebounced(q, 300)
 
-watch([search, role, status, sort, order], () => {
+watch([search, role, status, showDeleted, sort, order], () => {
   page.value = 1
 })
 const query = computed(() => ({
   q: search.value.trim() || undefined,
   role: role.value === 'all' ? undefined : role.value,
   status: status.value === 'all' ? undefined : status.value,
+  deleted: showDeleted.value ? ('1' as const) : undefined,
   sort: sort.value === 'name' && order.value === 'asc' ? undefined : sort.value,
   order: sort.value === 'name' && order.value === 'asc' ? undefined : order.value,
   page: page.value > 1 ? page.value : undefined,
@@ -43,15 +46,17 @@ watch(query, value => router.replace({ query: value }))
 const { data, pending, refresh } = await useApiFetch<Paginated<UserListItem>>('/api/admin/users', {
   query: computed(() => ({ ...query.value, pageSize: PAGE_SIZE })),
 })
-const filtered = computed(() => Boolean(query.value.q || query.value.role || query.value.status))
+const filtered = computed(() => Boolean(query.value.q || query.value.role || query.value.status || query.value.deleted))
 function resetFilters() {
   q.value = ''
   role.value = 'all'
   status.value = 'all'
+  showDeleted.value = false
 }
 
 const roleItems = [{ value: 'all', label: 'Tutti i ruoli' }, ...options('userRole')]
-const statusItems = [{ value: 'all', label: 'Tutti gli stati' }, ...options('userStatus')]
+// The deleted accounts come with «Mostra gli eliminati».
+const statusItems = [{ value: 'all', label: 'Tutti gli stati' }, ...options('userStatus', ['invited', 'active'])]
 
 const inviteOpen = ref(false)
 
@@ -97,15 +102,9 @@ async function sendReset(user: UserListItem) {
   }
 }
 
-async function disable(user: UserListItem) {
-  const ok = await confirm({
-    title: `Disattivi l’account di ${fullName(user)}?`,
-    description:
-      'Non potrà più accedere e le sessioni aperte si chiudono. I dati restano e puoi riattivarlo quando vuoi. Non parte nessuna email.',
-    confirmLabel: 'Disattiva',
-    danger: true,
-  })
-  if (ok) await run(`/api/admin/users/${user.id}/disable`, 'Account disattivato')
+const deleteAccount = useDeleteAccount()
+async function remove(user: UserListItem) {
+  if (await deleteAccount(user.id, fullName(user))) await refresh()
 }
 
 async function makeAdmin(user: UserListItem) {
@@ -131,11 +130,26 @@ async function makeAdmin(user: UserListItem) {
   if (ok) await run(`/api/admin/users/${user.id}/make-admin`, 'Account spostato nell’amministrazione', copy.done)
 }
 
-async function enable(user: UserListItem) {
-  await run(`/api/admin/users/${user.id}/enable`, 'Account riattivato', `${fullName(user)} può di nuovo accedere.`)
+async function restore(user: UserListItem) {
+  try {
+    const url: string = `/api/admin/users/${user.id}/restore`
+    const { status } = await api<{ status: UserStatus }>(url, { method: 'POST' })
+    notifySuccess(
+      'Account ripristinato',
+      status === 'active'
+        ? `${fullName(user)} è di nuovo negli elenchi e può accedere.`
+        : `${fullName(user)} è di nuovo negli elenchi. Per entrare gli serve un nuovo invito: invialo dal menu.`,
+    )
+    await refresh()
+  } catch (error) {
+    notifyError(error)
+  }
 }
 
 function actionsFor(user: UserListItem): DropdownMenuItem[][] {
+  if (user.status === 'disabled') {
+    return [[{ label: 'Ripristina l’account', icon: 'i-lucide-rotate-ccw', onSelect: () => restore(user) }]]
+  }
   const open: DropdownMenuItem[] = []
   if (user.role === 'family' && user.familyId) {
     open.push({
@@ -172,11 +186,7 @@ function actionsFor(user: UserListItem): DropdownMenuItem[][] {
     })
   }
   if (user.id !== me.value?.id) {
-    state.push(
-      user.status === 'disabled'
-        ? { label: 'Riattiva l’account', icon: 'i-lucide-rotate-ccw', onSelect: () => enable(user) }
-        : { label: 'Disattiva l’account', icon: 'i-lucide-ban', color: 'error', onSelect: () => disable(user) },
-    )
+    state.push({ label: 'Elimina l’account', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => remove(user) })
   }
   return [open, access, state].filter(group => group.length)
 }
@@ -232,6 +242,7 @@ const columns: TableColumn<UserListItem>[] = [
       />
       <USelect v-model="role" :items="roleItems" aria-label="Ruolo" class="w-full sm:w-48" />
       <USelect v-model="status" :items="statusItems" aria-label="Stato" class="w-full sm:w-48" />
+      <USwitch v-model="showDeleted" label="Mostra gli eliminati" />
       <p class="text-sm text-muted sm:ms-auto" aria-live="polite">
         {{ plural(data?.total ?? 0, 'account', 'account') }}
       </p>

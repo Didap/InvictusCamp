@@ -165,7 +165,7 @@ export function requireEditable(session: SessionRow, what: string) {
 const LEAVE_PLACE = { lodgingId: null, activityGroup: null } as const
 
 /**
- * The session staff still in play: a convocation not declined nor withdrawn, an account not disabled. Needs no
+ * The session staff still in play: a convocation not declined nor withdrawn, an account not deleted. Needs no
  * join: the account is checked in a subquery, its names written out (a query on session_staff alone renders
  * its columns unqualified).
  */
@@ -367,7 +367,7 @@ async function opensQuestionnaire(
   return rows.some(cameToSession) && !(await isYearArchived(db, session.startDate))
 }
 
-/** Disabled accounts never receive emails (spec 3.7). */
+/** Deleted accounts never receive emails (spec 3.7). */
 function canReceive(row: Pick<ParticipationRow, 'userStatus'>): boolean {
   return row.userStatus !== 'disabled'
 }
@@ -477,7 +477,10 @@ function toFamilyItem(row: ParticipationRow, deadline: string | null): SessionFa
 /** GET /api/admin/sessions/:id/families : titolari (by status) then reserves (in calling order). */
 export async function sessionFamiliesOf(db: DbOrTx, sessionId: string): Promise<SessionFamiliesDto> {
   const session = await findSession(db, sessionId)
-  const rows = await participationsOf(db, sessionId)
+  // A deleted account is gone from the session it left; where it came, it stays.
+  const rows = (await participationsOf(db, sessionId)).filter(
+    row => row.userStatus !== 'disabled' || ACTIVE_STATUSES.includes(row.status),
+  )
   const titolari = rows
     .filter(row => row.kind === 'slot')
     .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.familyName.localeCompare(b.familyName, 'it'))
@@ -497,7 +500,7 @@ export async function sessionFamiliesOf(db: DbOrTx, sessionId: string): Promise<
 
 /**
  * Families that can be added to the session: not in it yet, or in it no more (declined, cancelled).
- * Disabled accounts are left out: they cannot sign in nor receive the invitation.
+ * Deleted accounts are left out: they cannot sign in nor receive the invitation.
  */
 export async function sessionCandidates(db: DbOrTx, sessionId: string, q?: string): Promise<SessionCandidate[]> {
   const search = q?.trim()
@@ -964,6 +967,15 @@ export async function addFamilies(
     .innerJoin(users, eq(users.id, families.userId))
     .where(inArray(families.id, ids))
   if (found.length !== ids.length) throw new DomainError(404, 'Una delle famiglie scelte non esiste più')
+  const deleted = found.filter(family => family.userStatus === 'disabled').map(family => family.name)
+  if (deleted.length) {
+    throw new DomainError(
+      409,
+      deleted.length === 1
+        ? `${deleted[0]} ha l’account eliminato: ripristinalo da Utenti prima di aggiungerla`
+        : `${deleted.join(', ')} hanno l’account eliminato: ripristinali da Utenti prima di aggiungerle`,
+    )
+  }
   const byId = new Map(found.map(family => [family.id, family]))
 
   const rows = await participationsOf(db, session.id)
@@ -1241,7 +1253,7 @@ export async function resendInvitation(
     throw new DomainError(409, 'Puoi inviare di nuovo solo un invito ancora senza risposta')
   }
   if (!canReceive(target)) {
-    throw new DomainError(409, 'L’account della famiglia è disattivato: non riceve email')
+    throw new DomainError(409, 'L’account della famiglia è eliminato: non riceve email')
   }
   const emails =
     target.kind === 'slot'

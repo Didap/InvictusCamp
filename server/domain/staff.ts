@@ -3,7 +3,7 @@
 // tests load this module directly. Functions take the client or a transaction; those that produce emails
 // return them, and the handler delivers them after the commit. A review never sends anything by itself:
 // the outcome leaves only from staffOutcomeEmails ("Comunica l’esito").
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, max, ne, not, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, max, ne, not, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { ConvocationSendInput } from '../../shared/schemas/convocations'
 import {
@@ -92,25 +92,6 @@ import { createError } from './errors'
 
 /** What a convocation declined or withdrawn lets go: its activity group and its lodging. */
 const LEAVE_SESSION = { activityGroup: null, lodgingId: null } as const
-
-/** A disabled account leaves the open sessions: its convocations let go of their group and lodging. */
-export async function leaveOpenSessions(db: DbOrTx, userId: string): Promise<void> {
-  await db
-    .update(sessionStaff)
-    .set(LEAVE_SESSION)
-    .where(
-      and(
-        eq(sessionStaff.userId, userId),
-        inArray(
-          sessionStaff.sessionId,
-          db
-            .select({ id: campSessions.id })
-            .from(campSessions)
-            .where(inArray(campSessions.status, [...SESSION_EDITABLE_STATUSES])),
-        ),
-      ),
-    )
-}
 
 type ProfileRow = typeof staffProfiles.$inferSelect
 type FileRow = typeof files.$inferSelect
@@ -502,7 +483,7 @@ export async function staffOutcomeEmails(
     })
   }
   if (row.accountStatus === 'disabled') {
-    throw createError({ statusCode: 409, message: 'L’account è disattivato: non riceve email' })
+    throw createError({ statusCode: 409, message: 'L’account è eliminato: non riceve email' })
   }
   await writeAudit(db, {
     actorUserId: input.actor.userId,
@@ -1085,8 +1066,8 @@ export async function answerConvocation(
 
 /**
  * Every staff account with its application, for /admin/staff and /admin/v-team (with `team`, one of the
- * two): how many sessions not started yet each person can come to and, with `sessionId`, whether they can
- * come to that one (P1: filter by session).
+ * two), the deleted ones aside: how many sessions not started yet each person can come to and, with `sessionId`,
+ * whether they can come to that one (P1: filter by session).
  */
 export async function staffList(
   db: DbOrTx,
@@ -1112,7 +1093,7 @@ export async function staffList(
     })
     .from(staffProfiles)
     .innerJoin(users, eq(users.id, staffProfiles.userId))
-    .where(options.team ? eq(staffProfiles.team, options.team) : undefined)
+    .where(and(ne(users.status, 'disabled'), options.team ? eq(staffProfiles.team, options.team) : undefined))
     .orderBy(asc(users.lastName), asc(users.firstName))
   const answered = db
     .select({ userId: sessionAvailability.userId, count: sql<number>`count(*)::int` })
@@ -1358,7 +1339,13 @@ export async function sessionStaffData(db: DbOrTx, sessionId: string): Promise<S
       .from(sessionStaff)
       .innerJoin(users, eq(users.id, sessionStaff.userId))
       .leftJoin(staffProfiles, eq(staffProfiles.userId, sessionStaff.userId))
-      .where(eq(sessionStaff.sessionId, sessionId))
+      // A deleted account is gone from the session it left; where it came, it stays.
+      .where(
+        and(
+          eq(sessionStaff.sessionId, sessionId),
+          or(ne(users.status, 'disabled'), inArray(sessionStaff.status, OPEN_CONVOCATIONS)),
+        ),
+      )
       .orderBy(asc(users.lastName), asc(users.firstName)),
     // Approved people who said they can come to this session.
     db
@@ -1413,7 +1400,7 @@ export async function sessionStaffData(db: DbOrTx, sessionId: string): Promise<S
         contract,
         confirmed: isConfirmed(convocation.status, contract),
         // Whether the next email reaches the person: the convocation needs approved staff, the notice
-        // of its cancellation only an account that is not disabled (cancelConvocation).
+        // of its cancellation only an account that is not deleted (cancelConvocation).
         sendable:
           person.accountStatus !== 'disabled' &&
           (convocation.status !== 'draft' || person.profileStatus === 'approved'),

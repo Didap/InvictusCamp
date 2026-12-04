@@ -181,7 +181,7 @@ const summary = computed(() => {
   if (!p) return ''
   if (!p.recipients) {
     return props.userIds
-      ? 'L’account non è attivo: potrà ricevere risorse quando avrà scelto la password o sarà riattivato.'
+      ? 'L’account non è attivo: potrà ricevere risorse quando avrà scelto la password o sarà ripristinato.'
       : 'Nessuna persona corrisponde a questa scelta.'
   }
   if (!p.created) {
