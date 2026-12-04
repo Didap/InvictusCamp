@@ -3,8 +3,8 @@ import type { FormError } from '@nuxt/ui'
 import { documentFieldsSchema, type DocumentFieldsInput } from '#shared/schemas/documents'
 import { zWebAddress } from '#shared/schemas/common'
 import type { DocumentDetail, DocumentOptions } from '#shared/types/documents'
-import type { DocumentFormat, ResourceVisibility } from '#shared/utils/constants'
-import { formatDayRange } from '#shared/utils/format'
+import { MAX_UPLOAD_BYTES, type DocumentFormat, type ResourceVisibility } from '#shared/utils/constants'
+import { formatBytes, formatDayRange } from '#shared/utils/format'
 import { VISIBILITY_TEXT } from '#shared/utils/resources'
 import { focusFirstError } from '~/utils/errors'
 
@@ -120,6 +120,8 @@ function validate(): FormError[] {
     if (!address.success) errors.push({ name: 'url', message: address.error.issues[0]!.message })
   } else if (!props.document && !file.value) {
     errors.push({ name: 'file', message: 'Scegli il file PDF da caricare' })
+  } else if (file.value && file.value.size > MAX_UPLOAD_BYTES) {
+    errors.push({ name: 'file', message: `Il file supera ${formatBytes(MAX_UPLOAD_BYTES)}` })
   }
   if (!props.document && !visibility.value) errors.push({ name: 'visibility', message: 'Scegli chi la vede' })
   return errors

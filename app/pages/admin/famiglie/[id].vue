@@ -63,7 +63,11 @@ const releaseLines = computed(
 // ─── Referenti: li indica il camp, mai la famiglia; ne resta sempre almeno uno ───
 const referents = computed(() => family.value?.members.filter(member => member.isReferent).length ?? 0)
 
-function memberActions(member: FamilyMemberDto): DropdownMenuItem[] {
+const memberActions = computed(
+  () => new Map((family.value?.members ?? []).map(member => [member.id, actionsOf(member)])),
+)
+
+function actionsOf(member: FamilyMemberDto): DropdownMenuItem[] {
   if (member.isReferent) {
     return referents.value > 1
       ? [{ label: 'Togli referente', icon: 'i-lucide-star-off', onSelect: () => setReferent(member, false) }]
@@ -197,8 +201,8 @@ async function saveNotes() {
             <span v-if="releaseLines.get(member.id)" class="basis-full text-sm text-muted">{{
               releaseLines.get(member.id)
             }}</span>
-            <div v-if="memberActions(member).length" class="absolute end-2 top-2">
-              <UDropdownMenu :items="memberActions(member)" :content="{ align: 'end' }">
+            <div v-if="memberActions.get(member.id)?.length" class="absolute end-2 top-2">
+              <UDropdownMenu :items="memberActions.get(member.id)" :content="{ align: 'end' }">
                 <UButton
                   icon="i-lucide-ellipsis-vertical"
                   color="neutral"

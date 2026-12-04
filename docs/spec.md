@@ -482,7 +482,8 @@ availability or receive convocations. The administration can move a person to th
   the camp talks to) are not the family's to say (04/12/2026): the account holder is one from the registration, a card
   the family adds never is, and a referent sent by the family is ignored. The administration changes them from the
   family's record («Rendi referente» on a filled card of an adult, «Togli referente»; audited `member.referent`),
-  and a family always keeps one (409); when the family removes the only one, the account holder is again. With
+  and a family always keeps one (409); when the family removes the only one, the account holder is again (without a
+  holder's card the removal is refused). With
   the consent: for a young person the question "ha una patologia o disabilità?" (Sì/No, No by default), then
   the form of the cards (above). The starting one (`shared/content/member-form.ts`): on Sì, the details as
   multiple choices (tipologia, supporto, mobilità, comunicazione, terapie, at least one each) with two optional
@@ -536,7 +537,9 @@ availability or receive convocations. The administration can move a person to th
   the account holder's card and points to the family data, and adding a card is refused (409); afterwards
   cards can also be added by hand, at most 12 per number of the composition (the most the form takes).
 - The health data consent (`healthDataConsentAt`) can be given or withdrawn in Componenti; withdrawing
-  deletes the details and the condition of every card (the card stays, as a young person without).
+  deletes the details and the condition of every card (the card stays, as a young person without). A card never
+  changes its kind: with the consent given again, the young person with a condition is added again (by hand or from
+  the family data) and the old card removed.
 - Personal documents (certificates, diagnoses, ID, health card): PDF, JPG or PNG up to 15 MB, with a
   category, a title and optionally the member they refer to. Medical certificates and diagnoses are health
   data: uploaded only with the consent, deleted with their files when it is withdrawn.

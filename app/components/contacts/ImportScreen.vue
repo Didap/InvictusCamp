@@ -119,7 +119,12 @@ async function onImport() {
           />
         </UFormField>
         <UFormField label="Oppure un file" :error="fileError || undefined">
-          <IcFilePicker v-model="file" accept=".csv,.txt,text/csv,text/plain" description="CSV o testo, fino a 2 MB" />
+          <IcFilePicker
+            v-model="file"
+            accept=".csv,.txt,text/csv,text/plain"
+            description="CSV o testo, fino a 2 MB"
+            :max-bytes="MAX_FILE_BYTES"
+          />
         </UFormField>
 
         <template v-if="text.trim()">

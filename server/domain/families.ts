@@ -43,7 +43,14 @@ import {
 import { familyContext, memberContext } from '../../shared/content/forms'
 import { joinMemberAnswers, splitMemberAnswers } from '../../shared/content/member-form'
 import type { FileDto } from '../../shared/types/api'
-import { MEMBER_FORMS, byMemberForm, type FormAnswers, type FormContext, type FormDto } from '../../shared/types/forms'
+import {
+  MEMBER_FORMS,
+  byMemberForm,
+  type FormAnswers,
+  type FormContext,
+  type FormDto,
+  type MemberFormKey,
+} from '../../shared/types/forms'
 import type {
   AdminFamilyDetail,
   AdminFamilyHealth,
@@ -483,11 +490,10 @@ function declaresHealth(health: MemberInput['health']): boolean {
   return !!health && (health.hasDisability || Object.values(joinMemberAnswers(health)).some(isAnswered))
 }
 
-/** The form of a card being saved: that of the group it says the person is of. */
-async function cardForm(db: DbOrTx, member: MemberInput): Promise<FormDto> {
-  const group = compositionGroupOf({ kind: member.kind, hasDisability: Boolean(member.health?.hasDisability) })
+/** The form of a card being saved, that of its group: 409 when it changed since the family loaded it. */
+async function cardForm(db: DbOrTx, group: MemberFormKey, revision: number | undefined): Promise<FormDto> {
   const form = await getForm(db, group, 'share')
-  requireRevision(form, member.formRevision)
+  requireRevision(form, revision)
   return form
 }
 
@@ -750,7 +756,11 @@ export async function addFamilyMember(
   db: DbOrTx,
   input: { familyId: string; member: MemberInput; actor: Actor },
 ): Promise<OwnFamilyMember> {
-  const form = await cardForm(db, input.member)
+  const group = compositionGroupOf({
+    kind: input.member.kind,
+    hasDisability: Boolean(input.member.health?.hasDisability),
+  })
+  const form = await cardForm(db, group, input.member.formRevision)
   const family = await requireFamilyRow(db, input.familyId, true)
   // The cards come from the family data: until it is confirmed, the account holder's is the only one.
   if (family.formStatus !== 'submitted') {
@@ -801,7 +811,7 @@ export async function updateFamilyMember(
         'Il tipo di scheda non si può cambiare: se è sbagliato, rimuovi la scheda e aggiungi di nuovo la persona',
     })
   }
-  const form = await cardForm(db, input.member)
+  const form = await cardForm(db, compositionGroupOf(row), input.member.formRevision)
   const before = healthOf(row)
   const after = healthToStore(form, family, input.member, before, row.isReferent)
   const [updated] = await db
@@ -835,17 +845,23 @@ export async function removeFamilyMember(
       message: 'È la scheda di chi ha l’account della famiglia: puoi modificarla, non rimuoverla',
     })
   }
-  await db.delete(familyMembers).where(eq(familyMembers.id, row.id))
-  await auditMemberRemoved(db, input.actor, row)
-  // The only referent gone, the account holder is the referent again: the family never names one itself.
+  // The only referent going, the account holder is the referent again: the family never names one itself.
   if (row.isReferent && !(await hasAnotherReferent(db, input.familyId, row.id))) {
     const [holder] = await db
       .update(familyMembers)
       .set({ isReferent: true })
       .where(and(eq(familyMembers.familyId, input.familyId), isNotNull(familyMembers.userId)))
       .returning({ id: familyMembers.id, familyId: familyMembers.familyId })
-    if (holder) await auditReferent(db, input.actor, holder, true)
+    if (!holder) {
+      throw createError({
+        statusCode: 409,
+        message: 'È l’unica persona di riferimento della famiglia: scrivici e indichiamo chi la sostituisce',
+      })
+    }
+    await auditReferent(db, input.actor, holder, true)
   }
+  await db.delete(familyMembers).where(eq(familyMembers.id, row.id))
+  await auditMemberRemoved(db, input.actor, row)
 }
 
 /**

@@ -449,6 +449,12 @@ describe('members', () => {
     expect(own.members).toMatchObject([{ id: referent.id, isReferent: true }])
     const byFamily = (await auditRows('member.referent')).filter(row => row.actorUserId === user.id)
     expect(byFamily).toMatchObject([{ entityId: referent.id, data: { familyId: family.id, isReferent: true } }])
+
+    // Without a card of the account holder to take it, the only referent stays.
+    const other = await familyWithReferent()
+    await expect(
+      removeFamilyMember(db, { familyId: other.family.id, memberId: other.referent.id, actor: other.actor }),
+    ).rejects.toMatchObject({ statusCode: 409 })
   })
 })
 
