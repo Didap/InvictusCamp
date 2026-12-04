@@ -127,6 +127,22 @@ describe('Risposta della scheda', () => {
     expect(await listed('staff', 'shirtSize', 'is:M')).toEqual([both])
   })
 
+  it('reads the answers as stored, as the person’s page shows them', async () => {
+    await addQuestions('staff', PLACE)
+    const kitchen = await person('staff', { formAnswers: { place: 'kitchen' } })
+    await editSheet('staff', ([collaboration]) => {
+      const place = collaboration!.questions.find(question => question.id === PLACE.id)!
+      place.options = [
+        ...place.options!.filter(option => option.id !== 'kitchen'),
+        { id: 'garden', label: 'In giardino' },
+      ]
+    })
+    // The option taken out is no longer one to choose, but who chose it has answered.
+    await expect(listed('staff', 'place', 'is:kitchen')).rejects.toMatchObject({ statusCode: 400 })
+    expect(await listed('staff', 'place', 'answered')).toEqual([kitchen])
+    expect(await listed('staff', 'place', 'is:garden')).toEqual([])
+  })
+
   it('keeps staff and v-team apart, each with the questions of its own form', async () => {
     await addQuestions('staff', HACCP)
     const staff = await person('staff', { formAnswers: { haccp: true } })

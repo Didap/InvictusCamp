@@ -252,7 +252,9 @@ export async function withdrawHealth(db: DbOrTx, input: { userId: string; actor:
 
 /**
  * The people of a team whose sheet answers as the filter of the lists asks: a question of the team's form outside the
- * health data, or 400, read as the form's conditions read it. The health columns are never read here.
+ * health data, or 400, with the rule of the form's conditions. It reads the answers as stored, as the person's page
+ * shows them: one to an option taken out since, or to a question a condition hides now, is still an answer. The health
+ * columns are never read here.
  */
 export async function peopleAnswering(db: DbOrTx, team: StaffTeam, filter: SheetAnswerFilter): Promise<Set<string>> {
   const form = await getForm(db, team)

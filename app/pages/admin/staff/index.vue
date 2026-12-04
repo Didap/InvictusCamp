@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '@nuxt/ui'
+import type { ButtonProps, TableColumn } from '@nuxt/ui'
 import type { SessionListItem } from '#shared/types/sessions'
 import { STAFF_AGE_FILTERS, sheetAnswerChoices, sheetFilterQuestions } from '#shared/schemas/staff'
 import type { FormDto } from '#shared/types/forms'
@@ -25,8 +25,12 @@ const queryValue = (key: string) => {
   const value = route.query[key]
   return typeof value === 'string' && value ? value : undefined
 }
-/** Every change of one move in a single replace: two in a row would both start from the same query. */
-const setQuery = (patch: Record<string, string | undefined>) => router.replace({ query: { ...route.query, ...patch } })
+/**
+ * Every change of one move in a single replace (two in a row would both start from the same query), with the tab shown:
+ * the counts a filter changes do not move it to another.
+ */
+const setQuery = (patch: Record<string, string | undefined>) =>
+  router.replace({ query: { tab: tab.value, ...route.query, ...patch } })
 const filterModel = (key: string) =>
   computed({
     get: () => queryValue(key) ?? 'all',
@@ -48,12 +52,13 @@ const question = computed({
   },
 })
 const answer = filterModel('answer')
-const [{ data, refresh }, { data: sessions }, { data: sheetForm }] = await Promise.all([
+const bySheet = computed(() => question.value !== 'all' && answer.value !== 'all')
+const [{ data, error, refresh }, { data: sessions }, { data: sheetForm }] = await Promise.all([
   useApiFetch<StaffListItem[]>('/api/admin/staff', {
     query: computed(() => ({
       team: team.value,
       sessionId: sessionId.value ?? undefined,
-      ...(question.value !== 'all' && { question: question.value, answer: answer.value }),
+      ...(bySheet.value && { question: question.value, answer: answer.value }),
     })),
   }),
   useApiFetch<SessionListItem[]>('/api/admin/sessions', { query: { status: 'draft,inviting,confirmed' } }),
@@ -96,7 +101,20 @@ const tabItems = computed(() => [
 ])
 
 const q = ref(queryValue('q') ?? '')
-watchDebounced(q, value => setQuery({ q: value.trim() || undefined }), { debounce: 300 })
+watchDebounced(
+  q,
+  value => {
+    if (value.trim() !== (queryValue('q') ?? '')) setQuery({ q: value.trim() || undefined })
+  },
+  { debounce: 300 },
+)
+// The same page opened without a search (the menu) clears the box too.
+watch(
+  () => queryValue('q'),
+  value => {
+    if (!value) q.value = ''
+  },
+)
 const role = filterModel('role')
 const age = filterModel('age')
 const ageItems = [
@@ -113,23 +131,31 @@ const answerItems = computed(() => {
   const chosen = sheetQuestions.value.find(item => item.id === question.value)
   return chosen ? sheetAnswerChoices(chosen) : []
 })
-// A question the form no longer asks, or an answer it no longer has (an old link): the list without that filter.
+// What an old link names and the menus no longer have (a session closed since, a question taken out of the form, an
+// answer it no longer has): the list without those filters, in one replace.
 watchEffect(() => {
-  if (sheetForm.value && question.value !== 'all' && !answerItems.value.some(item => item.value === answer.value)) {
-    setQuery({ question: undefined, answer: undefined })
+  const stale: Record<string, undefined> = {}
+  if (sessions.value && sessionId.value && !sessions.value.some(session => session.id === sessionId.value)) {
+    stale.availability = undefined
   }
+  if (sheetForm.value && question.value !== 'all' && !answerItems.value.some(item => item.value === answer.value)) {
+    Object.assign(stale, { question: undefined, answer: undefined })
+  }
+  if (Object.keys(stale).length) setQuery(stale)
 })
 /** The menus as wide as their longest choice, within the screen. */
 const SELECT_UI = { content: 'min-w-fit max-w-[90vw]' }
 
 const filtered = computed(
-  () =>
-    Boolean(q.value.trim()) ||
-    role.value !== 'all' ||
-    age.value !== 'all' ||
-    byAvailability.value ||
-    question.value !== 'all',
+  () => Boolean(q.value.trim()) || role.value !== 'all' || age.value !== 'all' || byAvailability.value || bySheet.value,
 )
+/** A list that does not load: again, or without the filters (an old link can name what is no longer there). */
+const errorActions = computed<ButtonProps[]>(() => [
+  { label: 'Riprova', color: 'error', variant: 'outline', onClick: () => refresh() },
+  ...(filtered.value
+    ? [{ label: 'Azzera i filtri', color: 'neutral', variant: 'ghost', onClick: resetFilters } as const]
+    : []),
+])
 function resetFilters() {
   q.value = ''
   setQuery({
@@ -337,12 +363,21 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
           @click="approveSelected"
         />
       </div>
-      <p class="text-sm text-muted" aria-live="polite">
+      <p v-if="!error" class="text-sm text-muted" aria-live="polite">
         {{ plural(rows.length, 'persona', 'persone') }}{{ filtered ? ' con questi filtri' : '' }}
       </p>
 
+      <UAlert
+        v-if="error"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        title="Non riesco a caricare l’elenco"
+        :description="apiErrorMessage(error)"
+        :actions="errorActions"
+      />
       <UEmpty
-        v-if="!rows.length && filtered"
+        v-else-if="!rows.length && filtered"
         icon="i-lucide-search-x"
         title="Nessuna persona corrisponde alla ricerca"
         description="Cambia le parole cercate o i filtri."

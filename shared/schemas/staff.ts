@@ -245,7 +245,8 @@ export const staffListQuerySchema = z
   .transform(({ question, answer, ...query }, ctx) => {
     if (!question && !answer) return query
     if (question && answer && query.team) return { ...query, team: query.team, sheet: { question, answer } }
-    ctx.addIssue({ code: 'custom', message: 'Scegli la domanda della scheda e la risposta' })
+    const message = question && answer ? 'Scegli lo staff o il v-team' : 'Scegli la domanda della scheda e la risposta'
+    ctx.addIssue({ code: 'custom', message })
     return z.NEVER
   })
 
