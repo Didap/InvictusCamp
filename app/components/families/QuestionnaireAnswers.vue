@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AnswerFiles, FormAnswers, FormContent, FormQuestion } from '#shared/types/forms'
-import { displayAnswer, hasOptions, isAnswered, takesAnswer } from '#shared/utils/forms'
+import { answerFile, displayAnswer, hasOptions, isAnswered, takesAnswer } from '#shared/utils/forms'
 
 // The answers to a form, section by section as the form is now (admin record). Asked and unanswered: "Non
 // indicato"; not asked (`hidden`, its conditions say no): left out. A file reads as its link (`files`, those of the
@@ -19,19 +19,14 @@ const props = withDefaults(
 
 /** A text someone wrote reads as they wrote it: only the options are the form's words. */
 function answer(question: FormQuestion): string | null {
-  const value = displayAnswer(question, props.answers[question.id])
+  const value = displayAnswer(question, props.answers[question.id], props.files)
   return value && hasOptions(question.type) ? props.text(value) : value
-}
-/** The file of the answer to a file question; one deleted since reads as uploaded. */
-function fileOf(question: FormQuestion) {
-  const value = props.answers[question.id]
-  return question.type === 'file' && typeof value === 'string' ? props.files[value] : undefined
 }
 const items = (questions: FormQuestion[]) =>
   questions.map(question => ({
     label: question.short ?? props.text(question.label),
     value: answer(question),
-    file: fileOf(question),
+    file: answerFile(question, props.answers[question.id], props.files),
   }))
 const answered = (question: FormQuestion) => isAnswered(props.answers[question.id])
 

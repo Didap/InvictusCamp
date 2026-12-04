@@ -11,7 +11,6 @@ import {
   eq,
   gte,
   inArray,
-  isNotNull,
   isNull,
   ne,
   not,
@@ -20,7 +19,6 @@ import {
   type SQL,
 } from 'drizzle-orm'
 import {
-  HEALTH_DOCUMENT_CATEGORIES,
   hasHealthData,
   healthChangedFields,
   isHealthDocument,
@@ -42,13 +40,11 @@ import {
   type PersonalDocumentInput,
 } from '../../shared/schemas/families'
 import { familyContext, memberContext } from '../../shared/content/forms'
-import { joinMemberAnswers, splitMemberAnswers } from '../../shared/content/member-form'
-import type { FileDto } from '../../shared/types/api'
+import { cardName, joinMemberAnswers, splitMemberAnswers, withName } from '../../shared/content/member-form'
 import {
   MEMBER_FORMS,
   byMemberForm,
   type FormAnswers,
-  type FormContent,
   type FormContext,
   type FormDto,
   type FormQuestion,
@@ -106,16 +102,10 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { FEEDBACK_REMINDER_DAYS, ownResponse, questionnaireOpen } from './feedback'
-import {
-  answerFiles,
-  answeredQuestion,
-  checkFileAnswers,
-  fileQuestion,
-  linkFileAnswers,
-  lockDocument,
-} from './form-files'
+import { answerFiles, checkFileAnswers, fileQuestion, linkFileAnswers, removeOwnDocument } from './form-files'
+import { healthDocument } from './health-documents'
 import { checkedAnswers, formView, getForm, getForms, getMemberForms, requireRevision } from './questionnaires'
-import { deleteFileRecord, toFileDto } from './storage'
+import { toFileDto } from './storage'
 import { createError } from './errors'
 
 type FamilyRow = typeof families.$inferSelect
@@ -517,7 +507,7 @@ function checkedHealth(form: FormDto, member: MemberInput, before: MemberHealth)
     answers: joinMemberAnswers(member.health ?? {}),
     stored: joinMemberAnswers(before),
     context: memberContext(member),
-    text: value => value.replaceAll('{nome}', member.firstName),
+    text: value => withName(value, member.firstName),
   })
   const { disability, ...columns } = splitMemberAnswers(answers)
   return { hasDisability, disability: hasDisability ? disability : null, ...columns }
@@ -554,7 +544,7 @@ function checkCardFiles(
     memberId: input.memberId,
     answers: input.health.answers,
     questions: formQuestions(input.form.content.sections),
-    text: value => value.replaceAll('{nome}', input.member.firstName),
+    text: value => withName(value, input.member.firstName),
   })
 }
 
@@ -577,20 +567,10 @@ export async function requireFamilyMember(db: DbOrTx, familyId: string, memberId
   return row
 }
 
-/**
- * The certificates and diagnoses the family uploaded, and the files answering the questions of the cards: health data,
- * like the members' details.
- */
+/** The health documents the family uploaded (health-documents.ts): health data, like the members' details. */
 function healthDocumentsOf(userId: string): SQL | undefined {
-  return and(
-    eq(personalDocuments.userId, userId),
-    or(inArray(personalDocuments.category, HEALTH_DOCUMENT_CATEGORIES), isNotNull(personalDocuments.formQuestion)),
-  )
+  return and(eq(personalDocuments.userId, userId), healthDocument)
 }
-
-/** Every question of the cards, also those taken out: those whose answers may hold a file. */
-const cardQuestionsOf = (forms: Record<string, Pick<FormContent, 'sections' | 'retired'>>): FormQuestion[] =>
-  Object.values(forms).flatMap(form => [...formQuestions(form.sections), ...form.retired])
 
 /** The family's own members; health details only while the consent is given. */
 export async function ownFamilyMembers(db: DbOrTx, familyId: string): Promise<FamilyMembersResponse> {
@@ -606,13 +586,11 @@ export async function ownFamilyMembers(db: DbOrTx, familyId: string): Promise<Fa
       .where(and(eq(personalDocuments.userId, family.userId), eq(personalDocuments.category, 'id_document'))),
   ])
   const withId = new Set(ids.map(row => row.memberId))
-  const contents = byMemberForm(key => forms[key].content)
   const files = consent
     ? await answerFiles(
         db,
         family.userId,
         rows.map(row => row.formAnswers),
-        cardQuestionsOf(contents),
       )
     : {}
   return {
@@ -1010,35 +988,25 @@ export async function addPersonalDocument(
  * Deletes a personal document of the account with its file record, and returns the storage key of the file, whose bytes
  * go after the commit. 404 otherwise; 409 while it is the answer of a question of a card, where it changes (form-files.ts).
  */
-export async function removePersonalDocument(
-  db: DbOrTx,
-  input: { userId: string; documentId: string },
-): Promise<string[]> {
-  const document = await lockDocument(db, input.userId, input.documentId)
-  if (!document) throw notFound('Documento non trovato')
-  const [member] =
-    document.formQuestion && document.memberId
+export function removePersonalDocument(db: DbOrTx, input: { userId: string; documentId: string }): Promise<string[]> {
+  return removeOwnDocument(db, input, async document => {
+    const [member] = document.memberId
       ? await db.select().from(familyMembers).where(eq(familyMembers.id, document.memberId))
       : []
-  if (member) {
-    const form = await getForm(db, compositionGroupOf(member))
-    const question = answeredQuestion(document, member.formAnswers, formQuestions(form.content.sections))
-    if (question) {
-      const name = member.firstName ?? 'questa persona'
-      throw createError({
-        statusCode: 409,
-        message: `È il file della domanda «${question.label.replaceAll('{nome}', name)}» nella scheda di ${name}: per cambiarlo o toglierlo apri la scheda dalla pagina Componenti.`,
-      })
+    if (!member) return null
+    const name = cardName(member.firstName)
+    return {
+      answers: member.formAnswers,
+      form: await getForm(db, compositionGroupOf(member)),
+      refusal: label =>
+        `È il file della domanda «${withName(label, name)}» nella scheda di ${name}: per cambiarlo o toglierlo apri la scheda dalla pagina Componenti.`,
     }
-  }
-  // The row goes with its file (personal_documents.file_id cascades).
-  return deleteFileRecord(db, document.fileId)
+  })
 }
 
 /**
- * What a file chosen for a question of a card becomes, checked before the file is stored and again when it is
- * recorded: a file question of the form of the card, the consent given (the cards are health data), the card the
- * family's own when it is already there. Its title is the question, with the first name for {nome}. The form is the
+ * What a file chosen for a question of a card becomes, checked before the file is stored: a file question of the form
+ * of the card, the consent given (the cards are health data), the card the family's own when it is already there. Its title is the question, with the first name for {nome}. The form is the
  * one the family is filling in, which a card can change before it is saved: the save checks the answers against the
  * form of the card (checkFileAnswers).
  */
@@ -1049,10 +1017,13 @@ export async function memberFileQuestion(
 ): Promise<{ question: FormQuestion; title: string; memberId: string | null }> {
   const family = await requireFamilyRow(db, familyId)
   if (!family.healthDataConsentAt) throw consentRequired()
-  const member = input.memberId ? await requireFamilyMember(db, family.id, input.memberId) : null
-  const question = fileQuestion(await getForm(db, input.form), input.question)
-  const name = input.name || member?.firstName || 'questa persona'
-  return { question, title: question.label.replaceAll('{nome}', name), memberId: member?.id ?? null }
+  const [member, form] = await Promise.all([
+    input.memberId ? requireFamilyMember(db, family.id, input.memberId) : null,
+    getForm(db, input.form),
+  ])
+  const question = fileQuestion(form, input.question)
+  const title = withName(question.label, input.name || member?.firstName)
+  return { question, title, memberId: member?.id ?? null }
 }
 
 // ─── Family home ───────────────────────────────────────────────────────────────────────────────────
@@ -1475,7 +1446,6 @@ export async function adminFamilyHealth(db: DbOrTx, familyId: string): Promise<A
       db,
       family.userId,
       rows.map(row => row.formAnswers),
-      cardQuestionsOf(forms),
     ),
     members: rows.map(row => ({
       id: row.id,

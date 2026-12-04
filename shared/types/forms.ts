@@ -32,11 +32,6 @@ export const FORM_KEYS = [...FAMILY_FORMS, 'staff', 'volunteer'] as const
 export type FormKey = (typeof FORM_KEYS)[number]
 /** Whether a form is the card of a member. */
 export const isMemberForm = (key: FormKey): key is MemberFormKey => (MEMBER_FORMS as readonly FormKey[]).includes(key)
-/**
- * Whether a form can ask for a file: those about one person, the cards of the members and the sheets of the teams (not
- * the family data nor the questionnaire, nor the section of health data of a sheet).
- */
-export const takesFiles = (key: FormKey): boolean => isMemberForm(key) || !isFamilyForm(key)
 
 /** How a fixed field the administration chooses about is asked. */
 export const FIELD_MODES = ['required', 'optional', 'off'] as const

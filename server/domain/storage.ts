@@ -102,8 +102,7 @@ export async function deleteFileRecord(db: DbOrTx, fileId: string): Promise<stri
 
 /** Removes the record and the bytes. */
 export async function deleteStoredFile(db: DbOrTx, uploadsDir: string, fileId: string): Promise<void> {
-  const [row] = await db.delete(files).where(eq(files.id, fileId)).returning({ storageKey: files.storageKey })
-  if (row) await removeStoredBytes(uploadsDir, [row.storageKey])
+  await removeStoredBytes(uploadsDir, await deleteFileRecord(db, fileId))
 }
 
 /** Removes the bytes of files whose records are gone (after the transaction that deleted them). */

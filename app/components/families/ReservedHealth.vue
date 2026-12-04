@@ -12,8 +12,7 @@ const api = useApi()
 async function load() {
   const url: string = `/api/admin/families/${props.familyId}/health`
   const health = await api<AdminFamilyHealth>(url)
-  const { members, forms, files } = health
-  return { members, withHealth: members.filter(hasHealthData), forms, files }
+  return { ...health, withHealth: health.members.filter(hasHealthData) }
 }
 </script>
 

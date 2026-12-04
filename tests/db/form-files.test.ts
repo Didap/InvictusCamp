@@ -16,13 +16,13 @@ import {
   setHealthConsent,
   updateFamilyMember,
 } from '../../server/domain/families'
-import { addFileAnswer, fileQuestion } from '../../server/domain/form-files'
+import { fileQuestion, storeFileAnswer } from '../../server/domain/form-files'
 import { healthDocumentOfFile } from '../../server/domain/health-documents'
 import { getForm, saveForm } from '../../server/domain/questionnaires'
-import { removeStaffDocument, savedSheet } from '../../server/domain/staff'
+import { removeStaffDocument, savedSheet, staffDocuments } from '../../server/domain/staff'
 import { saveStaffSheet, sheetVersion } from '../../server/domain/staff-form'
 import { staffSheetPdf } from '../../server/domain/staff-sheet-pdf'
-import { staffSheetDetail, staffSheetDocument } from '../../server/domain/staff-sheets'
+import { staffSheetDocument } from '../../server/domain/staff-sheets'
 import type { MemberInput } from '../../shared/schemas/families'
 import { formSaveSchema } from '../../shared/schemas/questionnaires'
 import { sheetModes, staffSheetFormSchema } from '../../shared/schemas/staff'
@@ -57,22 +57,15 @@ async function withUpload(key: FormKey) {
   return saveForm(db, { values, actor: { userId: admin.id, ip: null } })
 }
 
-/** As the upload endpoints: the file stored for the person, then recorded as the document of the question. */
+/** As the upload endpoints: the question of the form, then the file stored as the document answering it. */
 async function upload(input: { key: FormKey; userId: string; memberId?: string | null; title?: string }) {
   const question = fileQuestion(await getForm(db, input.key), UPLOAD.id)
-  const file = await makeFile(db, {
-    originalName: 'haccp.pdf',
-    purpose: 'personal_document',
-    ownerUserId: input.userId,
-    uploadedBy: input.userId,
-  })
-  return addFileAnswer(db, {
+  return storeFileAnswer(db, uploadsDir, {
     userId: input.userId,
     memberId: input.memberId,
     question,
     title: input.title ?? question.label,
-    file,
-    uploadedBy: input.userId,
+    upload: { data: Buffer.from('%PDF-1.4\n%%EOF\n'), filename: 'haccp.pdf', mimeType: 'application/pdf' },
   })
 }
 
@@ -141,9 +134,10 @@ describe('a file question in the sheet of the staff', () => {
     expect(saved.formAnswers).toMatchObject({ haccp: true, haccpFile: uploaded.id })
 
     expect((await savedSheet(db, saved)).files).toEqual({ [uploaded.id]: uploaded.file })
-    const account = { firstName: 'Prova', lastName: 'Utente', email: user.email, phone: null }
-    const detail = await staffSheetDetail(db, { profile: saved, account, accountStatus: 'active' })
-    expect(detail.files).toEqual({ [uploaded.id]: uploaded.file })
+    // The administration finds it among the documents of the person, where its page reads it.
+    expect(await staffDocuments(db, user.id)).toContainEqual(
+      expect.objectContaining({ id: uploaded.id, category: 'certification', file: uploaded.file }),
+    )
 
     await staffSheetDocument(db, {
       userId: user.id,

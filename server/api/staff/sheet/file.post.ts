@@ -1,6 +1,6 @@
 import { formFileSchema } from '#shared/schemas/questionnaires'
 import { STAFF_DOCUMENT_TYPES } from '#shared/schemas/staff'
-import { addFileAnswer, fileQuestion } from '../../../domain/form-files'
+import { fileQuestion, storeFileAnswer } from '../../../domain/form-files'
 import { getForm } from '../../../domain/questionnaires'
 
 /**
@@ -15,18 +15,7 @@ export default defineEventHandler(async event => {
   const db = useDb()
   // Checked before the file is written, so a refused upload leaves nothing behind.
   const question = fileQuestion(await getForm(db, profile.team), input.question)
-  return db.transaction(async tx => {
-    const file = await saveFile(
-      {
-        data: upload.data,
-        originalName: upload.filename,
-        mimeType: upload.mimeType,
-        purpose: 'personal_document',
-        ownerUserId: user.id,
-        uploadedBy: user.id,
-      },
-      tx,
-    )
-    return addFileAnswer(tx, { userId: user.id, question, title: question.label, file, uploadedBy: user.id })
-  })
+  return db.transaction(tx =>
+    storeFileAnswer(tx, uploadsDir(), { userId: user.id, question, title: question.label, upload }),
+  )
 })

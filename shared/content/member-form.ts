@@ -196,6 +196,11 @@ export const MEMBER_FORM_SECTIONS: Readonly<Record<MemberFormKey, FormSection[]>
   youngWithoutCondition: [INFO_SECTION],
 }
 
+/** Who a card is about, in its texts: the first name, «questa persona» while there is none. */
+export const cardName = (name?: string | null): string => name?.trim() || 'questa persona'
+/** A text of a card with who it is about in place of {nome}. */
+export const withName = (text: string, name?: string | null): string => text.replaceAll('{nome}', cardName(name))
+
 /** The health answers of a card where they are stored: two columns the app reads, one for the rest. */
 export interface MemberAnswerColumns {
   disability: DisabilityInfo | null

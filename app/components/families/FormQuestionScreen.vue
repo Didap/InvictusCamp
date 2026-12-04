@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, FormError, FormErrorEvent } from '@nuxt/ui'
 import { FORMS, lockOf } from '#shared/content/forms'
-import { formQuestionSchema, MAX_QUESTION_OPTIONS, OPTION_MAX, SCALE_MAX } from '#shared/schemas/questionnaires'
 import {
-  isFamilyForm,
-  takesFiles,
-  type FormCondition,
-  type FormKey,
-  type FormOption,
-  type FormQuestion,
-} from '#shared/types/forms'
+  fileQuestionProblem,
+  formQuestionSchema,
+  MAX_QUESTION_OPTIONS,
+  OPTION_MAX,
+  SCALE_MAX,
+} from '#shared/schemas/questionnaires'
+import { isFamilyForm, type FormCondition, type FormKey, type FormOption, type FormQuestion } from '#shared/types/forms'
 import {
   FORM_FILE_CATEGORIES,
   FORM_QUESTION_TYPES,
@@ -138,7 +137,7 @@ const several = computed(() => type.value === 'multiselect')
  */
 const kinds = computed(() =>
   (lock.value?.types ?? FORM_QUESTION_TYPES).filter(
-    kind => kind !== 'file' || (takesFiles(props.formKey) && !props.reserved),
+    kind => kind !== 'file' || !fileQuestionProblem(props.formKey, props.reserved),
   ),
 )
 const typeItems = computed(() =>

@@ -271,8 +271,6 @@ export interface StaffSheetSaved {
 export interface StaffSheetDetail {
   sheet: StaffSheet
   answers: FormAnswers
-  /** The files of the answers to file questions, those taken out of the form too. */
-  files: AnswerFiles
   form: Pick<FormContent, 'sections' | 'retired' | 'texts' | 'fields'>
   /** The questions not asked: their conditions say no. */
   hidden: string[]

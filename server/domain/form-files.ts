@@ -5,15 +5,16 @@
 // and of that question, and while it is the answer of a question in the form it is changed there, not deleted from
 // Documenti. A document uploaded and never saved stays among the documents. On the cards of the members it is health
 // data like the rest of the card (health-documents.ts). Explicit imports only, so the database tests can load it.
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { FORMS } from '../../shared/content/forms'
 import type { FileDto } from '../../shared/types/api'
 import type { AnswerFiles, FormAnswers, FormDto, FormQuestion } from '../../shared/types/forms'
-import { fileCategoryOf, fitAnswer } from '../../shared/utils/forms'
+import type { UploadMimeType } from '../../shared/utils/constants'
+import { fileCategoryOf, fitAnswer, formQuestions, isDocumentId } from '../../shared/utils/forms'
 import { files, personalDocuments } from '../db/schema'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
-import { toFileDto, type FileRow } from './storage'
+import { deleteFileRecord, storeFile, toFileDto } from './storage'
 
 /** As long as the title of a document can be (personalDocumentSchema). */
 const TITLE_MAX = 150
@@ -29,39 +30,49 @@ export function fileQuestion(form: FormDto, id: string): FormQuestion {
 }
 
 /** The title of the document a file becomes: the question, as the person reads it. */
-export function fileTitle(label: string): string {
+function fileTitle(label: string): string {
   const title = label.replace(/\s+/g, ' ').trim()
   return title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX - 1).trimEnd()}…` : title
 }
 
 /**
- * Records a file stored for the person as the document answering `question`: on the card of `memberId`, when the card
- * is already there. Returns the id of the document, the answer, with its file.
+ * Stores a file uploaded by the person and records it as the document answering `question` (`title`: its words as the
+ * person reads them), on the card of `memberId` when the card is already there. Returns the id of the document, the
+ * answer, with its file.
  */
-export async function addFileAnswer(
+export async function storeFileAnswer(
   db: DbOrTx,
+  uploadsDir: string,
   input: {
     userId: string
     memberId?: string | null
     question: FormQuestion
     title: string
-    file: FileRow
-    uploadedBy: string
+    upload: { data: Buffer; filename: string; mimeType: UploadMimeType }
   },
 ): Promise<{ id: string; file: FileDto }> {
+  const { userId, question, upload } = input
+  const file = await storeFile(db, uploadsDir, {
+    data: upload.data,
+    originalName: upload.filename,
+    mimeType: upload.mimeType,
+    purpose: 'personal_document',
+    ownerUserId: userId,
+    uploadedBy: userId,
+  })
   const [document] = await db
     .insert(personalDocuments)
     .values({
-      userId: input.userId,
+      userId,
       familyMemberId: input.memberId ?? null,
-      category: fileCategoryOf(input.question),
+      category: fileCategoryOf(question),
       title: fileTitle(input.title),
-      fileId: input.file.id,
-      formQuestion: input.question.id,
-      uploadedBy: input.uploadedBy,
+      fileId: file.id,
+      formQuestion: question.id,
+      uploadedBy: userId,
     })
     .returning({ id: personalDocuments.id })
-  return { id: document!.id, file: toFileDto(input.file) }
+  return { id: document!.id, file: toFileDto(file) }
 }
 
 /** The answers to the file questions among `questions`, by question id: document ids. */
@@ -75,30 +86,32 @@ function fileAnswers(answers: FormAnswers, questions: readonly FormQuestion[]): 
 }
 
 /**
- * The files the answers of one person point to (`questions`: those of the forms, taken out ones too), among the
- * documents of `userId`: none of anyone else's.
+ * The files the answers of one person point to: the documents of `userId` uploaded for a question that the answers
+ * answer with them, also questions taken out of the form since. None of anyone else's.
  */
-export async function answerFiles(
-  db: DbOrTx,
-  userId: string,
-  answers: readonly FormAnswers[],
-  questions: readonly FormQuestion[],
-): Promise<AnswerFiles> {
-  const ids = [...new Set(answers.flatMap(given => [...fileAnswers(given, questions).values()]))]
+export async function answerFiles(db: DbOrTx, userId: string, answers: readonly FormAnswers[]): Promise<AnswerFiles> {
+  const ids = [...new Set(answers.flatMap(given => Object.values(given).filter(isDocumentId)))]
   if (!ids.length) return {}
   const rows = await db
-    .select({ id: personalDocuments.id, file: files })
+    .select({ id: personalDocuments.id, question: personalDocuments.formQuestion, file: files })
     .from(personalDocuments)
     .innerJoin(files, eq(files.id, personalDocuments.fileId))
-    .where(and(eq(personalDocuments.userId, userId), inArray(personalDocuments.id, ids)))
-  return Object.fromEntries(rows.map(row => [row.id, toFileDto(row.file)]))
+    .where(
+      and(
+        eq(personalDocuments.userId, userId),
+        inArray(personalDocuments.id, ids),
+        isNotNull(personalDocuments.formQuestion),
+      ),
+    )
+  const answered = rows.filter(row => answers.some(given => given[row.question!] === row.id))
+  return Object.fromEntries(answered.map(row => [row.id, toFileDto(row.file)]))
 }
 
 /**
  * 400 unless every answer to a file question is a document of `userId` uploaded for that question; on the card of a
  * member, for that card, or for none when the card is being added (`memberId` null). The documents stay locked until
- * the commit: a delete at once waits, then finds them the answers (lockDocument). Returns those of no card yet, for the
- * card being added to take (linkFileAnswers). `text` fills in the words of the questions ({nome}).
+ * the commit: a delete at once waits, then finds them the answers (removeOwnDocument). Returns those of no card yet,
+ * for the card being added to take (linkFileAnswers). `text` fills in the words of the questions ({nome}).
  */
 export async function checkFileAnswers(
   db: DbOrTx,
@@ -142,11 +155,27 @@ export async function linkFileAnswers(db: DbOrTx, memberId: string, documentIds:
     .where(and(inArray(personalDocuments.id, [...documentIds]), isNull(personalDocuments.familyMemberId)))
 }
 
+/** A personal document to delete, as removeOwnDocument reads it. */
+export interface RemovedDocument {
+  id: string
+  fileId: string
+  formQuestion: string | null
+  memberId: string | null
+}
+
 /**
- * A personal document of `userId` to delete, locked until the commit (undefined for anyone else's): a save at once that
- * answers with it waits, then finds it gone (checkFileAnswers locks what it reads).
+ * Deletes a personal document of `userId` with its file record, and returns the storage key of the file, whose bytes go
+ * after the commit; 404 for anyone else's. The document is locked first: a save at once that answers with it waits,
+ * then finds it gone (checkFileAnswers). While it is the answer of a question of the form of its owner (`ownerOf` reads
+ * the answers and the form after the lock, and says where it changes) it stays: 409.
  */
-export async function lockDocument(db: DbOrTx, userId: string, documentId: string) {
+export async function removeOwnDocument(
+  db: DbOrTx,
+  input: { userId: string; documentId: string },
+  ownerOf: (
+    document: RemovedDocument,
+  ) => Promise<{ answers: FormAnswers; form: FormDto; refusal: (label: string) => string } | null>,
+): Promise<string[]> {
   const [document] = await db
     .select({
       id: personalDocuments.id,
@@ -155,23 +184,16 @@ export async function lockDocument(db: DbOrTx, userId: string, documentId: strin
       memberId: personalDocuments.familyMemberId,
     })
     .from(personalDocuments)
-    .where(and(eq(personalDocuments.id, documentId), eq(personalDocuments.userId, userId)))
+    .where(and(eq(personalDocuments.id, input.documentId), eq(personalDocuments.userId, input.userId)))
     .for('update')
-  return document
-}
-
-/**
- * The question of the form whose answer this document is, if any: it is changed or taken out there, not deleted from
- * the documents (the answer would be left without its file). Read after lockDocument.
- */
-export function answeredQuestion(
-  document: { id: string; formQuestion: string | null },
-  answers: FormAnswers,
-  questions: readonly FormQuestion[],
-): FormQuestion | undefined {
-  if (!document.formQuestion) return undefined
-  return questions.find(
-    question =>
-      question.id === document.formQuestion && question.type === 'file' && answers[question.id] === document.id,
-  )
+  if (!document) throw new DomainError(404, 'Documento non trovato')
+  const owner = document.formQuestion ? await ownerOf(document) : null
+  if (owner) {
+    const question = formQuestions(owner.form.content.sections).find(
+      item => item.id === document.formQuestion && item.type === 'file' && owner.answers[item.id] === document.id,
+    )
+    if (question) throw new DomainError(409, owner.refusal(question.label))
+  }
+  // The row goes with its file (personal_documents.file_id cascades).
+  return deleteFileRecord(db, document.fileId)
 }

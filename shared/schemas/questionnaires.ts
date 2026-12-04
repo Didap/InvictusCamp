@@ -6,7 +6,8 @@ import { FORMS, formSources } from '../content/forms'
 import {
   FIELD_MODES,
   FORM_KEYS,
-  takesFiles,
+  isFamilyForm,
+  isMemberForm,
   type FormCondition,
   type FormKey,
   type FormOption,
@@ -210,16 +211,19 @@ const textSchema = z
   .transform(({ label, help }) => (help ? { label, help } : { label }))
 
 /**
- * Why a file cannot be asked in this section of this form, or null: only about one person, never among the health data
- * (behind the consent, never in the PDF of the sheet).
+ * Why a file cannot be asked in this form, or in its section of health data (`reserved`), or null: only about one
+ * person, the cards of the members and the sheets of the teams, never among the health data of a sheet (behind the
+ * consent, never in its PDF).
  */
-export function fileQuestionProblem(key: FormKey, sectionId: string): string | null {
-  if (!takesFiles(key)) return 'si può chiedere solo nelle schede dei componenti, dello staff e del v-team'
-  return sectionId === FORMS[key].reserved ? 'non si può chiedere nella sezione dei dati sulla salute' : null
+export function fileQuestionProblem(key: FormKey, reserved: boolean): string | null {
+  if (isFamilyForm(key) && !isMemberForm(key)) {
+    return 'si può chiedere solo nelle schede dei componenti, dello staff e del v-team'
+  }
+  return reserved ? 'non si può chiedere nella sezione dei dati sulla salute' : null
 }
 
 /** The text fields of a file chosen for a question (multipart, with the file): POST /api/staff/sheet/file. */
-export const formFileSchema = z.object({ question: z.string().min(1).max(60) })
+export const formFileSchema = z.object({ question: zFormId })
 
 /** PUT /api/admin/forms/:key: the whole form, with the revision it was loaded at. */
 export const formSaveSchema = z
@@ -253,7 +257,7 @@ export const formSaveSchema = z
         }
         questionIds.add(question.id)
         if (question.type === 'file') {
-          const problem = fileQuestionProblem(key, section.id)
+          const problem = fileQuestionProblem(key, section.id === FORMS[key].reserved)
           if (problem) ctx.addIssue({ code: 'custom', message: `«${question.label}» chiede un file: ${problem}` })
         }
       }

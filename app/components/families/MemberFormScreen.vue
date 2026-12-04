@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { RadioGroupItem } from '@nuxt/ui'
 import { formText, memberContext } from '#shared/content/forms'
-import { joinMemberAnswers, splitMemberAnswers } from '#shared/content/member-form'
+import { joinMemberAnswers, splitMemberAnswers, withName } from '#shared/content/member-form'
 import { COMPOSITION_GROUPS, compositionGroupOf, memberSchemaFor } from '#shared/schemas/families'
 import type { OwnFamilyMember } from '#shared/types/families'
 import {
@@ -108,18 +108,17 @@ function choose(key: MemberFormKey) {
   load(written)
 }
 /** The file questions: a file goes to the documents of the family, of this card (or of the one being added). */
-const known = reactive<AnswerFiles>({})
-const files = computed<FormFiles>(() => ({
+const files = reactive<FormFiles>({
   endpoint: '/api/family/members/file',
-  fields: { form: group.value, memberId: props.member?.id, name: state.firstName.trim() },
-  known,
-}))
+  fields: () => ({ form: group.value, memberId: props.member?.id, name: state.firstName }),
+  known: {},
+})
 watch(open, value => {
   if (!value) return
   Object.assign(state, initialState(props.member))
   written = joinMemberAnswers(props.member?.health ?? {})
   load(written)
-  Object.assign(known, props.files)
+  Object.assign(files.known, props.files)
 })
 
 const { options } = useEnums()
@@ -148,7 +147,7 @@ const relationshipLabel = computed(() => {
         .replaceAll('{nome}', 'il ragazzo o la ragazza con patologia o disabilità')
 })
 /** {nome} in the questions is who the card is about. */
-const personal = (value: string) => value.replaceAll('{nome}', state.firstName.trim() || 'questa persona')
+const personal = (value: string) => withName(value, state.firstName)
 const api = useApi()
 const saving = ref(false)
 

@@ -42,7 +42,7 @@ watch(chosen, async picked => {
   const form = new FormData()
   form.append('file', picked)
   form.append('question', props.question.id)
-  for (const [key, value] of Object.entries(props.files?.fields ?? {})) {
+  for (const [key, value] of Object.entries(props.files?.fields?.() ?? {})) {
     if (value !== null && value !== undefined) form.append(key, value)
   }
   uploading.value = true

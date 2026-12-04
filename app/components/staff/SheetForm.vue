@@ -4,6 +4,7 @@ import { HEALTH_SECTION, openSections } from '#shared/content/staff-form'
 import { residenceForm } from '#shared/schemas/common'
 import {
   HEALTH_CONSENT_NEEDED,
+  STAFF_DOCUMENT_TYPES,
   needsHealthConsent,
   sheetMissingText,
   sheetModes,
@@ -57,7 +58,7 @@ const sections = computed(() => openSections(visible.value))
 /** The file questions: PDF only, like the other documents of the staff; the files of the answers saved, and uploaded. */
 const files = reactive<FormFiles>({
   endpoint: '/api/staff/sheet/file',
-  accept: 'application/pdf',
+  accept: STAFF_DOCUMENT_TYPES.join(','),
   description: 'PDF, fino a 15 MB',
   known: { ...data.value.files },
 })

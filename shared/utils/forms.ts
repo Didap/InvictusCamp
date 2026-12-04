@@ -1,6 +1,8 @@
 // The rules of the forms the administration builds (shared/types/forms.ts): which questions show given the
 // answers, which answers are right, how they read. Pure functions, used by the pages and by the server.
+import type { FileDto } from '../types/api'
 import type {
+  AnswerFiles,
   FormAnswer,
   FormAnswers,
   FormCondition,
@@ -96,7 +98,7 @@ export function isAnswered(value: FormAnswer | undefined): boolean {
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 /** The answer to a file question: the id of the personal document the file became (server/domain/form-files.ts). */
 const DOCUMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const isDocumentId = (value: unknown): value is string => typeof value === 'string' && DOCUMENT_ID.test(value)
+export const isDocumentId = (value: unknown): value is string => typeof value === 'string' && DOCUMENT_ID.test(value)
 
 /** The stored answer as the question takes it now; undefined when it does not fit any more. */
 export function fitAnswer(question: FormQuestion, value: FormAnswer | undefined): FormAnswer | undefined {
@@ -604,16 +606,29 @@ export function retiredAnswers(answers: FormAnswers, retired: readonly FormQuest
 export const fileCategoryOf = (question: Pick<FormQuestion, 'document'>): FormFileCategory =>
   question.document ?? 'certification'
 
-/** What the answer to a file question reads, with the name of the file when it is known. */
-export const fileAnswerText = (name?: string | null): string => (name ? `File caricato: ${name}` : 'File caricato')
+/** The file of the answer to a file question, among those of the answers (server/domain/form-files.ts, answerFiles). */
+export function answerFile(
+  question: Pick<FormQuestion, 'type'>,
+  value: FormAnswer | undefined,
+  files: AnswerFiles,
+): FileDto | undefined {
+  return question.type === 'file' && typeof value === 'string' ? files[value] : undefined
+}
 
 /**
- * An answer as it reads: labels of the options (also of those taken out), Sì/No, dates in Italian; a file only as
- * uploaded (its name is the document's: fileAnswerText).
+ * An answer as it reads: labels of the options (also of those taken out), Sì/No, dates in Italian; a file as uploaded,
+ * with its name when `files` has it.
  */
-export function displayAnswer(question: FormQuestion, value: FormAnswer | undefined): string | null {
+export function displayAnswer(
+  question: FormQuestion,
+  value: FormAnswer | undefined,
+  files: AnswerFiles = {},
+): string | null {
   if (value === undefined || value === null || !isAnswered(value)) return null
-  if (question.type === 'file') return fileAnswerText()
+  if (question.type === 'file') {
+    const name = answerFile(question, value, files)?.originalName
+    return name ? `File caricato: ${name}` : 'File caricato'
+  }
   if (typeof value === 'boolean') return value ? 'Sì' : 'No'
   if (typeof value === 'number') {
     return question.type === 'scale' ? `${value} su ${scaleOf(question).max}` : String(value)

@@ -8,7 +8,8 @@ import { OTHER, fitAnswers } from '#shared/utils/forms'
 export interface FormFiles {
   /** POST, multipart: `file`, `question` and the `fields`; it answers with the document, `{ id, file }`. */
   endpoint?: string
-  fields?: Record<string, string | null | undefined>
+  /** Read when a file is sent: what the page knows then. */
+  fields?: () => Record<string, string | null | undefined>
   /** What it takes, when not PDF, JPG and PNG: the staff's documents are PDF only. */
   accept?: string
   description?: string

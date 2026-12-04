@@ -5,13 +5,13 @@ import { describe, expect, it } from 'vitest'
 import { FORMS } from '../../shared/content/forms'
 import { HEALTH_SECTION } from '../../shared/content/staff-form'
 import { fileQuestionProblem, formQuestionSchema, formSaveSchema } from '../../shared/schemas/questionnaires'
-import { FORM_KEYS, takesFiles, type FormKey, type FormQuestion, type FormSection } from '../../shared/types/forms'
+import { FORM_KEYS, type FormKey, type FormQuestion, type FormSection } from '../../shared/types/forms'
 import {
   answerProblem,
   conditionMet,
   conditionText,
   displayAnswer,
-  fileAnswerText,
+  answerFile,
   fitAnswer,
   formProblems,
   formQuestions,
@@ -63,9 +63,12 @@ describe('a file question', () => {
   })
 
   it('reads as uploaded, with the name of the file where it is known', () => {
+    const file = { id: 'f', originalName: 'haccp.pdf', mimeType: 'application/pdf', sizeBytes: 9, createdAt: '' }
     expect(displayAnswer(upload, DOCUMENT)).toBe('File caricato')
+    expect(displayAnswer(upload, DOCUMENT, { [DOCUMENT]: file })).toBe('File caricato: haccp.pdf')
     expect(displayAnswer(upload, '')).toBeNull()
-    expect(fileAnswerText('haccp.pdf')).toBe('File caricato: haccp.pdf')
+    expect(answerFile(upload, DOCUMENT, { [DOCUMENT]: file })).toBe(file)
+    expect(answerFile(certificate, DOCUMENT, { [DOCUMENT]: file })).toBeUndefined()
   })
 
   it('keeps its answers only as a file', () => {
@@ -136,13 +139,13 @@ describe('where a file can be asked', () => {
 
   it('in the cards of the members and in the sheets of staff and v-team', () => {
     for (const key of ['adults', 'youngWithCondition', 'youngWithoutCondition', 'staff', 'volunteer'] as const) {
-      expect(takesFiles(key), key).toBe(true)
+      expect(fileQuestionProblem(key, false), key).toBeNull()
       expect(formWith(key).error?.issues ?? [], key).toEqual([])
     }
   })
 
   it('never in the family data nor in the questionnaire, nor among the health data of a sheet', () => {
-    expect(FORM_KEYS.filter(key => !takesFiles(key))).toEqual(['family', 'feedback'])
+    expect(FORM_KEYS.filter(key => fileQuestionProblem(key, false))).toEqual(['family', 'feedback'])
     for (const key of ['family', 'feedback'] as const) {
       expect(
         formWith(key).error?.issues.map(issue => issue.message),
@@ -152,7 +155,7 @@ describe('where a file can be asked', () => {
       ])
     }
     for (const key of ['staff', 'volunteer'] as const) {
-      expect(fileQuestionProblem(key, HEALTH_SECTION)).toBe('non si può chiedere nella sezione dei dati sulla salute')
+      expect(fileQuestionProblem(key, true)).toBe('non si può chiedere nella sezione dei dati sulla salute')
       expect(formWith(key, HEALTH_SECTION).success, key).toBe(false)
     }
   })

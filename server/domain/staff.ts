@@ -47,7 +47,6 @@ import {
   type StaffTeam,
 } from '../../shared/utils/constants'
 import { todayIso } from '../../shared/utils/dates'
-import { formQuestions } from '../../shared/utils/forms'
 import {
   SESSION_EDITABLE_STATUSES,
   isConvocationWaiting,
@@ -82,10 +81,10 @@ import { writeAudit } from './audit'
 import { enterRegistry, moveContactKind } from './contacts'
 import type { DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
-import { deleteFileRecord, toFileDto } from './storage'
+import { toFileDto } from './storage'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { cancelRequests } from './signatures'
-import { answerFiles, answeredQuestion, lockDocument } from './form-files'
+import { answerFiles, removeOwnDocument } from './form-files'
 import { getForm, formView } from './questionnaires'
 import { profileOf, readSheet, sheetMissingOf, sheetVersion } from './staff-form'
 import { checkLabels, checkRoles } from './staff-labels'
@@ -1171,25 +1170,16 @@ export async function myStaffDocuments(
  * whose bytes go after the commit: 404 for anyone else's, 409 while it is the answer of a question of the sheet, which
  * is where it changes (form-files.ts).
  */
-export async function removeStaffDocument(
-  db: DbOrTx,
-  input: { userId: string; documentId: string },
-): Promise<string[]> {
-  const document = await lockDocument(db, input.userId, input.documentId)
-  if (!document) throw createError({ statusCode: 404, message: 'Documento non trovato' })
-  if (document.formQuestion) {
+export function removeStaffDocument(db: DbOrTx, input: { userId: string; documentId: string }): Promise<string[]> {
+  return removeOwnDocument(db, input, async () => {
     const profile = await profileOf(db, input.userId)
-    const form = await getForm(db, profile.team)
-    const question = answeredQuestion(document, profile.formAnswers, formQuestions(form.content.sections))
-    if (question) {
-      throw createError({
-        statusCode: 409,
-        message: `È il file della domanda «${question.label}» della tua scheda: per cambiarlo o toglierlo vai alla Scheda personale.`,
-      })
+    return {
+      answers: profile.formAnswers,
+      form: await getForm(db, profile.team),
+      refusal: label =>
+        `È il file della domanda «${label}» della tua scheda: per cambiarlo o toglierlo vai alla Scheda personale.`,
     }
-  }
-  // The row goes with its file (personal_documents.file_id cascades).
-  return deleteFileRecord(db, document.fileId)
+  })
 }
 
 /** Personal documents of an account, newest first. */
@@ -1484,13 +1474,17 @@ export async function savedSheet(db: DbOrTx, profile: ProfileRow): Promise<Staff
 
 async function sheetDto(db: DbOrTx, profile: ProfileRow, form: FormDto): Promise<StaffSheetSaved> {
   const { sheet, answers, health, missing } = readSheet(form, profile)
+  const [files, signature] = await Promise.all([
+    answerFiles(db, profile.userId, [answers]),
+    sheetSignature(db, profile.userId),
+  ])
   return {
     sheet,
     answers,
-    files: await answerFiles(db, profile.userId, [answers], formQuestions(form.content.sections)),
+    files,
     health: { answers: health, consentAt: iso(profile.usefulInfoConsentAt) },
     missing,
-    signature: await sheetSignature(db, profile.userId),
+    signature,
     version: sheetVersion(profile),
   }
 }
