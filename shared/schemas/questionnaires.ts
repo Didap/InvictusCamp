@@ -3,8 +3,16 @@
 // saved (questions the code reads, kinds of answer) are in server/domain/questionnaires.ts.
 import { z } from 'zod'
 import { FORMS, formSources } from '../content/forms'
-import { FIELD_MODES, FORM_KEYS, type FormCondition, type FormOption, type FormQuestion } from '../types/forms'
-import { FORM_QUESTION_TYPES, FORM_RULE_OPS } from '../utils/constants'
+import {
+  FIELD_MODES,
+  FORM_KEYS,
+  takesFiles,
+  type FormCondition,
+  type FormKey,
+  type FormOption,
+  type FormQuestion,
+} from '../types/forms'
+import { FORM_FILE_CATEGORIES, FORM_QUESTION_TYPES, FORM_RULE_OPS } from '../utils/constants'
 import { OTHER, conditionProblems, hasOptions, needsValues, pickable, sameLabel } from '../utils/forms'
 import { zRequiredText, zText, zWebAddress } from './common'
 
@@ -113,6 +121,7 @@ export const formQuestionSchema = z
         maxLabel: zText(60).optional(),
       })
       .optional(),
+    document: z.enum(FORM_FILE_CATEGORIES).optional(),
     showIf: conditionSchema,
   })
   .superRefine((question, ctx) => {
@@ -149,7 +158,8 @@ export const formQuestionSchema = z
   })
   // Stored without empty parts, and only with what its kind of answer uses.
   .transform((question): FormQuestion => {
-    const { id, label, type, short, help, link, required, options, menu, other, min, max, scale, showIf } = question
+    const { id, label, type, short, help, link, required, options, menu, other, min, max, scale, document, showIf } =
+      question
     const limited = type === 'number' || type === 'multiselect'
     return {
       id,
@@ -176,6 +186,7 @@ export const formQuestionSchema = z
             },
           }
         : {}),
+      ...(type === 'file' ? { document: document ?? 'other' } : {}),
       ...(showIf ? { showIf } : {}),
     }
   })
@@ -197,6 +208,18 @@ const formSectionSchema = z
 const textSchema = z
   .object({ label: zRequiredText(1000), help: zText(1000).optional() })
   .transform(({ label, help }) => (help ? { label, help } : { label }))
+
+/**
+ * Why a file cannot be asked in this section of this form, or null: only about one person, never among the health data
+ * (behind the consent, never in the PDF of the sheet).
+ */
+export function fileQuestionProblem(key: FormKey, sectionId: string): string | null {
+  if (!takesFiles(key)) return 'si può chiedere solo nelle schede dei componenti, dello staff e del v-team'
+  return sectionId === FORMS[key].reserved ? 'non si può chiedere nella sezione dei dati sulla salute' : null
+}
+
+/** The text fields of a file chosen for a question (multipart, with the file): POST /api/staff/sheet/file. */
+export const formFileSchema = z.object({ question: z.string().min(1).max(60) })
 
 /** PUT /api/admin/forms/:key: the whole form, with the revision it was loaded at. */
 export const formSaveSchema = z
@@ -229,6 +252,10 @@ export const formSaveSchema = z
           ctx.addIssue({ code: 'custom', message: `La domanda «${question.label}» compare due volte` })
         }
         questionIds.add(question.id)
+        if (question.type === 'file') {
+          const problem = fileQuestionProblem(key, section.id)
+          if (problem) ctx.addIssue({ code: 'custom', message: `«${question.label}» chiede un file: ${problem}` })
+        }
       }
     }
     if (questionIds.size > MAX_FORM_QUESTIONS) {

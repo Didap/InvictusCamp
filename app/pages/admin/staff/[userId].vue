@@ -512,6 +512,7 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
               :answers="answers.answers"
               :form="answers.form"
               :hidden="answers.hidden"
+              :files="answers.files"
             />
             <div v-if="sheetNoMore.length">
               <h3 class="mb-4 font-bold text-highlighted">Dati che il modulo non chiede più</h3>

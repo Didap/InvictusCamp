@@ -3,6 +3,7 @@
 // answers are right, the form says (shared/utils/forms.ts).
 import { z } from 'zod'
 import type { MemberHealth } from '../types/families'
+import { MEMBER_FORMS } from '../types/forms'
 import {
   FAMILY_FORM_STATUSES,
   GUEST_AGE,
@@ -34,7 +35,7 @@ import {
   zText,
   zUuid,
 } from './common'
-import { zFormAnswers } from './questionnaires'
+import { formFileSchema, zFormAnswers } from './questionnaires'
 
 /** Family name, residence and phone, as the administration edits them on the family's behalf. */
 export const familyProfileSchema = z.object({
@@ -290,6 +291,17 @@ export const personalDocumentSchema = z.object({
   familyMemberId: z.preprocess(blankAsMissing, zUuid.optional()),
 })
 export type PersonalDocumentInput = z.output<typeof personalDocumentSchema>
+
+/**
+ * A file chosen for a question of the card of a member (POST /api/family/members/file): the form of the card, the
+ * member when the card is already there, and the first name typed, for the title of the document ({nome}).
+ */
+export const memberFileSchema = formFileSchema.extend({
+  form: z.enum(MEMBER_FORMS, { error: 'Modulo non trovato' }),
+  memberId: z.preprocess(blankAsMissing, zUuid.optional()),
+  name: zText(100).optional(),
+})
+export type MemberFileInput = z.output<typeof memberFileSchema>
 
 /** Documents that carry health data: a family uploads them only with the consent, withdrawing it deletes them. */
 export const HEALTH_DOCUMENT_CATEGORIES: readonly PersonalDocumentCategory[] = ['medical_certificate', 'diagnosis']

@@ -47,6 +47,7 @@ import {
   type StaffTeam,
 } from '../../shared/utils/constants'
 import { todayIso } from '../../shared/utils/dates'
+import { formQuestions } from '../../shared/utils/forms'
 import {
   SESSION_EDITABLE_STATUSES,
   isConvocationWaiting,
@@ -81,8 +82,10 @@ import { writeAudit } from './audit'
 import { enterRegistry, moveContactKind } from './contacts'
 import type { DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
+import { deleteStoredFile } from './storage'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { cancelRequests } from './signatures'
+import { answerFiles, answeredQuestion } from './form-files'
 import { getForm, formView } from './questionnaires'
 import { profileOf, readSheet, sheetMissingOf, sheetVersion } from './staff-form'
 import { checkLabels, checkRoles } from './staff-labels'
@@ -1176,6 +1179,41 @@ export async function myStaffDocuments(
   return { cv, documents, documentsMissing: requiredDocumentsMissing(profile, documents) }
 }
 
+/**
+ * Deletes one of the person's own personal documents, its file with it: 404 for anyone else's, 409 while it is the
+ * answer of a question of the sheet, which is where it changes (form-files.ts).
+ */
+export async function removeStaffDocument(
+  db: DbOrTx,
+  uploadsDir: string,
+  input: { userId: string; documentId: string },
+): Promise<void> {
+  // The profile locked: a save of the sheet at once would answer with a document going away.
+  const [row] = await db
+    .select({
+      id: personalDocuments.id,
+      fileId: personalDocuments.fileId,
+      formQuestion: personalDocuments.formQuestion,
+      profile: staffProfiles,
+    })
+    .from(personalDocuments)
+    .innerJoin(staffProfiles, eq(staffProfiles.userId, personalDocuments.userId))
+    .where(and(eq(personalDocuments.id, input.documentId), eq(personalDocuments.userId, input.userId)))
+    .for('update', { of: staffProfiles })
+  if (!row) throw createError({ statusCode: 404, message: 'Documento non trovato' })
+  if (row.formQuestion) {
+    const form = await getForm(db, row.profile.team)
+    const question = answeredQuestion(row, row.profile.formAnswers, formQuestions(form.content.sections))
+    if (question) {
+      throw createError({
+        statusCode: 409,
+        message: `È il file della domanda «${question.label}» della tua scheda: per cambiarlo o toglierlo vai alla Scheda personale.`,
+      })
+    }
+  }
+  await deleteStoredFile(db, uploadsDir, row.fileId)
+}
+
 /** Personal documents of an account, newest first. */
 export async function staffDocuments(db: DbOrTx, userId: string): Promise<StaffDocumentDto[]> {
   const rows = await db
@@ -1471,6 +1509,7 @@ async function sheetDto(db: DbOrTx, profile: ProfileRow, form: FormDto): Promise
   return {
     sheet,
     answers,
+    files: await answerFiles(db, profile.userId, [answers], formQuestions(form.content.sections)),
     health: { answers: health, consentAt: iso(profile.usefulInfoConsentAt) },
     missing,
     signature: await sheetSignature(db, profile.userId),

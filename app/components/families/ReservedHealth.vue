@@ -12,7 +12,8 @@ const api = useApi()
 async function load() {
   const url: string = `/api/admin/families/${props.familyId}/health`
   const health = await api<AdminFamilyHealth>(url)
-  return { members: health.members, withHealth: health.members.filter(hasHealthData), forms: health.forms }
+  const { members, forms, files } = health
+  return { members, withHealth: members.filter(hasHealthData), forms, files }
 }
 </script>
 
@@ -33,6 +34,7 @@ async function load() {
       <FamiliesHealthDetails
         :health="member"
         :form="data.forms[compositionGroupOf(member)]"
+        :files="data.files"
         :name="member.firstName ?? memberName(member, data.members)"
       />
     </div>

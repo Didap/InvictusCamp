@@ -4,11 +4,18 @@ import { formText, memberContext } from '#shared/content/forms'
 import { joinMemberAnswers, splitMemberAnswers } from '#shared/content/member-form'
 import { COMPOSITION_GROUPS, compositionGroupOf, memberSchemaFor } from '#shared/schemas/families'
 import type { OwnFamilyMember } from '#shared/types/families'
-import { MEMBER_FORMS, type FormAnswers, type FormView, type MemberFormKey } from '#shared/types/forms'
+import {
+  MEMBER_FORMS,
+  type AnswerFiles,
+  type FormAnswers,
+  type FormView,
+  type MemberFormKey,
+} from '#shared/types/forms'
 import type { MemberGender, MemberKind, MemberRelationship } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { asksGuardianship, cardSigner, fullName, isEmptyCard } from '#shared/utils/format'
 import { focusFirstError } from '~/utils/errors'
+import type { FormFiles } from '~/utils/form-answers'
 
 // Adds or edits a member of the signed-in family. It starts from who the card is about, which picks one of the
 // three forms the administration built (docs/spec.md, 3.8). Its questions, after the fixed fields, are health
@@ -20,6 +27,8 @@ const props = defineProps<{
   reference: string
   /** The forms of the cards, each with its revision. */
   forms: Record<MemberFormKey, FormView>
+  /** The files of the answers of the cards. */
+  files: AnswerFiles
 }>()
 const open = defineModel<boolean>('open', { default: false })
 /** `stale`: a form changed meanwhile, the page loads the new ones. */
@@ -98,11 +107,19 @@ function choose(key: MemberFormKey) {
   state.health.hasDisability = hasDisability
   load(written)
 }
+/** The file questions: a file goes to the documents of the family, of this card (or of the one being added). */
+const known = reactive<AnswerFiles>({})
+const files = computed<FormFiles>(() => ({
+  endpoint: '/api/family/members/file',
+  fields: { form: group.value, memberId: props.member?.id, name: state.firstName.trim() },
+  known,
+}))
 watch(open, value => {
   if (!value) return
   Object.assign(state, initialState(props.member))
   written = joinMemberAnswers(props.member?.health ?? {})
   load(written)
+  Object.assign(known, props.files)
 })
 
 const { options } = useEnums()
@@ -284,7 +301,14 @@ async function save() {
             </UFormField>
           </div>
 
-          <FamiliesFormQuestions v-if="consent" layout="groups" :sections="visible" :fields="fields" :text="personal" />
+          <FamiliesFormQuestions
+            v-if="consent"
+            layout="groups"
+            :sections="visible"
+            :fields="fields"
+            :text="personal"
+            :files="files"
+          />
           <UAlert
             v-else
             color="neutral"

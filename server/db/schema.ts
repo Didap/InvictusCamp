@@ -807,6 +807,12 @@ export const personalDocuments = pgTable(
     fileId: uuid()
       .notNull()
       .references(() => files.id, { onDelete: 'cascade' }),
+    /**
+     * The question of the person's form the file was uploaded for (a question of kind `file`: the card of a member, or
+     * the sheet of staff and v-team), whose answer is the id of this document (server/domain/form-files.ts). Null for
+     * the documents uploaded from Documenti.
+     */
+    formQuestion: text(),
     notes: text(),
     uploadedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),

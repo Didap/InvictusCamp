@@ -224,6 +224,7 @@ async function remove(member: OwnFamilyMember) {
       :consent="consent"
       :reference="reference"
       :forms="data.forms"
+      :files="data.files"
       @saved="refresh"
       @stale="refresh"
     />

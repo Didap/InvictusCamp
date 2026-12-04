@@ -2,8 +2,20 @@
 import type { DropdownMenuItem, FormError, FormErrorEvent } from '@nuxt/ui'
 import { FORMS, lockOf } from '#shared/content/forms'
 import { formQuestionSchema, MAX_QUESTION_OPTIONS, OPTION_MAX, SCALE_MAX } from '#shared/schemas/questionnaires'
-import type { FormCondition, FormKey, FormOption, FormQuestion } from '#shared/types/forms'
-import { FORM_QUESTION_TYPES, type FormQuestionType } from '#shared/utils/constants'
+import {
+  isFamilyForm,
+  takesFiles,
+  type FormCondition,
+  type FormKey,
+  type FormOption,
+  type FormQuestion,
+} from '#shared/types/forms'
+import {
+  FORM_FILE_CATEGORIES,
+  FORM_QUESTION_TYPES,
+  type FormFileCategory,
+  type FormQuestionType,
+} from '#shared/utils/constants'
 import { conditionProblems, hasOptions, keepsAnswers, optionLabel } from '#shared/utils/forms'
 import { plural } from '#shared/utils/format'
 import { copyOf, moveAt, newId } from '#shared/utils/plain'
@@ -63,6 +75,8 @@ const state = reactive({
   scaleMax: 5,
   minLabel: '',
   maxLabel: '',
+  /** Of a file: what it becomes among the person's documents. */
+  document: 'certification' as FormFileCategory,
   showIf: undefined as FormCondition | undefined,
 })
 const required = toRef(state, 'required')
@@ -98,6 +112,7 @@ watch(open, value => {
     scaleMax: question?.scale?.max ?? 5,
     minLabel: question?.scale?.minLabel ?? '',
     maxLabel: question?.scale?.maxLabel ?? '',
+    document: question?.document ?? 'certification',
     showIf: copyOf(question ? (question.showIf ?? null) : (props.preset ?? null)) ?? undefined,
   })
   followUp.value = undefined
@@ -117,8 +132,15 @@ const lockNote = computed(() => {
 /** The kind of answer as it is stored: a menu that takes several is a multiple choice in a menu. */
 const type = computed(() => (state.type === 'dropdown' && state.many ? 'multiselect' : state.type))
 const several = computed(() => type.value === 'multiselect')
-/** The kinds the code understands; a menu is one also for a question of several answers. */
-const kinds = computed(() => lock.value?.types ?? FORM_QUESTION_TYPES)
+/**
+ * The kinds the code understands; a menu is one also for a question of several answers. A file only in the forms about
+ * one person, out of the health data.
+ */
+const kinds = computed(() =>
+  (lock.value?.types ?? FORM_QUESTION_TYPES).filter(
+    kind => kind !== 'file' || (takesFiles(props.formKey) && !props.reserved),
+  ),
+)
 const typeItems = computed(() =>
   enums.options(
     'formQuestionType',
@@ -127,6 +149,12 @@ const typeItems = computed(() =>
     ),
   ),
 )
+const documentItems = enums.options('personalDocumentCategory', FORM_FILE_CATEGORIES)
+/** What a file is taken as: PDF only from staff and v-team, like their other documents. */
+const fileHelp = computed(() => {
+  const formats = isFamilyForm(props.formKey) ? 'un PDF, un JPG o un PNG' : 'un PDF'
+  return `Si carica ${formats} fino a 15 MB, che finisce tra i Documenti della persona con questo tipo e con la domanda come titolo.`
+})
 const typeHelp = computed(() => {
   const help = enums.meta('formQuestionType', state.type).description
   const fewer = props.saved?.type === 'multiselect' && withOptions.value && !several.value
@@ -313,6 +341,7 @@ function draft() {
       state.type === 'scale'
         ? { min: state.scaleMin, max: state.scaleMax, minLabel: state.minLabel, maxLabel: state.maxLabel }
         : undefined,
+    document: state.type === 'file' ? state.document : undefined,
     showIf: state.showIf,
   }
 }
@@ -444,6 +473,9 @@ function answersId(): string {
             legend="Quante risposte"
             :ui="{ legend: 'mb-1 font-semibold', fieldset: 'flex-wrap gap-x-4 gap-y-2' }"
           />
+        </UFormField>
+        <UFormField v-if="state.type === 'file'" label="Tipo di documento" name="document" :help="fileHelp">
+          <USelect v-model="state.document" :items="documentItems" class="w-full sm:w-72" />
         </UFormField>
         <UAlert
           v-if="startsAgain"

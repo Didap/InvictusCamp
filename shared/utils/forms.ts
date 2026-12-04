@@ -94,6 +94,9 @@ export function isAnswered(value: FormAnswer | undefined): boolean {
 }
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+/** The answer to a file question: the id of the personal document the file became (server/domain/form-files.ts). */
+const DOCUMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const isDocumentId = (value: unknown): value is string => typeof value === 'string' && DOCUMENT_ID.test(value)
 
 /** The stored answer as the question takes it now; undefined when it does not fit any more. */
 export function fitAnswer(question: FormQuestion, value: FormAnswer | undefined): FormAnswer | undefined {
@@ -107,6 +110,8 @@ export function fitAnswer(question: FormQuestion, value: FormAnswer | undefined)
       return typeof value === 'boolean' ? value : undefined
     case 'number':
       return typeof value === 'number' ? value : undefined
+    case 'file':
+      return isDocumentId(value) ? value : undefined
     case 'scale': {
       const { min, max } = scaleOf(question)
       return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : undefined
@@ -207,7 +212,7 @@ export function visibleSections(
   })
 }
 
-/** The comparisons a question takes, by its kind of answer. */
+/** The comparisons a question takes, by its kind of answer: a text, a date or a file has one, or not. */
 export function opsFor(type: FormQuestionType): readonly FormRuleOp[] {
   if (hasOptions(type) || type === 'boolean') return ['is', 'not', 'answered', 'empty']
   if (type === 'number' || type === 'scale') return ['is', 'atLeast', 'atMost', 'answered', 'empty']
@@ -480,6 +485,9 @@ export function answerProblem(question: FormQuestion, value: FormAnswer): string
       return typeof value === 'string' && TIME.test(value) ? null : 'Orario non valido'
     case 'boolean':
       return typeof value === 'boolean' ? null : INVALID
+    // Whose document it is, and of which question, the server checks (server/domain/form-files.ts).
+    case 'file':
+      return isDocumentId(value) ? null : 'Carica di nuovo il file'
     case 'number': {
       if (typeof value !== 'number' || !Number.isFinite(value)) return 'Scrivi un numero'
       if (question.min !== undefined && value < question.min) return `Almeno ${question.min}`
@@ -592,9 +600,16 @@ export function retiredAnswers(answers: FormAnswers, retired: readonly FormQuest
   )
 }
 
-/** An answer as it reads: labels of the options (also of those taken out), Sì/No, dates in Italian. */
+/** What the answer to a file question reads, with the name of the file when it is known. */
+export const fileAnswerText = (name?: string | null): string => (name ? `File caricato: ${name}` : 'File caricato')
+
+/**
+ * An answer as it reads: labels of the options (also of those taken out), Sì/No, dates in Italian; a file only as
+ * uploaded (its name is the document's: fileAnswerText).
+ */
 export function displayAnswer(question: FormQuestion, value: FormAnswer | undefined): string | null {
   if (value === undefined || value === null || !isAnswered(value)) return null
+  if (question.type === 'file') return fileAnswerText()
   if (typeof value === 'boolean') return value ? 'Sì' : 'No'
   if (typeof value === 'number') {
     return question.type === 'scale' ? `${value} su ${scaleOf(question).max}` : String(value)

@@ -1,11 +1,15 @@
-// The certificates and the diagnoses people upload: health data in a file (docs/spec.md 5). What the administration
-// opens of them is audited, as the reserved sections are (server/api/files/[id].get.ts).
-import { and, eq, inArray } from 'drizzle-orm'
+// The certificates and the diagnoses people upload, and the files answering the questions of the cards of the members:
+// health data in a file (docs/spec.md 5). What the administration opens of them is audited, as the reserved sections
+// are (server/api/files/[id].get.ts).
+import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { HEALTH_DOCUMENT_CATEGORIES } from '../../shared/schemas/families'
-import { personalDocuments } from '../db/schema'
+import { personalDocuments, users } from '../db/schema'
 import type { DbOrTx } from './db'
 
-/** The certificate or the diagnosis a file is, with the account it belongs to; null for any other file. */
+/**
+ * The health document a file is (a certificate, a diagnosis, the answer of a card: of a family's account), with the
+ * account it belongs to; null for any other file.
+ */
 export async function healthDocumentOfFile(db: DbOrTx, fileId: string) {
   const [row] = await db
     .select({
@@ -14,7 +18,16 @@ export async function healthDocumentOfFile(db: DbOrTx, fileId: string) {
       ownerUserId: personalDocuments.userId,
     })
     .from(personalDocuments)
-    .where(and(eq(personalDocuments.fileId, fileId), inArray(personalDocuments.category, HEALTH_DOCUMENT_CATEGORIES)))
+    .innerJoin(users, eq(users.id, personalDocuments.userId))
+    .where(
+      and(
+        eq(personalDocuments.fileId, fileId),
+        or(
+          inArray(personalDocuments.category, HEALTH_DOCUMENT_CATEGORIES),
+          and(isNotNull(personalDocuments.formQuestion), eq(users.role, 'family')),
+        ),
+      ),
+    )
     .limit(1)
   return row ?? null
 }

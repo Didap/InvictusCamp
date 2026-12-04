@@ -6,16 +6,17 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import { formText } from '../../shared/content/forms'
 import { COLLABORATION_SECTION, SHIRT_SIZE, joinSheetAnswers, openSections } from '../../shared/content/staff-form'
-import type { FormDto } from '../../shared/types/forms'
+import type { AnswerFiles, FormDto, FormQuestion } from '../../shared/types/forms'
 import type { StaffSheetDetail } from '../../shared/types/staff'
 import { STAFF_TEAMS, inStaffArea, type UserStatus } from '../../shared/utils/constants'
-import { displayAnswer, fitAnswers, formQuestions } from '../../shared/utils/forms'
+import { displayAnswer, fileAnswerText, fitAnswers, formQuestions } from '../../shared/utils/forms'
 import { formatDay, formatTown, fullName } from '../../shared/utils/format'
 import { documents, staffProfiles, users } from '../db/schema'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import { sha256 } from './crypto'
 import type { DbOrTx } from './db'
+import { answerFiles } from './form-files'
 import { getForm, getForms } from './questionnaires'
 import { signatureRequestEmails } from './signature-requests'
 import { createGeneratedDocument, setDocumentArchived } from './signatures'
@@ -70,9 +71,20 @@ function sheetSource(account: SheetAccount, form: FormDto, profile: SheetProfile
   return { account, team: profile.team, sheet, modes, sections, given, form, digest, missing }
 }
 
-/** What the PDF has: the account and the personal data asked, the residence, then a card for each section answered. */
-function sheetPdfOf({ account, team, sheet, modes, ...source }: ReturnType<typeof sheetSource>): SheetPdf {
+/**
+ * What the PDF has: the account and the personal data asked, the residence, then a card for each section answered. Of
+ * a file only its name (`files`, those of the answers).
+ */
+function sheetPdfOf(
+  { account, team, sheet, modes, ...source }: ReturnType<typeof sheetSource>,
+  files: AnswerFiles,
+): SheetPdf {
   const label = (id: string) => formText(source.form.key, source.form.content.texts, id).label
+  const answer = (question: FormQuestion) => {
+    const value = source.given[question.id]
+    if (question.type !== 'file' || typeof value !== 'string') return displayAnswer(question, value)
+    return fileAnswerText(files[value]?.originalName)
+  }
   const field = (name: string, value: string | null, look?: SheetPdfField['look']): SheetPdfField[] =>
     value ? [{ label: name, value, look }] : []
   const asked = (id: keyof typeof modes, fields: SheetPdfField[]) => (modes[id] === 'off' ? [] : fields)
@@ -88,11 +100,7 @@ function sheetPdfOf({ account, team, sheet, modes, ...source }: ReturnType<typeo
     ...source.sections.map(({ id, title, questions }) => ({
       title: id === COLLABORATION_SECTION ? COLLABORATION_TITLE : title,
       fields: questions.flatMap(question =>
-        field(
-          question.short ?? question.label,
-          displayAnswer(question, source.given[question.id]),
-          question.id === SHIRT_SIZE.id ? 'pill' : undefined,
-        ),
+        field(question.short ?? question.label, answer(question), question.id === SHIRT_SIZE.id ? 'pill' : undefined),
       ),
     })),
   ]
@@ -133,9 +141,12 @@ export async function staffSheetDetail(
   // As setStaffTeam leaves it.
   const moved: SheetProfile = { ...profile, team: to, contractType: null }
   const source = sheetSource(account, other, moved)
+  const answers = joinSheetAnswers(profile)
+  const questions = [...formQuestions(form.content.sections), ...form.content.retired]
   return {
     sheet,
-    answers: joinSheetAnswers(profile),
+    answers,
+    files: await answerFiles(db, profile.userId, [answers], questions),
     form: {
       sections: openSections(form.content.sections),
       retired: form.content.retired,
@@ -195,7 +206,10 @@ export async function staffSheetDocument(
     title,
     description: PREPARED,
     category: 'other',
-    pdf: await staffSheetPdf(title, sheetPdfOf(source)),
+    pdf: await staffSheetPdf(
+      title,
+      sheetPdfOf(source, await answerFiles(db, input.userId, [source.given], formQuestions(source.sections))),
+    ),
     sourceDigest: source.digest,
   })
   await writeAudit(db, {

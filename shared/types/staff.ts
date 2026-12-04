@@ -3,7 +3,7 @@
 import type { RequiredStaffDocument } from '../schemas/staff'
 import type { FileDto } from './api'
 import type { MySignatureItem } from './documents'
-import type { FormAnswers, FormContent, FormView } from './forms'
+import type { AnswerFiles, FormAnswers, FormContent, FormView } from './forms'
 import type {
   ConvocationStatus,
   ItalianRegion,
@@ -257,6 +257,8 @@ export interface StaffSheetSaved {
   sheet: StaffSheet
   /** The answers to the form but for the health ones. */
   answers: FormAnswers
+  /** The files of the answers to file questions. */
+  files: AnswerFiles
   health: StaffHealthDto
   /** What is still to fill in, by label: none and the PDF is made. */
   missing: string[]
@@ -269,6 +271,8 @@ export interface StaffSheetSaved {
 export interface StaffSheetDetail {
   sheet: StaffSheet
   answers: FormAnswers
+  /** The files of the answers to file questions, those taken out of the form too. */
+  files: AnswerFiles
   form: Pick<FormContent, 'sections' | 'retired' | 'texts' | 'fields'>
   /** The questions not asked: their conditions say no. */
   hidden: string[]
