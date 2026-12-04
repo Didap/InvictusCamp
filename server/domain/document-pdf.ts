@@ -153,18 +153,20 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
         const style = headingStyle(block.level)
         const lines = headingLines(block)
         if (y > pageTop) y += headingSpace(block.level)
-        // A title stays on the page of what follows it: another title and the lines after both, a whole table (it
-        // never splits), the first lines of a text.
+        const own = lines.length * style.line + SPACE.afterHeading
+        // A title stays on the page of what follows it: another title and the lines after both, the whole table (it
+        // never splits) when the two fit in a page, else the first lines.
+        const table = next?.type === 'table' && next.rows.length ? tableLayout(next).height : 0
         const then =
           next?.type === 'heading'
             ? headingSpace(next.level) +
               headingLines(next).length * headingStyle(next.level).line +
               SPACE.afterHeading +
               KEEP_LINES * TEXT.line
-            : next?.type === 'table' && next.rows.length
-              ? tableLayout(next).height
+            : table && own + table <= bottom - pageTop
+              ? table
               : KEEP_LINES * TEXT.line
-        room(lines.length * style.line + SPACE.afterHeading + then)
+        room(own + then)
         drawFlow(lines, MARGIN, style)
         y += SPACE.afterHeading
         break
@@ -237,8 +239,14 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
   return pdf.save()
 }
 
-const plain = (text: string): ReleaseRun[] => [{ text, bold: false }]
-const paragraph = (text: string): ReleaseBlock => ({ type: 'paragraph', runs: plain(text), depth: 0, quote: false })
+/** Text without bold, as the runs of a block. */
+export const plain = (text: string): ReleaseRun[] => [{ text, bold: false }]
+export const paragraph = (text: string): ReleaseBlock => ({
+  type: 'paragraph',
+  runs: plain(text),
+  depth: 0,
+  quote: false,
+})
 
 /** The simple blocks of the session documents as the blocks of a document: a title, a subtitle, text (its lines kept). */
 function sessionBlock(block: PdfBlock): ReleaseBlock {

@@ -23,6 +23,7 @@ import {
   zBirthDate,
   zExportFormat,
   zFiscalCode,
+  zListQuery,
   zOptionalText,
   zProvince,
   zRequiredText,
@@ -240,7 +241,7 @@ export type StaffListTab = (typeof STAFF_LIST_TABS)[number]
 /** How the list of a team is narrowed (shared/utils/staff-list.ts): the same on the page and in its export. */
 export const staffListFiltersSchema = z.object({
   tab: z.enum(STAFF_LIST_TABS).default('all'),
-  q: z.string().trim().max(200).optional(),
+  q: zListQuery.shape.q,
   role: zStaffRole.optional(),
   age: z.enum(STAFF_AGE_FILTERS.map(filter => filter.value)).optional(),
   /** Who can come to at least one session not started yet (`any`), to none, or to the session with this id. */

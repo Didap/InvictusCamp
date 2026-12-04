@@ -3,7 +3,7 @@
 // a BOM, which Excel in Italian opens as it is) or as a PDF on the Fondazione's paper, one block for each family or
 // person. Contacts only: never health details, the «Valutazione» or internal notes. Explicit imports only.
 import { eq } from 'drizzle-orm'
-import type { ReleaseBlock, ReleaseRun } from '../../shared/content/release'
+import type { ReleaseBlock } from '../../shared/content/release'
 import { MEMBERS_FILTER_MAX, type AdminFamilyListQuery } from '../../shared/schemas/families'
 import { STAFF_AGE_FILTERS, type StaffListFilters } from '../../shared/schemas/staff'
 import { enumLabel, type StaffTeam } from '../../shared/utils/constants'
@@ -14,15 +14,13 @@ import { availabilitySession, staffAge, staffListRows } from '../../shared/utils
 import { campSessions } from '../db/schema'
 import { toCsv } from './csv'
 import type { DbOrTx } from './db'
-import { documentPdf } from './document-pdf'
+import { documentPdf, paragraph, plain } from './document-pdf'
 import { familiesForExport } from './families'
 import { staffList } from './staff'
 import { staffRoleOptions } from './staff-labels'
 
 /** Over the footer of every page of the PDF: whoever receives the list reads it. */
 const NOTICE = 'Dati personali: usali solo per lo scopo per cui li hai ricevuti.'
-
-const runs = (text: string): ReleaseRun[] => [{ text, bold: false }]
 
 /** A PDF list: one block for each family or person, a title with the name over a table, or what to say when empty. */
 async function listPdf(
@@ -34,10 +32,10 @@ async function listPdf(
 ): Promise<Uint8Array> {
   const blocks: ReleaseBlock[] = items.length
     ? items.flatMap((item): ReleaseBlock[] => [
-        { type: 'heading', level: 3, runs: runs(item.title) },
+        { type: 'heading', level: 3, runs: plain(item.title) },
         { type: 'table', rows: item.rows },
       ])
-    : [{ type: 'paragraph', runs: runs(empty), depth: 0, quote: false }]
+    : [paragraph(empty)]
   return documentPdf(`${kicker} · ${name}`, { kicker, name, subtitle, blocks, notice: NOTICE })
 }
 

@@ -21,7 +21,7 @@ export const staffAge = (person: Pick<StaffListItem, 'birthDate'>, today: IsoDay
  * list has when asked with the session's id.
  */
 export function staffListRows(list: StaffListItem[], filters: StaffListFilters, today: IsoDay): StaffListItem[] {
-  const term = plain(filters.q?.trim() ?? '')
+  const term = plain(filters.q ?? '')
   const range = STAFF_AGE_FILTERS.find(filter => filter.value === filters.age)
   const availability = filters.tab === 'review' ? undefined : filters.availability
   const rows = list.filter(person => {

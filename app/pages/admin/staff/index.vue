@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
 import type { SessionListItem } from '#shared/types/sessions'
+import { SEARCH_MAX } from '#shared/schemas/common'
 import { STAFF_AGE_FILTERS, STAFF_LIST_TABS, type StaffListFilters, type StaffListTab } from '#shared/schemas/staff'
 import type { StaffListItem } from '#shared/types/staff'
 import { todayIso } from '#shared/utils/dates'
@@ -208,7 +209,13 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
 
       <div class="flex flex-wrap items-end gap-3">
         <UFormField label="Cerca" class="w-full sm:w-72">
-          <UInput v-model="q" icon="i-lucide-search" placeholder="Nome, email o città" class="w-full" />
+          <UInput
+            v-model="q"
+            icon="i-lucide-search"
+            placeholder="Nome, email o città"
+            :maxlength="SEARCH_MAX"
+            class="w-full"
+          />
         </UFormField>
         <UFormField label="Ruolo" class="w-full sm:w-60">
           <USelect v-model="role" :items="roleFilterItems" class="w-full" />

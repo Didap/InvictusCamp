@@ -27,6 +27,21 @@ describe('documents of the gestionale as PDF', () => {
     expect((await PDFDocument.load(data)).getPageCount()).toBeGreaterThan(3)
   })
 
+  it('a title goes with the table after it, never alone on a page when the two do not fit in one', async () => {
+    const heading: ReleaseBlock = { type: 'heading', level: 3, runs: [{ text: 'Famiglia Rossi', bold: false }] }
+    const table = (rows: number): ReleaseBlock => ({
+      type: 'table',
+      rows: Array.from({ length: rows }, (_, at) => ({ label: `Riga ${at + 1}`, value: 'Valore' })),
+    })
+    const pages = async (blocks: ReleaseBlock[]) => {
+      const data = await documentPdf('Elenco', { kicker: 'Elenco', name: 'Prova', subtitle: '', blocks })
+      return (await PDFDocument.load(data)).getPageCount()
+    }
+    const filler = Array.from({ length: 20 }, () => line('Una riga di testo.'))
+    // Taller than a page: the title stays over the first lines' room, the table starts the next page.
+    expect(await pages([...filler, heading, table(60)])).toBe(2)
+  })
+
   it('a session PDF is named after the session and keeps the lines of a text together', async () => {
     const { filename, data } = await sessionPdf(
       { title: 'Sessione di prova', startDate: '2027-06-21', endDate: '2027-06-25' },
