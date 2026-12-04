@@ -7,7 +7,7 @@ import type { ExportFormat } from '#shared/schemas/common'
 const props = defineProps<{
   /** The endpoint of the export, e.g. /api/admin/families/export. */
   to: string
-  query: Record<string, string | number | null | undefined>
+  query: Record<string, string | undefined>
   /** Nothing to export: the list is empty. */
   disabled?: boolean
 }>()
@@ -17,16 +17,14 @@ const FORMATS: { format: ExportFormat; label: string; icon: string }[] = [
   { format: 'pdf', label: 'PDF', icon: 'i-lucide-file-text' },
 ]
 
-const items = computed<DropdownMenuItem[]>(() =>
-  FORMATS.map(({ format, label, icon }) => {
-    const params = new URLSearchParams()
-    for (const [key, value] of Object.entries(props.query)) {
-      if (value !== null && value !== undefined && value !== '') params.set(key, String(value))
-    }
+const items = computed<DropdownMenuItem[]>(() => {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(props.query)) if (value) params.set(key, value)
+  return FORMATS.map(({ format, label, icon }) => {
     params.set('format', format)
     return { label, icon, to: `${props.to}?${params}`, external: true, download: '' }
-  }),
-)
+  })
+})
 </script>
 
 <template>

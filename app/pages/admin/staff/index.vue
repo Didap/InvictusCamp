@@ -7,7 +7,7 @@ import type { StaffListItem } from '#shared/types/staff'
 import { todayIso } from '#shared/utils/dates'
 import { formatAge, formatDayRange, fullName } from '#shared/utils/format'
 import { teamOfSlug, teamPath } from '#shared/utils/routes'
-import { availabilitySession, staffAge, staffListRows } from '#shared/utils/staff-list'
+import { appliedAvailability, availabilitySessionId, staffAge, staffListRows } from '#shared/utils/staff-list'
 
 // The staff, or the v-team (/admin/v-team): two separate lists of the same page (spec 3.4). Applications to
 // review, approved people, everyone; tab in the query string. The table shows who people are (roles, city,
@@ -26,7 +26,7 @@ const availability = ref('all')
 const availabilityFilter = computed(() => (availability.value === 'all' ? undefined : availability.value))
 const [{ data, refresh }, { data: sessions }] = await Promise.all([
   useApiFetch<StaffListItem[]>('/api/admin/staff', {
-    query: computed(() => ({ team: team.value, sessionId: availabilitySession(availabilityFilter.value) })),
+    query: computed(() => ({ team: team.value, sessionId: availabilitySessionId(availabilityFilter.value) })),
   }),
   useApiFetch<SessionListItem[]>('/api/admin/sessions', { query: { status: 'draft,inviting,confirmed' } }),
 ])
@@ -40,8 +40,6 @@ const availabilityItems = computed(() => [
     value: session.id,
   })),
 ])
-// Applications to review have no availability yet: the filter applies to the other tabs.
-const byAvailability = computed(() => availability.value !== 'all' && tab.value !== 'review')
 
 const counts = computed(() => ({
   review: staff.value.filter(person => person.status === 'applied').length,
@@ -71,9 +69,6 @@ const ageItems = [
   { label: 'Tutte le età', value: 'all' },
   ...STAFF_AGE_FILTERS.map(filter => ({ label: filter.label, value: filter.value })),
 ]
-const filtered = computed(
-  () => Boolean(q.value.trim()) || role.value !== 'all' || age.value !== 'all' || byAvailability.value,
-)
 function resetFilters() {
   q.value = ''
   role.value = 'all'
@@ -94,6 +89,11 @@ const filters = computed<StaffListFilters>(() => ({
 }))
 const rows = computed(() => staffListRows(staff.value, filters.value, today))
 const exportQuery = computed(() => ({ team: team.value, ...filters.value }))
+/** A search or a filter narrows the list (the tab does not). */
+const filtered = computed(() => {
+  const { q: term, role: chosen, age: range } = filters.value
+  return Boolean(term || chosen || range || appliedAvailability(filters.value))
+})
 
 const rolesOf = (person: StaffListItem) => roleList(person.roles, 'Non indicati')
 const labelsOpen = ref(false)

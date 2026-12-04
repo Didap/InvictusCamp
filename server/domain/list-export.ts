@@ -2,46 +2,48 @@
 // the people of /admin/staff and /admin/v-team, with the filters of the page, as «Excel» (a CSV with semicolons and
 // a BOM, which Excel in Italian opens as it is) or as a PDF on the Fondazione's paper, one block for each family or
 // person. Contacts only: never health details, the «Valutazione» or internal notes. Explicit imports only.
-import { eq } from 'drizzle-orm'
-import type { ReleaseBlock } from '../../shared/content/release'
+import type { ReleaseBlock, ReleaseRow } from '../../shared/content/release'
 import { MEMBERS_FILTER_MAX, type AdminFamilyListQuery } from '../../shared/schemas/families'
 import { STAFF_AGE_FILTERS, type StaffListFilters } from '../../shared/schemas/staff'
 import { enumLabel, type StaffTeam } from '../../shared/utils/constants'
 import { todayIso, type IsoDay } from '../../shared/utils/dates'
 import { formatAge, formatDateTime, formatDay, formatDayRange, fullName, plural } from '../../shared/utils/format'
 import { TEAM_SLUG } from '../../shared/utils/routes'
-import { availabilitySession, staffAge, staffListRows } from '../../shared/utils/staff-list'
-import { campSessions } from '../db/schema'
+import { appliedAvailability, availabilitySessionId, staffAge, staffListRows } from '../../shared/utils/staff-list'
 import { toCsv } from './csv'
 import type { DbOrTx } from './db'
 import { documentPdf, paragraph, plain } from './document-pdf'
 import { familiesForExport } from './families'
+import { findSession } from './sessions'
 import { staffList } from './staff'
 import { staffRoleOptions } from './staff-labels'
 
 /** Over the footer of every page of the PDF: whoever receives the list reads it. */
 const NOTICE = 'Dati personali: usali solo per lo scopo per cui li hai ricevuti.'
 
-/** A PDF list: one block for each family or person, a title with the name over a table, or what to say when empty. */
-async function listPdf(
-  kicker: string,
-  name: string,
-  subtitle: string,
-  items: { title: string; rows: { label: string; value: string }[] }[],
-  empty: string,
-): Promise<Uint8Array> {
+/**
+ * A PDF list: how many there are on the day («12 famiglie al 4 dicembre 2026»), then a block for each family or person,
+ * a title with the name over a table; when there is nobody, `empty` says so.
+ */
+async function listPdf(list: {
+  kicker: string
+  name: string
+  /** What the list counts, one and many: «famiglia», «famiglie». */
+  noun: [string, string]
+  items: { title: string; rows: ReleaseRow[] }[]
+  empty: string
+  today: IsoDay
+}): Promise<Uint8Array> {
+  const { kicker, name, noun, items, today } = list
   const blocks: ReleaseBlock[] = items.length
     ? items.flatMap((item): ReleaseBlock[] => [
         { type: 'heading', level: 3, runs: plain(item.title) },
         { type: 'table', rows: item.rows },
       ])
-    : [paragraph(empty)]
+    : [paragraph(list.empty)]
+  const subtitle = `${plural(items.length, ...noun)} al ${formatDay(today, 'long')}`
   return documentPdf(`${kicker} · ${name}`, { kicker, name, subtitle, blocks, notice: NOTICE })
 }
-
-/** «12 famiglie al 4 dicembre 2026». */
-const howMany = (count: number, one: string, many: string, today: IsoDay) =>
-  `${plural(count, one, many)} al ${formatDay(today, 'long')}`
 
 // ─── Families ───
 
@@ -105,7 +107,7 @@ export function familyListName(query: AdminFamilyListQuery): string {
 }
 
 /** The table of a family in the PDF: who to call and where the family lives. */
-export function familyRows(row: FamilyExportRow): { label: string; value: string }[] {
+export function familyRows(row: FamilyExportRow): ReleaseRow[] {
   const place = [row.city, row.province && `(${row.province})`].filter(Boolean).join(' ')
   return [
     { label: 'Referente famiglia', value: fullName(row) },
@@ -124,13 +126,14 @@ export async function familiesPdf(
 ): Promise<{ filename: string; data: Uint8Array }> {
   return {
     filename: `famiglie-${today}.pdf`,
-    data: await listPdf(
-      'Elenco famiglie',
-      familyListName(query),
-      howMany(rows.length, 'famiglia', 'famiglie', today),
-      rows.map(row => ({ title: row.name, rows: familyRows(row) })),
-      'Nessuna famiglia con questi filtri.',
-    ),
+    data: await listPdf({
+      kicker: 'Elenco famiglie',
+      name: familyListName(query),
+      noun: ['famiglia', 'famiglie'],
+      items: rows.map(row => ({ title: row.name, rows: familyRows(row) })),
+      empty: 'Nessuna famiglia con questi filtri.',
+      today,
+    }),
   }
 }
 
@@ -161,16 +164,12 @@ export async function staffForExport(
   query: StaffListFilters & { team: StaffTeam },
   today: IsoDay = todayIso(),
 ): Promise<StaffExport> {
-  const sessionId = query.tab === 'review' ? undefined : availabilitySession(query.availability)
-  const [list, roles, [session]] = await Promise.all([
+  const availability = appliedAvailability(query)
+  const sessionId = availabilitySessionId(availability)
+  const [list, roles, session] = await Promise.all([
     staffList(db, { team: query.team, sessionId, today }),
     staffRoleOptions(db),
-    sessionId
-      ? db
-          .select({ title: campSessions.title, startDate: campSessions.startDate, endDate: campSessions.endDate })
-          .from(campSessions)
-          .where(eq(campSessions.id, sessionId))
-      : [],
+    sessionId ? findSession(db, sessionId) : null,
   ])
   const roleName = new Map(roles.map(role => [role.id, role.name]))
   const tab = {
@@ -178,19 +177,15 @@ export async function staffForExport(
     approved: `${enumLabel('staffTeam', query.team)} approvato`,
     all: 'Tutte le persone',
   }[query.tab]
-  const availability =
-    query.tab === 'review' || !query.availability
-      ? null
-      : query.availability === 'any'
-        ? 'Disponibili per almeno una sessione'
-        : query.availability === 'none'
-          ? 'Senza disponibilità'
-          : session && `Disponibili per ${session.title} (${formatDayRange(session.startDate, session.endDate)})`
   const name = [
     tab,
     query.role && roleName.get(query.role),
     STAFF_AGE_FILTERS.find(filter => filter.value === query.age)?.label,
-    availability,
+    availability === 'any'
+      ? 'Disponibili per almeno una sessione'
+      : availability === 'none'
+        ? 'Senza disponibilità'
+        : session && `Disponibili per ${session.title} (${formatDayRange(session.startDate, session.endDate)})`,
     query.q && `Ricerca «${query.q}»`,
   ]
     .filter(Boolean)
@@ -225,7 +220,7 @@ export function staffCsv(list: StaffExport, today: IsoDay = todayIso()): { filen
 }
 
 /** The table of a person in the PDF. */
-export function staffRows(person: StaffExportRow): { label: string; value: string }[] {
+export function staffRows(person: StaffExportRow): ReleaseRow[] {
   return [
     { label: 'Email', value: person.email },
     { label: 'Telefono', value: person.phone || 'Non indicato' },
@@ -241,12 +236,13 @@ export async function staffPdf(
 ): Promise<{ filename: string; data: Uint8Array }> {
   return {
     filename: `${TEAM_SLUG[list.team]}-${today}.pdf`,
-    data: await listPdf(
-      `Elenco ${enumLabel('staffTeam', list.team).toLowerCase()}`,
-      list.name,
-      howMany(list.people.length, 'persona', 'persone', today),
-      list.people.map(person => ({ title: fullName(person), rows: staffRows(person) })),
-      'Nessuna persona con questi filtri.',
-    ),
+    data: await listPdf({
+      kicker: `Elenco ${enumLabel('staffTeam', list.team).toLowerCase()}`,
+      name: list.name,
+      noun: ['persona', 'persone'],
+      items: list.people.map(person => ({ title: fullName(person), rows: staffRows(person) })),
+      empty: 'Nessuna persona con questi filtri.',
+      today,
+    }),
   }
 }

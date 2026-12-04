@@ -251,7 +251,6 @@ export type StaffListFilters = z.output<typeof staffListFiltersSchema>
 
 /** GET /api/admin/staff/export: the list of a team as the page shows it, as Excel or PDF. */
 export const staffExportQuerySchema = staffListFiltersSchema.extend({ team: zStaffTeam, format: zExportFormat })
-export type StaffExportQuery = z.output<typeof staffExportQuerySchema>
 
 /** GET /api/admin/convocations?sessionId= */
 export const sessionStaffQuerySchema = z.object({ sessionId: zUuid })

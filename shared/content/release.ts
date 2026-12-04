@@ -133,7 +133,7 @@ export interface ReleaseRun {
   text: string
   bold: boolean
 }
-interface ReleaseRow {
+export interface ReleaseRow {
   label: string
   value: string
 }
