@@ -22,6 +22,7 @@ import {
   requiredResidence,
   zBirthDate,
   zFiscalCode,
+  zOptionalDay,
   zOptionalText,
   zProvince,
   zRequiredText,
@@ -188,8 +189,12 @@ export type StaffRoleInput = z.infer<typeof staffRoleInputSchema>
 export const staffRoleCreateSchema = staffRoleInputSchema.extend({ team: zStaffTeam })
 export type StaffRoleCreateInput = z.infer<typeof staffRoleCreateSchema>
 
-/** POST /api/admin/training, PUT /api/admin/training/:id: a training proposed in «Formazione». */
-export const trainingOptionSchema = z.object({ title: zRequiredText(120), description: zOptionalText(500) })
+/** POST /api/admin/training, PUT /api/admin/training/:id: a training proposed in «Formazione», its date optional. */
+export const trainingOptionSchema = z.object({
+  title: zRequiredText(120),
+  description: zOptionalText(500),
+  date: zOptionalDay,
+})
 export type TrainingOptionInput = z.infer<typeof trainingOptionSchema>
 
 /** PUT /api/staff/training/:id: interested or not. */

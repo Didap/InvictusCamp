@@ -373,6 +373,8 @@ export interface TrainingOption {
   id: string
   title: string
   description: string | null
+  /** «Data indicativa», when the administration gave one. */
+  date: IsoDay | null
 }
 
 /** GET /api/admin/training: a training proposed, with who is interested. */

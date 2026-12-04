@@ -851,16 +851,17 @@ export async function seedDemo(
     })
   }
 
-  // «Formazione»: three proposals, the demo account interested in the first.
+  // «Formazione»: three proposals, two with an indicative date, the demo account interested in the first.
   const training = await db
     .insert(t.trainingOptions)
     .values([
       {
         title: 'Primo soccorso pediatrico (BLSD)',
         description: 'Corso con certificazione, una giornata.',
+        date: '2027-03-13',
       },
       { title: 'Comunicazione aumentativa alternativa (CAA)', description: null },
-      { title: 'Gestione dei comportamenti problema', description: null },
+      { title: 'Gestione dei comportamenti problema', description: null, date: '2027-04-17' },
     ])
     .returning({ id: t.trainingOptions.id })
   if (demoStaff) await db.insert(t.trainingInterests).values({ optionId: training[0]!.id, userId: demoStaff.userId })

@@ -11,8 +11,11 @@ import type { DbOrTx } from './db'
 import { httpError, type Actor } from './users'
 
 const NOT_FOUND = 'Proposta di formazione non trovata'
-/** In the order they were added; the seed adds several at once. */
-const ORDER = [asc(trainingOptions.createdAt), asc(trainingOptions.title)]
+/**
+ * By their indicative date, the ones without one after (ascending, Postgres puts nulls last), then in the order they
+ * were added; the seed adds several at once.
+ */
+const ORDER = [asc(trainingOptions.date), asc(trainingOptions.createdAt), asc(trainingOptions.title)]
 
 /** The proposals with who is interested, for the administration. */
 export async function trainingOptionsWithPeople(db: DbOrTx): Promise<TrainingOptionDto[]> {
@@ -39,6 +42,7 @@ export async function trainingOptionsWithPeople(db: DbOrTx): Promise<TrainingOpt
     id: option.id,
     title: option.title,
     description: option.description,
+    date: option.date,
     people: (byOption.get(option.id) ?? []).map(i => ({ userId: i.userId, name: fullName(i), team: i.team })),
   }))
 }
@@ -46,7 +50,7 @@ export async function trainingOptionsWithPeople(db: DbOrTx): Promise<TrainingOpt
 export async function createTrainingOption(db: DbOrTx, input: TrainingOptionInput, actor: Actor): Promise<string> {
   const [row] = await db
     .insert(trainingOptions)
-    .values({ title: input.title, description: input.description })
+    .values({ title: input.title, description: input.description, date: input.date })
     .returning({ id: trainingOptions.id })
   await audit(db, 'create', row!.id, { title: input.title }, actor)
   return row!.id
@@ -60,12 +64,17 @@ export async function updateTrainingOption(
 ): Promise<void> {
   const [before] = await db.select().from(trainingOptions).where(eq(trainingOptions.id, id)).for('update')
   if (!before) throw httpError(404, NOT_FOUND)
-  if (before.title === input.title && before.description === input.description) return
+  if (before.title === input.title && before.description === input.description && before.date === input.date) return
   await db
     .update(trainingOptions)
-    .set({ title: input.title, description: input.description })
+    .set({ title: input.title, description: input.description, date: input.date })
     .where(eq(trainingOptions.id, id))
-  const data = { from: before.title, to: input.title, description: before.description !== input.description }
+  const data = {
+    from: before.title,
+    to: input.title,
+    description: before.description !== input.description,
+    date: before.date !== input.date,
+  }
   await audit(db, 'update', id, data, actor)
 }
 
@@ -104,6 +113,7 @@ export async function myTraining(db: DbOrTx, userId: string): Promise<MyTraining
     id: option.id,
     title: option.title,
     description: option.description,
+    date: option.date,
     interested: interest !== null,
   }))
 }

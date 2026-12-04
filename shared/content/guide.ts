@@ -186,7 +186,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/staff/documenti':
         'I documenti obbligatori (CV e documento d’identità), quelli da firmare, come la tua scheda o il contratto di una sessione, e quelli che carichi tu, tutti in PDF.',
       '/staff/formazione':
-        'Le formazioni che proponiamo: spunta quelle che ti interessano, ogni spunta si salva da sola.',
+        'Le formazioni che proponiamo, con la data indicativa quando c’è: spunta quelle che ti interessano, ogni spunta si salva da sola.',
       '/staff/risorse':
         'I documenti e i link che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare.',
       ...COMMON_AREAS,
@@ -298,7 +298,8 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/admin/v-team': 'Come lo staff, per i volontari del v-team.',
       '/admin/moduli':
         'Le domande che compilano famiglie, staff e v-team, un modulo per ognuno: da qui le aggiungi, le togli e le cambi.',
-      '/admin/formazione': 'Le formazioni che proponi a staff e v-team, e chi è interessato a ognuna.',
+      '/admin/formazione':
+        'Le formazioni che proponi a staff e v-team, con una data indicativa se vuoi, e chi è interessato a ognuna.',
       '/admin/risorse':
         'PDF e link per staff, v-team e famiglie: scegli chi li vede, li assegni da firmare o da leggere e guardi chi li ha aperti.',
       '/admin/comunicazioni':

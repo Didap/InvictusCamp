@@ -195,10 +195,12 @@ approved, is uploaded in its place on the page. An ID uploaded earlier as a phot
 there the home asks for them, and the person's admin page says which is missing. The other personal documents
 (titles, certificates) keep their categories and are taken in PDF only too (the docx of 26/11/2026); those
 uploaded earlier as photos stay.
-**Formazione**: the administration proposes trainings (`/admin/formazione`: title, optional description; add, edit,
-delete with its interests; audited `training.*`), and sees who is interested, with a link to each person. Staff and
-v-team in the staff area tick on `/staff/formazione` those that interest them, each tick saved at once
-(`training_interests`); the person's admin page lists them.
+**Formazione**: the administration proposes trainings (`/admin/formazione`: title, optional description, optional
+«Data indicativa», migration 0048; add, edit, delete with its interests; audited `training.*`), and sees who is
+interested, with a link to each person. Staff and v-team in the staff area tick on `/staff/formazione` those that
+interest them, each tick saved at once (`training_interests`); the person's admin page lists them. Both lists show the
+date when there is one («Data indicativa: 12 marzo 2027») and go by it, the trainings without one after, in the order
+they were added.
 The outcome email (`staff.approved` / `staff.rejected`) is **not automatic**: the administration sends it
 from the dashboard when it chooses, with a message it can edit. Until approved, a staff member cannot give
 availability or receive convocations. The administration can move a person to the other team from their page
