@@ -79,7 +79,7 @@ async function upload() {
   uploading.value = true
   try {
     await api('/api/family/documents', { method: 'POST', body: form })
-    notifySuccess('Documento caricato', state.title)
+    notifySuccess('Caricamento completato', state.title)
     suggested = ''
     Object.assign(state, blank())
     emit('uploaded')

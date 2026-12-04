@@ -11,6 +11,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   ne,
   not,
@@ -66,6 +67,7 @@ import {
   familyNameOf,
   guestAgeStatus,
   isCardToComplete,
+  isEmptyCard,
   isYoungWithCondition,
   plural,
   surnameOf,
@@ -491,14 +493,15 @@ async function cardForm(db: DbOrTx, member: MemberInput): Promise<FormDto> {
 
 /**
  * The health data of a card as it is stored, checked against its form: only the answers to the
- * questions it shows for this person. The details of the condition go with it.
+ * questions it shows for this person (`isReferent` is the card's, not the family's to say). The details of the
+ * condition go with it.
  */
-function checkedHealth(form: FormDto, member: MemberInput, before: MemberHealth): MemberHealth {
+function checkedHealth(form: FormDto, member: MemberInput, before: MemberHealth, isReferent: boolean): MemberHealth {
   const hasDisability = Boolean(member.health?.hasDisability)
   const answers = answersToStore(form, {
     answers: joinMemberAnswers(member.health ?? {}),
     stored: joinMemberAnswers(before),
-    context: memberContext(member),
+    context: memberContext({ ...member, isReferent }),
     text: value => value.replaceAll('{nome}', member.firstName),
   })
   const { disability, ...columns } = splitMemberAnswers(answers)
@@ -514,9 +517,10 @@ function healthToStore(
   family: Pick<FamilyRow, 'healthDataConsentAt'>,
   member: MemberInput,
   before: MemberHealth,
+  isReferent: boolean,
 ): MemberHealth {
   if (!member.health) return before
-  if (family.healthDataConsentAt) return checkedHealth(form, member, before)
+  if (family.healthDataConsentAt) return checkedHealth(form, member, before, isReferent)
   if (declaresHealth(member.health)) throw consentRequired()
   return before
 }
@@ -625,8 +629,8 @@ export async function deleteFamilyOf(db: DbOrTx, userId: string, actor: Actor): 
   return family.id
 }
 
-/** 409 unless another member of the family is a referent. */
-async function requireAnotherReferent(db: DbOrTx, familyId: string, memberId: string, message: string) {
+/** Whether a member of the family other than `memberId` is a referent. */
+async function hasAnotherReferent(db: DbOrTx, familyId: string, memberId: string): Promise<boolean> {
   const [other] = await db
     .select({ id: familyMembers.id })
     .from(familyMembers)
@@ -634,7 +638,56 @@ async function requireAnotherReferent(db: DbOrTx, familyId: string, memberId: st
       and(eq(familyMembers.familyId, familyId), eq(familyMembers.isReferent, true), ne(familyMembers.id, memberId)),
     )
     .limit(1)
-  if (!other) throw createError({ statusCode: 409, message })
+  return Boolean(other)
+}
+
+/** Records who made a member a referent of the family, or took it away. */
+function auditReferent(db: DbOrTx, actor: Actor, member: { id: string; familyId: string }, isReferent: boolean) {
+  return writeAudit(db, {
+    actorUserId: actor.userId,
+    action: 'member.referent',
+    entityType: 'family_member',
+    entityId: member.id,
+    data: { familyId: member.familyId, isReferent },
+    ip: actor.ip,
+  })
+}
+
+/**
+ * Makes a member a referent of the family, or no longer one: the administration, from the family's record, audited.
+ * The family never says it (docs/spec.md, 3.8). A referent is an adult whose card the family filled in, and a family
+ * always keeps one (409).
+ */
+export async function setMemberReferent(
+  db: DbOrTx,
+  input: { familyId: string; memberId: string; isReferent: boolean; actor: Actor },
+): Promise<FamilyMemberDto> {
+  // Two changes at once never leave the family without a referent.
+  await requireFamilyRow(db, input.familyId, true)
+  const row = await requireFamilyMember(db, input.familyId, input.memberId)
+  if (row.isReferent === input.isReferent) return toMember(row)
+  if (input.isReferent && isEmptyCard(row)) {
+    throw createError({
+      statusCode: 409,
+      message: 'La famiglia non ha ancora compilato questa scheda: prima serve il nome della persona',
+    })
+  }
+  if (input.isReferent && row.kind !== 'adult') {
+    throw createError({ statusCode: 409, message: 'Referente può essere solo un adulto della famiglia' })
+  }
+  if (!input.isReferent && !(await hasAnotherReferent(db, input.familyId, row.id))) {
+    throw createError({
+      statusCode: 409,
+      message: 'Serve almeno una persona di riferimento: rendi prima referente un altro componente',
+    })
+  }
+  const [updated] = await db
+    .update(familyMembers)
+    .set({ isReferent: input.isReferent })
+    .where(eq(familyMembers.id, row.id))
+    .returning()
+  await auditReferent(db, input.actor, row, input.isReferent)
+  return toMember(updated!)
 }
 
 /**
@@ -706,7 +759,8 @@ export async function addFamilyMember(
       message: 'Prima conferma i dati della famiglia: creiamo noi una scheda per ogni persona',
     })
   }
-  const health = healthToStore(form, family, input.member, NO_HEALTH)
+  // A card added by the family is never a referent's: the camp says who they are (setMemberReferent).
+  const health = healthToStore(form, family, input.member, NO_HEALTH, false)
   const rows = await cardRows(db, family.id)
   assertRoomFor(rows, { kind: input.member.kind, hasDisability: health.hasDisability })
   const [row] = await db
@@ -719,7 +773,6 @@ export async function addFamilyMember(
       gender: input.member.gender,
       relationship: relationshipOf(input.member, health.hasDisability),
       kind: input.member.kind,
-      isReferent: input.member.isReferent,
       ...signerColumns(input.member, false, health.hasDisability),
       ...healthColumns(health),
       position: nextPosition(rows),
@@ -729,29 +782,28 @@ export async function addFamilyMember(
   return ownMember(row!, Boolean(family.healthDataConsentAt))
 }
 
-/** Replaces the member's data; the health details change only when `health` is given. */
+/**
+ * Replaces the member's data; the health details change only when `health` is given. Who the card is about (adult,
+ * young person with or without a condition) stays what it was when the card was made (409), and so does whether the
+ * person is a referent.
+ */
 export async function updateFamilyMember(
   db: DbOrTx,
   input: { familyId: string; memberId: string; member: MemberInput; actor: Actor },
 ): Promise<OwnFamilyMember> {
-  const form = await cardForm(db, input.member)
   const family = await requireFamilyRow(db, input.familyId)
   const row = await requireFamilyMember(db, family.id, input.memberId)
+  const hasDisability = input.member.health?.hasDisability ?? row.hasDisability
+  if (compositionGroupOf({ kind: input.member.kind, hasDisability }) !== compositionGroupOf(row)) {
+    throw createError({
+      statusCode: 409,
+      message:
+        'Il tipo di scheda non si può cambiare: se è sbagliato, rimuovi la scheda e aggiungi di nuovo la persona',
+    })
+  }
+  const form = await cardForm(db, input.member)
   const before = healthOf(row)
-  const after = healthToStore(form, family, input.member, before)
-  const card = { kind: input.member.kind, hasDisability: after.hasDisability }
-  if (compositionGroupOf(card) !== compositionGroupOf(row)) {
-    const others = (await cardRows(db, family.id)).filter(other => other.id !== row.id)
-    assertRoomFor(others, card)
-  }
-  if (row.isReferent && !input.member.isReferent) {
-    await requireAnotherReferent(
-      db,
-      family.id,
-      row.id,
-      'Serve almeno una persona di riferimento: indica prima un altro componente come referente',
-    )
-  }
+  const after = healthToStore(form, family, input.member, before, row.isReferent)
   const [updated] = await db
     .update(familyMembers)
     .set({
@@ -760,8 +812,6 @@ export async function updateFamilyMember(
       birthDate: input.member.birthDate,
       gender: input.member.gender,
       relationship: relationshipOf(input.member, after.hasDisability),
-      kind: input.member.kind,
-      isReferent: input.member.isReferent,
       ...signerColumns(input.member, row.userId !== null, after.hasDisability),
       filledAt: row.filledAt ?? new Date(),
       ...healthColumns(after),
@@ -776,6 +826,8 @@ export async function removeFamilyMember(
   db: DbOrTx,
   input: { familyId: string; memberId: string; actor: Actor },
 ): Promise<void> {
+  // Locked as setMemberReferent does: a removal and a change of referents never leave the family without one.
+  await requireFamilyRow(db, input.familyId, true)
   const row = await requireFamilyMember(db, input.familyId, input.memberId)
   if (row.userId) {
     throw createError({
@@ -783,16 +835,17 @@ export async function removeFamilyMember(
       message: 'È la scheda di chi ha l’account della famiglia: puoi modificarla, non rimuoverla',
     })
   }
-  if (row.isReferent) {
-    await requireAnotherReferent(
-      db,
-      input.familyId,
-      row.id,
-      'Non puoi rimuovere l’unica persona di riferimento: indica prima un altro componente come referente',
-    )
-  }
   await db.delete(familyMembers).where(eq(familyMembers.id, row.id))
   await auditMemberRemoved(db, input.actor, row)
+  // The only referent gone, the account holder is the referent again: the family never names one itself.
+  if (row.isReferent && !(await hasAnotherReferent(db, input.familyId, row.id))) {
+    const [holder] = await db
+      .update(familyMembers)
+      .set({ isReferent: true })
+      .where(and(eq(familyMembers.familyId, input.familyId), isNotNull(familyMembers.userId)))
+      .returning({ id: familyMembers.id, familyId: familyMembers.familyId })
+    if (holder) await auditReferent(db, input.actor, holder, true)
+  }
 }
 
 /**

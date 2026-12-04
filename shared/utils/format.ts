@@ -229,6 +229,14 @@ export function isCardToComplete(member: {
 }
 
 /**
+ * A card the family is asked to fill in, «Compila» rather than «Modifica»: still to complete, or with questions to
+ * answer (the account holder's too, born filled at the registration). FamilyMemberCard says both.
+ */
+export function isCardToFill(card: { toComplete: boolean; questionsToAnswer: number }): boolean {
+  return card.toComplete || card.questionsToAnswer > 0
+}
+
+/**
  * A member's name or, while the family has not filled in the card, what the card is: "Adulto 2",
  * numbered among the cards of its kind in `members` (the whole family, in its order).
  */

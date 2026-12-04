@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { DropdownMenuItem } from '@nuxt/ui'
 import { adminNotesSchema } from '#shared/schemas/families'
 import type { AdminFamilyDetail, FamilyMemberDto } from '#shared/types/families'
 import { formatDateTime, formatTown, fullName, isEmptyCard, memberLine, memberName, plural } from '#shared/utils/format'
@@ -58,6 +59,32 @@ const releaseLines = computed(
       ]),
     ),
 )
+
+// ─── Referenti: li indica il camp, mai la famiglia; ne resta sempre almeno uno ───
+const referents = computed(() => family.value?.members.filter(member => member.isReferent).length ?? 0)
+
+function memberActions(member: FamilyMemberDto): DropdownMenuItem[] {
+  if (member.isReferent) {
+    return referents.value > 1
+      ? [{ label: 'Togli referente', icon: 'i-lucide-star-off', onSelect: () => setReferent(member, false) }]
+      : []
+  }
+  // A referent is an adult, and a card the family has not filled in yet has no name to give.
+  return member.kind !== 'adult' || isEmptyCard(member)
+    ? []
+    : [{ label: 'Rendi referente', icon: 'i-lucide-star', onSelect: () => setReferent(member, true) }]
+}
+
+async function setReferent(member: FamilyMemberDto, isReferent: boolean) {
+  const url: string = `/api/admin/families/${familyId.value}/members/${member.id}/referent`
+  try {
+    await api(url, { method: 'PUT', body: { isReferent } })
+    notifySuccess(isReferent ? 'Ora è referente' : 'Non è più referente', fullName(member))
+    await refresh()
+  } catch (error) {
+    notifyError(error, 'Referente non cambiato')
+  }
+}
 
 const writeTo = computed(() =>
   family.value ? `/admin/comunicazioni/nuova?userIds=${family.value.referent.userId}` : '/admin/comunicazioni/nuova',
@@ -149,13 +176,13 @@ async function saveNotes() {
 
       <IcSection
         title="Componenti"
-        description="Senza dati sulla salute: quelli sono nella sezione riservata qui sotto."
+        description="Senza dati sulla salute: quelli sono nella sezione riservata qui sotto. Chi è referente lo decidi tu, dal menu accanto a ogni adulto."
       >
         <ul v-if="family.members.length" class="divide-y divide-default rounded-lg border border-default bg-elevated">
           <li
             v-for="member in family.members"
             :key="member.id"
-            class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3"
+            class="relative flex flex-wrap items-center gap-x-3 gap-y-1 py-3 ps-4 pe-14"
           >
             <span class="font-semibold text-highlighted">{{ memberName(member, family.members) }}</span>
             <UBadge v-if="member.isReferent" color="primary" variant="subtle" icon="i-lucide-star" label="Referente" />
@@ -170,6 +197,17 @@ async function saveNotes() {
             <span v-if="releaseLines.get(member.id)" class="basis-full text-sm text-muted">{{
               releaseLines.get(member.id)
             }}</span>
+            <div v-if="memberActions(member).length" class="absolute end-2 top-2">
+              <UDropdownMenu :items="memberActions(member)" :content="{ align: 'end' }">
+                <UButton
+                  icon="i-lucide-ellipsis-vertical"
+                  color="neutral"
+                  variant="ghost"
+                  class="pointer-coarse:min-h-11 pointer-coarse:min-w-11 justify-center"
+                  :aria-label="`Azioni per ${memberName(member, family.members)}`"
+                />
+              </UDropdownMenu>
+            </div>
           </li>
         </ul>
         <p v-else class="text-muted">La famiglia non ha ancora indicato i componenti.</p>

@@ -174,7 +174,8 @@ export const memberHealthSchema = z.object({
 
 /**
  * A member of the family; everyone's birth date and gender are required. `health` is accepted only with the consent;
- * when absent it stays as it is.
+ * when absent it stays as it is. Who the card is about (`kind` and the condition) is chosen when the card is added and
+ * never changes afterwards; whether the person is a referent is not the family's to say (setMemberReferent).
  */
 const memberFields = z.object({
   firstName: zPersonName,
@@ -184,7 +185,6 @@ const memberFields = z.object({
   /** Null for the young person with a condition: everyone else's relationship is to them. */
   relationship: z.enum(MEMBER_RELATIONSHIPS, { error: 'Scegli il legame di parentela' }).nullable().optional(),
   kind: z.enum(MEMBER_KINDS, { error: 'Scegli di chi è la scheda' }),
-  isReferent: z.boolean().default(false),
   /** What the release needs of everyone. */
   birthPlace: zRequiredText(100),
   fiscalCode: zFiscalCode,
@@ -348,3 +348,6 @@ export type AdminFamilyListQuery = z.output<typeof adminFamilyListQuerySchema>
 
 /** PUT /api/admin/families/:id/notes */
 export const adminNotesSchema = z.object({ adminNotes: zText(5000) })
+
+/** PUT /api/admin/families/:id/members/:memberId/referent: the camp says who the referents are, never the family. */
+export const memberReferentSchema = z.object({ isReferent: z.boolean() })

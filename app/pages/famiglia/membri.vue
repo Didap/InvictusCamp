@@ -2,7 +2,15 @@
 import { hasHealthData } from '#shared/schemas/families'
 import type { FamilyMemberCard, FamilyMembersResponse, OwnFamilyMember } from '#shared/types/families'
 import { enumMeta } from '#shared/utils/constants'
-import { andList, isEmptyCard, memberLine, memberName, plural, releaseDataMissing } from '#shared/utils/format'
+import {
+  andList,
+  isCardToFill,
+  isEmptyCard,
+  memberLine,
+  memberName,
+  plural,
+  releaseDataMissing,
+} from '#shared/utils/format'
 
 // The members of the family. Health details (disability) only after the explicit consent, which the
 // family gives or withdraws at the bottom of the page (docs/spec.md, 3.8).
@@ -31,9 +39,9 @@ onMounted(() => {
 })
 
 const formOpen = ref(false)
-const editing = ref<OwnFamilyMember | null>(null)
+const editing = ref<FamilyMemberCard | null>(null)
 
-function openForm(member: OwnFamilyMember | null) {
+function openForm(member: FamilyMemberCard | null) {
   editing.value = member
   formOpen.value = true
 }
@@ -176,11 +184,11 @@ async function remove(member: OwnFamilyMember) {
             />
             <UButton
               icon="i-lucide-pencil"
-              :label="member.toComplete ? 'Compila' : 'Modifica'"
+              :label="isCardToFill(member) ? 'Compila' : 'Modifica'"
               :color="member.id === nextCardId ? 'primary' : 'neutral'"
               :variant="member.id === nextCardId ? 'solid' : 'outline'"
               class="pointer-coarse:min-h-11"
-              :aria-label="`${member.toComplete ? 'Compila la scheda' : 'Modifica'} ${title(member)}`"
+              :aria-label="`${isCardToFill(member) ? 'Compila la scheda' : 'Modifica'} ${title(member)}`"
               @click="openForm(member)"
             />
             <UButton

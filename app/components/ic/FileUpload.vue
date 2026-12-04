@@ -41,7 +41,7 @@ async function upload() {
   try {
     const result = await api(props.endpoint, { method: 'POST', body: form })
     file.value = null
-    notifySuccess('File caricato')
+    notifySuccess('Caricamento completato')
     emit('uploaded', result)
   } catch (error) {
     notifyError(error, 'Caricamento non riuscito')

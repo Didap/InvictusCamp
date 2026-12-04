@@ -156,7 +156,7 @@ async function submit() {
             body: { ...fields, url: state.url, visibility: seenBy },
           })
         : await api<{ id: string }>('/api/admin/documents', { method: 'POST', body: upload(fields, seenBy) })
-      notifySuccess('Risorsa aggiunta', next())
+      notifySuccess(isLink.value ? 'Risorsa aggiunta' : 'Caricamento completato', next())
       emit('saved', id)
     }
     open.value = false
@@ -211,14 +211,7 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
             />
           </UFormField>
           <UFormField v-if="!isLink" label="File PDF" name="file" required>
-            <UFileUpload
-              v-model="file"
-              accept="application/pdf"
-              label="Trascina qui il PDF o sceglilo dal dispositivo"
-              description="Solo PDF, fino a 15 MB"
-              icon="i-lucide-file-up"
-              class="min-h-32 w-full"
-            />
+            <IcFilePicker v-model="file" accept="application/pdf" description="Solo PDF, fino a 15 MB" />
           </UFormField>
         </template>
         <UFormField
