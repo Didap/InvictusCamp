@@ -167,7 +167,7 @@ export const PERSONAL_DOCUMENT_CATEGORIES = [
 export type PersonalDocumentCategory = (typeof PERSONAL_DOCUMENT_CATEGORIES)[number]
 
 /** What a stored file is for; decides who may download it (server/utils/files.ts). */
-export const FILE_PURPOSES = ['personal_document', 'cv', 'document', 'signed_copy'] as const
+export const FILE_PURPOSES = ['personal_document', 'cv', 'document', 'signed_copy', 'lodging_photo'] as const
 export type FilePurpose = (typeof FILE_PURPOSES)[number]
 
 /** The longest body of an automatic email, and of the outcome of a candidacy proposed from one: of its HTML. */

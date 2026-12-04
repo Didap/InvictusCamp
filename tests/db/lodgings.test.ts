@@ -219,6 +219,7 @@ describe('a session', () => {
       name: 'Villetta 1',
       freed: [{ participationId: rossi.participation.id, sessionId: session.id }],
       freedStaff: [],
+      photos: 0,
     })
 
     await place(rossi.participation, camera)

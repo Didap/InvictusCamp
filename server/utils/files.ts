@@ -38,20 +38,31 @@ const UPLOADS_PER_HOUR = 60
 /** The answer to a file in a format the upload does not take. */
 function unsupportedType(accept: readonly UploadMimeType[]) {
   const onlyPdf = accept.length === 1 && accept[0] === 'application/pdf'
+  const noPdf = !accept.includes('application/pdf')
   return createError({
     statusCode: 415,
-    message: onlyPdf ? 'Carica un file PDF' : 'Formato non supportato: carica un PDF, un JPG o un PNG',
+    message: onlyPdf
+      ? 'Carica un file PDF'
+      : noPdf
+        ? 'Formato non supportato: carica un JPG o un PNG'
+        : 'Formato non supportato: carica un PDF, un JPG o un PNG',
   })
 }
 
 export async function readUpload(
   event: H3Event,
-  options: { accept?: readonly UploadMimeType[]; maxBytes?: number } = {},
+  options: {
+    accept?: readonly UploadMimeType[]
+    maxBytes?: number
+    /** Uploads that come many at once (the photos of the lodgings), counted on their own with a higher limit. */
+    limit?: { name: string; perHour: number }
+  } = {},
 ): Promise<Upload> {
+  const { name: limitName, perHour } = options.limit ?? { name: 'upload', perHour: UPLOADS_PER_HOUR }
   const ip = clientIp(event)
-  if (ip) rateLimit(`upload:ip:${ip}`, UPLOADS_PER_HOUR, 60 * 60_000)
+  if (ip) rateLimit(`${limitName}:ip:${ip}`, perHour, 60 * 60_000)
   const { user } = await getUserSession(event)
-  if (user) rateLimit(`upload:user:${user.id}`, UPLOADS_PER_HOUR, 60 * 60_000)
+  if (user) rateLimit(`${limitName}:user:${user.id}`, perHour, 60 * 60_000)
 
   const maxBytes = options.maxBytes ?? MAX_UPLOAD_BYTES
   const accept = options.accept ?? UPLOAD_MIME_TYPES
