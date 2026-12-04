@@ -281,28 +281,22 @@ export const healthConsentSchema = z.object({ given: z.boolean() })
 
 // ─── Personal documents ─────────────────────────────────────────────────────────────────────────────
 
-/** The text fields that come with an upload (multipart): POST /api/family/documents. */
-export const personalDocumentSchema = z.object({
-  category: z
-    .enum(PERSONAL_DOCUMENT_CATEGORIES, { error: 'Scegli il tipo di documento' })
-    .refine(category => FAMILY_DOCUMENT_CATEGORIES.includes(category), { error: 'Scegli il tipo di documento' }),
-  title: zRequiredText(150),
-  familyMemberId: z.preprocess(blankAsMissing, z.uuid({ error: 'Scegli la persona' })),
-})
-export type PersonalDocumentInput = z.output<typeof personalDocumentSchema>
-
-/** Documents that carry health data: a family uploads them only with the consent, withdrawing it deletes them. */
-export const HEALTH_DOCUMENT_CATEGORIES: readonly PersonalDocumentCategory[] = ['medical_certificate', 'diagnosis']
-
 /**
- * What a family uploads: only identity documents, the camp asks for no certificates (Nicola, 04/12/2026). Those
- * uploaded before stay where they are.
+ * What a family uploads: the identity document of one of its members, the camp asks for no certificates (Nicola,
+ * 04/12/2026). Those uploaded before stay where they are.
  */
-export const FAMILY_DOCUMENT_CATEGORIES: readonly PersonalDocumentCategory[] = ['id_document']
+export const ID_DOCUMENT_KINDS = ['Carta d’identità', 'Patente'] as const
+export type IdDocumentKind = (typeof ID_DOCUMENT_KINDS)[number]
 
-export function isHealthDocument(category: PersonalDocumentCategory): boolean {
-  return HEALTH_DOCUMENT_CATEGORIES.includes(category)
-}
+/** The fields that come with an upload (multipart): POST /api/family/documents. The server writes the title. */
+export const familyDocumentSchema = z.object({
+  kind: z.enum(ID_DOCUMENT_KINDS, { error: 'Scegli il documento' }),
+  familyMemberId: z.uuid({ error: 'Scegli la persona' }),
+})
+export type FamilyDocumentInput = z.output<typeof familyDocumentSchema>
+
+/** Documents that carry health data, uploaded before 04/12/2026 with the consent: withdrawing it deletes them. */
+export const HEALTH_DOCUMENT_CATEGORIES: readonly PersonalDocumentCategory[] = ['medical_certificate', 'diagnosis']
 
 // ─── Administration ─────────────────────────────────────────────────────────────────────────────────
 

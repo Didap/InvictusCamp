@@ -59,8 +59,8 @@ export function appLink(ctx: EmailContext, path: string): string {
   return new URL(path, ctx.appUrl).toString()
 }
 
-export function link(href: string, inner: string): string {
-  return `<a href="${escapeHtml(href)}" style="color:${C.primary};text-decoration:underline;word-break:break-word">${inner}</a>`
+export function link(href: string, inner: string, color: string = C.primary): string {
+  return `<a href="${escapeHtml(href)}" style="color:${color};text-decoration:underline;word-break:break-word">${inner}</a>`
 }
 
 /** The style of a paragraph. */
@@ -69,6 +69,8 @@ export const PARAGRAPH = `margin:0 0 16px;font-family:${FONT};font-size:16px;lin
 /** Why the email arrived, last line of the small print. */
 const ACCOUNT_REASON = 'Ricevi questa email perché hai un account sul gestionale del camp.'
 const CONTACT_REASON = 'Ricevi questa email perché sei tra i contatti del camp.'
+/** The Fondazione's disclaimer (Nicola, 04/12/2026), the same as at the foot of the public pages. */
+const FOUNDATION_HTML = `<strong>${escapeHtml(FOUNDATION_LINES[0])}</strong><br>${escapeHtml(FOUNDATION_LINES[1])}<br>${link(`mailto:${FOUNDATION.email}`, escapeHtml(FOUNDATION.email), C.muted)}`
 
 /** First lines of the small print when emails leave from noreply@ with no reply-to: a reply reaches nobody. */
 function noReplyNotice(ctx: EmailContext): { html: string; text: string } | null {
@@ -83,9 +85,6 @@ function noReplyNotice(ctx: EmailContext): { html: string; text: string } | null
 
 export function renderEmail(ctx: EmailContext, content: EmailContent): { html: string; text: string } {
   const noReply = noReplyNotice(ctx)
-  // The Fondazione's disclaimer (Nicola, 04/12/2026), the same as at the foot of the public pages.
-  const [owner, place] = FOUNDATION_LINES
-  const foundation = `<strong>${escapeHtml(owner)}</strong><br>${escapeHtml(place)}<br><a href="mailto:${FOUNDATION.email}" style="color:${C.muted};text-decoration:underline">${FOUNDATION.email}</a>`
   const details = content.details?.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;background:${C.soft};border-radius:8px">${content.details
         .map(
@@ -127,9 +126,9 @@ ${content.after?.html ?? ''}
 </td></tr>
 <tr><td style="padding:20px 8px 0;font-family:${FONT};font-size:13px;line-height:1.5;color:${C.muted}">
 ${noReply?.html ?? ''}
-${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}${foundation}<br><br>${
+${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}${FOUNDATION_HTML}<br><br>${
     content.unsubscribeUrl
-      ? `${CONTACT_REASON} <a href="${escapeHtml(content.unsubscribeUrl)}" style="color:${C.muted};text-decoration:underline">Non voglio più ricevere questi messaggi</a>.`
+      ? `${CONTACT_REASON} ${link(content.unsubscribeUrl, 'Non voglio più ricevere questi messaggi', C.muted)}.`
       : ACCOUNT_REASON
   }
 </td></tr>
