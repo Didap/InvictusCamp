@@ -1,0 +1,161 @@
+// «Risposta della scheda» in the lists of staff and v-team (docs/spec.md 3.4) against a real database: the people whose
+// sheet answers a question of their team's form so, Sì or No, an option, whether there is an answer at all. Each team
+// with its own form, never by a health answer.
+import { eq } from 'drizzle-orm'
+import { describe, expect, it } from 'vitest'
+import { getForm, saveForm } from '../../server/domain/questionnaires'
+import { staffList } from '../../server/domain/staff'
+import { formSaveSchema } from '../../shared/schemas/questionnaires'
+import { sheetAnswerChoices, sheetFilterQuestions, staffListQuerySchema } from '../../shared/schemas/staff'
+import type { FormQuestion, FormSection } from '../../shared/types/forms'
+import type { StaffTeam } from '../../shared/utils/constants'
+import { OTHER } from '../../shared/utils/forms'
+import { copyOf } from '../../shared/utils/plain'
+import { makeAdmin, makeStaff, t, useTestDb } from './helpers'
+
+const db = useTestDb()
+
+const HACCP: FormQuestion = { id: 'haccp', label: 'Hai l’attestato HACCP?', short: 'Attestato HACCP', type: 'boolean' }
+const PLACE: FormQuestion = {
+  id: 'place',
+  label: 'Dove ti trovi meglio?',
+  type: 'select',
+  options: [
+    { id: 'kitchen', label: 'In cucina' },
+    { id: 'games', label: 'Nei giochi' },
+  ],
+}
+const CERTIFICATES: FormQuestion = {
+  id: 'certificates',
+  label: 'Quali altri attestati hai?',
+  type: 'multiselect',
+  options: [
+    { id: 'blsd', label: 'BLSD' },
+    { id: 'firstAid', label: 'Primo soccorso' },
+  ],
+  other: true,
+}
+const NOTES: FormQuestion = { id: 'notes', label: 'Qualcosa da aggiungere?', type: 'textarea' }
+const READ_ME: FormQuestion = { id: 'readMe', label: 'Leggi con attenzione', type: 'info' }
+
+/** The administration changes the sheet of a team, as PUT /api/admin/forms/:key. */
+async function editSheet(team: StaffTeam, edit: (sections: FormSection[]) => void) {
+  const admin = await makeAdmin(db)
+  const form = await getForm(db, team)
+  const sections = copyOf(form.content.sections)
+  edit(sections)
+  const values = formSaveSchema.parse({ key: team, revision: form.revision, sections, texts: {}, fields: {} })
+  return saveForm(db, { values, actor: { userId: admin.id, ip: null } })
+}
+const addQuestions = (team: StaffTeam, ...questions: FormQuestion[]) =>
+  editSheet(team, ([collaboration]) => collaboration!.questions.push(...questions))
+
+/** An approved person of a team with what the sheet stored. */
+async function person(team: StaffTeam, values: Partial<typeof t.staffProfiles.$inferInsert> = {}) {
+  const { user } = await makeStaff(db, 'approved')
+  await db
+    .update(t.staffProfiles)
+    .set({ team, ...values })
+    .where(eq(t.staffProfiles.userId, user.id))
+  return user.id
+}
+
+/** Who the list of a team shows with the filter, as GET /api/admin/staff?team=&question=&answer= reads it. */
+async function listed(team: StaffTeam, question: string, answer: string) {
+  const query = staffListQuerySchema.parse({ team, question, answer })
+  return (await staffList(db, query)).map(row => row.userId).sort()
+}
+const sorted = (...ids: string[]) => ids.sort()
+
+describe('Risposta della scheda', () => {
+  it('offers the questions with an answer outside the health data, and their answers', async () => {
+    const { content } = await addQuestions('staff', HACCP, PLACE, CERTIFICATES, NOTES, READ_ME)
+    expect(sheetFilterQuestions(content.sections).map(question => question.id)).toEqual([
+      'shirtSize',
+      'contractType',
+      'haccp',
+      'place',
+      'certificates',
+      'notes',
+    ])
+    const labels = (question: FormQuestion) => sheetAnswerChoices(question).map(choice => choice.label)
+    expect(labels(HACCP)).toEqual(['Sì', 'No', 'Ha risposto', 'Non ha risposto'])
+    expect(labels(CERTIFICATES)).toEqual(['BLSD', 'Primo soccorso', 'Altro', 'Ha risposto', 'Non ha risposto'])
+    expect(labels(NOTES)).toEqual(['Ha risposto', 'Non ha risposto'])
+    // The question and its answer travel together, in the list of a team.
+    for (const query of [
+      { team: 'staff', question: 'haccp' },
+      { team: 'staff', answer: 'answered' },
+    ]) {
+      expect(staffListQuerySchema.safeParse(query).success).toBe(false)
+    }
+    expect(staffListQuerySchema.safeParse({ question: 'haccp', answer: 'answered' }).success).toBe(false)
+  })
+
+  it('filters by Sì or No, and by whether there is an answer', async () => {
+    await addQuestions('staff', HACCP, NOTES)
+    const yes = await person('staff', { formAnswers: { haccp: true, notes: 'Ci sono anche nel weekend' } })
+    const no = await person('staff', { formAnswers: { haccp: false, notes: '' } })
+    const none = await person('staff')
+    expect(await listed('staff', 'haccp', 'is:true')).toEqual([yes])
+    expect(await listed('staff', 'haccp', 'is:false')).toEqual([no])
+    // A ticked «No» is an answer, an empty text is not.
+    expect(await listed('staff', 'haccp', 'answered')).toEqual(sorted(yes, no))
+    expect(await listed('staff', 'haccp', 'empty')).toEqual([none])
+    expect(await listed('staff', 'notes', 'answered')).toEqual([yes])
+    expect(await listed('staff', 'notes', 'empty')).toEqual(sorted(no, none))
+    // Without the filter, everyone.
+    expect(await staffList(db, { team: 'staff' })).toHaveLength(3)
+  })
+
+  it('filters by an option of a single or a multiple choice, «Altro» and the size in its own column too', async () => {
+    await addQuestions('staff', PLACE, CERTIFICATES)
+    const both = await person('staff', {
+      shirtSize: 'M',
+      formAnswers: { place: 'kitchen', certificates: ['blsd', 'firstAid'] },
+    })
+    const other = await person('staff', {
+      shirtSize: 'L',
+      formAnswers: { place: 'games', certificates: [`${OTHER}Sommelier`] },
+    })
+    const none = await person('staff', { formAnswers: { certificates: [] } })
+    expect(await listed('staff', 'place', 'is:kitchen')).toEqual([both])
+    expect(await listed('staff', 'place', 'empty')).toEqual([none])
+    expect(await listed('staff', 'certificates', 'is:firstAid')).toEqual([both])
+    expect(await listed('staff', 'certificates', `is:${OTHER}`)).toEqual([other])
+    expect(await listed('staff', 'certificates', 'answered')).toEqual(sorted(both, other))
+    expect(await listed('staff', 'shirtSize', 'is:M')).toEqual([both])
+  })
+
+  it('keeps staff and v-team apart, each with the questions of its own form', async () => {
+    await addQuestions('staff', HACCP)
+    const staff = await person('staff', { formAnswers: { haccp: true } })
+    const volunteer = await person('volunteer', { formAnswers: { haccp: true } })
+    expect(await listed('staff', 'haccp', 'is:true')).toEqual([staff])
+    // The sheet of the v-team does not ask it yet.
+    await expect(listed('volunteer', 'haccp', 'is:true')).rejects.toMatchObject({ statusCode: 400 })
+    await addQuestions('volunteer', HACCP)
+    expect(await listed('volunteer', 'haccp', 'is:true')).toEqual([volunteer])
+    expect(await listed('volunteer', 'haccp', 'empty')).toEqual([])
+  })
+
+  it('never filters by a health answer, a question taken out or an answer the question does not have', async () => {
+    await addQuestions('staff', HACCP, NOTES)
+    await person('staff', {
+      formAnswers: { notes: 'Una nota' },
+      usefulInfo: { allergies: ['gluten'] },
+      otherInfo: 'Daltonismo',
+      usefulInfoConsentAt: new Date(),
+    })
+    for (const question of ['allergies', 'diet', 'nonFoodAllergies', 'otherInfo', 'missing']) {
+      await expect(listed('staff', question, 'answered')).rejects.toMatchObject({ statusCode: 400 })
+    }
+    await expect(listed('staff', 'haccp', 'is:maybe')).rejects.toMatchObject({ statusCode: 400 })
+    await expect(listed('staff', 'haccp', 'is:gluten')).rejects.toMatchObject({ statusCode: 400 })
+    // Taken out of the form, its answers stay on the person's page but are no longer a filter.
+    await editSheet('staff', ([collaboration]) => {
+      collaboration!.questions = collaboration!.questions.filter(question => question.id !== NOTES.id)
+    })
+    await expect(listed('staff', 'notes', 'answered')).rejects.toMatchObject({ statusCode: 400 })
+  })
+})

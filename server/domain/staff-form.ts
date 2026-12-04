@@ -16,14 +16,18 @@ import {
 import {
   HEALTH_CONSENT_NEEDED,
   needsHealthConsent,
+  sheetAnswerChoices,
   sheetFieldsMissing,
+  sheetFilterQuestions,
   sheetModes,
+  type SheetAnswerFilter,
   type StaffSheetValues,
 } from '../../shared/schemas/staff'
-import type { FormAnswers, FormDto, FormQuestion, FormSection } from '../../shared/types/forms'
+import type { FormAnswers, FormCondition, FormDto, FormQuestion, FormSection } from '../../shared/types/forms'
 import type { StaffHealthDetail, StaffSheet } from '../../shared/types/staff'
 import type { StaffTeam } from '../../shared/utils/constants'
 import {
+  conditionMet,
   fitAnswers,
   formQuestions,
   hiddenQuestionIds,
@@ -242,6 +246,31 @@ export async function withdrawHealth(db: DbOrTx, input: { userId: string; actor:
     await writeHealth(db, before, null)
     await auditHealth(db, before, { fields, withdrawn: true }, input.actor)
   }
+}
+
+// ─── «Risposta della scheda» ───────────────────────────────────────────────────────────────────────
+
+/**
+ * The people of a team whose sheet answers as the filter of the lists asks: a question of the team's form outside the
+ * health data, or 400, read as the form's conditions read it. The health columns are never read here.
+ */
+export async function peopleAnswering(db: DbOrTx, team: StaffTeam, filter: SheetAnswerFilter): Promise<Set<string>> {
+  const form = await getForm(db, team)
+  const question = sheetFilterQuestions(form.content.sections).find(item => item.id === filter.question)
+  if (!question) throw new DomainError(400, 'Scegli una domanda della scheda, fuori dai dati sulla salute')
+  const choice = sheetAnswerChoices(question).find(item => item.value === filter.answer)
+  if (!choice) throw new DomainError(400, `Scegli una delle risposte di «${question.short ?? question.label}»`)
+  const condition: FormCondition = { match: 'all', rules: [choice.rule] }
+  const rows = await db
+    .select({
+      userId: staffProfiles.userId,
+      shirtSize: staffProfiles.shirtSize,
+      contractType: staffProfiles.contractType,
+      formAnswers: staffProfiles.formAnswers,
+    })
+    .from(staffProfiles)
+    .where(eq(staffProfiles.team, team))
+  return new Set(rows.filter(row => conditionMet(condition, joinSheetAnswers(row))).map(row => row.userId))
 }
 
 // ─── Reading the health data ───────────────────────────────────────────────────────────────────────

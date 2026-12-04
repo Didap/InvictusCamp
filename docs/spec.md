@@ -234,8 +234,14 @@ availability or receive convocations. The administration can move a person to th
   to confirm), personal documents (the CV sent with the application first), signatures, and the trainings the
   person is interested in, closed until opened. Nothing else of the application: its older texts are not shown.
 - Each list shows name, roles, city, age and Valutazione; status, application date and availability are on
-  each person's page. Filters: search, role, age (ranges of years at today), availability (at least one
-  session, none, or a session not started yet).
+  each person's page. Filters, in the query string so the back button returns to the same list: search, role, age
+  (ranges of years at today), availability (at least one session, none, or a session not started yet) and
+  **«Risposta della scheda»** (point 3 of 04/12/2026): a question of the team's sheet outside the health section, then
+  one of its answers for a yes/no or a choice (Sì, No, an option, «Altro»), or for every kind «Ha risposto» / «Non ha
+  risposto». Choosing a question picks its first answer. The server filters
+  (`GET /api/admin/staff?question=&answer=`, the rule of the form's conditions on the stored answers, size and contract
+  formula included; a health question, one taken out or one the form does not ask is a 400) and the answers never
+  reach the page; the tabs and the line under the filters count who matches.
 
 ### 3.5 Availability, convocations, contract
 
