@@ -749,7 +749,7 @@ export async function updateFamilyMember(
       db,
       family.id,
       row.id,
-      'Serve almeno una persona di riferimento: indica prima un altro componente come referente',
+      'Serve almeno una persona di riferimento: indica prima un altro componente come referente famiglia',
     )
   }
   const [updated] = await db
@@ -788,7 +788,7 @@ export async function removeFamilyMember(
       db,
       input.familyId,
       row.id,
-      'Non puoi rimuovere l’unica persona di riferimento: indica prima un altro componente come referente',
+      'Non puoi rimuovere l’unica persona di riferimento: indica prima un altro componente come referente famiglia',
     )
   }
   await db.delete(familyMembers).where(eq(familyMembers.id, row.id))

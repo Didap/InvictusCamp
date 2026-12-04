@@ -1,4 +1,5 @@
 import type { PhotoUse } from '#shared/content/family-form'
+import { FOUNDATION as CONTROLLER } from './foundation'
 
 // The privacy notice (/privacy, docs/spec.md 3.17): the information of articles 13 and 14 of the GDPR, in plain words.
 // It tells what the gestionale really keeps (server/db/schema.ts), who reads it, where it goes: when one of these
@@ -24,16 +25,6 @@ interface PrivacySection {
 }
 
 export const PRIVACY_UPDATED = '2026-12-02'
-
-/** Who decides why and how the data is used, and where to write: as invictuscamp.it says it (30/11/2026). */
-const CONTROLLER = {
-  name: 'Fondazione Vanni Longo ETS',
-  address: 'Via Umberto I, 55, 74020 Maruggio (TA)',
-  fiscalCode: '90218300730',
-  email: 'segreteria@fondazionevannilongo.it',
-  certifiedEmail: 'fondazionevannilongo@pec.it',
-  phone: '+39 353 202 3443',
-}
 
 const CONTACTS: PrivacyDetail[] = [
   { label: 'Email', text: CONTROLLER.email, href: `mailto:${CONTROLLER.email}` },

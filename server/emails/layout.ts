@@ -1,6 +1,7 @@
 // The one layout of every email: cream page, white card, the brand mark, one clear action.
 // Table-based and inline-styled so it renders the same in Gmail, Outlook and Apple Mail.
 // Copy rules (DESIGN.md, Voice): plain Italian, short sentences, the "tu" form, no em dashes.
+import { FOUNDATION, FOUNDATION_LINES } from '../../shared/content/foundation'
 import { WRITE_TO_US_PATH } from '../../shared/utils/routes'
 import type { EmailContext } from './types'
 
@@ -82,6 +83,9 @@ function noReplyNotice(ctx: EmailContext): { html: string; text: string } | null
 
 export function renderEmail(ctx: EmailContext, content: EmailContent): { html: string; text: string } {
   const noReply = noReplyNotice(ctx)
+  // The Fondazione's disclaimer (Nicola, 04/12/2026), the same as at the foot of the public pages.
+  const [owner, place] = FOUNDATION_LINES
+  const foundation = `<strong>${escapeHtml(owner)}</strong><br>${escapeHtml(place)}<br><a href="mailto:${FOUNDATION.email}" style="color:${C.muted};text-decoration:underline">${FOUNDATION.email}</a>`
   const details = content.details?.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;background:${C.soft};border-radius:8px">${content.details
         .map(
@@ -123,7 +127,7 @@ ${content.after?.html ?? ''}
 </td></tr>
 <tr><td style="padding:20px 8px 0;font-family:${FONT};font-size:13px;line-height:1.5;color:${C.muted}">
 ${noReply?.html ?? ''}
-${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}Invictus Camp, Maruggio (TA). ${
+${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}${foundation}<br><br>${
     content.unsubscribeUrl
       ? `${CONTACT_REASON} <a href="${escapeHtml(content.unsubscribeUrl)}" style="color:${C.muted};text-decoration:underline">Non voglio più ricevere questi messaggi</a>.`
       : ACCOUNT_REASON
@@ -146,7 +150,7 @@ ${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}Invictus Cam
     ...(content.after?.text ? [content.after.text, ''] : []),
     ...(noReply ? [noReply.text, ''] : []),
     ...(content.footnote ? [content.footnote, ''] : []),
-    'Invictus Camp, Maruggio (TA)',
+    ...FOUNDATION_LINES,
     ...(content.unsubscribeUrl
       ? ['', CONTACT_REASON, `Per non ricevere più questi messaggi: ${content.unsubscribeUrl}`]
       : []),

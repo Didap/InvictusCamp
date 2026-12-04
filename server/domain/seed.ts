@@ -1286,9 +1286,9 @@ export async function seedDemo(
     .from(t.familyMembers)
     .where(sql`${t.familyMembers.firstName} = 'Matteo'`)
     .limit(1)
-  const certificate = await pdfFile(
-    'Certificato medico Matteo',
-    'Certificato medico (esempio)',
+  const identity = await pdfFile(
+    'Carta d’identità Matteo',
+    'Carta d’identità (esempio)',
     'personal_document',
     rossi.userId,
     rossi.userId,
@@ -1296,9 +1296,9 @@ export async function seedDemo(
   await db.insert(t.personalDocuments).values({
     userId: rossi.userId,
     familyMemberId: matteo?.id ?? null,
-    category: 'medical_certificate',
-    title: 'Certificato medico di Matteo',
-    fileId: certificate.id,
+    category: 'id_document',
+    title: 'Carta d’identità di Matteo',
+    fileId: identity.id,
     uploadedBy: rossi.userId,
   })
   const chiara = byName('Chiara')

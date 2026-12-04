@@ -40,21 +40,17 @@ const contact = useContact(true)
 <template>
   <IcEmailSent v-if="sentTo" :email="sentTo" />
   <div v-else>
-    <h1 class="text-2xl font-bold text-highlighted">Registra la tua famiglia</h1>
-    <p class="mt-2 text-muted">
-      Crea l’account della tua famiglia: poi potrai inserire i componenti, compilare la scheda e seguire le sessioni del
-      camp.
-    </p>
+    <h1 class="text-2xl font-bold text-highlighted">Crea l’account della tua famiglia</h1>
 
     <UForm :schema="registerFamilySchema" :state="state" class="mt-8 space-y-5" @submit="onSubmit">
       <UFormField label="Cognome della famiglia" name="familyName" help="Per esempio: Rossi" required>
         <UInput v-model="state.familyName" size="lg" class="w-full" />
       </UFormField>
       <div class="grid gap-5 sm:grid-cols-2">
-        <UFormField label="Nome del referente" name="firstName" required>
+        <UFormField label="Nome del referente famiglia" name="firstName" required>
           <UInput v-model="state.firstName" autocomplete="given-name" size="lg" class="w-full" />
         </UFormField>
-        <UFormField label="Cognome del referente" name="lastName" required>
+        <UFormField label="Cognome del referente famiglia" name="lastName" required>
           <UInput v-model="state.lastName" autocomplete="family-name" size="lg" class="w-full" />
         </UFormField>
       </div>
@@ -75,7 +71,7 @@ const contact = useContact(true)
       <UFormField label="Telefono" name="phone" required>
         <UInput v-model="state.phone" type="tel" autocomplete="tel" size="lg" class="w-full" />
       </UFormField>
-      <UFormField label="Password" name="password" help="Almeno 8 caratteri." required>
+      <UFormField label="Crea una password" name="password" help="Almeno 8 caratteri." required>
         <IcPasswordInput v-model="state.password" autocomplete="new-password" />
       </UFormField>
       <UFormField name="privacy">

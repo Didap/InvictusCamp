@@ -161,7 +161,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       },
       {
         question: 'Quali documenti posso caricare?',
-        answer: `Certificati, diagnosi, documenti di identità e tessera sanitaria, in PDF, JPG o PNG fino a ${formatBytes(MAX_UPLOAD_BYTES)}. Certificati medici e diagnosi si possono caricare solo dopo aver dato il consenso sui dati di salute.`,
+        answer: `Il documento d’identità di ogni persona della famiglia, carta d’identità o patente, in PDF, JPG o PNG fino a ${formatBytes(MAX_UPLOAD_BYTES)}. Certificati e diagnosi non li chiediamo.`,
       },
       {
         question: 'Dove vedo l’alloggio e il gruppo della mia famiglia?',

@@ -294,10 +294,11 @@ export type PersonalDocumentInput = z.output<typeof personalDocumentSchema>
 /** Documents that carry health data: a family uploads them only with the consent, withdrawing it deletes them. */
 export const HEALTH_DOCUMENT_CATEGORIES: readonly PersonalDocumentCategory[] = ['medical_certificate', 'diagnosis']
 
-/** The categories of a family's documents: the CV is the staff's. */
-export const FAMILY_DOCUMENT_CATEGORIES: readonly PersonalDocumentCategory[] = PERSONAL_DOCUMENT_CATEGORIES.filter(
-  category => category !== 'cv',
-)
+/**
+ * What a family uploads: only identity documents, the camp asks for no certificates (Nicola, 04/12/2026). Those
+ * uploaded before stay where they are.
+ */
+export const FAMILY_DOCUMENT_CATEGORIES: readonly PersonalDocumentCategory[] = ['id_document']
 
 export function isHealthDocument(category: PersonalDocumentCategory): boolean {
   return HEALTH_DOCUMENT_CATEGORIES.includes(category)
