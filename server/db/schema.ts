@@ -384,12 +384,14 @@ export const staffProfiles = pgTable(
 
 /**
  * «Formazione»: the trainings the administration proposes (docs/spec.md 3.4), for staff and v-team to say they are
- * interested; in the order they were added.
+ * interested; by their indicative date, the ones without one after, in the order they were added.
  */
 export const trainingOptions = pgTable('training_options', {
   id: pk(),
   title: text().notNull(),
   description: text(),
+  /** «Data indicativa», optional: when the training might take place. */
+  date: day(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })

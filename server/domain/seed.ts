@@ -852,16 +852,17 @@ export async function seedDemo(
     })
   }
 
-  // «Formazione»: three proposals, the demo account interested in the first.
+  // «Formazione»: three proposals, two with an indicative date, the demo account interested in the first.
   const training = await db
     .insert(t.trainingOptions)
     .values([
       {
         title: 'Primo soccorso pediatrico (BLSD)',
         description: 'Corso con certificazione, una giornata.',
+        date: '2027-03-13',
       },
       { title: 'Comunicazione aumentativa alternativa (CAA)', description: null },
-      { title: 'Gestione dei comportamenti problema', description: null },
+      { title: 'Gestione dei comportamenti problema', description: null, date: '2027-04-17' },
     ])
     .returning({ id: t.trainingOptions.id })
   if (demoStaff) await db.insert(t.trainingInterests).values({ optionId: training[0]!.id, userId: demoStaff.userId })
@@ -1287,6 +1288,7 @@ export async function seedDemo(
     .from(t.familyMembers)
     .where(sql`${t.familyMembers.firstName} = 'Matteo'`)
     .limit(1)
+  // A certificate from before 04/12/2026, when families still uploaded them, and the identity document asked now.
   const certificate = await pdfFile(
     'Certificato medico Matteo',
     'Certificato medico (esempio)',
@@ -1294,14 +1296,31 @@ export async function seedDemo(
     rossi.userId,
     rossi.userId,
   )
-  await db.insert(t.personalDocuments).values({
-    userId: rossi.userId,
-    familyMemberId: matteo?.id ?? null,
-    category: 'medical_certificate',
-    title: 'Certificato medico di Matteo',
-    fileId: certificate.id,
-    uploadedBy: rossi.userId,
-  })
+  const identity = await pdfFile(
+    'Carta d’identità Matteo',
+    'Carta d’identità (esempio)',
+    'personal_document',
+    rossi.userId,
+    rossi.userId,
+  )
+  await db.insert(t.personalDocuments).values([
+    {
+      userId: rossi.userId,
+      familyMemberId: matteo?.id ?? null,
+      category: 'medical_certificate',
+      title: 'Certificato medico di Matteo',
+      fileId: certificate.id,
+      uploadedBy: rossi.userId,
+    },
+    {
+      userId: rossi.userId,
+      familyMemberId: matteo?.id ?? null,
+      category: 'id_document',
+      title: 'Carta d’identità di Matteo Rossi',
+      fileId: identity.id,
+      uploadedBy: rossi.userId,
+    },
+  ])
   const chiara = byName('Chiara')
   const blsd = await pdfFile(
     'Attestato BLSD',

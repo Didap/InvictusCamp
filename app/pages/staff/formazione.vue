@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { MyTrainingOption } from '#shared/types/staff'
+import { formatDay } from '#shared/utils/format'
 
-// «Formazione» (spec 3.4): the trainings the camp may organise; the person ticks those that interest them, each
-// tick saved at once. The administration sees who is interested.
+// «Formazione» (spec 3.4): the trainings the camp may organise, with an indicative date when there is one; the person
+// ticks those that interest them, each tick saved at once. The administration sees who is interested.
 const api = useApi()
 const { data, refresh } = await useApiFetch<MyTrainingOption[]>('/api/staff/training')
 const options = computed(() => data.value ?? [])
@@ -47,8 +48,9 @@ async function toggle(option: MyTrainingOption, interested: boolean) {
             class="pointer-coarse:min-h-11"
             @update:model-value="value => toggle(option, value === true)"
           >
-            <template v-if="option.description" #description>
-              <span class="whitespace-pre-line">{{ option.description }}</span>
+            <template v-if="option.date || option.description" #description>
+              <span v-if="option.date" class="block">Data indicativa: {{ formatDay(option.date, 'long') }}</span>
+              <span v-if="option.description" class="block whitespace-pre-line">{{ option.description }}</span>
             </template>
           </UCheckbox>
         </li>

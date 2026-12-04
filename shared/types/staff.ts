@@ -17,7 +17,7 @@ import type {
 } from '../utils/constants'
 import type { IsoDay } from '../utils/dates'
 
-/** The outcome emails of a review, sent only by an explicit action of the administration. */
+/** The outcome emails of a review, sent with the decision (or from «Comunica l’esito» when they never left). */
 export type StaffOutcomeTemplate = 'staff.approved' | 'staff.rejected'
 
 /** The health answers of a sheet, under the consent: in GET /api/staff/sheet, for the person. */
@@ -133,9 +133,10 @@ export interface StaffConvocationSummary {
   confirmed: boolean
 }
 
-/** The outcome email of the review: the one the status calls for, its proposed text, when it last left. */
+/** The outcome email of the review: the one the status calls for, when it last left, and its proposed text. */
 export interface StaffOutcome {
   template: StaffOutcomeTemplate | null
+  /** For «Comunica l’esito»: empty once the outcome left. */
   subject: string
   defaultMessage: string
   sentAt: string | null
@@ -373,6 +374,8 @@ export interface TrainingOption {
   id: string
   title: string
   description: string | null
+  /** «Data indicativa», when the administration gave one. */
+  date: IsoDay | null
 }
 
 /** GET /api/admin/training: a training proposed, with who is interested. */

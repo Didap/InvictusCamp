@@ -359,7 +359,7 @@ export async function lodgingsCsv(db: DbOrTx, sessionId: string): Promise<{ file
       'Accessibile',
       'Dotazioni',
       'Chi ci dorme',
-      'Referente',
+      'Referente famiglia',
       'Telefono',
       'Persone',
       'Esigenze',
@@ -387,10 +387,10 @@ export async function lodgingsCsv(db: DbOrTx, sessionId: string): Promise<{ file
   ])
 }
 
-/** «Famiglia Rossi, 4 persone. Referente: Anna Rossi, 333 123 4567.» */
+/** «Famiglia Rossi, 4 persone. Referente famiglia: Anna Rossi, 333 123 4567.» */
 function familyText(family: FamilyWithContact): string {
   const people = family.people ? plural(family.people, 'persona', 'persone') : NO_CARDS.toLowerCase()
-  return `${family.familyName}, ${people}. Referente: ${family.referent}, ${family.phone ?? 'telefono non indicato'}.`
+  return `${family.familyName}, ${people}. Referente famiglia: ${family.referent}, ${family.phone ?? 'telefono non indicato'}.`
 }
 
 const staffText = (people: SessionLodgingStaff[]) => `Staff: ${staffNames(people)}.`

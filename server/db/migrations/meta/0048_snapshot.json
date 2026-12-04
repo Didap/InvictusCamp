@@ -1,5 +1,5 @@
 {
-  "id": "42e4f025-56fa-4f31-b6c2-378008c2b236",
+  "id": "48718e84-6cb1-47ce-b204-73c5eb02df48",
   "prevId": "3c66d22f-b63c-4e00-8ed3-556c828bb564",
   "version": "7",
   "dialect": "postgresql",
@@ -458,12 +458,6 @@
         "notes": {
           "name": "notes",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lodgings_shared_at": {
-          "name": "lodgings_shared_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -2231,121 +2225,6 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
-    },
-    "public.lodging_photos": {
-      "name": "lodging_photos",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "lodging_id": {
-          "name": "lodging_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "file_id": {
-          "name": "file_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "caption": {
-          "name": "caption",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "lodging_photos_lodging_idx": {
-          "name": "lodging_photos_lodging_idx",
-          "columns": [
-            {
-              "expression": "lodging_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "lodging_photos_file_key": {
-          "name": "lodging_photos_file_key",
-          "columns": [
-            {
-              "expression": "file_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "lodging_photos_lodging_id_lodgings_id_fk": {
-          "name": "lodging_photos_lodging_id_lodgings_id_fk",
-          "tableFrom": "lodging_photos",
-          "tableTo": "lodgings",
-          "columnsFrom": [
-            "lodging_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "lodging_photos_file_id_files_id_fk": {
-          "name": "lodging_photos_file_id_files_id_fk",
-          "tableFrom": "lodging_photos",
-          "tableTo": "files",
-          "columnsFrom": [
-            "file_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
     },
     "public.lodgings": {
       "name": "lodgings",
@@ -4297,6 +4176,12 @@
         "description": {
           "name": "description",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date": {
+          "name": "date",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
         },

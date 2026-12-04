@@ -11,6 +11,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   ne,
   not,
@@ -22,7 +23,6 @@ import {
   HEALTH_DOCUMENT_CATEGORIES,
   hasHealthData,
   healthChangedFields,
-  isHealthDocument,
   cardsWithin,
   COMPOSITION_GROUPS,
   compositionGroupOf,
@@ -37,12 +37,19 @@ import {
   type FamilyDataInput,
   type FamilyProfileInput,
   type MemberInput,
-  type PersonalDocumentInput,
+  type FamilyDocumentInput,
 } from '../../shared/schemas/families'
 import { familyContext, memberContext } from '../../shared/content/forms'
 import { joinMemberAnswers, splitMemberAnswers } from '../../shared/content/member-form'
 import type { FileDto } from '../../shared/types/api'
-import { MEMBER_FORMS, byMemberForm, type FormAnswers, type FormContext, type FormDto } from '../../shared/types/forms'
+import {
+  MEMBER_FORMS,
+  byMemberForm,
+  type FormAnswers,
+  type FormContext,
+  type FormDto,
+  type MemberFormKey,
+} from '../../shared/types/forms'
 import type {
   AdminFamilyDetail,
   AdminFamilyHealth,
@@ -62,8 +69,10 @@ import { GUEST_AGE, type ItalianRegion, type MemberRelationship } from '../../sh
 import { addDays, ageOn, todayIso, type IsoDay } from '../../shared/utils/dates'
 import {
   asksGuardianship,
+  canBeReferent,
   cardSigner,
   familyNameOf,
+  fullName,
   guestAgeStatus,
   isCardToComplete,
   isYoungWithCondition,
@@ -179,12 +188,11 @@ function groupName(key: keyof FamilyComposition): string {
 }
 
 /**
- * 409 when `card` would make its group larger than the family data form can hold: past that, no
+ * 409 when a card of `group` would make it larger than the family data form can hold: past that, no
  * composition would be both allowed and at least the cards there, and the form could not be saved.
  */
-function assertRoomFor(others: CardRow[], card: Pick<CardRow, 'kind' | 'hasDisability'>) {
-  const group = compositionGroupOf(card)
-  if (countCards(others)[group] >= MAX_MEMBERS_OF_A_KIND) {
+function assertRoomFor(cards: CardRow[], group: MemberFormKey) {
+  if (countCards(cards)[group] >= MAX_MEMBERS_OF_A_KIND) {
     throw createError({
       statusCode: 409,
       message: `Al massimo ${MAX_MEMBERS_OF_A_KIND} schede di ${groupName(group)}`,
@@ -481,19 +489,24 @@ function declaresHealth(health: MemberInput['health']): boolean {
   return !!health && (health.hasDisability || Object.values(joinMemberAnswers(health)).some(isAnswered))
 }
 
-/** The form of a card being saved: that of the group it says the person is of. */
-async function cardForm(db: DbOrTx, member: MemberInput): Promise<FormDto> {
-  const group = compositionGroupOf({ kind: member.kind, hasDisability: Boolean(member.health?.hasDisability) })
+/** The form of a card being saved, that of its group: 409 when it changed since the family loaded it. */
+async function cardForm(db: DbOrTx, group: MemberFormKey, revision: number | undefined): Promise<FormDto> {
   const form = await getForm(db, group, 'share')
-  requireRevision(form, member.formRevision)
+  requireRevision(form, revision)
   return form
 }
+
+/**
+ * What a save of a card says, with whether the person is a referent: the card's as stored, never the family's to say
+ * (a new card is not one).
+ */
+type CardSave = MemberInput & { isReferent?: boolean }
 
 /**
  * The health data of a card as it is stored, checked against its form: only the answers to the
  * questions it shows for this person. The details of the condition go with it.
  */
-function checkedHealth(form: FormDto, member: MemberInput, before: MemberHealth): MemberHealth {
+function checkedHealth(form: FormDto, member: CardSave, before: MemberHealth): MemberHealth {
   const hasDisability = Boolean(member.health?.hasDisability)
   const answers = answersToStore(form, {
     answers: joinMemberAnswers(member.health ?? {}),
@@ -512,7 +525,7 @@ function checkedHealth(form: FormDto, member: MemberInput, before: MemberHealth)
 function healthToStore(
   form: FormDto,
   family: Pick<FamilyRow, 'healthDataConsentAt'>,
-  member: MemberInput,
+  member: CardSave,
   before: MemberHealth,
 ): MemberHealth {
   if (!member.health) return before
@@ -625,8 +638,8 @@ export async function deleteFamilyOf(db: DbOrTx, userId: string, actor: Actor): 
   return family.id
 }
 
-/** 409 unless another member of the family is a referent. */
-async function requireAnotherReferent(db: DbOrTx, familyId: string, memberId: string, message: string) {
+/** Whether a member of the family other than `memberId` is a referent. */
+async function hasAnotherReferent(db: DbOrTx, familyId: string, memberId: string): Promise<boolean> {
   const [other] = await db
     .select({ id: familyMembers.id })
     .from(familyMembers)
@@ -634,7 +647,53 @@ async function requireAnotherReferent(db: DbOrTx, familyId: string, memberId: st
       and(eq(familyMembers.familyId, familyId), eq(familyMembers.isReferent, true), ne(familyMembers.id, memberId)),
     )
     .limit(1)
-  if (!other) throw createError({ statusCode: 409, message })
+  return Boolean(other)
+}
+
+/** Records who made a member a referent of the family, or took it away. */
+function auditReferent(db: DbOrTx, actor: Actor, member: { id: string; familyId: string }, isReferent: boolean) {
+  return writeAudit(db, {
+    actorUserId: actor.userId,
+    action: 'member.referent',
+    entityType: 'family_member',
+    entityId: member.id,
+    data: { familyId: member.familyId, isReferent },
+    ip: actor.ip,
+  })
+}
+
+/**
+ * Makes a member a referent of the family, or no longer one: the administration, from the family's record, audited.
+ * The family never says it (docs/spec.md, 3.8). A referent is an adult whose card the family filled in, and a family
+ * always keeps one (409).
+ */
+export async function setMemberReferent(
+  db: DbOrTx,
+  input: { familyId: string; memberId: string; isReferent: boolean; actor: Actor },
+): Promise<FamilyMemberDto> {
+  // Two changes at once never leave the family without a referent.
+  await requireFamilyRow(db, input.familyId, true)
+  const row = await requireFamilyMember(db, input.familyId, input.memberId)
+  if (row.isReferent === input.isReferent) return toMember(row)
+  if (input.isReferent && !canBeReferent(row)) {
+    throw createError({
+      statusCode: 409,
+      message: 'Referente può essere solo un adulto della famiglia, con la scheda compilata',
+    })
+  }
+  if (!input.isReferent && !(await hasAnotherReferent(db, input.familyId, row.id))) {
+    throw createError({
+      statusCode: 409,
+      message: 'Serve almeno una persona di riferimento: rendi prima referente un altro componente',
+    })
+  }
+  const [updated] = await db
+    .update(familyMembers)
+    .set({ isReferent: input.isReferent })
+    .where(eq(familyMembers.id, row.id))
+    .returning()
+  await auditReferent(db, input.actor, row, input.isReferent)
+  return toMember(updated!)
 }
 
 /**
@@ -697,7 +756,11 @@ export async function addFamilyMember(
   db: DbOrTx,
   input: { familyId: string; member: MemberInput; actor: Actor },
 ): Promise<OwnFamilyMember> {
-  const form = await cardForm(db, input.member)
+  const group = compositionGroupOf({
+    kind: input.member.kind,
+    hasDisability: Boolean(input.member.health?.hasDisability),
+  })
+  const form = await cardForm(db, group, input.member.formRevision)
   const family = await requireFamilyRow(db, input.familyId, true)
   // The cards come from the family data: until it is confirmed, the account holder's is the only one.
   if (family.formStatus !== 'submitted') {
@@ -708,7 +771,7 @@ export async function addFamilyMember(
   }
   const health = healthToStore(form, family, input.member, NO_HEALTH)
   const rows = await cardRows(db, family.id)
-  assertRoomFor(rows, { kind: input.member.kind, hasDisability: health.hasDisability })
+  assertRoomFor(rows, group)
   const [row] = await db
     .insert(familyMembers)
     .values({
@@ -719,7 +782,6 @@ export async function addFamilyMember(
       gender: input.member.gender,
       relationship: relationshipOf(input.member, health.hasDisability),
       kind: input.member.kind,
-      isReferent: input.member.isReferent,
       ...signerColumns(input.member, false, health.hasDisability),
       ...healthColumns(health),
       position: nextPosition(rows),
@@ -729,29 +791,29 @@ export async function addFamilyMember(
   return ownMember(row!, Boolean(family.healthDataConsentAt))
 }
 
-/** Replaces the member's data; the health details change only when `health` is given. */
+/**
+ * Replaces the member's data; the health details change only when `health` is given. Who the card is about (adult,
+ * young person with or without a condition) stays what it was when the card was made (409), and so does whether the
+ * person is a referent.
+ */
 export async function updateFamilyMember(
   db: DbOrTx,
   input: { familyId: string; memberId: string; member: MemberInput; actor: Actor },
 ): Promise<OwnFamilyMember> {
-  const form = await cardForm(db, input.member)
   const family = await requireFamilyRow(db, input.familyId)
   const row = await requireFamilyMember(db, family.id, input.memberId)
+  const group = compositionGroupOf(row)
+  const hasDisability = input.member.health?.hasDisability ?? row.hasDisability
+  if (compositionGroupOf({ kind: input.member.kind, hasDisability }) !== group) {
+    throw createError({
+      statusCode: 409,
+      message:
+        'Il tipo di scheda non si può cambiare: se è sbagliato, rimuovi la scheda e aggiungi di nuovo la persona',
+    })
+  }
+  const form = await cardForm(db, group, input.member.formRevision)
   const before = healthOf(row)
-  const after = healthToStore(form, family, input.member, before)
-  const card = { kind: input.member.kind, hasDisability: after.hasDisability }
-  if (compositionGroupOf(card) !== compositionGroupOf(row)) {
-    const others = (await cardRows(db, family.id)).filter(other => other.id !== row.id)
-    assertRoomFor(others, card)
-  }
-  if (row.isReferent && !input.member.isReferent) {
-    await requireAnotherReferent(
-      db,
-      family.id,
-      row.id,
-      'Serve almeno una persona di riferimento: indica prima un altro componente come referente',
-    )
-  }
+  const after = healthToStore(form, family, { ...input.member, isReferent: row.isReferent }, before)
   const [updated] = await db
     .update(familyMembers)
     .set({
@@ -760,8 +822,6 @@ export async function updateFamilyMember(
       birthDate: input.member.birthDate,
       gender: input.member.gender,
       relationship: relationshipOf(input.member, after.hasDisability),
-      kind: input.member.kind,
-      isReferent: input.member.isReferent,
       ...signerColumns(input.member, row.userId !== null, after.hasDisability),
       filledAt: row.filledAt ?? new Date(),
       ...healthColumns(after),
@@ -776,6 +836,8 @@ export async function removeFamilyMember(
   db: DbOrTx,
   input: { familyId: string; memberId: string; actor: Actor },
 ): Promise<void> {
+  // Locked as setMemberReferent does: a removal and a change of referents never leave the family without one.
+  await requireFamilyRow(db, input.familyId, true)
   const row = await requireFamilyMember(db, input.familyId, input.memberId)
   if (row.userId) {
     throw createError({
@@ -783,13 +845,20 @@ export async function removeFamilyMember(
       message: 'È la scheda di chi ha l’account della famiglia: puoi modificarla, non rimuoverla',
     })
   }
-  if (row.isReferent) {
-    await requireAnotherReferent(
-      db,
-      input.familyId,
-      row.id,
-      'Non puoi rimuovere l’unica persona di riferimento: indica prima un altro componente come referente',
-    )
+  // The only referent going, the account holder is the referent again: the family never names one itself.
+  if (row.isReferent && !(await hasAnotherReferent(db, input.familyId, row.id))) {
+    const [holder] = await db
+      .update(familyMembers)
+      .set({ isReferent: true })
+      .where(and(eq(familyMembers.familyId, input.familyId), isNotNull(familyMembers.userId)))
+      .returning({ id: familyMembers.id, familyId: familyMembers.familyId })
+    if (!holder) {
+      throw createError({
+        statusCode: 409,
+        message: 'È l’unica persona di riferimento della famiglia: scrivici e indichiamo chi la sostituisce',
+      })
+    }
+    await auditReferent(db, input.actor, holder, true)
   }
   await db.delete(familyMembers).where(eq(familyMembers.id, row.id))
   await auditMemberRemoved(db, input.actor, row)
@@ -919,37 +988,30 @@ export async function listPersonalDocuments(db: DbOrTx, userId: string): Promise
 }
 
 /**
- * What a family may upload: certificates and diagnoses only with the consent to health data, and only
- * about one of its own members. Checked before the file is stored, and again when it is recorded.
+ * The member an identity document is about: one of the family's own with the card filled in (it has the name the
+ * title needs), else 404 or 400. Checked before the file is stored, and again when it is recorded.
  */
-export async function assertPersonalDocument(
-  db: DbOrTx,
-  familyId: string,
-  document: PersonalDocumentInput,
-): Promise<void> {
-  if (isHealthDocument(document.category) && !(await requireFamilyRow(db, familyId)).healthDataConsentAt) {
-    throw createError({
-      statusCode: 400,
-      message:
-        'Per caricare certificati medici e diagnosi serve il consenso ai dati sulla salute: puoi darlo in fondo alla pagina Componenti',
-    })
+export async function requireDocumentMember(db: DbOrTx, familyId: string, memberId: string) {
+  const member = await requireFamilyMember(db, familyId, memberId)
+  if (member.filledAt === null) {
+    throw createError({ statusCode: 400, message: 'Prima compila la scheda di questa persona in Componenti' })
   }
-  if (document.familyMemberId) await requireFamilyMember(db, familyId, document.familyMemberId)
+  return member
 }
 
-/** Records an uploaded file as a personal document of the family (assertPersonalDocument). */
+/** Records an uploaded file as the identity document of a member: «Carta d’identità di Anna Rossi». */
 export async function addPersonalDocument(
   db: DbOrTx,
-  input: { familyId: string; userId: string; document: PersonalDocumentInput; fileId: string; uploadedBy: string },
+  input: { familyId: string; userId: string; document: FamilyDocumentInput; fileId: string; uploadedBy: string },
 ): Promise<{ id: string }> {
-  await assertPersonalDocument(db, input.familyId, input.document)
+  const member = await requireDocumentMember(db, input.familyId, input.document.familyMemberId)
   const [row] = await db
     .insert(personalDocuments)
     .values({
       userId: input.userId,
-      familyMemberId: input.document.familyMemberId ?? null,
-      category: input.document.category,
-      title: input.document.title,
+      familyMemberId: member.id,
+      category: 'id_document',
+      title: `${input.document.kind} di ${fullName(member)}`,
       fileId: input.fileId,
       uploadedBy: input.uploadedBy,
     })
