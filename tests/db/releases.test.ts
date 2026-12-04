@@ -374,9 +374,27 @@ describe('who signs their own release without an account', () => {
         email: ADULT_RELEASE_DATA.email,
         title: 'Liberatoria · Marco Rossi',
         status: 'pending',
+        linkSentAt: request.requestedAt.toISOString(),
+        linkFailed: false,
         signedAt: null,
       }),
     ])
+    // The email with the link was refused (the daily limit): the holder is told, until one leaves.
+    const logged = (status: 'failed' | 'simulated', minutes: number) =>
+      db.insert(t.emailLog).values({
+        template: 'release.self',
+        toEmail: ADULT_RELEASE_DATA.email,
+        subject: 'La tua liberatoria per Invictus Camp',
+        status,
+        createdAt: new Date(request.requestedAt.getTime() + minutes * 60_000),
+      })
+    await logged('failed', 1)
+    expect((await selfSignedReleases(db, family.id))[0]).toMatchObject({ linkFailed: true })
+    await logged('simulated', 2)
+    expect((await selfSignedReleases(db, family.id))[0]).toMatchObject({
+      linkFailed: false,
+      linkSentAt: new Date(request.requestedAt.getTime() + 2 * 60_000).toISOString(),
+    })
     // The account page of the family lists his request too, with his name and email.
     const rows = await accountSignatureRows(db, user.id)
     expect(rows.map(row => [row.person.email, row.person.withoutAccount])).toEqual(
@@ -410,7 +428,8 @@ describe('who signs their own release without an account', () => {
     })
     expect(reminder).toMatchObject({ to: ADULT_RELEASE_DATA.email, template: 'release.self_reminder', sensitive: true })
     expect(reminder!.html).toContain(`/firma/${request.id}?t=${signatureLinkToken(KEY, request.id)}`)
-    expect((await selfSignedReleases(db, family.id))[0]!.remindedAt).not.toBeNull()
+    const [reminded] = await db.select().from(t.signatureRequests).where(eq(t.signatureRequests.id, request.id))
+    expect(reminded!.remindedAt).not.toBeNull()
     const other = await makeFamily(db)
     await expect(
       resendSelfSignedRelease(db, ctx, { familyId: other.family.id, requestId: request.id, actor: holder }),
@@ -437,6 +456,12 @@ describe('who signs their own release without an account', () => {
     expect((await listDocuments(db)).find(item => item.id === request.documentId)!.views).toEqual({
       seen: 1,
       audience: 1,
+    })
+    // As for an account's request, a disabled family is no longer counted.
+    await db.update(t.users).set({ status: 'disabled' }).where(eq(t.users.id, user.id))
+    expect((await listDocuments(db)).find(item => item.id === request.documentId)!.views).toEqual({
+      seen: 0,
+      audience: 0,
     })
   })
 })

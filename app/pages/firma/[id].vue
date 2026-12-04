@@ -7,6 +7,7 @@ import { LOCALE, RELEASE_APPROVALS, TIME_ZONE, enumLabel, type ReleaseApproval }
 import { todayIso } from '#shared/utils/dates'
 import { formatDateTime, formatDay } from '#shared/utils/format'
 import { answerLabel } from '#shared/utils/resources'
+import { isSignatureLink } from '#shared/utils/routes'
 
 // Signing a document (docs/spec.md 3.6), only for the person it is assigned to: read it, tick the
 // consent, type the full name, ask for the code (6 digits by email, 10 minutes, 5 attempts, a new one
@@ -15,7 +16,7 @@ import { answerLabel } from '#shared/utils/resources'
 // its own, without the dashboard, that loads and signs with the token.
 definePageMeta({
   middleware: to => {
-    if (typeof to.query.t === 'string' && to.query.t) to.meta.layout = 'link'
+    if (isSignatureLink(to.path, to.query)) to.meta.layout = 'link'
   },
 })
 
@@ -23,9 +24,9 @@ const route = useRoute()
 const api = useApi()
 const { user } = useUserSession()
 const requestId = computed(() => String(route.params.id))
+const byLink = isSignatureLink(route.path, route.query)
 /** The token of the link, when the page was opened by it. */
-const token = typeof route.query.t === 'string' ? route.query.t : ''
-const byLink = Boolean(token)
+const token = byLink ? String(route.query.t) : ''
 
 /** An address of the API of this request, with the token of the link when the page was opened by it. */
 function requestUrl(path = '', download = false): string {
@@ -128,12 +129,10 @@ const schema = computed(() => (codeState.value ? detailsSchema.value.extend({ co
 const overdue = computed(() => !!page.value?.dueDate && page.value.dueDate < todayIso())
 
 // After signing: what is still waiting, from the list of the Documenti pages (same key, refreshed below). Who signs by
-// the link has nothing else to sign.
-const { data: mine } = useApiFetch<MySignatureItem[]>('/api/signatures', {
-  key: 'my-signatures',
-  lazy: true,
-  immediate: !byLink,
-})
+// the link has nothing else to sign, and the page shows nothing of an account signed in on the same browser.
+const mine = byLink
+  ? ref<MySignatureItem[]>()
+  : useApiFetch<MySignatureItem[]>('/api/signatures', { key: 'my-signatures', lazy: true }).data
 const stillPending = computed(() =>
   (mine.value ?? []).filter(item => item.status === 'pending' && item.id !== requestId.value),
 )

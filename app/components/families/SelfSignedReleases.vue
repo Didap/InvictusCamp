@@ -13,8 +13,8 @@ const sending = ref<string | null>(null)
 
 function stateText(release: SelfSignedReleaseDto): string {
   if (release.status === 'signed') return `Firmata da ${release.name} il ${formatDateTime(release.signedAt)}`
-  const sent = release.remindedAt ?? release.requestedAt
-  return `Da firmare da ${release.name}: link inviato a ${release.email} il ${formatDateTime(sent)}`
+  if (release.linkFailed) return `Da firmare da ${release.name}: l’email con il link a ${release.email} non è partita`
+  return `Da firmare da ${release.name}: link inviato a ${release.email} il ${formatDateTime(release.linkSentAt)}`
 }
 
 async function resend(release: SelfSignedReleaseDto) {
@@ -25,8 +25,9 @@ async function resend(release: SelfSignedReleaseDto) {
   })
   if (!ok) return
   sending.value = release.id
+  const url: string = `/api/family/releases/${release.id}/resend`
   try {
-    await api(`/api/family/releases/${release.id}/resend`, { method: 'POST' })
+    await api(url, { method: 'POST' })
     notifySuccess('Link inviato', `Email inviata a ${release.email}.`)
     await refresh()
   } catch (error) {
@@ -54,14 +55,16 @@ async function resend(release: SelfSignedReleaseDto) {
           <p class="font-semibold break-words text-highlighted">{{ release.title }}</p>
           <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
             <DocumentsSignatureStatusBadge :status="release.status" requires-signature />
-            <span class="break-words">{{ stateText(release) }}</span>
+            <span class="break-words" :class="{ 'font-semibold text-warning': release.linkFailed }">{{
+              stateText(release)
+            }}</span>
           </div>
         </div>
         <UButton
           v-if="release.status === 'pending'"
           icon="i-lucide-send"
-          color="neutral"
-          variant="outline"
+          :color="release.linkFailed ? 'primary' : 'neutral'"
+          :variant="release.linkFailed ? 'solid' : 'outline'"
           label="Manda di nuovo il link"
           :loading="sending === release.id"
           class="justify-center sm:shrink-0"

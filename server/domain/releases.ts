@@ -8,7 +8,7 @@
 // cancelled). A new text alone changes nothing: the administration asks for it (renewReleases). The release of
 // before, one per family (no member), stays in force until each person has theirs. No health data in it. Explicit
 // imports only, so the database tests can load it.
-import { and, asc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import { EMERGENCY_CONTACTS, PHOTO_USES, type PhotoUse } from '../../shared/content/family-form'
 import { releaseBlocks, releaseTitle, type ReleaseInput } from '../../shared/content/release'
 import { DEFAULT_RELEASE_TEXTS } from '../../shared/content/release-texts'
@@ -16,7 +16,7 @@ import type { ReleaseTextSaveValues } from '../../shared/schemas/releases'
 import type { ReleaseTextDto, SelfSignedReleaseDto } from '../../shared/types/families'
 import type { ReleaseKind } from '../../shared/utils/constants'
 import { cardSigner, formatTown, fullName, isCardToComplete } from '../../shared/utils/format'
-import { documents, families, familyMembers, releaseTexts, signatureRequests, users } from '../db/schema'
+import { documents, emailLog, families, familyMembers, releaseTexts, signatureRequests, users } from '../db/schema'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import { sha256 } from './crypto'
@@ -226,7 +226,15 @@ export async function familyReleases(
 const selfSignedOf = (familyId: string) =>
   and(eq(familyMembers.familyId, familyId), isNull(documents.archivedAt), ne(signatureRequests.status, 'cancelled'))
 
-/** GET /api/family/releases: the releases in force of who signs their own, in the order of the cards. */
+/** The emails that carry the link of who signs their own release. */
+const LINK_EMAILS = ['release.self', 'release.self_reminder']
+/** An email with the link that never left: refused over the daily limit (access emails do not wait), or taken back. */
+const NOT_LEFT = new Set(['failed', 'withdrawn', 'disabled'])
+
+/**
+ * GET /api/family/releases: the releases in force of who signs their own, in the order of the cards, with when their
+ * link last left, or that it did not: the log of the emails to their address since the request, the newest first.
+ */
 export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<SelfSignedReleaseDto[]> {
   const rows = await db
     .select({
@@ -245,16 +253,37 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
     .where(selfSignedOf(familyId))
     .orderBy(asc(familyMembers.position))
-  return rows.map(row => ({
-    id: row.id,
-    name: fullName(row),
-    email: row.email ?? '',
-    title: row.title,
-    status: row.status === 'signed' ? 'signed' : 'pending',
-    requestedAt: row.requestedAt.toISOString(),
-    remindedAt: row.remindedAt?.toISOString() ?? null,
-    signedAt: row.signedAt?.toISOString() ?? null,
-  }))
+  const since = rows.reduce<Date | null>((min, row) => (!min || row.requestedAt < min ? row.requestedAt : min), null)
+  const sent = since
+    ? await db
+        .select({ to: emailLog.toEmail, status: emailLog.status, at: emailLog.createdAt })
+        .from(emailLog)
+        .where(
+          and(
+            inArray(emailLog.template, LINK_EMAILS),
+            inArray(
+              emailLog.toEmail,
+              rows.flatMap(row => row.email ?? []),
+            ),
+            gte(emailLog.createdAt, since),
+          ),
+        )
+        .orderBy(desc(emailLog.createdAt))
+    : []
+  return rows.map(row => {
+    const last = sent.find(email => email.to === row.email && email.at >= row.requestedAt)
+    return {
+      id: row.id,
+      name: fullName(row),
+      email: row.email ?? '',
+      title: row.title,
+      status: row.status === 'signed' ? 'signed' : 'pending',
+      requestedAt: row.requestedAt.toISOString(),
+      linkSentAt: (last?.at ?? row.remindedAt ?? row.requestedAt).toISOString(),
+      linkFailed: last ? NOT_LEFT.has(last.status) : false,
+      signedAt: row.signedAt?.toISOString() ?? null,
+    }
+  })
 }
 
 /**

@@ -5,6 +5,7 @@
 // phone the PDF opens by hand, and the log starts later than the signatures). Imports only the schema: the signing
 // and the resources read it. Explicit imports only, so the database tests can load it.
 import { and, desc, eq, gt, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import type { ResourcePerson, ResourceViews, ViewSummary } from '../../shared/types/documents'
 import { STAFF_STATUSES, VISIBLE_TEAMS, inStaffArea, type StaffTeam } from '../../shared/utils/constants'
 import { fullName } from '../../shared/utils/format'
@@ -19,6 +20,9 @@ import {
 } from '../db/schema'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
+
+/** The account of the family of who signs their release without one. */
+const holders = alias(users, 'holders')
 
 /** Openings of the same resource by the same person within this time are one. */
 export const VIEW_GAP_MS = 10 * 60_000
@@ -107,11 +111,15 @@ export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<strin
       })
       .from(signatureRequests)
       .leftJoin(users, eq(users.id, signatureRequests.userId))
+      .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
+      .leftJoin(families, eq(families.id, familyMembers.familyId))
+      .leftJoin(holders, eq(holders.id, families.userId))
       .where(
         and(
           inArray(signatureRequests.documentId, ids),
           ne(signatureRequests.status, 'cancelled'),
-          or(eq(users.status, 'active'), isNotNull(signatureRequests.memberId)),
+          // Their account active or, signing without one, the family's.
+          eq(sql`coalesce(${users.status}, ${holders.status})`, 'active'),
         ),
       ),
     db
@@ -219,10 +227,12 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
         familyName: families.name,
         request: signatureRequests.status,
         signedAt: signatureRequests.signedAt,
+        familyActive: sql<boolean>`${holders.status} = 'active'`,
       })
       .from(signatureRequests)
       .innerJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
       .innerJoin(families, eq(families.id, familyMembers.familyId))
+      .innerJoin(holders, eq(holders.id, families.userId))
       .where(and(eq(signatureRequests.documentId, document.id), ne(signatureRequests.status, 'cancelled'))),
   ])
 
@@ -262,8 +272,9 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
       lastAt: null,
       times: 0,
       signedAt: row.request === 'signed' ? (row.signedAt?.toISOString() ?? null) : null,
-      expected: true,
-      sees: true,
+      // As an account's request: counted while the family's account is active.
+      expected: row.familyActive,
+      sees: row.familyActive,
     })
   }
   const seen = rows.filter(row => row.times > 0 || row.signedAt)

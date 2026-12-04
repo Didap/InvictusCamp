@@ -526,7 +526,8 @@ availability or receive convocations. The administration can move a person to th
   name, the code to the email of the card (the same limits; per request, not per account), the certificate page with
   the name and email of the card. The signed copy is a file of the family's account. In Documenti the holder sees
   each of these releases («Da firmare da Marco Rossi», «Firmata da Marco Rossi il…») and can send the link again
-  («Manda di nuovo il link», one email, at most 3 an hour), never sign it; the administration sees the person with
+  («Manda di nuovo il link», one email, at most 3 an hour; when the last email with the link did not leave, over the
+  daily limit, the page says so), never sign it; the administration sees the person with
   the name and email of the card, «senza account», among the requests of the release and on the page of the family.
   A card removed takes its requests with it.
 - **Signing a release**: the Fondazione's form has four signatures (privacy and consents, image, final declaration,
@@ -878,7 +879,10 @@ Emails never contain health details. Without `NUXT_RESEND_API_KEY` every email i
   account it belongs to), before the file leaves.
 - Files are never public: downloads go through an authorised endpoint (`/api/files/:id` or an area endpoint), and so
   do the links of the resources (`/api/documents/:id/open`). Who opened a resource is the administration's only.
-- Every list or detail endpoint checks the role and the ownership; ids from the client are never trusted.
+- Every list or detail endpoint checks the role and the ownership; ids from the client are never trusted. The one
+  door without an account: the signing endpoints (`/api/signatures/:id`, its code, signature, PDF and signed copy) also
+  open by the link of who signs their release without one (3.8, `requireSigner`), its token checked against that
+  request alone.
 - Sensitive actions are recorded in `audit_log` (status changes, reviews, signatures, account changes).
 - Rate limits on sign-in, registration, reset and signature codes.
 - Feedback (3.13): administration only. The comments are anonymous but may speak of the children; the staff
