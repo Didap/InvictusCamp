@@ -30,7 +30,7 @@ import { sessionCsv } from './csv'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { familyPhoneSql, memberCountSql } from './families'
-import { deletePhotoFiles } from './lodging-photos'
+import { deletePhotoFiles, lodgingColumns as columns } from './lodging-photos'
 import { sessionPdf, type PdfBlock } from './pdf'
 import {
   activeStaff,
@@ -41,19 +41,6 @@ import {
   requireEditable,
   type Actor,
 } from './sessions'
-
-const columns = {
-  id: lodgings.id,
-  name: lodgings.name,
-  location: lodgings.location,
-  beds: lodgings.beds,
-  singleBeds: lodgings.singleBeds,
-  doubleBeds: lodgings.doubleBeds,
-  sofaBeds: lodgings.sofaBeds,
-  accessible: lodgings.accessible,
-  features: lodgings.features,
-  description: lodgings.description,
-}
 
 const notFound = () => new DomainError(404, 'Alloggio non trovato')
 

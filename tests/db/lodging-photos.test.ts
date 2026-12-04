@@ -16,7 +16,7 @@ import {
 import { assignLodging, createLodging, deleteLodging, listLodgings, shareLodgings } from '../../server/domain/lodgings'
 import { answerInvitation, familySessions } from '../../server/domain/sessions'
 import { LODGING_PHOTOS_MAX, lodgingSchema } from '../../shared/schemas/lodgings'
-import type { ParticipationStatus, SessionStatus } from '../../shared/utils/constants'
+import type { ParticipationStatus, SessionStatus, UserRole } from '../../shared/utils/constants'
 import { makeAdmin, makeFamily, makeSession, makeStaff, t, useTestDb } from './helpers'
 
 const db = useTestDb()
@@ -68,6 +68,10 @@ async function joinSession(sessionId: string, name: string, status: Participatio
 }
 
 const auditOf = (action: string) => db.select().from(t.auditLog).where(eq(t.auditLog.action, action))
+
+/** Whether the account may open the photo through GET /api/files/:id. */
+const sees = (user: { id: string; role: UserRole }, photo: { fileId: string }) =>
+  isShownLodgingPhoto(db, user, { id: photo.fileId, purpose: 'lodging_photo' })
 
 describe('the photos of a lodging', () => {
   it('adds photos in order, captions them, puts them in a new order and removes one with its file', async () => {
@@ -154,7 +158,7 @@ describe('the lodging a family sees', () => {
 
     // While the layout is being made the family sees nothing, not even the photo.
     expect(await lodgingOfRossi()).toBeNull()
-    expect(await isShownLodgingPhoto(db, rossi.user.id, photo!.fileId)).toBe(false)
+    expect(await sees(rossi.user, photo!)).toBe(false)
 
     await shareLodgings(db, { sessionId: session.id, shared: true, actor })
     expect(await lodgingOfRossi()).toMatchObject({
@@ -170,15 +174,17 @@ describe('the lodging a family sees', () => {
       description: 'Primo piano, le chiavi alla reception',
       photos: [{ id: photo!.id, fileId: photo!.fileId, caption: null }],
     })
-    expect(await isShownLodgingPhoto(db, rossi.user.id, photo!.fileId)).toBe(true)
+    expect(await sees(rossi.user, photo!)).toBe(true)
+    // Only a lodging photo: the same id read as another kind of file is not opened this way.
+    expect(await isShownLodgingPhoto(db, rossi.user, { id: photo!.fileId, purpose: 'document' })).toBe(false)
     const [shared] = await auditOf('session.lodgings_shared')
     expect(shared).toMatchObject({ entityId: session.id, data: { shared: true } })
 
     // Not to another family of the session, nor to the staff.
     expect((await familySessions(db, bianchi.family.id))[0]!.lodging).toBeNull()
-    expect(await isShownLodgingPhoto(db, bianchi.user.id, photo!.fileId)).toBe(false)
+    expect(await sees(bianchi.user, photo!)).toBe(false)
     const { user: staff } = await makeStaff(db)
-    expect(await isShownLodgingPhoto(db, staff.id, photo!.fileId)).toBe(false)
+    expect(await sees(staff, photo!)).toBe(false)
 
     // The family that declines gives the lodging back, and its photos with it.
     await answerInvitation(db, {
@@ -189,14 +195,14 @@ describe('the lodging a family sees', () => {
       actor: { userId: rossi.user.id },
     })
     expect(await lodgingOfRossi()).toBeNull()
-    expect(await isShownLodgingPhoto(db, rossi.user.id, photo!.fileId)).toBe(false)
+    expect(await sees(rossi.user, photo!)).toBe(false)
 
     // The family placed there now sees it, until the layout is hidden again.
     await place(bianchi.participation.id, lodgingId)
-    expect(await isShownLodgingPhoto(db, bianchi.user.id, photo!.fileId)).toBe(true)
+    expect(await sees(bianchi.user, photo!)).toBe(true)
     await shareLodgings(db, { sessionId: session.id, shared: false, actor })
     expect((await familySessions(db, bianchi.family.id))[0]!.lodging).toBeNull()
-    expect(await isShownLodgingPhoto(db, bianchi.user.id, photo!.fileId)).toBe(false)
+    expect(await sees(bianchi.user, photo!)).toBe(false)
   })
 
   it('never shows the lodging of a participation the family does not see yet', async () => {
@@ -206,7 +212,7 @@ describe('the lodging a family sees', () => {
     await assignLodging(db, { sessionId: session.id, participationId: verdi.participation.id, lodgingId, actor })
     await shareLodgings(db, { sessionId: session.id, shared: true, actor })
     expect(await familySessions(db, verdi.family.id)).toEqual([])
-    expect(await isShownLodgingPhoto(db, verdi.user.id, photo!.fileId)).toBe(false)
+    expect(await sees(verdi.user, photo!)).toBe(false)
   })
 
   it('shows or hides the layout only while the session is open, once', async () => {

@@ -2,10 +2,10 @@
 // caption; a family sees those of the lodging it has in a session once the layout is shown to the families
 // (camp_sessions.lodgingsSharedAt). Explicit imports only, so the database tests can load this file
 // (tests/db/lodging-photos.test.ts).
-import { and, asc, count, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, max, sql } from 'drizzle-orm'
 import { LODGING_PHOTOS_MAX } from '../../shared/schemas/lodgings'
 import type { FamilyLodging, LodgingPhoto } from '../../shared/types/lodgings'
-import type { UploadMimeType } from '../../shared/utils/constants'
+import type { FilePurpose, UploadMimeType, UserRole } from '../../shared/utils/constants'
 import { lodgingName } from '../../shared/utils/lodgings'
 import { campSessions, families, files, lodgingPhotos, lodgings, sessionFamilies } from '../db/schema'
 import { writeAudit } from './audit'
@@ -14,10 +14,19 @@ import { DomainError } from './errors'
 import type { Actor } from './sessions'
 import { storeFile } from './storage'
 
-const photoColumns = { id: lodgingPhotos.id, fileId: lodgingPhotos.fileId, caption: lodgingPhotos.caption }
-
-/** What a family reads of its lodging: what the layout says, without the dates of the record. */
-const { createdAt: _createdAt, updatedAt: _updatedAt, ...lodgingColumns } = getTableColumns(lodgings)
+/** A lodging as the layout tells it (Lodging): the administration's list and tab, and what a family reads of its own. */
+export const lodgingColumns = {
+  id: lodgings.id,
+  name: lodgings.name,
+  location: lodgings.location,
+  beds: lodgings.beds,
+  singleBeds: lodgings.singleBeds,
+  doubleBeds: lodgings.doubleBeds,
+  sofaBeds: lodgings.sofaBeds,
+  accessible: lodgings.accessible,
+  features: lodgings.features,
+  description: lodgings.description,
+}
 
 /**
  * A family sees the lodging it has in a session once the layout is shown to the families, while it holds its place
@@ -44,7 +53,12 @@ async function photosOf(db: DbOrTx, lodgingIds: string[]): Promise<Map<string, L
   const byLodging = new Map<string, LodgingPhoto[]>()
   if (!lodgingIds.length) return byLodging
   const rows = await db
-    .select({ lodgingId: lodgingPhotos.lodgingId, ...photoColumns })
+    .select({
+      lodgingId: lodgingPhotos.lodgingId,
+      id: lodgingPhotos.id,
+      fileId: lodgingPhotos.fileId,
+      caption: lodgingPhotos.caption,
+    })
     .from(lodgingPhotos)
     .where(inArray(lodgingPhotos.lodgingId, lodgingIds))
     .orderBy(asc(lodgingPhotos.position), asc(lodgingPhotos.createdAt), asc(lodgingPhotos.id))
@@ -56,10 +70,15 @@ async function photosOf(db: DbOrTx, lodgingIds: string[]): Promise<Map<string, L
   return byLodging
 }
 
+/** The photos of one lodging, in their order. */
+async function photosOfLodging(db: DbOrTx, lodgingId: string): Promise<LodgingPhoto[]> {
+  return (await photosOf(db, [lodgingId])).get(lodgingId) ?? []
+}
+
 /** GET /api/admin/lodgings/:id/photos: the photos of a lodging, in their order. */
 export async function lodgingPhotosOf(db: DbOrTx, lodgingId: string): Promise<LodgingPhoto[]> {
   const lodging = await requireLodging(db, lodgingId)
-  return (await photosOf(db, [lodging.id])).get(lodging.id) ?? []
+  return photosOfLodging(db, lodging.id)
 }
 
 /** Adds a photo after the others, up to LODGING_PHOTOS_MAX. Audited. */
@@ -70,11 +89,11 @@ export async function addLodgingPhoto(
 ): Promise<LodgingPhoto[]> {
   // Locked, so that photos added at the same time are counted and put in order one after the other.
   const lodging = await requireLodging(db, input.lodgingId, true)
-  const [photos] = await db
+  const [stats] = await db
     .select({ total: count(), last: max(lodgingPhotos.position) })
     .from(lodgingPhotos)
     .where(eq(lodgingPhotos.lodgingId, lodging.id))
-  if (photos && photos.total >= LODGING_PHOTOS_MAX) {
+  if (stats!.total >= LODGING_PHOTOS_MAX) {
     throw new DomainError(
       409,
       `«${lodgingName(lodging)}» ha già ${LODGING_PHOTOS_MAX} foto: togline una per aggiungerne un’altra`,
@@ -89,7 +108,7 @@ export async function addLodgingPhoto(
   })
   const [photo] = await db
     .insert(lodgingPhotos)
-    .values({ lodgingId: lodging.id, fileId: file.id, position: (photos?.last ?? -1) + 1 })
+    .values({ lodgingId: lodging.id, fileId: file.id, position: (stats!.last ?? -1) + 1 })
     .returning({ id: lodgingPhotos.id })
   await writeAudit(db, {
     actorUserId: input.actor.userId,
@@ -99,7 +118,7 @@ export async function addLodgingPhoto(
     data: { photoId: photo!.id, fileId: file.id },
     ip: input.actor.ip,
   })
-  return lodgingPhotosOf(db, lodging.id)
+  return photosOfLodging(db, lodging.id)
 }
 
 /** Changes the caption of a photo; null takes it away. */
@@ -113,7 +132,7 @@ export async function captionLodgingPhoto(
     .where(and(eq(lodgingPhotos.id, input.photoId), eq(lodgingPhotos.lodgingId, input.lodgingId)))
     .returning({ id: lodgingPhotos.id })
   if (!row) throw photoNotFound()
-  return lodgingPhotosOf(db, input.lodgingId)
+  return photosOfLodging(db, input.lodgingId)
 }
 
 /** Puts the photos of a lodging in the order given: all of them, each once (409 when they changed meanwhile). */
@@ -123,17 +142,20 @@ export async function orderLodgingPhotos(
 ): Promise<LodgingPhoto[]> {
   const lodging = await requireLodging(db, input.lodgingId, true)
   const current = await db
-    .select({ id: lodgingPhotos.id })
+    .select({ id: lodgingPhotos.id, position: lodgingPhotos.position })
     .from(lodgingPhotos)
     .where(eq(lodgingPhotos.lodgingId, lodging.id))
-  const ids = new Set(current.map(row => row.id))
-  if (ids.size !== input.order.length || !input.order.every(id => ids.has(id))) {
+  const positions = new Map(current.map(row => [row.id, row.position]))
+  if (positions.size !== input.order.length || !input.order.every(id => positions.has(id))) {
     throw new DomainError(409, 'Le foto sono cambiate nel frattempo: ricarica la pagina e riprova')
   }
+  // Only the photos that move: one step of «Sposta prima» or «Sposta dopo» writes two of them.
   for (const [position, id] of input.order.entries()) {
-    await db.update(lodgingPhotos).set({ position }).where(eq(lodgingPhotos.id, id))
+    if (positions.get(id) !== position) {
+      await db.update(lodgingPhotos).set({ position }).where(eq(lodgingPhotos.id, id))
+    }
   }
-  return lodgingPhotosOf(db, lodging.id)
+  return photosOfLodging(db, lodging.id)
 }
 
 /**
@@ -168,7 +190,7 @@ export async function removeLodgingPhoto(
     data: { photoId: input.photoId, fileId: removed.id },
     ip: input.actor.ip,
   })
-  return { photos: await lodgingPhotosOf(db, input.lodgingId), storageKeys: [removed.storageKey] }
+  return { photos: await photosOfLodging(db, input.lodgingId), storageKeys: [removed.storageKey] }
 }
 
 /** Deletes the files of the photos of a lodging that goes (the photos with them): their bytes after the commit. */
@@ -199,16 +221,21 @@ export async function familyLodgings(db: DbOrTx, familyId: string): Promise<Map<
 
 /**
  * Whether the file is a photo of a lodging the family of the account sees in one of its sessions (lodgingShown):
- * GET /api/files/:id lets it open it.
+ * GET /api/files/:id lets it open it. Any other file, or account, is false without a query.
  */
-export async function isShownLodgingPhoto(db: DbOrTx, userId: string, fileId: string): Promise<boolean> {
+export async function isShownLodgingPhoto(
+  db: DbOrTx,
+  user: { id: string; role: UserRole },
+  file: { id: string; purpose: FilePurpose },
+): Promise<boolean> {
+  if (file.purpose !== 'lodging_photo' || user.role !== 'family') return false
   const [row] = await db
     .select({ id: lodgingPhotos.id })
     .from(lodgingPhotos)
     .innerJoin(sessionFamilies, eq(sessionFamilies.lodgingId, lodgingPhotos.lodgingId))
     .innerJoin(families, eq(families.id, sessionFamilies.familyId))
     .innerJoin(campSessions, eq(campSessions.id, sessionFamilies.sessionId))
-    .where(and(eq(lodgingPhotos.fileId, fileId), eq(families.userId, userId), lodgingShown))
+    .where(and(eq(lodgingPhotos.fileId, file.id), eq(families.userId, user.id), lodgingShown))
     .limit(1)
   return Boolean(row)
 }

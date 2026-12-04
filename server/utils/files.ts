@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { MAX_UPLOAD_BYTES, UPLOAD_MIME_TYPES, type UploadMimeType } from '#shared/utils/constants'
+import { orList } from '#shared/utils/format'
 import type { DbOrTx } from '../domain/db'
 import {
   cleanName,
@@ -29,26 +30,31 @@ export interface Upload {
 /** Uploads per hour, per address and per account. */
 const UPLOADS_PER_HOUR = 60
 
+/** How the formats of an upload are named in its messages. */
+const FORMAT_LABELS: Record<UploadMimeType, string> = {
+  'application/pdf': 'PDF',
+  'image/jpeg': 'JPG',
+  'image/png': 'PNG',
+}
+
+/** The answer to a file in a format the upload does not take: «Carica un file PDF», «… carica un JPG o un PNG». */
+function unsupportedType(accept: readonly UploadMimeType[]) {
+  const labels = accept.map(type => FORMAT_LABELS[type])
+  return createError({
+    statusCode: 415,
+    message:
+      labels.length === 1
+        ? `Carica un file ${labels[0]}`
+        : `Formato non supportato: carica ${orList(labels.map(label => `un ${label}`))}`,
+  })
+}
+
 /**
  * Reads a multipart form: the file in the `file` field plus the text fields. The type comes from the
  * file's first bytes. Before the body is read: the rate limit, and a declared length within the limit
  * (a request without one, chunked, would be buffered whole). 400, 411, 413, 415 or 429 with an Italian
  * message when something is wrong.
  */
-/** The answer to a file in a format the upload does not take. */
-function unsupportedType(accept: readonly UploadMimeType[]) {
-  const onlyPdf = accept.length === 1 && accept[0] === 'application/pdf'
-  const noPdf = !accept.includes('application/pdf')
-  return createError({
-    statusCode: 415,
-    message: onlyPdf
-      ? 'Carica un file PDF'
-      : noPdf
-        ? 'Formato non supportato: carica un JPG o un PNG'
-        : 'Formato non supportato: carica un PDF, un JPG o un PNG',
-  })
-}
-
 export async function readUpload(
   event: H3Event,
   options: {

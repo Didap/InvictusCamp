@@ -19,7 +19,7 @@ export default defineEventHandler(async event => {
     user.role === 'admin' ||
     file.ownerUserId === user.id ||
     file.uploadedBy === user.id ||
-    (file.purpose === 'lodging_photo' && (await isShownLodgingPhoto(useDb(), user.id, file.id))) ||
+    (await isShownLodgingPhoto(useDb(), user, file)) ||
     (await isSignerOf(user.id, file.id)) ||
     (await isResourceFile(useDb(), user, file.id))
   if (!allowed) throw createError({ statusCode: 404, message: 'File non trovato' })

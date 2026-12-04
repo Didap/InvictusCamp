@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { LODGING_PHOTOS_MAX } from '#shared/schemas/lodgings'
+import { LODGING_PHOTO_TYPES, LODGING_PHOTOS_MAX } from '#shared/schemas/lodgings'
 import type { Lodging, LodgingPhoto } from '#shared/types/lodgings'
-import { MAX_UPLOAD_BYTES } from '#shared/utils/constants'
-import { formatBytes, plural } from '#shared/utils/format'
 import { lodgingName } from '#shared/utils/lodgings'
 
 // The photos of a lodging (docs/spec.md 3.11): the families placed in it see them, in this order, once the layout
@@ -20,36 +18,18 @@ const ids = useId()
 const name = computed(() => (props.lodging ? lodgingName(props.lodging) : ''))
 const base = computed(() => `/api/admin/lodgings/${props.lodging?.id}/photos`)
 
-const photos = ref<LodgingPhoto[]>([])
+const { data, status, refresh } = useApiFetch<LodgingPhoto[]>(() => base.value, { immediate: false })
+const photos = computed(() => data.value ?? [])
 /** The captions being written, by photo: reset from the server after every change. */
 const captions = ref<Record<string, string>>({})
-function fill(list: LodgingPhoto[]) {
-  photos.value = list
+watch(photos, list => {
   captions.value = Object.fromEntries(list.map(photo => [photo.id, photo.caption ?? '']))
-}
+})
 /** Whether the screen still shows the photos at `url`: meanwhile it can close, or open on another lodging. */
 const showing = (url: string) => open.value && base.value === url
-/** The photos after a change, if the screen still shows their lodging; the page hears of more or fewer photos. */
-function show(url: string, list: LodgingPhoto[]) {
-  if (!showing(url)) return emit('changed')
-  const before = photos.value.length
-  fill(list)
-  if (list.length !== before) emit('changed')
-}
-
-const status = ref<'idle' | 'pending' | 'error'>('idle')
-async function load() {
-  const url: string = base.value
-  status.value = 'pending'
-  fill([])
-  try {
-    const list = await api<LodgingPhoto[]>(url)
-    if (!showing(url)) return
-    fill(list)
-    status.value = 'idle'
-  } catch {
-    if (showing(url)) status.value = 'error'
-  }
+/** The photos as a change left them, if the screen still shows them. */
+function apply(url: string, list: LodgingPhoto[]) {
+  if (showing(url)) data.value = list
 }
 
 /** Chosen, not uploaded yet. */
@@ -58,7 +38,7 @@ watch(open, value => {
   if (!value) return
   picked.value = []
   announcement.value = ''
-  load()
+  refresh()
 })
 
 const busy = ref(false)
@@ -69,7 +49,7 @@ async function run(action: () => Promise<LodgingPhoto[]>, failure: string, succe
   const url = base.value
   busy.value = true
   try {
-    show(url, await action())
+    apply(url, await action())
     if (success) notifySuccess(success)
     return true
   } catch (error) {
@@ -101,16 +81,10 @@ async function upload() {
       // Left, or moved to another lodging: the photos still to upload stay where they are.
       if (!showing(url)) break
       progress.value = `Carico la foto ${index + 1} di ${queue.length}…`
-      const photo = await shrinkPhoto(file)
-      if (photo.size > MAX_UPLOAD_BYTES) {
-        notifyError({ data: { message: `Supera ${formatBytes(MAX_UPLOAD_BYTES)}` } }, `«${file.name}» non caricata`)
-        failed.push(file)
-        continue
-      }
       const form = new FormData()
-      form.append('file', photo)
+      form.append('file', await shrinkPhoto(file))
       try {
-        show(url, await api<LodgingPhoto[]>(url, { method: 'POST', body: form }))
+        apply(url, await api<LodgingPhoto[]>(url, { method: 'POST', body: form }))
         added++
       } catch (error) {
         notifyError(error, `«${file.name}» non caricata`)
@@ -122,7 +96,9 @@ async function upload() {
     progress.value = ''
     picked.value = failed
   }
-  if (added) notifySuccess(added === 1 ? 'Foto caricata' : `${added} foto caricate`)
+  if (!added) return
+  emit('changed')
+  notifySuccess(added === 1 ? 'Foto caricata' : `${added} foto caricate`)
 }
 
 /** Moves a photo one place before or after; the focus stays on the same button of the same photo. */
@@ -132,8 +108,7 @@ async function move(index: number, step: -1 | 1) {
   order.splice(index + step, 0, id!)
   const url: string = base.value
   if (!(await run(() => api<LodgingPhoto[]>(url, { method: 'PUT', body: { order } }), 'Ordine non salvato'))) return
-  const place = order.indexOf(id!) + 1
-  announcement.value = `Foto spostata: ora è la ${place} di ${order.length}`
+  announcement.value = `Foto spostata: ora è la ${index + step + 1} di ${order.length}`
   await nextTick()
   const button = document.getElementById(`${ids}-${id}-${step < 0 ? 'before' : 'after'}`) as HTMLButtonElement | null
   const other = document.getElementById(`${ids}-${id}-${step < 0 ? 'after' : 'before'}`)
@@ -160,7 +135,7 @@ async function remove(photo: LodgingPhoto, index: number) {
   })
   if (!ok) return
   const url: string = `${base.value}/${photo.id}`
-  await run(() => api<LodgingPhoto[]>(url, { method: 'DELETE' }), 'Foto non tolta', 'Foto tolta')
+  if (await run(() => api<LodgingPhoto[]>(url, { method: 'DELETE' }), 'Foto non tolta', 'Foto tolta')) emit('changed')
 }
 
 const viewerOpen = ref(false)
@@ -190,7 +165,7 @@ function view(index: number) {
         icon="i-lucide-circle-alert"
         title="Non riesco a caricare le foto"
         description="Controlla la connessione e riprova."
-        :actions="[{ label: 'Riprova', color: 'error', variant: 'outline', onClick: () => load() }]"
+        :actions="[{ label: 'Riprova', color: 'error', variant: 'outline', onClick: () => refresh() }]"
       />
 
       <UEmpty
@@ -267,15 +242,11 @@ function view(index: number) {
         <UFileUpload
           v-model="picked"
           multiple
-          accept="image/jpeg,image/png"
+          :accept="LODGING_PHOTO_TYPES.join(',')"
           layout="grid"
           icon="i-lucide-image-plus"
           :label="touch ? 'Scegli le foto dal dispositivo' : 'Trascina qui le foto o sceglile dal dispositivo'"
-          :description="
-            room > 0
-              ? `Ne puoi aggiungere ancora ${plural(room, 'foto', 'foto')}`
-              : 'Hai già tutte le foto che puoi caricare'
-          "
+          :description="room > 0 ? `Ne puoi aggiungere ancora ${room}` : 'Hai già tutte le foto che puoi caricare'"
           :disabled="busy || room <= 0"
           class="min-h-36 w-full"
         />

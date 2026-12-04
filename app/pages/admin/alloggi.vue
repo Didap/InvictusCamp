@@ -54,8 +54,7 @@ async function remove(lodging: LodgingListItem) {
 }
 
 /** «3 foto», or the invitation to add the first ones. */
-const photosLabel = (lodging: LodgingListItem) =>
-  lodging.photos ? plural(lodging.photos, 'foto', 'foto') : 'Aggiungi le foto'
+const photosLabel = (lodging: LodgingListItem) => (lodging.photos ? `${lodging.photos} foto` : 'Aggiungi le foto')
 
 const totals = computed(() => {
   const list = data.value ?? []

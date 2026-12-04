@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { LODGING_FEATURES, LODGING_LOCATIONS } from '../utils/constants'
+import { LODGING_FEATURES, LODGING_LOCATIONS, type UploadMimeType } from '../utils/constants'
 import { zOptionalText, zRequiredText, zUuid } from './common'
 
 /** How many beds of a kind: none is fine. */
@@ -41,6 +41,8 @@ export const lodgingsSharedSchema = z.object({ shared: z.boolean() })
 
 /** The most photos of a lodging. */
 export const LODGING_PHOTOS_MAX = 20
+/** The formats of a photo of a lodging, for the upload and for the file picker. */
+export const LODGING_PHOTO_TYPES = ['image/jpeg', 'image/png'] as const satisfies readonly UploadMimeType[]
 
 /** The caption of a photo of a lodging; empty takes it away. */
 export const lodgingPhotoSchema = z.object({ caption: zOptionalText(140) })

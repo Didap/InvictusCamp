@@ -1,3 +1,4 @@
+import { LODGING_PHOTO_TYPES } from '#shared/schemas/lodgings'
 import type { LodgingPhoto } from '#shared/types/lodgings'
 import { addLodgingPhoto } from '#server/domain/lodging-photos'
 
@@ -8,7 +9,7 @@ const PHOTO_UPLOADS = { name: 'lodging-photo', perHour: 300 }
 export default defineEventHandler(async (event): Promise<LodgingPhoto[]> => {
   const admin = await requireAdmin(event)
   const lodgingId = requireUuidParam(event, 'id')
-  const upload = await readUpload(event, { accept: ['image/jpeg', 'image/png'], limit: PHOTO_UPLOADS })
+  const upload = await readUpload(event, { accept: LODGING_PHOTO_TYPES, limit: PHOTO_UPLOADS })
   return useDb().transaction(tx =>
     addLodgingPhoto(tx, uploadsDir(), {
       lodgingId,

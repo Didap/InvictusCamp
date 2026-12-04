@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { FamilyLodging } from '#shared/types/lodgings'
 import { enumLabel } from '#shared/utils/constants'
-import { bedKindsLabel, bedsLabel, featureLabels, lodgingName } from '#shared/utils/lodgings'
+import { bedsLine, featureLabels, lodgingName } from '#shared/utils/lodgings'
 
 // «Il tuo alloggio» in a session of the family (docs/spec.md 3.11), once the layout is shown to the families: where
 // it is, how it is made and its photos, which open big over the page.
@@ -9,16 +9,16 @@ const props = defineProps<{ lodging: FamilyLodging }>()
 
 const titleId = useId()
 const name = computed(() => lodgingName(props.lodging))
+/** What the lodging is like; what it offers and the notes only when there are some. */
 const details = computed(() => {
   const { lodging } = props
-  const kinds = bedKindsLabel(lodging)
   return [
     { label: 'Dove', value: enumLabel('lodgingLocation', lodging.location) },
-    { label: 'Letti', value: kinds ? `${bedsLabel(lodging.beds)} (${kinds})` : bedsLabel(lodging.beds) },
+    { label: 'Letti', value: bedsLine(lodging) },
     { label: 'Accessibile', value: lodging.accessible ? 'Sì, senza barriere architettoniche' : 'No' },
-    ...(lodging.features.length ? [{ label: 'Dotazioni', value: featureLabels(lodging.features) }] : []),
-    ...(lodging.description ? [{ label: 'Da sapere', value: lodging.description }] : []),
-  ]
+    { label: 'Dotazioni', value: featureLabels(lodging.features) },
+    { label: 'Da sapere', value: lodging.description },
+  ].filter(item => item.value)
 })
 
 const viewerOpen = ref(false)
