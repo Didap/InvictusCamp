@@ -10,6 +10,8 @@ import { todayIso, type DayRange } from '../../shared/utils/dates'
 import { formatDay, formatDayRange } from '../../shared/utils/format'
 import { sessionFileName } from './csv'
 import { newPdf, type PdfBlock } from './pdf'
+
+export type { PdfBlock }
 import { LOGO, MARK } from './staff-sheet-assets'
 import {
   BLUE,
@@ -55,6 +57,9 @@ const STYLE = {
 } satisfies Record<string, Style>
 
 const SPACE = { paragraph: 2.2, item: 1.2, h2: 6, h3: 3.5, afterHeading: 2 }
+type Heading = Extract<ReleaseBlock, { type: 'heading' }>
+const headingStyle = (level: Heading['level']) => (level === 2 ? STYLE.h2 : STYLE.h3)
+const headingSpace = (level: Heading['level']) => (level === 2 ? SPACE.h2 : SPACE.h3)
 const INDENT = 6
 const MARKER = 4.5
 const BOX = { size: 3.6, gap: 2.6, radius: 0.7, border: 0.3 }
@@ -89,12 +94,21 @@ export interface DocumentPdf {
   name: string
   subtitle: string
   blocks: ReleaseBlock[]
+  /** What the reader of every page should know, over the footer: «Dati riservati: …». */
+  notice?: string
 }
+
+/** The logo of the head and the mark behind each page, decoded once. */
+const LOGO_PNG = bytes(LOGO)
+const MARK_PNG = bytes(MARK)
+/** Room the notice takes over the footer, and the gap under it. */
+const NOTICE = { room: STYLES.footer.line + 2, gap: 1.5 }
 
 export async function documentPdf(title: string, document: DocumentPdf): Promise<Uint8Array> {
   const pdf = await newPdf(title)
   const fonts = await loadFonts(pdf)
-  const [logo, mark] = await Promise.all([pdf.embedPng(bytes(LOGO)), pdf.embedPng(bytes(MARK))])
+  const [logo, mark] = await Promise.all([pdf.embedPng(LOGO_PNG), pdf.embedPng(MARK_PNG)])
+  const bottom = document.notice ? BOTTOM - NOTICE.room : BOTTOM
 
   let page = newPage(pdf, fonts, mark)
   let y = drawHead(page, fonts, logo, document) + GAP
@@ -105,8 +119,10 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
   }
   /** On this page if `height` fits, otherwise on a new one. */
   const room = (height: number) => {
-    if (y + height > BOTTOM && y > pageTop) turn()
+    if (y + height > bottom && y > pageTop) turn()
   }
+  const headingLines = (heading: Heading) =>
+    runLines(fonts, styled(heading.runs, headingStyle(heading.level), headingStyle(heading.level)), WIDTH)
   /** Lines of words, each on this page if it fits: a long paragraph goes on in the next. `beside` draws by each. */
   const drawFlow = (lines: Run[][], x: number, style: Style, beside?: (top: number, first: boolean) => void) => {
     for (const [at, line] of lines.entries()) {
@@ -123,11 +139,14 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
     const next = blocks[at + 1]
     switch (block.type) {
       case 'heading': {
-        const style = block.level === 2 ? STYLE.h2 : STYLE.h3
-        const lines = runLines(fonts, styled(block.runs, style, style), WIDTH)
-        if (y > pageTop) y += block.level === 2 ? SPACE.h2 : SPACE.h3
-        // A title followed by a smaller one keeps both, and the lines after them, on the same page.
-        const then = next?.type === 'heading' ? SPACE.h3 + STYLE.h3.line + SPACE.afterHeading : 0
+        const style = headingStyle(block.level)
+        const lines = headingLines(block)
+        if (y > pageTop) y += headingSpace(block.level)
+        // A title followed by another keeps both, and the lines after them, on the same page.
+        const then =
+          next?.type === 'heading'
+            ? headingSpace(next.level) + headingLines(next).length * headingStyle(next.level).line + SPACE.afterHeading
+            : 0
         room(lines.length * style.line + SPACE.afterHeading + then + KEEP_LINES * TEXT.line)
         drawFlow(lines, MARGIN, style)
         y += SPACE.afterHeading
@@ -204,6 +223,7 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
   const pages = pdf.getPages()
   for (const [at, following] of pages.entries()) {
     if (at) drawPageNumber(following, fonts, `Pagina ${at + 1} di ${pages.length}`)
+    if (document.notice) drawLine(following, fonts, document.notice, MARGIN, bottom + NOTICE.gap, STYLES.footer)
   }
   return pdf.save()
 }
@@ -211,19 +231,17 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
 const plain = (text: string): ReleaseRun[] => [{ text, bold: false }]
 const paragraph = (text: string): ReleaseBlock => ({ type: 'paragraph', runs: plain(text), depth: 0, quote: false })
 
-/** The simple blocks of the session documents as the blocks of a document: a title, a subtitle, lines of text. */
-function sessionBlocks(blocks: PdfBlock[]): ReleaseBlock[] {
-  return blocks.flatMap((block): ReleaseBlock[] => {
-    if (typeof block === 'string') return block.split('\n').map(paragraph)
-    return 'heading' in block
-      ? [{ type: 'heading', level: 2, runs: plain(block.heading) }]
-      : [{ type: 'heading', level: 3, runs: plain(block.label) }]
-  })
+/** The simple blocks of the session documents as the blocks of a document: a title, a subtitle, text (its lines kept). */
+function sessionBlock(block: PdfBlock): ReleaseBlock {
+  if (typeof block === 'string') return paragraph(block)
+  return 'heading' in block
+    ? { type: 'heading', level: 2, runs: plain(block.heading) }
+    : { type: 'heading', level: 3, runs: plain(block.label) }
 }
 
 /**
- * A PDF about a session, the twin of sessionCsv: what it is over the session's title and dates, then the blocks; at
- * the end what the reader should know and the day it was made.
+ * A PDF about a session, the twin of sessionCsv: what it is over the session's title and dates, then the blocks; on
+ * every page what the reader should know and the day it was made.
  */
 export async function sessionPdf(
   session: DayRange & { title: string },
@@ -235,11 +253,8 @@ export async function sessionPdf(
       kicker: file.title,
       name: session.title,
       subtitle: formatDayRange(session.startDate, session.endDate, 'long'),
-      blocks: [
-        ...sessionBlocks(file.blocks),
-        { type: 'rule' },
-        paragraph(`${file.notice} Aggiornato al ${formatDay(todayIso(), 'numeric')}.`),
-      ],
+      blocks: file.blocks.map(sessionBlock),
+      notice: `${file.notice} Aggiornato al ${formatDay(todayIso(), 'numeric')}.`,
     }),
   }
 }

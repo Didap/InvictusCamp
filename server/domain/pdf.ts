@@ -1,7 +1,6 @@
-// Plain text PDFs: a title, paragraphs and headings that wrap, a footer, on as many A4 pages as they need. The
-// demo documents of the seed, the families' releases and the sheets of a session (sessionPdf: canteen,
-// lodgings, groups, programme); the WinAnsi and wrapping helpers serve the signed copies (signatures.ts) and the
-// personal sheet of the staff (staff-sheet-pdf.ts) too.
+// Plain text PDFs: a title, paragraphs and headings that wrap, a footer, on as many A4 pages as they need. Only the
+// demo documents of the seed: every document the gestionale makes is a document-pdf.ts. newPdf, the WinAnsi and
+// wrapping helpers serve the signed copies (signatures.ts) and the personal sheet (staff-sheet-pdf.ts) too.
 // Explicit imports only.
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib'
 import { LOCALE } from '../../shared/utils/constants'

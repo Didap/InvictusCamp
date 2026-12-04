@@ -16,8 +16,7 @@ import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import type { Actor } from './families'
-import { sessionPdf } from './document-pdf'
-import type { PdfBlock } from './pdf'
+import { sessionPdf, type PdfBlock } from './document-pdf'
 
 type SessionRow = Pick<typeof campSessions.$inferSelect, 'id' | 'title' | 'startDate' | 'endDate' | 'status'>
 
