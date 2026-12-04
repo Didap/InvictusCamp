@@ -9,9 +9,7 @@ import type { ReleaseBlock, ReleaseRun } from '../../shared/content/release'
 import { todayIso, type DayRange } from '../../shared/utils/dates'
 import { formatDay, formatDayRange } from '../../shared/utils/format'
 import { sessionFileName } from './csv'
-import { newPdf, type PdfBlock } from './pdf'
-
-export type { PdfBlock }
+import { newPdf } from './pdf'
 import { LOGO, MARK } from './staff-sheet-assets'
 import {
   BLUE,
@@ -40,7 +38,6 @@ import {
   SOFT,
   STYLES,
   upper,
-  widthOf,
   WIDTH,
   wrapped,
   type Run,
@@ -58,14 +55,14 @@ const STYLE = {
 
 const SPACE = { paragraph: 2.2, item: 1.2, h2: 6, h3: 3.5, afterHeading: 2 }
 type Heading = Extract<ReleaseBlock, { type: 'heading' }>
-const headingStyle = (level: Heading['level']) => (level === 2 ? STYLE.h2 : STYLE.h3)
-const headingSpace = (level: Heading['level']) => (level === 2 ? SPACE.h2 : SPACE.h3)
+/** The look of a title by level, and the space over it. */
+const HEADING = { 2: { style: STYLE.h2, space: SPACE.h2 }, 3: { style: STYLE.h3, space: SPACE.h3 } }
 const INDENT = 6
 const MARKER = 4.5
 const BOX = { size: 3.6, gap: 2.6, radius: 0.7, border: 0.3 }
 const TABLE = { x: 5, y: 3.5, label: 44, row: 2.2, radius: 3 }
 const SIGN = { height: 12, gap: 8, after: 4, label: 1.5 }
-/** A title stays on its page only with this many lines of what follows. */
+/** A title stays on its page only with this many lines of the text after it. */
 const KEEP_LINES = 3
 
 /** The runs of a block in the styles of its text: bold where it is. */
@@ -98,16 +95,13 @@ export interface DocumentPdf {
   notice?: string
 }
 
-/** The logo of the head and the mark behind each page, decoded once. */
-const LOGO_PNG = bytes(LOGO)
-const MARK_PNG = bytes(MARK)
 /** Room the notice takes over the footer, and the gap under it. */
 const NOTICE = { room: STYLES.footer.line + 2, gap: 1.5 }
 
 export async function documentPdf(title: string, document: DocumentPdf): Promise<Uint8Array> {
   const pdf = await newPdf(title)
   const fonts = await loadFonts(pdf)
-  const [logo, mark] = await Promise.all([pdf.embedPng(LOGO_PNG), pdf.embedPng(MARK_PNG)])
+  const [logo, mark] = await Promise.all([pdf.embedPng(bytes(LOGO)), pdf.embedPng(bytes(MARK))])
   const bottom = document.notice ? BOTTOM - NOTICE.room : BOTTOM
 
   let page = newPage(pdf, fonts, mark)
@@ -121,8 +115,66 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
   const room = (height: number) => {
     if (y + height > bottom && y > pageTop) turn()
   }
-  const headingLines = (heading: Heading) =>
-    runLines(fonts, styled(heading.runs, headingStyle(heading.level), headingStyle(heading.level)), WIDTH)
+  const headingLines = ({ runs, level }: Heading) =>
+    runLines(fonts, styled(runs, HEADING[level].style, HEADING[level].style), WIDTH)
+  const paragraphLayout = (block: Extract<ReleaseBlock, { type: 'paragraph' }>) => {
+    const indent = MARGIN + (block.depth + (block.quote ? 1 : 0)) * INDENT
+    return { indent, lines: runLines(fonts, styled(block.runs, TEXT), MARGIN + WIDTH - indent) }
+  }
+  const boxLayout = (block: Extract<ReleaseBlock, { type: 'box' }>) => {
+    const indent = MARGIN + block.depth * INDENT
+    const text = indent + BOX.size + BOX.gap
+    return { indent, text, lines: runLines(fonts, styled(block.runs, TEXT), MARGIN + WIDTH - text) }
+  }
+  const tableLayout = (block: Extract<ReleaseBlock, { type: 'table' }>) => {
+    const valueWidth = WIDTH - TABLE.x * 2 - TABLE.label
+    const rows = block.rows.map(row => ({
+      label: wrapped(fonts, upper(row.label), STYLES.label, TABLE.label - 3),
+      value: wrapped(fonts, row.value || ' ', STYLE.value, valueWidth),
+    }))
+    const heights = rows.map(row => Math.max(row.label.length * STYLES.label.line, row.value.length * STYLE.value.line))
+    const height = heights.reduce((total, h) => total + h, 0) + TABLE.row * (rows.length - 1) + TABLE.y * 2
+    return { rows, heights, height: rows.length ? height : 0 }
+  }
+  /** Two lines to sign one after the other stand side by side: «Luogo e data», «Firma». */
+  const signPair = (at: number) => {
+    const [block, next] = [blocks[at], blocks[at + 1]]
+    return (next?.type === 'sign' ? [block, next] : [block]) as Extract<ReleaseBlock, { type: 'sign' }>[]
+  }
+  const signLayout = (pair: Extract<ReleaseBlock, { type: 'sign' }>[]) => {
+    const width = (WIDTH - SIGN.gap) / 2
+    const labels = pair.map(sign => wrapped(fonts, sign.label, STYLE.sign, width))
+    const height = SIGN.height + SIGN.label + Math.max(...labels.map(lines => lines.length)) * STYLE.sign.line
+    return { width, labels, height }
+  }
+  /**
+   * How much of block `at` has to fit for it to start on a page: a title with the start of what follows it, the first
+   * lines of a text, a table or a pair of lines to sign whole.
+   */
+  const lead = (at: number): number => {
+    const block = blocks[at]
+    switch (block?.type) {
+      case undefined:
+        return 0
+      case 'heading':
+        return (
+          HEADING[block.level].space +
+          headingLines(block).length * HEADING[block.level].style.line +
+          SPACE.afterHeading +
+          lead(at + 1)
+        )
+      case 'paragraph':
+        return Math.min(paragraphLayout(block).lines.length, KEEP_LINES) * TEXT.line
+      case 'box':
+        return Math.min(boxLayout(block).lines.length, KEEP_LINES) * TEXT.line
+      case 'table':
+        return tableLayout(block).height
+      case 'sign':
+        return signLayout(signPair(at)).height
+      case 'rule':
+        return HAIRLINE + SPACE.paragraph
+    }
+  }
   /** Lines of words, each on this page if it fits: a long paragraph goes on in the next. `beside` draws by each. */
   const drawFlow = (lines: Run[][], x: number, style: Style, beside?: (top: number, first: boolean) => void) => {
     for (const [at, line] of lines.entries()) {
@@ -139,22 +191,17 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
     const next = blocks[at + 1]
     switch (block.type) {
       case 'heading': {
-        const style = headingStyle(block.level)
+        const { style, space } = HEADING[block.level]
         const lines = headingLines(block)
-        if (y > pageTop) y += headingSpace(block.level)
-        // A title followed by another keeps both, and the lines after them, on the same page.
-        const then =
-          next?.type === 'heading'
-            ? headingSpace(next.level) + headingLines(next).length * headingStyle(next.level).line + SPACE.afterHeading
-            : 0
-        room(lines.length * style.line + SPACE.afterHeading + then + KEEP_LINES * TEXT.line)
+        if (y > pageTop) y += space
+        // A title stays on its page only with the start of what follows it.
+        room(lines.length * style.line + SPACE.afterHeading + lead(at + 1))
         drawFlow(lines, MARGIN, style)
         y += SPACE.afterHeading
         break
       }
       case 'paragraph': {
-        const indent = MARGIN + (block.depth + (block.quote ? 1 : 0)) * INDENT
-        const lines = runLines(fonts, styled(block.runs, TEXT), MARGIN + WIDTH - indent)
+        const { indent, lines } = paragraphLayout(block)
         drawFlow(lines, indent, TEXT, (lineTop, first) => {
           if (first && block.marker) drawLine(page, fonts, block.marker, indent - MARKER, lineTop, TEXT)
           // A quote: a bar beside each line, on whatever page it falls.
@@ -165,24 +212,14 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
         break
       }
       case 'box': {
-        const indent = MARGIN + block.depth * INDENT
-        const text = indent + BOX.size + BOX.gap
-        const lines = runLines(fonts, styled(block.runs, TEXT), MARGIN + WIDTH - text)
+        const { indent, text, lines } = boxLayout(block)
         drawFlow(lines, text, TEXT, (lineTop, first) => first && drawCheckbox(page, indent, lineTop, block.checked))
         y += SPACE.paragraph
         break
       }
       case 'table': {
-        if (!block.rows.length) break
-        const valueWidth = WIDTH - TABLE.x * 2 - TABLE.label
-        const rows = block.rows.map(row => ({
-          label: wrapped(fonts, upper(row.label), STYLES.label, TABLE.label - 3),
-          value: wrapped(fonts, row.value || ' ', STYLE.value, valueWidth),
-        }))
-        const heights = rows.map(row =>
-          Math.max(row.label.length * STYLES.label.line, row.value.length * STYLE.value.line),
-        )
-        const height = heights.reduce((total, h) => total + h, 0) + TABLE.row * (rows.length - 1) + TABLE.y * 2
+        const { rows, heights, height } = tableLayout(block)
+        if (!rows.length) break
         room(height)
         drawShape(page, roundedPath(WIDTH, height, TABLE.radius), MARGIN, y, PAPER)
         let rowTop = y + TABLE.y
@@ -196,12 +233,9 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
         break
       }
       case 'sign': {
-        // Two lines to sign one after the other stand side by side: «Luogo e data», «Firma».
-        const pair = next?.type === 'sign' ? [block, next] : [block]
+        const pair = signPair(at)
         at += pair.length - 1
-        const width = (WIDTH - SIGN.gap) / 2
-        const labels = pair.map(sign => wrapped(fonts, sign.label, STYLE.sign, width))
-        const height = SIGN.height + SIGN.label + Math.max(...labels.map(lines => lines.length)) * STYLE.sign.line
+        const { width, labels, height } = signLayout(pair)
         room(height)
         const line = y + SIGN.height
         for (const [index, lines] of labels.entries()) {
@@ -227,6 +261,12 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
   }
   return pdf.save()
 }
+
+/**
+ * The blocks of the session documents: a title, a subtitle, a text (a line break in it starts a new line). The
+ * canteen, lodgings, programme and groups build them, sessionPdf draws them as the blocks of a document.
+ */
+export type PdfBlock = string | { heading: string } | { label: string }
 
 const plain = (text: string): ReleaseRun[] => [{ text, bold: false }]
 const paragraph = (text: string): ReleaseBlock => ({ type: 'paragraph', runs: plain(text), depth: 0, quote: false })
