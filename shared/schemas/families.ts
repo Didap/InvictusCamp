@@ -287,7 +287,7 @@ export const personalDocumentSchema = z.object({
     .enum(PERSONAL_DOCUMENT_CATEGORIES, { error: 'Scegli il tipo di documento' })
     .refine(category => FAMILY_DOCUMENT_CATEGORIES.includes(category), { error: 'Scegli il tipo di documento' }),
   title: zRequiredText(150),
-  familyMemberId: z.preprocess(blankAsMissing, zUuid.optional()),
+  familyMemberId: z.preprocess(blankAsMissing, z.uuid({ error: 'Scegli la persona' })),
 })
 export type PersonalDocumentInput = z.output<typeof personalDocumentSchema>
 

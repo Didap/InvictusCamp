@@ -13,11 +13,10 @@ export const FOUNDATION = {
 }
 
 /**
- * The Fondazione's disclaimer, one line each (Nicola, 04/12/2026): who runs the gestionale, where it is, where to
- * write. At the foot of the public pages, of every email and of every PDF the gestionale makes.
+ * The Fondazione's disclaimer (Nicola, 04/12/2026): who runs the gestionale and where, then FOUNDATION.email as a link.
+ * At the foot of the public pages and of every email; the PDFs get it with their common base.
  */
 export const FOUNDATION_LINES = [
   `Gestionale ${FOUNDATION.name} - Progetto Invictus Camp`,
   `${FOUNDATION.address} - C.F. ${FOUNDATION.fiscalCode}`,
-  FOUNDATION.email,
 ] as const

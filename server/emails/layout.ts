@@ -151,6 +151,7 @@ ${content.footnote ? `${escapeHtml(content.footnote)}<br><br>` : ''}${foundation
     ...(noReply ? [noReply.text, ''] : []),
     ...(content.footnote ? [content.footnote, ''] : []),
     ...FOUNDATION_LINES,
+    FOUNDATION.email,
     ...(content.unsubscribeUrl
       ? ['', CONTACT_REASON, `Per non ricevere più questi messaggi: ${content.unsubscribeUrl}`]
       : []),

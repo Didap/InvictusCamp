@@ -24,7 +24,7 @@ interface PrivacySection {
   blocks: PrivacyBlock[]
 }
 
-export const PRIVACY_UPDATED = '2026-12-02'
+export const PRIVACY_UPDATED = '2026-12-04'
 
 const CONTACTS: PrivacyDetail[] = [
   { label: 'Email', text: CONTROLLER.email, href: `mailto:${CONTROLLER.email}` },
@@ -134,7 +134,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Documenti caricati',
-            text: 'Documento d’identità, tessera sanitaria e altri documenti. Certificati medici, diagnosi e relazioni cliniche solo con il consenso ai dati sulla salute.',
+            text: 'Il documento d’identità di ogni persona (carta d’identità o patente). Restano conservati i documenti caricati prima: tessera sanitaria e altri documenti, certificati medici, diagnosi e relazioni cliniche (questi solo con il consenso ai dati sulla salute).',
           },
           {
             label: 'Partecipazione',

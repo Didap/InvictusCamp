@@ -99,7 +99,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/famiglia/membri':
         'Una scheda per ogni persona della famiglia: nome, data di nascita, parentela, informazioni utili come allergie e alimentazione, e il documento di identità.',
       '/famiglia/documenti':
-        'I documenti da firmare, come la liberatoria, e i documenti che carichi tu: certificati, documenti di identità, tessera sanitaria.',
+        'I documenti da firmare, come la liberatoria, e il documento d’identità di ogni persona della famiglia, che carichi tu.',
       '/famiglia/risorse':
         'I documenti e i link che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare.',
       ...COMMON_AREAS,

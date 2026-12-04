@@ -54,7 +54,7 @@ const contact = useContact(true)
           <UInput v-model="state.lastName" autocomplete="family-name" size="lg" class="w-full" />
         </UFormField>
       </div>
-      <UFormField label="Data di nascita del referente" name="birthDate" required>
+      <UFormField label="Data di nascita del referente famiglia" name="birthDate" required>
         <UInput
           v-model="state.birthDate"
           type="date"

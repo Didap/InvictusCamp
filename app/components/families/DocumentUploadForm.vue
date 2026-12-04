@@ -14,41 +14,26 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ uploaded: [] }>()
 
-/** The documents accepted: the title says which, the category is always the identity document. */
+/** The documents accepted, in the title with the person's name: the category is always the identity document. */
 const KINDS = ['Carta d’identità', 'Patente'] as const
-const schema = personalDocumentSchema.omit({ category: true, familyMemberId: true }).extend({
+const schema = personalDocumentSchema.pick({ familyMemberId: true }).extend({
   kind: z.enum(KINDS),
-  member: z.string().min(1, 'Scegli la persona'),
   file: z
     .instanceof(File, { error: 'Scegli il file da caricare' })
     .refine(file => file.size <= MAX_UPLOAD_BYTES, { error: 'Il file supera 15 MB' }),
 })
 
-const blank = () => ({ kind: KINDS[0], title: '', member: props.member ?? '', file: null })
-const state = reactive<{
-  kind: (typeof KINDS)[number]
-  title: string
-  member: string
-  file: File | null
-}>(blank())
+const blank = () => ({ kind: KINDS[0], familyMemberId: props.member ?? '', file: null })
+const state = reactive<{ kind: (typeof KINDS)[number]; familyMemberId: string; file: File | null }>(blank())
 
 // A card still to fill in has no name to put on a document.
-const memberItems = computed(() =>
-  props.members.filter(member => !isEmptyCard(member)).map(member => ({ value: member.id, label: fullName(member) })),
-)
-
-// A title written for you from the document and the person, until you write your own.
-let suggested = ''
-watch(
-  () => [state.kind, state.member] as const,
-  ([kind, memberId]) => {
-    if (state.title && state.title !== suggested) return
-    const member = props.members.find(m => m.id === memberId)
-    suggested = `${kind}${member ? ` di ${member.firstName}` : ''}`
-    state.title = suggested
-  },
-  { immediate: true },
-)
+const named = computed(() => props.members.filter(member => !isEmptyCard(member)))
+const memberItems = computed(() => named.value.map(member => ({ value: member.id, label: fullName(member) })))
+/** «Carta d'identità di Anna Rossi»: says which document, and whose, wherever it is listed. */
+const title = computed(() => {
+  const member = named.value.find(m => m.id === state.familyMemberId)
+  return member ? `${state.kind} di ${fullName(member)}` : state.kind
+})
 useScreen()?.fills(() => state)
 
 const api = useApi()
@@ -59,13 +44,12 @@ async function upload() {
   const form = new FormData()
   form.append('file', state.file)
   form.append('category', 'id_document')
-  form.append('title', state.title)
-  form.append('familyMemberId', state.member)
+  form.append('title', title.value)
+  form.append('familyMemberId', state.familyMemberId)
   uploading.value = true
   try {
     await api('/api/family/documents', { method: 'POST', body: form })
-    notifySuccess('Documento caricato', state.title)
-    suggested = ''
+    notifySuccess('Documento caricato', title.value)
     Object.assign(state, blank())
     emit('uploaded')
   } catch (error) {
@@ -77,14 +61,19 @@ async function upload() {
 </script>
 
 <template>
-  <UForm :schema="schema" :state="state" class="space-y-5" @submit="upload">
+  <p v-if="!memberItems.length" class="text-muted">
+    Prima compila la scheda della persona in
+    <ULink to="/famiglia/membri" class="font-semibold text-primary underline">Componenti</ULink>: poi qui carichi il suo
+    documento.
+  </p>
+  <UForm v-else :schema="schema" :state="state" class="space-y-5" @submit="upload">
     <div class="grid gap-5 sm:grid-cols-2">
       <UFormField label="Documento" name="kind" required>
         <USelect v-model="state.kind" :items="[...KINDS]" class="w-full" />
       </UFormField>
-      <UFormField label="Di chi è" name="member" required>
+      <UFormField label="Di chi è" name="familyMemberId" required>
         <USelect
-          v-model="state.member"
+          v-model="state.familyMemberId"
           :items="memberItems"
           value-key="value"
           placeholder="Scegli la persona"
@@ -92,14 +81,6 @@ async function upload() {
         />
       </UFormField>
     </div>
-    <UFormField
-      label="Titolo"
-      name="title"
-      required
-      help="Per riconoscerlo nell’elenco, per esempio «Carta d’identità di Anna»."
-    >
-      <UInput v-model="state.title" class="w-full" />
-    </UFormField>
     <UFormField label="File" name="file" required>
       <IcFilePicker v-model="state.file" :disabled="uploading" />
     </UFormField>
