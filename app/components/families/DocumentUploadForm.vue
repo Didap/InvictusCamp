@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { FAMILY_DOCUMENT_CATEGORIES, isHealthDocument, personalDocumentSchema } from '#shared/schemas/families'
 import type { FamilyMemberDto } from '#shared/types/families'
 import { MAX_UPLOAD_BYTES, enumLabel, type PersonalDocumentCategory } from '#shared/utils/constants'
-import { fullName, isEmptyCard } from '#shared/utils/format'
+import { fileTooBig, fullName, isEmptyCard } from '#shared/utils/format'
 
 // Upload of a personal document of the family: type, title, who it refers to, the file (PDF, JPG or
 // PNG up to 15 MB). Certificates and diagnoses are offered only with the consent to health data. The
@@ -21,7 +21,7 @@ const schema = personalDocumentSchema.omit({ familyMemberId: true }).extend({
   member: z.string(),
   file: z
     .instanceof(File, { error: 'Scegli il file da caricare' })
-    .refine(file => file.size <= MAX_UPLOAD_BYTES, { error: 'Il file supera 15 MB' }),
+    .refine(file => file.size <= MAX_UPLOAD_BYTES, { error: fileTooBig(MAX_UPLOAD_BYTES) }),
 })
 
 const blank = () => ({
@@ -79,7 +79,7 @@ async function upload() {
   uploading.value = true
   try {
     await api('/api/family/documents', { method: 'POST', body: form })
-    notifySuccess('Caricamento completato', state.title)
+    notifyUploaded(state.title)
     suggested = ''
     Object.assign(state, blank())
     emit('uploaded')

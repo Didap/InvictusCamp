@@ -85,7 +85,7 @@ const { fields, typed, visible, load, answers, problems } = useFormAnswers({
       birthDate: state.birthDate,
       gender: state.gender,
       relationship: withCondition.value ? null : state.relationship,
-      isReferent: props.member?.isReferent ?? false,
+      isReferent: props.member?.isReferent,
     }),
 })
 /** Everything typed in the forms picked so far: changing who the card is about and back loses nothing. */

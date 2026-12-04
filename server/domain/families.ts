@@ -70,11 +70,11 @@ import { GUEST_AGE, type ItalianRegion, type MemberRelationship } from '../../sh
 import { addDays, ageOn, todayIso, type IsoDay } from '../../shared/utils/dates'
 import {
   asksGuardianship,
+  canBeReferent,
   cardSigner,
   familyNameOf,
   guestAgeStatus,
   isCardToComplete,
-  isEmptyCard,
   isYoungWithCondition,
   plural,
   surnameOf,
@@ -188,12 +188,11 @@ function groupName(key: keyof FamilyComposition): string {
 }
 
 /**
- * 409 when `card` would make its group larger than the family data form can hold: past that, no
+ * 409 when a card of `group` would make it larger than the family data form can hold: past that, no
  * composition would be both allowed and at least the cards there, and the form could not be saved.
  */
-function assertRoomFor(others: CardRow[], card: Pick<CardRow, 'kind' | 'hasDisability'>) {
-  const group = compositionGroupOf(card)
-  if (countCards(others)[group] >= MAX_MEMBERS_OF_A_KIND) {
+function assertRoomFor(cards: CardRow[], group: MemberFormKey) {
+  if (countCards(cards)[group] >= MAX_MEMBERS_OF_A_KIND) {
     throw createError({
       statusCode: 409,
       message: `Al massimo ${MAX_MEMBERS_OF_A_KIND} schede di ${groupName(group)}`,
@@ -498,16 +497,21 @@ async function cardForm(db: DbOrTx, group: MemberFormKey, revision: number | und
 }
 
 /**
- * The health data of a card as it is stored, checked against its form: only the answers to the
- * questions it shows for this person (`isReferent` is the card's, not the family's to say). The details of the
- * condition go with it.
+ * What a save of a card says, with whether the person is a referent: the card's as stored, never the family's to say
+ * (a new card is not one).
  */
-function checkedHealth(form: FormDto, member: MemberInput, before: MemberHealth, isReferent: boolean): MemberHealth {
+type CardSave = MemberInput & { isReferent?: boolean }
+
+/**
+ * The health data of a card as it is stored, checked against its form: only the answers to the
+ * questions it shows for this person. The details of the condition go with it.
+ */
+function checkedHealth(form: FormDto, member: CardSave, before: MemberHealth): MemberHealth {
   const hasDisability = Boolean(member.health?.hasDisability)
   const answers = answersToStore(form, {
     answers: joinMemberAnswers(member.health ?? {}),
     stored: joinMemberAnswers(before),
-    context: memberContext({ ...member, isReferent }),
+    context: memberContext(member),
     text: value => value.replaceAll('{nome}', member.firstName),
   })
   const { disability, ...columns } = splitMemberAnswers(answers)
@@ -521,12 +525,11 @@ function checkedHealth(form: FormDto, member: MemberInput, before: MemberHealth,
 function healthToStore(
   form: FormDto,
   family: Pick<FamilyRow, 'healthDataConsentAt'>,
-  member: MemberInput,
+  member: CardSave,
   before: MemberHealth,
-  isReferent: boolean,
 ): MemberHealth {
   if (!member.health) return before
-  if (family.healthDataConsentAt) return checkedHealth(form, member, before, isReferent)
+  if (family.healthDataConsentAt) return checkedHealth(form, member, before)
   if (declaresHealth(member.health)) throw consentRequired()
   return before
 }
@@ -672,14 +675,11 @@ export async function setMemberReferent(
   await requireFamilyRow(db, input.familyId, true)
   const row = await requireFamilyMember(db, input.familyId, input.memberId)
   if (row.isReferent === input.isReferent) return toMember(row)
-  if (input.isReferent && isEmptyCard(row)) {
+  if (input.isReferent && !canBeReferent(row)) {
     throw createError({
       statusCode: 409,
-      message: 'La famiglia non ha ancora compilato questa scheda: prima serve il nome della persona',
+      message: 'Referente può essere solo un adulto della famiglia, con la scheda compilata',
     })
-  }
-  if (input.isReferent && row.kind !== 'adult') {
-    throw createError({ statusCode: 409, message: 'Referente può essere solo un adulto della famiglia' })
   }
   if (!input.isReferent && !(await hasAnotherReferent(db, input.familyId, row.id))) {
     throw createError({
@@ -769,10 +769,9 @@ export async function addFamilyMember(
       message: 'Prima conferma i dati della famiglia: creiamo noi una scheda per ogni persona',
     })
   }
-  // A card added by the family is never a referent's: the camp says who they are (setMemberReferent).
-  const health = healthToStore(form, family, input.member, NO_HEALTH, false)
+  const health = healthToStore(form, family, input.member, NO_HEALTH)
   const rows = await cardRows(db, family.id)
-  assertRoomFor(rows, { kind: input.member.kind, hasDisability: health.hasDisability })
+  assertRoomFor(rows, group)
   const [row] = await db
     .insert(familyMembers)
     .values({
@@ -803,17 +802,18 @@ export async function updateFamilyMember(
 ): Promise<OwnFamilyMember> {
   const family = await requireFamilyRow(db, input.familyId)
   const row = await requireFamilyMember(db, family.id, input.memberId)
+  const group = compositionGroupOf(row)
   const hasDisability = input.member.health?.hasDisability ?? row.hasDisability
-  if (compositionGroupOf({ kind: input.member.kind, hasDisability }) !== compositionGroupOf(row)) {
+  if (compositionGroupOf({ kind: input.member.kind, hasDisability }) !== group) {
     throw createError({
       statusCode: 409,
       message:
         'Il tipo di scheda non si può cambiare: se è sbagliato, rimuovi la scheda e aggiungi di nuovo la persona',
     })
   }
-  const form = await cardForm(db, compositionGroupOf(row), input.member.formRevision)
+  const form = await cardForm(db, group, input.member.formRevision)
   const before = healthOf(row)
-  const after = healthToStore(form, family, input.member, before, row.isReferent)
+  const after = healthToStore(form, family, { ...input.member, isReferent: row.isReferent }, before)
   const [updated] = await db
     .update(familyMembers)
     .set({

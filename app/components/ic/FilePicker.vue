@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { MAX_UPLOAD_BYTES } from '#shared/utils/constants'
-import { formatBytes } from '#shared/utils/format'
+import { fileTooBig, formatBytes } from '#shared/utils/format'
 
 // The drop zone of one file, as v-model (a File or null); sending it is the caller's (IcFileUpload, or a
 // form with more fields). On touch screens nothing can be dragged: the label only says to choose it. A file chosen
@@ -18,20 +18,10 @@ const touch = useMediaQuery('(pointer: coarse)')
 
 const zone = useTemplateRef('zone')
 const removeButton = useTemplateRef('removeButton')
-const preview = ref<string | null>(null)
-watch(
-  file,
-  (chosen, _, onCleanup) => {
-    preview.value = null
-    if (!chosen?.type.startsWith('image/')) return
-    const url = URL.createObjectURL(chosen)
-    preview.value = url
-    onCleanup(() => URL.revokeObjectURL(url))
-  },
-  { immediate: true },
-)
 const tooBig = computed(() => Boolean(file.value && file.value.size > props.maxBytes))
-const status = computed(() => (tooBig.value ? `Supera i ${formatBytes(props.maxBytes)}` : 'File pronto'))
+const status = computed(() => (tooBig.value ? fileTooBig(props.maxBytes) : 'File pronto'))
+/** An image shows itself, unless it is too big to leave. */
+const preview = useObjectUrl(() => (file.value?.type.startsWith('image/') && !tooBig.value ? file.value : null))
 
 // The zone gives way to the file: whoever chose it from the zone goes on from the file, not from nowhere.
 watch(file, async (chosen, before) => {

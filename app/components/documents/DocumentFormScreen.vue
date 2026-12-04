@@ -4,7 +4,7 @@ import { documentFieldsSchema, type DocumentFieldsInput } from '#shared/schemas/
 import { zWebAddress } from '#shared/schemas/common'
 import type { DocumentDetail, DocumentOptions } from '#shared/types/documents'
 import { MAX_UPLOAD_BYTES, type DocumentFormat, type ResourceVisibility } from '#shared/utils/constants'
-import { formatBytes, formatDayRange } from '#shared/utils/format'
+import { fileTooBig, formatDayRange } from '#shared/utils/format'
 import { VISIBILITY_TEXT } from '#shared/utils/resources'
 import { focusFirstError } from '~/utils/errors'
 
@@ -121,7 +121,7 @@ function validate(): FormError[] {
   } else if (!props.document && !file.value) {
     errors.push({ name: 'file', message: 'Scegli il file PDF da caricare' })
   } else if (file.value && file.value.size > MAX_UPLOAD_BYTES) {
-    errors.push({ name: 'file', message: `Il file supera ${formatBytes(MAX_UPLOAD_BYTES)}` })
+    errors.push({ name: 'file', message: fileTooBig(MAX_UPLOAD_BYTES) })
   }
   if (!props.document && !visibility.value) errors.push({ name: 'visibility', message: 'Scegli chi la vede' })
   return errors
@@ -158,7 +158,8 @@ async function submit() {
             body: { ...fields, url: state.url, visibility: seenBy },
           })
         : await api<{ id: string }>('/api/admin/documents', { method: 'POST', body: upload(fields, seenBy) })
-      notifySuccess(isLink.value ? 'Risorsa aggiunta' : 'Caricamento completato', next())
+      if (isLink.value) notifySuccess('Risorsa aggiunta', next())
+      else notifyUploaded(next())
       emit('saved', id)
     }
     open.value = false

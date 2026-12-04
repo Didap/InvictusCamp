@@ -35,6 +35,11 @@ export function notifyError(error: unknown, title = 'Operazione non riuscita') {
   toast().add({ title, description: apiErrorMessage(error), color: 'error', icon: 'i-lucide-circle-alert' })
 }
 
+/** What every upload that succeeds says (DESIGN.md, Files), with what was uploaded. */
+export function notifyUploaded(description?: string) {
+  notifySuccess('Caricamento completato', description)
+}
+
 /** A success toast; `action` points to where the result went (e.g. «Vai a Sessioni»). */
 export function notifySuccess(title: string, description?: string, action?: { label: string; to: string }) {
   toast().add({
