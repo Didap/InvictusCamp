@@ -20,9 +20,11 @@ function who(row: SignatureRequestRow): string {
   return row.person.familyName ? `${row.person.familyName} (${row.person.name})` : row.person.name
 }
 
-/** Their family, or the team they are in. */
+/** Their family, or the team they are in; who signs their release by the link of their email has no account. */
 function groupOf({ person }: SignatureRequestRow): string {
-  return person.familyName ?? (person.team ? enumLabel('staffTeam', person.team) : enumLabel('userRole', person.role))
+  const group =
+    person.familyName ?? (person.team ? enumLabel('staffTeam', person.team) : enumLabel('userRole', person.role))
+  return person.withoutAccount ? `${group}, senza account` : group
 }
 
 async function remind(row: SignatureRequestRow) {
@@ -134,7 +136,12 @@ const columns = computed<TableColumn<SignatureRequestRow>[]>(() => [
         <ULink :to="`/admin/risorse/${row.original.document.id}`" class="font-semibold text-primary hover:underline">
           {{ row.original.document.title }}
         </ULink>
-        <p class="text-sm text-muted">{{ enumLabel('documentCategory', row.original.document.category) }}</p>
+        <p class="text-sm text-muted">
+          {{ enumLabel('documentCategory', row.original.document.category)
+          }}<template v-if="row.original.person.withoutAccount">
+            · firma {{ row.original.person.name }}, senza account</template
+          >
+        </p>
       </template>
       <template #status-cell="{ row }">
         <DocumentsSignatureStatusBadge
@@ -183,9 +190,14 @@ const columns = computed<TableColumn<SignatureRequestRow>[]>(() => [
             <p class="font-semibold break-words text-highlighted">{{ row.person.name }}</p>
             <p class="text-sm break-words text-muted">{{ groupOf(row) }} · {{ row.person.email }}</p>
           </template>
-          <ULink v-else :to="`/admin/risorse/${row.document.id}`" class="block font-semibold text-primary">
-            {{ row.document.title }}
-          </ULink>
+          <template v-else>
+            <ULink :to="`/admin/risorse/${row.document.id}`" class="block font-semibold text-primary">
+              {{ row.document.title }}
+            </ULink>
+            <p v-if="row.person.withoutAccount" class="text-sm break-words text-muted">
+              Firma {{ row.person.name }}, senza account
+            </p>
+          </template>
           <DocumentsSignatureStatusBadge
             :status="row.status"
             :requires-signature="row.document.requiresSignature"

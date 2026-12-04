@@ -772,9 +772,13 @@ export const signatureRequests = pgTable(
     documentId: uuid()
       .notNull()
       .references(() => documents.id, { onDelete: 'cascade' }),
-    userId: uuid()
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The account asked to sign or read; null when `memberId` signs. */
+    userId: uuid().references(() => users.id, { onDelete: 'cascade' }),
+    /**
+     * Or who signs without an account (04/12/2026): an adult of a family who signs their own release (cardSigner
+     * `self`), by the link of their email (server/domain/signature-links.ts) and a code sent to the email of their card.
+     */
+    memberId: uuid().references(() => familyMembers.id, { onDelete: 'cascade' }),
     sessionId: uuid().references(() => campSessions.id, { onDelete: 'set null' }),
     status: text().$type<SignatureStatus>().notNull().default('pending'),
     dueDate: day(),
@@ -798,8 +802,13 @@ export const signatureRequests = pgTable(
   },
   t => [
     uniqueIndex('signature_requests_document_user_key').on(t.documentId, t.userId),
+    // One request per person and document, and the requests of a card found by it (the family's Documenti).
+    uniqueIndex('signature_requests_member_document_key')
+      .on(t.memberId, t.documentId)
+      .where(sql`${t.memberId} is not null`),
     index('signature_requests_user_idx').on(t.userId),
     index('signature_requests_status_idx').on(t.status),
+    check('signature_requests_signer', sql`(${t.userId} is null) <> (${t.memberId} is null)`),
   ],
 )
 

@@ -1,0 +1,73 @@
+<script setup lang="ts">
+import type { SelfSignedReleaseDto } from '#shared/types/families'
+import { formatDateTime } from '#shared/utils/format'
+
+// The releases of the adults of the family who sign their own without an account (docs/spec.md 3.8): the holder sees
+// how each stands and can send the link again, never signs them. A section of the family's Documenti, only when there
+// is one.
+const api = useApi()
+const confirm = useConfirm()
+const { data, refresh } = useApiFetch<SelfSignedReleaseDto[]>('/api/family/releases', { lazy: true })
+const releases = computed(() => data.value ?? [])
+const sending = ref<string | null>(null)
+
+function stateText(release: SelfSignedReleaseDto): string {
+  if (release.status === 'signed') return `Firmata da ${release.name} il ${formatDateTime(release.signedAt)}`
+  const sent = release.remindedAt ?? release.requestedAt
+  return `Da firmare da ${release.name}: link inviato a ${release.email} il ${formatDateTime(sent)}`
+}
+
+async function resend(release: SelfSignedReleaseDto) {
+  const ok = await confirm({
+    title: 'Mandare di nuovo il link?',
+    description: `Partirà 1 email a ${release.email} con il link per firmare «${release.title}»: lo stesso dell’email di prima.`,
+    confirmLabel: 'Manda il link',
+  })
+  if (!ok) return
+  sending.value = release.id
+  try {
+    await api(`/api/family/releases/${release.id}/resend`, { method: 'POST' })
+    notifySuccess('Link inviato', `Email inviata a ${release.email}.`)
+    await refresh()
+  } catch (error) {
+    notifyError(error, 'Link non inviato')
+    await refresh()
+  } finally {
+    sending.value = null
+  }
+}
+</script>
+
+<template>
+  <IcSection
+    v-if="releases.length"
+    title="Chi firma da sé"
+    description="Gli adulti della famiglia senza account firmano la loro liberatoria con il link che arriva all’email della loro scheda. Qui vedi a che punto sono."
+  >
+    <ul class="divide-y divide-default rounded-lg border border-default bg-elevated" aria-label="Chi firma da sé">
+      <li
+        v-for="release in releases"
+        :key="release.id"
+        class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
+      >
+        <div class="min-w-0">
+          <p class="font-semibold break-words text-highlighted">{{ release.title }}</p>
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
+            <DocumentsSignatureStatusBadge :status="release.status" requires-signature />
+            <span class="break-words">{{ stateText(release) }}</span>
+          </div>
+        </div>
+        <UButton
+          v-if="release.status === 'pending'"
+          icon="i-lucide-send"
+          color="neutral"
+          variant="outline"
+          label="Manda di nuovo il link"
+          :loading="sending === release.id"
+          class="justify-center sm:shrink-0"
+          @click="resend(release)"
+        />
+      </li>
+    </ul>
+  </IcSection>
+</template>

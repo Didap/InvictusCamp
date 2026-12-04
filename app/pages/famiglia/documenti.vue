@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { FamilyMembersResponse, PersonalDocumentDto } from '#shared/types/families'
 
-// The family's documents: the ones to sign (A4's PendingSignatures) and the personal ones it uploads
-// (certificates, diagnoses, ID, health card), visible only to the family and the administration.
+// The family's documents: the ones to sign (A4's PendingSignatures), the releases the adults without an account sign
+// by themselves, and the personal ones it uploads (certificates, diagnoses, ID, health card), visible only to the
+// family and the administration.
 const api = useApi()
 const confirm = useConfirm()
 const { data: documents, refresh } = await useApiFetch<PersonalDocumentDto[]>('/api/family/documents')
@@ -31,6 +32,8 @@ async function remove(document: PersonalDocumentDto) {
     <IcSection title="Da firmare" description="I documenti che il camp ti chiede di leggere e firmare.">
       <DocumentsPendingSignatures />
     </IcSection>
+
+    <FamiliesSelfSignedReleases />
 
     <IcSection
       title="I tuoi documenti"

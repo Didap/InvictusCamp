@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { z } from 'zod'
+import { IcPage } from '#components'
 import { zReadConsent, zSignedName } from '#shared/schemas/documents'
 import type { MySignatureItem, SignatureCodeState, SignaturePage } from '#shared/types/documents'
 import { LOCALE, RELEASE_APPROVALS, TIME_ZONE, enumLabel, type ReleaseApproval } from '#shared/utils/constants'
@@ -10,25 +11,54 @@ import { answerLabel } from '#shared/utils/resources'
 // Signing a document (docs/spec.md 3.6), only for the person it is assigned to: read it, tick the
 // consent, type the full name, ask for the code (6 digits by email, 10 minutes, 5 attempts, a new one
 // after 60 seconds), enter it and sign. A document to read, or a link, is confirmed with the tick alone.
+// Who signs their release without an account (docs/spec.md 3.8) opens it by the link of their email, `?t=`: a page of
+// its own, without the dashboard, that loads and signs with the token.
+definePageMeta({
+  middleware: to => {
+    if (typeof to.query.t === 'string' && to.query.t) to.meta.layout = 'link'
+  },
+})
+
 const route = useRoute()
 const api = useApi()
 const { user } = useUserSession()
 const requestId = computed(() => String(route.params.id))
-const { data: page, error, refresh } = await useApiFetch<SignaturePage>(() => `/api/signatures/${requestId.value}`)
+/** The token of the link, when the page was opened by it. */
+const token = typeof route.query.t === 'string' ? route.query.t : ''
+const byLink = Boolean(token)
+
+/** An address of the API of this request, with the token of the link when the page was opened by it. */
+function requestUrl(path = '', download = false): string {
+  const query = new URLSearchParams()
+  if (token) query.set('t', token)
+  if (download) query.set('download', '')
+  const search = query.toString()
+  return `/api/signatures/${requestId.value}${path}${search ? `?${search}` : ''}`
+}
+
+const { data: page, error, refresh } = await useApiFetch<SignaturePage>(() => requestUrl())
 
 const back = computed(() =>
-  user.value?.role === 'staff'
-    ? '/staff/documenti'
-    : user.value?.role === 'admin'
-      ? '/admin/risorse'
-      : '/famiglia/documenti',
+  byLink
+    ? undefined
+    : user.value?.role === 'staff'
+      ? '/staff/documenti'
+      : user.value?.role === 'admin'
+        ? '/admin/risorse'
+        : '/famiglia/documenti',
 )
 const doc = computed(() => page.value?.document)
-const fileUrl = computed(() => (doc.value?.file ? `/api/files/${doc.value.file.id}` : ''))
+const fileUrl = computed(() =>
+  doc.value?.file ? (byLink ? requestUrl('/file') : `/api/files/${doc.value.file.id}`) : '',
+)
 const isLink = computed(() => doc.value?.format === 'link')
 /** What it is, in the sentences of the page. */
 const noun = computed(() => (isLink.value ? 'il link' : 'il documento'))
-const copyUrl = computed(() => `/api/signatures/${requestId.value}/copy`)
+const copyUrl = computed(() => requestUrl('/copy'))
+const copyDownloadUrl = computed(() => requestUrl('/copy', true))
+const title = computed(() => doc.value?.title ?? (byLink ? 'La tua liberatoria' : 'Documento'))
+// Opened by the link there is no dashboard around the page, so no IcPage, which sets the title of the tab.
+if (byLink) useHead({ title: () => `${title.value} · Invictus Camp` })
 
 const form = reactive({
   consent: false,
@@ -97,23 +127,34 @@ const schema = computed(() => (codeState.value ? detailsSchema.value.extend({ co
 
 const overdue = computed(() => !!page.value?.dueDate && page.value.dueDate < todayIso())
 
-// After signing: what is still waiting, from the list of the Documenti pages (same key, refreshed below).
-const { data: mine } = useApiFetch<MySignatureItem[]>('/api/signatures', { key: 'my-signatures', lazy: true })
+// After signing: what is still waiting, from the list of the Documenti pages (same key, refreshed below). Who signs by
+// the link has nothing else to sign.
+const { data: mine } = useApiFetch<MySignatureItem[]>('/api/signatures', {
+  key: 'my-signatures',
+  lazy: true,
+  immediate: !byLink,
+})
 const stillPending = computed(() =>
   (mine.value ?? []).filter(item => item.status === 'pending' && item.id !== requestId.value),
 )
 const next = computed(() => stillPending.value[0])
 
+/** The request changed meanwhile (409), or by the link it no longer opens (404). */
+function isGone(error: unknown): boolean {
+  const status = (error as { statusCode?: number }).statusCode
+  return status === 409 || (byLink && status === 404)
+}
+
 async function sendCode() {
   sending.value = true
   codeError.value = ''
   try {
-    codeState.value = await api<SignatureCodeState>(`/api/signatures/${requestId.value}/code`, { method: 'POST' })
+    codeState.value = await api<SignatureCodeState>(requestUrl('/code'), { method: 'POST' })
     form.code = []
     notifySuccess('Codice inviato', `Controlla la casella di ${page.value?.email}, anche nella posta indesiderata.`)
   } catch (error) {
     notifyError(error, 'Codice non inviato')
-    if ((error as { statusCode?: number }).statusCode === 409) await refresh()
+    if (isGone(error)) await refresh()
   } finally {
     sending.value = false
   }
@@ -123,7 +164,7 @@ async function sign() {
   working.value = true
   codeError.value = ''
   try {
-    page.value = await api<SignaturePage>(`/api/signatures/${requestId.value}/sign`, {
+    page.value = await api<SignaturePage>(requestUrl('/sign'), {
       method: 'POST',
       body: {
         // A release is accepted with its boxes, all ticked: the form checked them.
@@ -135,7 +176,7 @@ async function sign() {
     })
     notifySuccess('Documento firmato', 'Ti abbiamo inviato una email di conferma.')
     await showOutcome()
-    await refreshNuxtData('my-signatures')
+    if (!byLink) await refreshNuxtData('my-signatures')
   } catch (error) {
     const data = apiErrorData(error) as { reason?: string } | undefined
     if (data?.reason) {
@@ -143,8 +184,9 @@ async function sign() {
       form.code = []
     } else {
       notifyError(error, 'Firma non riuscita')
-      // Signed or cancelled meanwhile (another tab, the administration): show the current state.
-      if ((error as { statusCode?: number }).statusCode === 409) await refresh()
+      // Signed or cancelled meanwhile (another tab, the administration; by the link a release made again is gone):
+      // show the current state.
+      if (isGone(error)) await refresh()
     }
   } finally {
     working.value = false
@@ -158,7 +200,7 @@ function onSubmit() {
 async function confirmRead() {
   working.value = true
   try {
-    const answered = await api<SignaturePage>(`/api/signatures/${requestId.value}/read`, {
+    const answered = await api<SignaturePage>(requestUrl('/read'), {
       method: 'POST',
       body: { consent: form.consent },
     })
@@ -166,10 +208,10 @@ async function confirmRead() {
     page.value = answered
     notifySuccess('Lettura confermata')
     await showOutcome()
-    await refreshNuxtData('my-signatures')
+    if (!byLink) await refreshNuxtData('my-signatures')
   } catch (error) {
     notifyError(error, 'Conferma non riuscita')
-    if ((error as { statusCode?: number }).statusCode === 409) await refresh()
+    if (isGone(error)) await refresh()
   } finally {
     working.value = false
   }
@@ -177,9 +219,20 @@ async function confirmRead() {
 </script>
 
 <template>
-  <IcPage :title="doc?.title ?? 'Documento'" :back="back" width="narrow">
+  <component :is="byLink ? 'div' : IcPage" v-bind="byLink ? {} : { title, back, width: 'narrow' }">
+    <h1 v-if="byLink" class="mb-6 text-2xl font-bold break-words text-highlighted">{{ title }}</h1>
     <UEmpty
-      v-if="error || !page || !doc"
+      v-if="(error || !page || !doc) && byLink"
+      icon="i-lucide-file-x"
+      title="Il link non è più valido"
+      description="La liberatoria è stata aggiornata, oppure non serve più firmarla. Se è stata aggiornata ti abbiamo mandato un’email con il link nuovo: usa quello."
+    >
+      <template #footer>
+        <IcContactLine lead="Se hai dubbi" families class="text-sm text-muted" />
+      </template>
+    </UEmpty>
+    <UEmpty
+      v-else-if="error || !page || !doc"
       icon="i-lucide-file-x"
       title="Documento non trovato"
       description="Il link potrebbe non essere più valido, oppure il documento è assegnato a un’altra persona. Trovi i tuoi documenti nella pagina Documenti."
@@ -235,7 +288,7 @@ async function confirmRead() {
         </div>
         <div v-if="doc.requiresSignature" class="mt-6 flex flex-wrap gap-3">
           <UButton
-            :href="`${copyUrl}?download`"
+            :href="copyDownloadUrl"
             external
             icon="i-lucide-download"
             label="Scarica la copia firmata"
@@ -263,7 +316,14 @@ async function confirmRead() {
             :card="justRead"
           />
         </IcSection>
-        <UButton :to="back" color="neutral" variant="link" icon="i-lucide-arrow-left" label="Torna ai tuoi documenti" />
+        <UButton
+          v-if="back"
+          :to="back"
+          color="neutral"
+          variant="link"
+          icon="i-lucide-arrow-left"
+          label="Torna ai tuoi documenti"
+        />
       </div>
 
       <UAlert
@@ -272,7 +332,7 @@ async function confirmRead() {
         variant="subtle"
         icon="i-lucide-ban"
         :title="doc.requiresSignature ? 'Non serve più firmare questo documento' : `Non serve più leggere ${noun}`"
-        :actions="[{ label: 'Torna ai tuoi documenti', to: back, color: 'neutral', variant: 'outline' }]"
+        :actions="back ? [{ label: 'Torna ai tuoi documenti', to: back, color: 'neutral', variant: 'outline' }] : []"
       >
         <template #description>
           La richiesta è stata annullata. <IcContactLine as="span" lead="Se hai dubbi" />
@@ -324,7 +384,7 @@ async function confirmRead() {
             <UFormField
               label="Il tuo nome e cognome"
               name="name"
-              :help="`Scrivili per esteso: valgono come firma. Il tuo account è a nome di ${page.accountName}.`"
+              :help="`Scrivili per esteso: valgono come firma. ${page.byLink ? 'La liberatoria' : 'Il tuo account'} è a nome di ${page.accountName}.`"
               required
             >
               <UInput v-model="form.name" autocomplete="name" size="lg" class="w-full" />
@@ -414,5 +474,5 @@ async function confirmRead() {
         </IcSection>
       </template>
     </template>
-  </IcPage>
+  </component>
 </template>

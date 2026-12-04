@@ -8,7 +8,15 @@ import { and, desc, eq, gt, inArray, isNotNull, ne, or, sql, type SQL } from 'dr
 import type { ResourcePerson, ResourceViews, ViewSummary } from '../../shared/types/documents'
 import { STAFF_STATUSES, VISIBLE_TEAMS, inStaffArea, type StaffTeam } from '../../shared/utils/constants'
 import { fullName } from '../../shared/utils/format'
-import { documentViews, documents, families, signatureRequests, staffProfiles, users } from '../db/schema'
+import {
+  documentViews,
+  documents,
+  families,
+  familyMembers,
+  signatureRequests,
+  staffProfiles,
+  users,
+} from '../db/schema'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 
@@ -71,7 +79,8 @@ export const activeFamily = and(eq(users.status, 'active'), eq(users.role, 'fami
 
 /**
  * Seen by N of M, for each document: M is the approved people of the teams that see it, or every family, and whoever it
- * is assigned to, with an active account, each once; N those of them who opened it, signed it or confirmed the reading.
+ * is assigned to, with an active account or signing without one, each once; N those of them who opened it, signed it or
+ * confirmed the reading (who signs without an account opens it by the link, which records nothing).
  */
 export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<string, ViewSummary>> {
   if (!list.length) return new Map()
@@ -92,16 +101,17 @@ export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<strin
     db
       .select({
         documentId: signatureRequests.documentId,
-        userId: signatureRequests.userId,
+        // The account or, signing without one, the card.
+        userId: sql<string>`coalesce(${signatureRequests.userId}, ${signatureRequests.memberId})`,
         status: signatureRequests.status,
       })
       .from(signatureRequests)
-      .innerJoin(users, eq(users.id, signatureRequests.userId))
+      .leftJoin(users, eq(users.id, signatureRequests.userId))
       .where(
         and(
           inArray(signatureRequests.documentId, ids),
           ne(signatureRequests.status, 'cancelled'),
-          eq(users.status, 'active'),
+          or(eq(users.status, 'active'), isNotNull(signatureRequests.memberId)),
         ),
       ),
     db
@@ -158,7 +168,7 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
     .select({ userId: documentViews.userId })
     .from(documentViews)
     .where(eq(documentViews.documentId, document.id))
-  const [people, openings] = await Promise.all([
+  const [people, openings, withoutAccount] = await Promise.all([
     db
       .select({
         userId: users.id,
@@ -198,13 +208,29 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
       .from(documentViews)
       .where(eq(documentViews.documentId, document.id))
       .orderBy(desc(documentViews.viewedAt)),
+    // Who signs their own release without an account: asked, never on record as opening it (the link records nothing).
+    db
+      .select({
+        memberId: familyMembers.id,
+        firstName: familyMembers.firstName,
+        lastName: familyMembers.lastName,
+        email: familyMembers.email,
+        familyId: families.id,
+        familyName: families.name,
+        request: signatureRequests.status,
+        signedAt: signatureRequests.signedAt,
+      })
+      .from(signatureRequests)
+      .innerJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
+      .innerJoin(families, eq(families.id, familyMembers.familyId))
+      .where(and(eq(signatureRequests.documentId, document.id), ne(signatureRequests.status, 'cancelled'))),
   ])
 
   const openingsOf = Map.groupBy(openings, row => row.userId)
   const rows = people.map(row => {
     const times = openingsOf.get(row.userId) ?? []
     const person: ResourcePerson = {
-      userId: row.userId,
+      id: row.userId,
       name: fullName(row),
       email: row.email,
       role: row.role === 'family' ? 'family' : 'staff',
@@ -222,9 +248,27 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
       sees: row.inArea || (row.request !== null && row.status === 'active'),
     }
   })
+  for (const row of withoutAccount) {
+    rows.push({
+      person: {
+        id: row.memberId,
+        name: fullName(row),
+        email: row.email ?? '',
+        role: 'family',
+        team: null,
+        family: { id: row.familyId, name: row.familyName },
+      },
+      firstAt: null,
+      lastAt: null,
+      times: 0,
+      signedAt: row.request === 'signed' ? (row.signedAt?.toISOString() ?? null) : null,
+      expected: true,
+      sees: true,
+    })
+  }
   const seen = rows.filter(row => row.times > 0 || row.signedAt)
   const latest = (row: (typeof rows)[number]) => row.lastAt ?? row.signedAt ?? ''
-  const nameOf = new Map(rows.map(row => [row.person.userId, row.person]))
+  const nameOf = new Map(rows.map(row => [row.person.id, row.person]))
   return {
     seen: seen.filter(row => row.expected).length,
     audience: rows.filter(row => row.expected).length,

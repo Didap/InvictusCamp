@@ -2,11 +2,25 @@
 // by the staff area (the contract of a session after a convocation is accepted). Idempotent: an
 // existing request is kept as it is; a cancelled one is reopened for the session asking now.
 import { and, eq, exists, inArray, sql, type SQL } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { SESSION_EDITABLE_STATUSES } from '../../shared/utils/session-status'
-import { campSessions, documents, sessionStaff, signatureRequests, users } from '../db/schema'
-import { documentRequestEmail } from '../emails/signatures'
+import { campSessions, documents, families, familyMembers, sessionStaff, signatureRequests, users } from '../db/schema'
+import { documentRequestEmail, selfReleaseEmail } from '../emails/signatures'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import type { DbOrTx } from './db'
+
+/**
+ * Who answers a request, by the account it is for or, signing without one, by their card: to select with `users`
+ * and `family_members` left joined on the request.
+ */
+export const signerColumns = {
+  email: sql<string>`coalesce(${users.email}, ${familyMembers.email}, '')`,
+  firstName: sql<string>`coalesce(${users.firstName}, ${familyMembers.firstName}, '')`,
+  lastName: sql<string>`coalesce(${users.lastName}, ${familyMembers.lastName}, '')`,
+}
+
+/** The account of the family of who signs without one. */
+const holders = alias(users, 'holders')
 
 /**
  * The team of a person and what a team is asked change one at a time, until the end of the transaction: somebody
@@ -46,14 +60,14 @@ export function neededContract(db: DbOrTx): SQL {
   )
 }
 
-/** Creates (or reopens) the requests and returns the ones that need an email. */
+/** Creates (or reopens) the requests of these accounts and returns the ones that need an email. */
 export async function requestSignatures(
   db: DbOrTx,
   input: RequestSignaturesInput,
 ): Promise<{ id: string; userId: string }[]> {
   const userIds = [...new Set(input.userIds)]
   if (!userIds.length) return []
-  return db
+  const rows = await db
     .insert(signatureRequests)
     .values(
       userIds.map(userId => ({
@@ -80,11 +94,13 @@ export async function requestSignatures(
       where: eq(signatureRequests.status, 'cancelled'),
     })
     .returning({ id: signatureRequests.id, userId: signatureRequests.userId })
+  return rows.map(row => ({ id: row.id, userId: row.userId! }))
 }
 
 /**
- * The email of each pending request (or its reminder): "to sign" or "to read" as the document says.
- * Disabled accounts get none.
+ * The email of each pending request (or its reminder): "to sign" or "to read" as the document says; to who signs their
+ * own release without an account, the link that opens it (server/domain/signature-links.ts). Disabled accounts get
+ * none, nor who signs alone in a family whose account is disabled.
  */
 export async function signatureRequestEmails(
   db: DbOrTx,
@@ -98,23 +114,26 @@ export async function signatureRequestEmails(
       id: signatureRequests.id,
       dueDate: signatureRequests.dueDate,
       sessionId: signatureRequests.sessionId,
-      userId: users.id,
-      email: users.email,
-      firstName: users.firstName,
-      userStatus: users.status,
+      userId: signatureRequests.userId,
+      memberId: signatureRequests.memberId,
+      ...signerColumns,
+      disabled: sql<boolean>`coalesce(${users.status}, ${holders.status}) = 'disabled'`,
+      familyName: families.name,
       title: documents.title,
       requiresSignature: documents.requiresSignature,
     })
     .from(signatureRequests)
-    .innerJoin(users, eq(users.id, signatureRequests.userId))
+    .leftJoin(users, eq(users.id, signatureRequests.userId))
+    .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
+    .leftJoin(families, eq(families.id, familyMembers.familyId))
+    .leftJoin(holders, eq(holders.id, families.userId))
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
     .where(and(inArray(signatureRequests.id, requestIds), eq(signatureRequests.status, 'pending')))
   return rows
-    .filter(row => row.userStatus !== 'disabled')
+    .filter(row => !row.disabled)
     .map(row => {
       const input = {
         to: row.email,
-        toUserId: row.userId,
         firstName: row.firstName,
         documentTitle: row.title,
         requestId: row.id,
@@ -122,6 +141,7 @@ export async function signatureRequestEmails(
         sessionId: row.sessionId,
         reminder: options.reminder,
       }
-      return documentRequestEmail(ctx, { ...input, requiresSignature: row.requiresSignature })
+      if (row.userId === null) return selfReleaseEmail(ctx, { ...input, familyName: row.familyName ?? '' })
+      return documentRequestEmail(ctx, { ...input, toUserId: row.userId, requiresSignature: row.requiresSignature })
     })
 }

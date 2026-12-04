@@ -61,6 +61,14 @@ export function isPublicPath(path: string): boolean {
   return PUBLIC_PATHS.some(p => path === p || path.startsWith(`${p}/`))
 }
 
+/**
+ * The signing page opened by the link of who signs their release without an account (`/firma/:id?t=`, docs/spec.md
+ * 3.8): open to everyone, the server checks the token.
+ */
+export function isSignatureLink(path: string, query: Record<string, unknown>): boolean {
+  return path.startsWith('/firma/') && typeof query.t === 'string' && query.t !== ''
+}
+
 /** A same-site path safe to redirect to after sign-in (never another origin). */
 export function safeRedirect(value: unknown, fallback: string): string {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) {

@@ -25,16 +25,20 @@ let resend: Resend | null = null
 let queuePausedUntil = 0
 
 /**
- * What templates need: the app's address, and the texts and switches of Comunicazioni › Automatiche read
- * through `db` (the open transaction, when there is one). Never throws: when they cannot be read the emails
- * leave with their starting texts, as an access email must.
+ * What templates need: the app's address, the key of the links of who signs without an account, and the texts and
+ * switches of Comunicazioni › Automatiche read through `db` (the open transaction, when there is one). Never throws:
+ * when they cannot be read the emails leave with their starting texts, as an access email must.
  */
 export async function emailContext(db: DbOrTx = useDb()): Promise<EmailContext> {
+  const key = await signatureLinkKey().catch((error: unknown) =>
+    logEmailError('chiave dei link di firma non disponibile', error),
+  )
+  const app = { ...appEmailContext(), ...(key ? { signatureLinkKey: key } : {}) }
   try {
-    return { ...appEmailContext(), ...(await loadEmailSettings(db)) }
+    return { ...app, ...(await loadEmailSettings(db)) }
   } catch (error) {
     logEmailError('email automatiche non lette, testi iniziali', error)
-    return appEmailContext()
+    return app
   }
 }
 

@@ -37,7 +37,7 @@ const matches = (person: ResourcePerson) => {
 }
 const viewers = computed(() => (data.value?.viewers ?? []).filter(viewer => matches(viewer.person)))
 const missing = computed(() => (data.value?.missing ?? []).filter(matches))
-const people = computed(() => new Map((data.value?.viewers ?? []).map(viewer => [viewer.person.userId, viewer.person])))
+const people = computed(() => new Map((data.value?.viewers ?? []).map(viewer => [viewer.person.id, viewer.person])))
 const log = computed(() =>
   (data.value?.log ?? []).flatMap(({ userId, at }) => {
     const person = people.value.get(userId)
@@ -58,7 +58,7 @@ const group = (person: ResourcePerson) =>
       ? enumLabel('staffTeam', person.team)
       : enumLabel('userRole', person.role)
 const pathOf = (person: ResourcePerson) =>
-  person.family ? `/admin/famiglie/${person.family.id}` : person.team ? teamPath(person.team, person.userId) : undefined
+  person.family ? `/admin/famiglie/${person.family.id}` : person.team ? teamPath(person.team, person.id) : undefined
 const answered = (viewer: ResourceViewer) =>
   `${props.document.requiresSignature ? 'Firmata' : 'Confermata'} il ${formatDateTime(viewer.signedAt)}`
 /** Their group, and why who opened it is not counted among the people it is for. */
@@ -164,7 +164,7 @@ const columns: TableColumn<ResourceViewer>[] = [
           </UTable>
 
           <ul class="divide-y divide-default rounded-lg border border-default bg-elevated md:hidden">
-            <li v-for="viewer in viewers" :key="viewer.person.userId" class="space-y-1 p-4">
+            <li v-for="viewer in viewers" :key="viewer.person.id" class="space-y-1 p-4">
               <ULink
                 v-if="pathOf(viewer.person)"
                 :to="pathOf(viewer.person)"
@@ -198,7 +198,7 @@ const columns: TableColumn<ResourceViewer>[] = [
         <ul v-else class="divide-y divide-default rounded-lg border border-default bg-elevated">
           <li
             v-for="person in missing"
-            :key="person.userId"
+            :key="person.id"
             class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3"
           >
             <ULink

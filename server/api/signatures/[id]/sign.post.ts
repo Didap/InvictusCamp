@@ -7,16 +7,16 @@ import { CODE_FAILURES, devCodes, signRequest, signaturePage } from '~~/server/d
  * the transaction, then the answer is a 400 that says how many attempts are left.
  */
 export default defineEventHandler(async (event): Promise<SignaturePage> => {
-  const user = await requireRole(event, 'family', 'staff')
   const requestId = requireUuidParam(event, 'id')
+  const { access, rateKey } = await requireSigner(event, requestId)
   const input = await parseBody(event, signSchema)
-  rateLimit(`signature-sign:${user.id}`, 30, 10 * 60_000)
+  rateLimit(`signature-sign:${rateKey}`, 30, 10 * 60_000)
   const db = useDb()
   const ctx = await emailContext()
   const outcome = await db.transaction(tx =>
     signRequest(tx, ctx, uploadsDir(), {
       requestId,
-      userId: user.id,
+      ...access,
       code: input.code,
       name: input.name,
       approvals: input.approvals,
@@ -39,5 +39,5 @@ export default defineEventHandler(async (event): Promise<SignaturePage> => {
   }
   devCodes.delete(requestId)
   await deliver(outcome.message)
-  return signaturePage(db, requestId, user.id)
+  return signaturePage(db, requestId, access)
 })

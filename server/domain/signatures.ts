@@ -38,6 +38,7 @@ import {
   campSessions,
   documents,
   families,
+  familyMembers,
   files,
   sessionFamilies,
   sessionStaff,
@@ -53,7 +54,8 @@ import { otpCode, safeEqualHex, sha256 } from './crypto'
 import type { DbOrTx } from './db'
 import { withdrawRequestEmails } from './email-quota'
 import { activeFamily, approvedStaff, viewSummaries } from './document-views'
-import { lockTeams, requestSignatures, signatureRequestEmails } from './signature-requests'
+import { isSignatureLinkToken } from './signature-links'
+import { lockTeams, requestSignatures, signatureRequestEmails, signerColumns } from './signature-requests'
 import { cleanName, deleteStoredFile, readStoredFile, storeFile, type FileRow } from './storage'
 import { DomainError } from './errors'
 import { toWinAnsi, wrap } from './pdf'
@@ -128,7 +130,7 @@ const CANCELLED_REQUEST = { status: 'cancelled', otpHash: null, otpExpiresAt: nu
 export async function cancelRequests(
   db: DbOrTx,
   which: SQL,
-): Promise<{ id: string; documentId: string; userId: string }[]> {
+): Promise<{ id: string; documentId: string; userId: string | null }[]> {
   const rows = await db
     .update(signatureRequests)
     .set(CANCELLED_REQUEST)
@@ -268,15 +270,18 @@ export async function createLink(
 
 /**
  * Stores the PDF the gestionale prepared for one person, records it with its owner and the digest of what it was
- * written from, and asks `signerId` to sign it. The caller archives the one it replaces first, audits, and
- * emails the requests (signatureRequestEmails).
+ * written from, and asks `accountId` to sign it, or (`selfSigned`) the person of the release, without an account.
+ * The caller archives the one it replaces first, audits, and emails the requests (signatureRequestEmails).
  */
 export async function createGeneratedDocument(
   db: DbOrTx,
   uploadsDir: string,
   input: {
     owner: { familyId: string; memberId: string } | { staffUserId: string }
-    signerId: string
+    /** The account the PDF belongs to: the family's, or the staff member's. */
+    accountId: string
+    /** The release of who signs their own without an account (cardSigner `self`): they sign it, not the account. */
+    selfSigned?: boolean
     title: string
     description: string
     category: DocumentCategory
@@ -289,7 +294,7 @@ export async function createGeneratedDocument(
     originalName: `${input.title}.pdf`,
     mimeType: 'application/pdf',
     purpose: 'document',
-    ownerUserId: input.signerId,
+    ownerUserId: input.accountId,
   })
   const [document] = await db
     .insert(documents)
@@ -303,7 +308,14 @@ export async function createGeneratedDocument(
       sourceDigest: input.sourceDigest,
     })
     .returning({ id: documents.id })
-  const requests = await requestSignatures(db, { documentId: document!.id, userIds: [input.signerId] })
+  if (input.selfSigned && 'memberId' in input.owner) {
+    const [request] = await db
+      .insert(signatureRequests)
+      .values({ documentId: document!.id, memberId: input.owner.memberId })
+      .returning({ id: signatureRequests.id })
+    return { documentId: document!.id, requestIds: [request!.id] }
+  }
+  const requests = await requestSignatures(db, { documentId: document!.id, userIds: [input.accountId] })
   return { documentId: document!.id, requestIds: requests.map(request => request.id) }
 }
 
@@ -660,32 +672,57 @@ function codeState(expiresAt: Date, attempts: number): SignatureCodeState {
 }
 
 /**
- * A request of `userId` with its document, file (none for a link) and person; 404 for anybody else. With `lock`, the
- * document is locked first (requireDocument), so what follows reads the file it has now.
+ * Who opens a request (server/utils/signature-link.ts, requireSigner): the signed-in account it is for, or whoever
+ * has the link of a request signed without an account, its token checked with the server's key (signature-links.ts).
  */
-async function requireOwnRequest(db: DbOrTx, requestId: string, userId: string, lock?: DocumentLock) {
+export type SignerAccess = { userId: string } | { linkToken: string; linkKey: string }
+
+/** Whether `access` opens this request: its account, or the link of a request signed without one. */
+function opens(access: SignerAccess, request: { id: string; userId: string | null; memberId: string | null }) {
+  return 'userId' in access
+    ? request.userId === access.userId
+    : request.memberId !== null && isSignatureLinkToken(access.linkKey, request.id, access.linkToken)
+}
+
+/**
+ * A request `access` opens, with its document, file (none for a link) and who signs it (their account, or their card
+ * and the family's account the signed copy belongs to); 404 for anybody else. The link of who signs without an
+ * account opens nothing once the request is cancelled or its release no longer in force. With `lock`, the document
+ * is locked first (requireDocument), so what follows reads the file it has now.
+ */
+export async function requireSignerRequest(db: DbOrTx, requestId: string, access: SignerAccess, lock?: DocumentLock) {
   if (lock) {
     const [own] = await db
-      .select({ documentId: signatureRequests.documentId })
+      .select({
+        id: signatureRequests.id,
+        documentId: signatureRequests.documentId,
+        userId: signatureRequests.userId,
+        memberId: signatureRequests.memberId,
+      })
       .from(signatureRequests)
-      .where(and(eq(signatureRequests.id, requestId), eq(signatureRequests.userId, userId)))
+      .where(eq(signatureRequests.id, requestId))
       .limit(1)
-    if (own) await requireDocument(db, own.documentId, lock)
+    if (own && opens(access, own)) await requireDocument(db, own.documentId, lock)
   }
   const [row] = await db
     .select({
       request: signatureRequests,
       document: documents,
       file: files,
-      user: { email: users.email, firstName: users.firstName, lastName: users.lastName },
+      signer: { ...signerColumns, ownerUserId: sql<string>`coalesce(${signatureRequests.userId}, ${families.userId})` },
     })
     .from(signatureRequests)
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
     .leftJoin(files, eq(files.id, documents.fileId))
-    .innerJoin(users, eq(users.id, signatureRequests.userId))
+    .leftJoin(users, eq(users.id, signatureRequests.userId))
+    .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
+    .leftJoin(families, eq(families.id, familyMembers.familyId))
     .where(eq(signatureRequests.id, requestId))
     .limit(1)
-  if (!row || row.request.userId !== userId) throw fail(404, 'Documento non trovato')
+  if (!row || !opens(access, row.request)) throw fail(404, 'Documento non trovato')
+  if (row.request.memberId && (row.request.status === 'cancelled' || row.document.archivedAt)) {
+    throw fail(404, 'Documento non trovato')
+  }
   return row
 }
 
@@ -709,10 +746,10 @@ function assertNotArchived(document: DocumentRow): void {
 export async function signaturePage(
   db: DbOrTx,
   requestId: string,
-  userId: string,
+  access: SignerAccess,
   now = new Date(),
 ): Promise<SignaturePage> {
-  const { request, document, file, user } = await requireOwnRequest(db, requestId, userId)
+  const { request, document, file, signer } = await requireSignerRequest(db, requestId, access)
   // A request left pending on an archived document can no longer be signed: nothing more to do.
   const status = request.status === 'pending' && document.archivedAt ? 'cancelled' : request.status
   const codeAlive = status === 'pending' && request.otpHash && request.otpExpiresAt && request.otpExpiresAt > now
@@ -731,10 +768,11 @@ export async function signaturePage(
     requestedAt: request.requestedAt.toISOString(),
     signedAt: request.signedAt?.toISOString() ?? null,
     signedName: request.signedName,
-    email: user.email,
-    accountName: fullName(user),
+    email: signer.email,
+    accountName: fullName(signer),
     code: codeAlive ? codeState(request.otpExpiresAt!, request.otpAttempts) : null,
     release: document.memberId !== null,
+    byLink: request.memberId !== null,
   }
 }
 
@@ -745,9 +783,9 @@ export async function signaturePage(
 export async function issueSignatureCode(
   db: DbOrTx,
   ctx: EmailContext,
-  input: { requestId: string; userId: string; now?: Date },
+  input: { requestId: string; now?: Date } & SignerAccess,
 ): Promise<{ code: string; message: EmailMessage; state: SignatureCodeState }> {
-  const { request, document, user } = await requireOwnRequest(db, input.requestId, input.userId)
+  const { request, document, signer } = await requireSignerRequest(db, input.requestId, input)
   assertPending(request.status)
   assertNotArchived(document)
   if (!document.requiresSignature) throw fail(409, 'Questo documento si legge soltanto: non serve un codice')
@@ -775,9 +813,9 @@ export async function issueSignatureCode(
     })
   }
   const message = signatureOtpEmail(ctx, {
-    to: user.email,
+    to: signer.email,
     toUserId: request.userId,
-    firstName: user.firstName,
+    firstName: signer.firstName,
     documentTitle: document.title,
     code,
   })
@@ -808,7 +846,6 @@ export async function signRequest(
   uploadsDir: string,
   input: {
     requestId: string
-    userId: string
     code: string
     name: string
     /** Of a release: the boxes ticked before the code. */
@@ -816,9 +853,9 @@ export async function signRequest(
     ip: string | null
     userAgent: string | null
     now?: Date
-  },
+  } & SignerAccess,
 ): Promise<SignOutcome> {
-  const { request, document, file, user } = await requireOwnRequest(db, input.requestId, input.userId, 'share')
+  const { request, document, file, signer } = await requireSignerRequest(db, input.requestId, input, 'share')
   assertPending(request.status)
   assertNotArchived(document)
   // A link is never to sign, by the CHECK of the table: what is to sign has its PDF.
@@ -871,13 +908,14 @@ export async function signRequest(
   const userAgent = input.userAgent?.slice(0, 500) || null
   const copy = await storeSignedCopy(db, uploadsDir, {
     original,
-    ownerUserId: request.userId,
+    ownerUserId: signer.ownerUserId,
     originalName: file.originalName,
     certificate: {
       documentTitle: document.title,
       signedName,
-      accountName: fullName(user),
-      email: user.email,
+      accountName: fullName(signer),
+      email: signer.email,
+      withoutAccount: request.memberId !== null,
       signedAt: now,
       ip: input.ip,
       userAgent,
@@ -913,16 +951,19 @@ export async function signRequest(
     data: {
       documentId: document.id,
       sha256: documentSha256,
+      // Signed without an account: who, by their card, and where the code went.
+      ...(request.memberId ? { memberId: request.memberId, email: signer.email } : {}),
       ...(approvals.length ? { approvals: approvals.map(approval => approval.id) } : {}),
     },
     ip: input.ip,
   })
   const message = signatureSignedEmail(ctx, {
-    to: user.email,
+    to: signer.email,
     toUserId: request.userId,
-    firstName: user.firstName,
+    firstName: signer.firstName,
     documentTitle: document.title,
     requestId: request.id,
+    byLink: request.memberId !== null,
     signedAt: now,
     sessionId: request.sessionId,
   })
@@ -936,9 +977,9 @@ export async function signRequest(
 export async function confirmReading(
   db: DbOrTx,
   uploadsDir: string,
-  input: { requestId: string; userId: string; ip: string | null; userAgent: string | null; now?: Date },
+  input: { requestId: string; ip: string | null; userAgent: string | null; now?: Date } & SignerAccess,
 ): Promise<void> {
-  const { request, document, file, user } = await requireOwnRequest(db, input.requestId, input.userId, 'share')
+  const { request, document, file, signer } = await requireSignerRequest(db, input.requestId, input, 'share')
   if (request.status === 'signed') throw fail(409, 'Hai già confermato la lettura di questo documento')
   assertPending(request.status)
   assertNotArchived(document)
@@ -950,7 +991,7 @@ export async function confirmReading(
     .set({
       status: 'signed',
       signedAt: now,
-      signedName: fullName(user),
+      signedName: fullName(signer),
       signedIp: input.ip,
       signedUserAgent: input.userAgent?.slice(0, 500) || null,
       documentSha256,
@@ -974,8 +1015,11 @@ export interface CertificateData {
   documentTitle: string
   /** The full name typed by the signer. */
   signedName: string
+  /** Of the account or, signing without one, of the card: where the code went. */
   accountName: string
   email: string
+  /** Signed without an account, by the link of the email (who signs their own release). */
+  withoutAccount?: boolean
   signedAt: Date
   ip: string | null
   userAgent: string | null
@@ -1021,12 +1065,14 @@ export async function ensureSignedCopy(db: DbOrTx, uploadsDir: string, requestId
       request: signatureRequests,
       document: documents,
       file: files,
-      user: { email: users.email, firstName: users.firstName, lastName: users.lastName },
+      signer: { ...signerColumns, ownerUserId: sql<string>`coalesce(${signatureRequests.userId}, ${families.userId})` },
     })
     .from(signatureRequests)
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
     .innerJoin(files, eq(files.id, documents.fileId))
-    .innerJoin(users, eq(users.id, signatureRequests.userId))
+    .leftJoin(users, eq(users.id, signatureRequests.userId))
+    .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
+    .leftJoin(families, eq(families.id, familyMembers.familyId))
     .where(eq(signatureRequests.id, requestId))
     .limit(1)
   if (!row || row.request.status !== 'signed' || !row.document.requiresSignature) {
@@ -1038,16 +1084,17 @@ export async function ensureSignedCopy(db: DbOrTx, uploadsDir: string, requestId
   const current = await fileById(row.request.signedFileId)
   if (current) return current
 
-  const { request, document, file, user } = row
+  const { request, document, file, signer } = row
   const copy = await storeSignedCopy(db, uploadsDir, {
     original: await readStoredFile(uploadsDir, file),
-    ownerUserId: request.userId,
+    ownerUserId: signer.ownerUserId,
     originalName: file.originalName,
     certificate: {
       documentTitle: document.title,
-      signedName: request.signedName ?? fullName(user),
-      accountName: fullName(user),
-      email: user.email,
+      signedName: request.signedName ?? fullName(signer),
+      accountName: fullName(signer),
+      email: signer.email,
+      withoutAccount: request.memberId !== null,
       signedAt: request.signedAt ?? request.updatedAt,
       ip: request.signedIp,
       userAgent: request.signedUserAgent,
@@ -1131,7 +1178,12 @@ export async function buildSignedPdf(
   const rows: [string, string, PDFFont, number][] = [
     ['Documento', data.documentTitle, regular, 11.5],
     ['Firmato da (nome scritto da chi firma)', data.signedName, bold, 11.5],
-    ['Account', `${data.accountName}, ${data.email}`, regular, 11.5],
+    [
+      data.withoutAccount ? 'Chi firma (senza account, dalla sua scheda)' : 'Account',
+      `${data.accountName}, ${data.email}`,
+      regular,
+      11.5,
+    ],
     ['Data e ora della firma', formatSignatureTime(data.signedAt), regular, 11.5],
     ['Indirizzo IP', data.ip || 'Non registrato', regular, 11.5],
     ['Dispositivo (user agent)', data.userAgent || 'Non registrato', regular, 10],
@@ -1165,7 +1217,7 @@ export async function buildSignedPdf(
   y -= 8
   draw(
     page,
-    'Firma elettronica semplice (FES) ai sensi dell’art. 25 del Regolamento (UE) n. 910/2014 (eIDAS) e dell’art. 20 del Codice dell’amministrazione digitale (D.Lgs. 82/2005). Il codice monouso è stato inviato all’indirizzo email dell’account e inserito da chi firma entro 10 minuti. L’impronta SHA-256 identifica il file originale: ricalcolandola su quel file si verifica che il documento firmato è proprio quello.',
+    `Firma elettronica semplice (FES) ai sensi dell’art. 25 del Regolamento (UE) n. 910/2014 (eIDAS) e dell’art. 20 del Codice dell’amministrazione digitale (D.Lgs. 82/2005). Il codice monouso è stato inviato all’indirizzo email ${data.withoutAccount ? 'della scheda di chi firma' : 'dell’account'} e inserito da chi firma entro 10 minuti. L’impronta SHA-256 identifica il file originale: ricalcolandola su quel file si verifica che il documento firmato è proprio quello.`,
     regular,
     9.5,
     MUTED,
@@ -1185,7 +1237,7 @@ export async function buildSignedPdf(
 
 const STATUS_ORDER = sql`case ${signatureRequests.status} when 'pending' then 0 when 'signed' then 1 else 2 end`
 
-/** Requests with their person and document, pending first. */
+/** Requests with their person (the account, or the card of who signs without one) and document, pending first. */
 export async function signatureRows(
   db: DbOrTx,
   where: SQL | undefined,
@@ -1195,6 +1247,7 @@ export async function signatureRows(
     .select({
       request: {
         id: signatureRequests.id,
+        memberId: signatureRequests.memberId,
         status: signatureRequests.status,
         sessionId: signatureRequests.sessionId,
         requestedAt: signatureRequests.requestedAt,
@@ -1204,10 +1257,8 @@ export async function signatureRows(
         signedName: signatureRequests.signedName,
       },
       person: {
-        id: users.id,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        email: users.email,
+        id: sql<string>`coalesce(${users.id}, ${familyMembers.id})`,
+        ...signerColumns,
         role: users.role,
         team: staffProfiles.team,
       },
@@ -1221,16 +1272,18 @@ export async function signatureRows(
       },
     })
     .from(signatureRequests)
-    .innerJoin(users, eq(users.id, signatureRequests.userId))
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
-    .leftJoin(families, eq(families.userId, users.id))
+    .leftJoin(users, eq(users.id, signatureRequests.userId))
+    .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
+    // The family of the account, or of the card.
+    .leftJoin(families, or(eq(families.userId, users.id), eq(families.id, familyMembers.familyId)))
     .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
     .where(where)
     .orderBy(
       STATUS_ORDER,
       ...(order === 'recent'
         ? [desc(signatureRequests.requestedAt), asc(documents.title)]
-        : [asc(users.lastName), asc(users.firstName)]),
+        : [asc(signerColumns.lastName), asc(signerColumns.firstName)]),
     )
   return rows.map(({ request, person, familyName, document }) => ({
     id: request.id,
@@ -1239,9 +1292,11 @@ export async function signatureRows(
       id: person.id,
       name: fullName(person),
       email: person.email,
-      role: person.role,
+      // Who signs without an account is a person of a family.
+      role: person.role ?? 'family',
       team: person.team,
       familyName,
+      withoutAccount: request.memberId !== null,
     },
     document,
     sessionId: request.sessionId,
@@ -1252,6 +1307,23 @@ export async function signatureRows(
     signedName: request.signedName,
     hasSignedCopy: request.status === 'signed' && document.requiresSignature,
   }))
+}
+
+/**
+ * GET /api/admin/signatures: the requests of one account, most recent first and, of a family's, those of the adults
+ * who sign their own release without an account too.
+ */
+export function accountSignatureRows(db: DbOrTx, userId: string): Promise<SignatureRequestRow[]> {
+  const ofFamily = db
+    .select({ id: familyMembers.id })
+    .from(familyMembers)
+    .innerJoin(families, eq(families.id, familyMembers.familyId))
+    .where(eq(families.userId, userId))
+  return signatureRows(
+    db,
+    or(eq(signatureRequests.userId, userId), inArray(signatureRequests.memberId, ofFamily)),
+    'recent',
+  )
 }
 
 /**
@@ -1277,10 +1349,12 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
       sessionTitle: campSessions.title,
       assigned: sql<number>`(count(${signatureRequests.id}) filter (where ${signatureRequests.status} <> 'cancelled'${inSession}))::int`,
       signed: sql<number>`(count(${signatureRequests.id}) filter (where ${signatureRequests.status} = 'signed'${inSession}))::int`,
-      // Who the live requests went to (point 7: filter families / staff / v-team).
+      // Who the live requests went to (point 7: filter families / staff / v-team); who signs without an account is
+      // a person of a family.
       audiences: sql<DocumentAudience[]>`coalesce(array_agg(distinct case
-        when ${users.role} = 'family' then 'family' when ${staffProfiles.team} = 'volunteer' then 'volunteer' else 'staff' end)
-        filter (where ${signatureRequests.status} <> 'cancelled' and ${users.role} <> 'admin'${inSession}), '{}')`,
+        when ${signatureRequests.memberId} is not null or ${users.role} = 'family' then 'family'
+        when ${staffProfiles.team} = 'volunteer' then 'volunteer' else 'staff' end)
+        filter (where ${signatureRequests.status} <> 'cancelled' and coalesce(${users.role}, 'family') <> 'admin'${inSession}), '{}')`,
     })
     .from(documents)
     .leftJoin(campSessions, eq(campSessions.id, documents.sessionId))
