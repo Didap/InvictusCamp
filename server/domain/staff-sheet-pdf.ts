@@ -15,6 +15,7 @@ import {
   type PDFPage,
   type RGB,
 } from 'pdf-lib'
+import { FOUNDATION, FOUNDATION_LINES } from '../../shared/content/foundation'
 import { LOCALE, enumLabel, type StaffTeam } from '../../shared/utils/constants'
 import { newPdf, textLines, toWinAnsi } from './pdf'
 import { BODY, BODY_BOLD, DISPLAY, DISPLAY_SMALL, LOGO, MARK, MONO, MOTTO } from './staff-sheet-assets'
@@ -49,7 +50,7 @@ const DECLARATION_TITLE = 'Dichiarazione'
 const DECLARATION =
   'Con la sottoscrizione della presente scheda si dichiara che i dati riportati sono veritieri, corretti e aggiornati, e ci si impegna a comunicare tempestivamente a Invictus Camp ogni eventuale variazione.'
 const SIGNATURE_LINES = ['Luogo e data', 'Firma']
-const GENERATED = 'Documento generato automaticamente dal gestionale Invictus Camp.'
+const MOTTO_TEXT = 'from joy to equality'
 
 // ─── Measures and styles ───────────────────────────────────────────────────────────────────────────
 
@@ -138,7 +139,7 @@ export const STYLES = {
   code: { face: 'mono', size: 11, line: lineOf(11, 1.25), color: NAVY, spacing: 0.06 },
   pill: { face: 'bold', size: 10.5, line: lineOf(10.5, 1.25), color: NAVY },
   declaration: { face: 'regular', size: 10.5, line: lineOf(10.5, 1.45), color: NAVY },
-  footer: { face: 'regular', size: 7.8, line: 3.44, color: SOFT },
+  footer: { face: 'regular', size: 7.8, line: 3.44, color: MUTED },
   footerName: { face: 'bold', size: 7.8, line: 3.44, color: MUTED },
   footerMotto: { face: 'motto', size: 7.8, line: 3.44, color: BLUE.text },
 } satisfies Record<string, Style>
@@ -442,15 +443,13 @@ export function newPage(pdf: PDFDocument, fonts: Fonts, mark: PDFImage): PDFPage
     drawBox(page, at * band, 0, band, 3.2, accent.solid)
   }
   drawBox(page, MARGIN, FOOTER, WIDTH, HAIRLINE, LINE)
-  const top = FOOTER + HAIRLINE + 5
-  const left: Run[] = [
-    { text: 'Invictus Camp', style: STYLES.footerName },
-    { text: ' · Fondazione Vanni Longo · ', style: STYLES.footer },
-    { text: 'from joy to equality', style: STYLES.footerMotto },
-  ]
-  drawRuns(page, fonts, left, MARGIN, top)
-  const right = MARGIN + WIDTH - widthOf(fonts, GENERATED, STYLES.footer)
-  drawLine(page, fonts, GENERATED, right, top, STYLES.footer)
+  // The Fondazione's disclaimer (Nicola, 04/12/2026), as at the foot of the public pages and of every email.
+  const top = FOOTER + HAIRLINE + 4
+  const [owner, place] = FOUNDATION_LINES
+  drawLine(page, fonts, owner, MARGIN, top, STYLES.footerName)
+  const motto = MARGIN + WIDTH - widthOf(fonts, MOTTO_TEXT, STYLES.footerMotto)
+  drawLine(page, fonts, MOTTO_TEXT, motto, top, STYLES.footerMotto)
+  drawLine(page, fonts, `${place} · ${FOUNDATION.email}`, MARGIN, top + STYLES.footer.line, STYLES.footer)
   return page
 }
 
@@ -550,7 +549,7 @@ export async function staffSheetPdf(title: string, sheet: SheetPdf): Promise<Uin
   const head: PdfHead = {
     kicker: KICKER,
     name: sheet.name,
-    subtitle: `${enumLabel('staffTeam', sheet.team)} Invictus Camp · Fondazione Vanni Longo`,
+    subtitle: `${enumLabel('staffTeam', sheet.team)} Invictus Camp · ${FOUNDATION.name}`,
     purpose: PURPOSE,
   }
   let y = drawHead(page, fonts, logo, head) + GAP

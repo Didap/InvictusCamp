@@ -30,7 +30,8 @@ import { sessionCsv } from './csv'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { familyPhoneSql, memberCountSql } from './families'
-import { sessionPdf, type PdfBlock } from './pdf'
+import { sessionPdf } from './document-pdf'
+import type { PdfBlock } from './pdf'
 import {
   activeStaff,
   findSession,
