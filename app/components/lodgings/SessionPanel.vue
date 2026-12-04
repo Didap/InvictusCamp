@@ -138,7 +138,7 @@ const sharedDescription = computed(() => {
   const since = data.value?.sharedAt
   return since
     ? `Acceso dal ${formatDay(todayIso(new Date(since)), 'long')}: ogni famiglia con un alloggio lo vede, con le foto, nella sua pagina Sessioni, e se lo cambi vede subito quello nuovo. Non parte nessuna email.`
-    : 'Spento: le famiglie non vedono ancora l’alloggio. Accendilo quando lo schema è definitivo: ognuna vede il suo, con le foto, nella sua pagina Sessioni. Non parte nessuna email.'
+    : 'Spento: le famiglie non vedono ancora l’alloggio. Accendilo quando lo schema è definitivo: ognuna vede il suo, con le foto e le note dell’alloggio, nella sua pagina Sessioni. Non parte nessuna email.'
 })
 </script>
 

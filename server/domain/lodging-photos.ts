@@ -137,24 +137,28 @@ export async function orderLodgingPhotos(
 }
 
 /**
+ * Deletes the file records of the photos of a lodging, or of one of them, and the photos with them: their bytes go
+ * after the commit.
+ */
+function deleteFilesOf(db: DbOrTx, photos: { lodgingId: string; photoId?: string }) {
+  const which = and(
+    eq(lodgingPhotos.lodgingId, photos.lodgingId),
+    photos.photoId ? eq(lodgingPhotos.id, photos.photoId) : undefined,
+  )
+  return db
+    .delete(files)
+    .where(inArray(files.id, db.select({ id: lodgingPhotos.fileId }).from(lodgingPhotos).where(which)))
+    .returning({ id: files.id, storageKey: files.storageKey })
+}
+
+/**
  * Removes a photo: its file record goes now (the photo with it), its bytes after the commit (`storageKeys`). Audited.
  */
 export async function removeLodgingPhoto(
   db: DbOrTx,
   input: { lodgingId: string; photoId: string; actor: Actor },
 ): Promise<{ photos: LodgingPhoto[]; storageKeys: string[] }> {
-  const [removed] = await db
-    .delete(files)
-    .where(
-      inArray(
-        files.id,
-        db
-          .select({ id: lodgingPhotos.fileId })
-          .from(lodgingPhotos)
-          .where(and(eq(lodgingPhotos.id, input.photoId), eq(lodgingPhotos.lodgingId, input.lodgingId))),
-      ),
-    )
-    .returning({ id: files.id, storageKey: files.storageKey })
+  const [removed] = await deleteFilesOf(db, input)
   if (!removed) throw photoNotFound()
   await writeAudit(db, {
     actorUserId: input.actor.userId,
@@ -167,17 +171,9 @@ export async function removeLodgingPhoto(
   return { photos: await lodgingPhotosOf(db, input.lodgingId), storageKeys: [removed.storageKey] }
 }
 
-/** Deletes the file records of the photos of a lodging that goes (the photos with them): their bytes after the commit. */
+/** Deletes the files of the photos of a lodging that goes (the photos with them): their bytes after the commit. */
 export async function deletePhotoFiles(db: DbOrTx, lodgingId: string): Promise<string[]> {
-  const removed = await db
-    .delete(files)
-    .where(
-      inArray(
-        files.id,
-        db.select({ id: lodgingPhotos.fileId }).from(lodgingPhotos).where(eq(lodgingPhotos.lodgingId, lodgingId)),
-      ),
-    )
-    .returning({ storageKey: files.storageKey })
+  const removed = await deleteFilesOf(db, { lodgingId })
   return removed.map(row => row.storageKey)
 }
 

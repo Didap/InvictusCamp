@@ -10,8 +10,8 @@ import { lodgingName } from '#shared/utils/lodgings'
 // first only when photos were chosen and not uploaded.
 const open = defineModel<boolean>('open', { default: false })
 const props = defineProps<{ lodging: Pick<Lodging, 'id' | 'name' | 'location'> | null }>()
-/** Photos were added or removed: how many there are now. */
-const emit = defineEmits<{ changed: [count: number] }>()
+/** Photos were added or removed: the page counts them again. */
+const emit = defineEmits<{ changed: [] }>()
 
 const api = useApi()
 const confirm = useConfirm()
@@ -27,23 +27,28 @@ function fill(list: LodgingPhoto[]) {
   photos.value = list
   captions.value = Object.fromEntries(list.map(photo => [photo.id, photo.caption ?? '']))
 }
-/** The photos after a change: the page hears when there are more or fewer. */
-function show(list: LodgingPhoto[]) {
+/** Whether the screen still shows the photos at `url`: meanwhile it can close, or open on another lodging. */
+const showing = (url: string) => open.value && base.value === url
+/** The photos after a change, if the screen still shows their lodging; the page hears of more or fewer photos. */
+function show(url: string, list: LodgingPhoto[]) {
+  if (!showing(url)) return emit('changed')
   const before = photos.value.length
   fill(list)
-  if (list.length !== before) emit('changed', list.length)
+  if (list.length !== before) emit('changed')
 }
 
 const status = ref<'idle' | 'pending' | 'error'>('idle')
 async function load() {
+  const url: string = base.value
   status.value = 'pending'
+  fill([])
   try {
-    const url: string = base.value
-    fill([])
-    fill(await api<LodgingPhoto[]>(url))
+    const list = await api<LodgingPhoto[]>(url)
+    if (!showing(url)) return
+    fill(list)
     status.value = 'idle'
   } catch {
-    status.value = 'error'
+    if (showing(url)) status.value = 'error'
   }
 }
 
@@ -61,9 +66,10 @@ const busy = ref(false)
 const announcement = ref('')
 /** Runs a change and shows the photos as they are now; false when it failed (the error is shown). */
 async function run(action: () => Promise<LodgingPhoto[]>, failure: string, success?: string): Promise<boolean> {
+  const url = base.value
   busy.value = true
   try {
-    show(await action())
+    show(url, await action())
     if (success) notifySuccess(success)
     return true
   } catch (error) {
@@ -86,11 +92,14 @@ async function upload() {
     )
     return
   }
+  const url: string = base.value
   busy.value = true
   const failed: File[] = []
   let added = 0
   try {
     for (const [index, file] of queue.entries()) {
+      // Left, or moved to another lodging: the photos still to upload stay where they are.
+      if (!showing(url)) break
       progress.value = `Carico la foto ${index + 1} di ${queue.length}…`
       const photo = await shrinkPhoto(file)
       if (photo.size > MAX_UPLOAD_BYTES) {
@@ -101,8 +110,7 @@ async function upload() {
       const form = new FormData()
       form.append('file', photo)
       try {
-        const url: string = base.value
-        show(await api<LodgingPhoto[]>(url, { method: 'POST', body: form }))
+        show(url, await api<LodgingPhoto[]>(url, { method: 'POST', body: form }))
         added++
       } catch (error) {
         notifyError(error, `«${file.name}» non caricata`)

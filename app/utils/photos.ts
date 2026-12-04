@@ -9,7 +9,7 @@ const PHOTO_MAX_SIDE = 1600
 /**
  * A photo ready to upload: at most PHOTO_MAX_SIDE pixels a side, as a JPEG. A photo from a phone weighs a few MB
  * and the families open it on their phone; drawing it again also leaves out the data written in the file, such
- * as where it was taken. The photo as it is when it is small already, or when the browser cannot draw it.
+ * as where it was taken. The photo as it is only when the browser cannot draw it.
  */
 export async function shrinkPhoto(file: File): Promise<File> {
   try {
@@ -26,8 +26,7 @@ export async function shrinkPhoto(file: File): Promise<File> {
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
     image.close()
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85))
-    if (!blob || (scale === 1 && blob.size >= file.size)) return file
-    return new File([blob], `${file.name.replace(/\.[^.]*$/, '')}.jpg`, { type: 'image/jpeg' })
+    return blob ? new File([blob], `${file.name.replace(/\.[^.]*$/, '')}.jpg`, { type: 'image/jpeg' }) : file
   } catch {
     return file
   }
