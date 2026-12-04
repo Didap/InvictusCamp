@@ -78,7 +78,7 @@ async function onSubmit() {
       <UFormField label="Telefono" name="phone" required>
         <UInput v-model="state.phone" type="tel" autocomplete="tel" size="lg" class="w-full" />
       </UFormField>
-      <UFormField label="Password" name="password" help="Almeno 8 caratteri." required>
+      <UFormField label="Crea una password" name="password" help="Almeno 8 caratteri." required>
         <IcPasswordInput v-model="state.password" autocomplete="new-password" />
       </UFormField>
       <UFormField label="Il tuo CV" name="cv" required>

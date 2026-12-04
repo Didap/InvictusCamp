@@ -540,9 +540,10 @@ availability or receive convocations. The administration can move a person to th
   deletes the details and the condition of every card (the card stays, as a young person without). A card never
   changes its kind: with the consent given again, the young person with a condition is added again (by hand or from
   the family data) and the old card removed.
-- Personal documents (certificates, diagnoses, ID, health card): PDF, JPG or PNG up to 15 MB, with a
-  category, a title and optionally the member they refer to. Medical certificates and diagnoses are health
-  data: uploaded only with the consent, deleted with their files when it is withdrawn.
+- Personal documents: since 04/12/2026 (Nicola) a family uploads only the identity document of a member,
+  identity card or driving licence, PDF, JPG or PNG up to 15 MB; the title says which one and whose. Those
+  uploaded before (certificates, diagnoses, health card, documents of the whole family) stay. Medical
+  certificates and diagnoses are health data: deleted with their files when the consent is withdrawn.
 
 ### 3.9 Panoramica (administration home)
 

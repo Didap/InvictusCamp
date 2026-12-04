@@ -170,29 +170,30 @@ describe('ownership', () => {
     expect(still!.firstName).toBe('Matteo')
   })
 
-  it('a personal document can name only a member of the same family and be removed only by its account', async () => {
+  it('an identity document names a filled card of the same family, titled by the server, removed only by its account', async () => {
     const a = await familyWithReferent()
     const b = await familyWithReferent()
     const fileA = await makeFile(a.user.id)
-    await expect(
+    const upload = (familyMemberId: string) =>
       addPersonalDocument(db, {
         familyId: a.family.id,
         userId: a.user.id,
-        document: { category: 'id_document', title: 'Carta d’identità', familyMemberId: b.referent.id },
+        document: { kind: 'Patente', familyMemberId },
         fileId: fileA.id,
         uploadedBy: a.user.id,
-      }),
-    ).rejects.toMatchObject({ statusCode: 404 })
+      })
+    await expect(upload(b.referent.id)).rejects.toMatchObject({ statusCode: 404 })
+    // A card still to fill in has no name for the title.
+    const [blank] = await db
+      .insert(t.familyMembers)
+      .values({ familyId: a.family.id, kind: 'young', filledAt: null })
+      .returning({ id: t.familyMembers.id })
+    await expect(upload(blank!.id)).rejects.toMatchObject({ statusCode: 400 })
 
-    const { id } = await addPersonalDocument(db, {
-      familyId: a.family.id,
-      userId: a.user.id,
-      document: { category: 'id_document', title: 'Carta d’identità', familyMemberId: a.referent.id },
-      fileId: fileA.id,
-      uploadedBy: a.user.id,
-    })
+    const { id } = await upload(a.referent.id)
     const listed = await listPersonalDocuments(db, a.user.id)
     expect(listed).toHaveLength(1)
+    expect(listed[0]).toMatchObject({ category: 'id_document', title: 'Patente di Anna Prova' })
     expect(listed[0]!.member?.id).toBe(a.referent.id)
     expect(await listPersonalDocuments(db, b.user.id)).toHaveLength(0)
 
@@ -303,23 +304,21 @@ describe('health data consent', () => {
 })
 
 describe('health documents', () => {
-  it('certificates and diagnoses need the consent, and withdrawing it deletes them with their files', async () => {
+  it('withdrawing the consent deletes the certificates and diagnoses uploaded before, with their files', async () => {
     const { user, family, referent, actor } = await familyWithReferent()
+    // Families uploaded them until 04/12/2026: now they only stay, so the test writes them as they were.
     const upload = async (category: 'diagnosis' | 'medical_certificate' | 'id_document') => {
       const file = await makeFile(user.id)
-      await addPersonalDocument(db, {
-        familyId: family.id,
+      await db.insert(t.personalDocuments).values({
         userId: user.id,
-        document: { category, title: category, familyMemberId: referent.id },
+        familyMemberId: referent.id,
+        category,
+        title: category,
         fileId: file.id,
         uploadedBy: user.id,
       })
       return file
     }
-    await expect(upload('diagnosis')).rejects.toMatchObject({
-      statusCode: 400,
-      message: expect.stringContaining('serve il consenso ai dati sulla salute'),
-    })
     await upload('id_document')
 
     await setHealthConsent(db, { familyId: family.id, given: true, actor })

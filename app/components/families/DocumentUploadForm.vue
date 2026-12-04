@@ -1,68 +1,32 @@
 <script setup lang="ts">
 import { z } from 'zod'
-import { FAMILY_DOCUMENT_CATEGORIES, isHealthDocument, personalDocumentSchema } from '#shared/schemas/families'
+import { ID_DOCUMENT_KINDS, familyDocumentSchema, type IdDocumentKind } from '#shared/schemas/families'
 import type { FamilyMemberDto } from '#shared/types/families'
-import { MAX_UPLOAD_BYTES, enumLabel, type PersonalDocumentCategory } from '#shared/utils/constants'
+import { MAX_UPLOAD_BYTES } from '#shared/utils/constants'
 import { fileTooBig, fullName, isEmptyCard } from '#shared/utils/format'
 
-// Upload of a personal document of the family: type, title, who it refers to, the file (PDF, JPG or
-// PNG up to 15 MB). Certificates and diagnoses are offered only with the consent to health data. The
-// server checks type, size, consent and the member again.
+// Upload of a member's identity document, the only document the camp asks a family for (Nicola, 04/12/2026):
+// which one, whose, the file (PDF, JPG or PNG up to 15 MB). The server checks them again and writes the title.
 const props = defineProps<{
   members: FamilyMemberDto[]
-  healthConsent: boolean
-  /** Type and person already chosen, as the «Carica il documento di identità» of a member. */
-  preset?: { category: PersonalDocumentCategory; member: string }
+  /** The person already chosen, as the «Carica il documento d'identità» of a member. */
+  member?: string
 }>()
 const emit = defineEmits<{ uploaded: [] }>()
 
-const WHOLE_FAMILY = 'family'
-const schema = personalDocumentSchema.omit({ familyMemberId: true }).extend({
-  member: z.string(),
+const kindItems = [...ID_DOCUMENT_KINDS]
+const schema = familyDocumentSchema.extend({
   file: z
     .instanceof(File, { error: 'Scegli il file da caricare' })
     .refine(file => file.size <= MAX_UPLOAD_BYTES, { error: fileTooBig(MAX_UPLOAD_BYTES) }),
 })
 
-const blank = () => ({
-  category: props.preset?.category,
-  title: '',
-  member: props.preset?.member ?? WHOLE_FAMILY,
-  file: null,
-})
-const state = reactive<{
-  category: PersonalDocumentCategory | undefined
-  title: string
-  member: string
-  file: File | null
-}>(blank())
+const blank = () => ({ kind: ID_DOCUMENT_KINDS[0], familyMemberId: props.member ?? '', file: null })
+const state = reactive<{ kind: IdDocumentKind; familyMemberId: string; file: File | null }>(blank())
 
-const { options } = useEnums()
-const categories = computed(() =>
-  options(
-    'personalDocumentCategory',
-    FAMILY_DOCUMENT_CATEGORIES.filter(category => props.healthConsent || !isHealthDocument(category)),
-  ),
-)
-const memberItems = computed(() => [
-  { value: WHOLE_FAMILY, label: 'Tutta la famiglia' },
-  // A card still to fill in has no name to put on a document.
-  ...props.members
-    .filter(member => !isEmptyCard(member))
-    .map(member => ({ value: member.id, label: fullName(member) })),
-])
-
-// A title written for you from the type and the person, until you write your own.
-let suggested = ''
-watch(
-  () => [state.category, state.member] as const,
-  ([category, memberId]) => {
-    if (!category || (state.title && state.title !== suggested)) return
-    const member = props.members.find(m => m.id === memberId)
-    suggested = `${enumLabel('personalDocumentCategory', category)}${member ? ` di ${member.firstName}` : ''}`
-    state.title = suggested
-  },
-  { immediate: true },
+// A card still to fill in has no name to put on a document.
+const memberItems = computed(() =>
+  props.members.filter(member => !isEmptyCard(member)).map(member => ({ value: member.id, label: fullName(member) })),
 )
 useScreen()?.fills(() => state)
 
@@ -70,17 +34,16 @@ const api = useApi()
 const uploading = ref(false)
 
 async function upload() {
-  if (!state.file || !state.category) return
+  if (!state.file) return
   const form = new FormData()
   form.append('file', state.file)
-  form.append('category', state.category)
-  form.append('title', state.title)
-  if (state.member !== WHOLE_FAMILY) form.append('familyMemberId', state.member)
+  form.append('kind', state.kind)
+  form.append('familyMemberId', state.familyMemberId)
+  const whose = memberItems.value.find(item => item.value === state.familyMemberId)?.label
   uploading.value = true
   try {
     await api('/api/family/documents', { method: 'POST', body: form })
-    notifyUploaded(state.title)
-    suggested = ''
+    notifyUploaded(`${state.kind} di ${whose}`)
     Object.assign(state, blank())
     emit('uploaded')
   } catch (error) {
@@ -92,29 +55,26 @@ async function upload() {
 </script>
 
 <template>
-  <UForm :schema="schema" :state="state" class="space-y-5" @submit="upload">
+  <p v-if="!memberItems.length" class="text-muted">
+    Prima compila la scheda della persona in
+    <ULink to="/famiglia/membri" class="font-semibold text-primary underline">Componenti</ULink>: poi qui carichi il suo
+    documento.
+  </p>
+  <UForm v-else :schema="schema" :state="state" class="space-y-5" @submit="upload">
     <div class="grid gap-5 sm:grid-cols-2">
-      <UFormField label="Tipo di documento" name="category" required>
-        <USelect v-model="state.category" :items="categories" value-key="value" placeholder="Scegli" class="w-full" />
-        <template v-if="!healthConsent" #help>
-          Per certificati medici e diagnosi serve il consenso ai dati sulla salute, che si dà in
-          <!-- With a preset it is a screen over that page: a link would move it underneath. -->
-          <template v-if="preset">«Componenti»</template>
-          <ULink v-else to="/famiglia/membri#consenso" class="font-semibold text-primary underline">Componenti</ULink>.
-        </template>
+      <UFormField label="Documento" name="kind" required>
+        <USelect v-model="state.kind" :items="kindItems" class="w-full" />
       </UFormField>
-      <UFormField label="Riguarda" name="member">
-        <USelect v-model="state.member" :items="memberItems" value-key="value" class="w-full" />
+      <UFormField label="Di chi è" name="familyMemberId" required>
+        <USelect
+          v-model="state.familyMemberId"
+          :items="memberItems"
+          value-key="value"
+          placeholder="Scegli la persona"
+          class="w-full"
+        />
       </UFormField>
     </div>
-    <UFormField
-      label="Titolo"
-      name="title"
-      required
-      help="Per riconoscerlo nell’elenco, per esempio «Certificato medico 2027»."
-    >
-      <UInput v-model="state.title" class="w-full" />
-    </UFormField>
     <UFormField label="File" name="file" required>
       <IcFilePicker v-model="state.file" :disabled="uploading" />
     </UFormField>

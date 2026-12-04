@@ -23,7 +23,6 @@ import {
   HEALTH_DOCUMENT_CATEGORIES,
   hasHealthData,
   healthChangedFields,
-  isHealthDocument,
   cardsWithin,
   COMPOSITION_GROUPS,
   compositionGroupOf,
@@ -38,7 +37,7 @@ import {
   type FamilyDataInput,
   type FamilyProfileInput,
   type MemberInput,
-  type PersonalDocumentInput,
+  type FamilyDocumentInput,
 } from '../../shared/schemas/families'
 import { familyContext, memberContext } from '../../shared/content/forms'
 import { joinMemberAnswers, splitMemberAnswers } from '../../shared/content/member-form'
@@ -73,6 +72,7 @@ import {
   canBeReferent,
   cardSigner,
   familyNameOf,
+  fullName,
   guestAgeStatus,
   isCardToComplete,
   isYoungWithCondition,
@@ -988,37 +988,30 @@ export async function listPersonalDocuments(db: DbOrTx, userId: string): Promise
 }
 
 /**
- * What a family may upload: certificates and diagnoses only with the consent to health data, and only
- * about one of its own members. Checked before the file is stored, and again when it is recorded.
+ * The member an identity document is about: one of the family's own with the card filled in (it has the name the
+ * title needs), else 404 or 400. Checked before the file is stored, and again when it is recorded.
  */
-export async function assertPersonalDocument(
-  db: DbOrTx,
-  familyId: string,
-  document: PersonalDocumentInput,
-): Promise<void> {
-  if (isHealthDocument(document.category) && !(await requireFamilyRow(db, familyId)).healthDataConsentAt) {
-    throw createError({
-      statusCode: 400,
-      message:
-        'Per caricare certificati medici e diagnosi serve il consenso ai dati sulla salute: puoi darlo in fondo alla pagina Componenti',
-    })
+export async function requireDocumentMember(db: DbOrTx, familyId: string, memberId: string) {
+  const member = await requireFamilyMember(db, familyId, memberId)
+  if (member.filledAt === null) {
+    throw createError({ statusCode: 400, message: 'Prima compila la scheda di questa persona in Componenti' })
   }
-  if (document.familyMemberId) await requireFamilyMember(db, familyId, document.familyMemberId)
+  return member
 }
 
-/** Records an uploaded file as a personal document of the family (assertPersonalDocument). */
+/** Records an uploaded file as the identity document of a member: «Carta d’identità di Anna Rossi». */
 export async function addPersonalDocument(
   db: DbOrTx,
-  input: { familyId: string; userId: string; document: PersonalDocumentInput; fileId: string; uploadedBy: string },
+  input: { familyId: string; userId: string; document: FamilyDocumentInput; fileId: string; uploadedBy: string },
 ): Promise<{ id: string }> {
-  await assertPersonalDocument(db, input.familyId, input.document)
+  const member = await requireDocumentMember(db, input.familyId, input.document.familyMemberId)
   const [row] = await db
     .insert(personalDocuments)
     .values({
       userId: input.userId,
-      familyMemberId: input.document.familyMemberId ?? null,
-      category: input.document.category,
-      title: input.document.title,
+      familyMemberId: member.id,
+      category: 'id_document',
+      title: `${input.document.kind} di ${fullName(member)}`,
       fileId: input.fileId,
       uploadedBy: input.uploadedBy,
     })
