@@ -11,7 +11,7 @@ import type {
   FormRule,
   FormSection,
 } from '../types/forms'
-import type { FormQuestionType, FormRuleOp } from './constants'
+import type { FormFileCategory, FormQuestionType, FormRuleOp } from './constants'
 import { isIsoDay } from './dates'
 import { formatDay } from './format'
 import { sameContent, storable } from './plain'
@@ -599,6 +599,10 @@ export function retiredAnswers(answers: FormAnswers, retired: readonly FormQuest
     retired.flatMap(question => (Object.hasOwn(answers, question.id) ? [[question.id, answers[question.id]!]] : [])),
   )
 }
+
+/** What the file of a question becomes among the person's documents: an attestato, unless the question says otherwise. */
+export const fileCategoryOf = (question: Pick<FormQuestion, 'document'>): FormFileCategory =>
+  question.document ?? 'certification'
 
 /** What the answer to a file question reads, with the name of the file when it is known. */
 export const fileAnswerText = (name?: string | null): string => (name ? `File caricato: ${name}` : 'File caricato')

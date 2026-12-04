@@ -1,4 +1,5 @@
-import { applyWithCv, toFileDto } from '../../../domain/staff'
+import { applyWithCv } from '../../../domain/staff'
+import { toFileDto } from '../../../domain/storage'
 
 const ALREADY_SENT = 'La candidatura è già stata inviata: il CV non si può più cambiare'
 

@@ -27,6 +27,6 @@ export default defineEventHandler(async event => {
       },
       tx,
     )
-    return addFileAnswer(tx, { userId: user.id, question, title: question.label, fileId: file.id, uploadedBy: user.id })
+    return addFileAnswer(tx, { userId: user.id, question, title: question.label, file, uploadedBy: user.id })
   })
 })

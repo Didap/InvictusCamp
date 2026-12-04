@@ -16,7 +16,7 @@ import {
   type FormFileCategory,
   type FormQuestionType,
 } from '#shared/utils/constants'
-import { conditionProblems, hasOptions, keepsAnswers, optionLabel } from '#shared/utils/forms'
+import { conditionProblems, fileCategoryOf, hasOptions, keepsAnswers, optionLabel } from '#shared/utils/forms'
 import { plural } from '#shared/utils/format'
 import { copyOf, moveAt, newId } from '#shared/utils/plain'
 import { focusFirstError } from '~/utils/errors'
@@ -112,7 +112,7 @@ watch(open, value => {
     scaleMax: question?.scale?.max ?? 5,
     minLabel: question?.scale?.minLabel ?? '',
     maxLabel: question?.scale?.maxLabel ?? '',
-    document: question?.document ?? 'certification',
+    document: fileCategoryOf(question ?? {}),
     showIf: copyOf(question ? (question.showIf ?? null) : (props.preset ?? null)) ?? undefined,
   })
   followUp.value = undefined

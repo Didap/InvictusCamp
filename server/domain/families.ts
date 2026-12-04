@@ -106,9 +106,16 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { FEEDBACK_REMINDER_DAYS, ownResponse, questionnaireOpen } from './feedback'
-import { answerFiles, answeredQuestion, checkFileAnswers, fileQuestion, linkFileAnswers } from './form-files'
+import {
+  answerFiles,
+  answeredQuestion,
+  checkFileAnswers,
+  fileQuestion,
+  linkFileAnswers,
+  lockDocument,
+} from './form-files'
 import { checkedAnswers, formView, getForm, getForms, getMemberForms, requireRevision } from './questionnaires'
-import { deleteStoredFile } from './storage'
+import { deleteFileRecord, toFileDto } from './storage'
 import { createError } from './errors'
 
 type FamilyRow = typeof families.$inferSelect
@@ -547,6 +554,7 @@ function checkCardFiles(
     memberId: input.memberId,
     answers: input.health.answers,
     questions: formQuestions(input.form.content.sections),
+    text: value => value.replaceAll('{nome}', input.member.firstName),
   })
 }
 
@@ -922,18 +930,6 @@ export async function setHealthConsent(
 
 // ─── Personal documents ────────────────────────────────────────────────────────────────────────────
 
-function toFileDto(
-  file: Pick<typeof files.$inferSelect, 'id' | 'originalName' | 'mimeType' | 'sizeBytes' | 'createdAt'>,
-): FileDto {
-  return {
-    id: file.id,
-    originalName: file.originalName,
-    mimeType: file.mimeType,
-    sizeBytes: file.sizeBytes,
-    createdAt: file.createdAt.toISOString(),
-  }
-}
-
 /** The personal documents of one account, newest first. */
 export async function listPersonalDocuments(db: DbOrTx, userId: string): Promise<PersonalDocumentDto[]> {
   const rows = await db
@@ -1011,28 +1007,20 @@ export async function addPersonalDocument(
 }
 
 /**
- * Deletes a personal document of the account and its file (the row goes with the file). 404 otherwise; 409 while it is
- * the answer of a question of a card, which is where it changes (form-files.ts).
+ * Deletes a personal document of the account with its file record, and returns the storage key of the file, whose bytes
+ * go after the commit. 404 otherwise; 409 while it is the answer of a question of a card, where it changes (form-files.ts).
  */
 export async function removePersonalDocument(
   db: DbOrTx,
-  uploadsDir: string,
   input: { userId: string; documentId: string },
-): Promise<void> {
-  const [document] = await db
-    .select({
-      id: personalDocuments.id,
-      fileId: personalDocuments.fileId,
-      formQuestion: personalDocuments.formQuestion,
-      member: familyMembers,
-    })
-    .from(personalDocuments)
-    .leftJoin(familyMembers, eq(familyMembers.id, personalDocuments.familyMemberId))
-    .where(and(eq(personalDocuments.id, input.documentId), eq(personalDocuments.userId, input.userId)))
-    .limit(1)
+): Promise<string[]> {
+  const document = await lockDocument(db, input.userId, input.documentId)
   if (!document) throw notFound('Documento non trovato')
-  const { member } = document
-  if (document.formQuestion && member) {
+  const [member] =
+    document.formQuestion && document.memberId
+      ? await db.select().from(familyMembers).where(eq(familyMembers.id, document.memberId))
+      : []
+  if (member) {
     const form = await getForm(db, compositionGroupOf(member))
     const question = answeredQuestion(document, member.formAnswers, formQuestions(form.content.sections))
     if (question) {
@@ -1043,13 +1031,16 @@ export async function removePersonalDocument(
       })
     }
   }
-  await deleteStoredFile(db, uploadsDir, document.fileId)
+  // The row goes with its file (personal_documents.file_id cascades).
+  return deleteFileRecord(db, document.fileId)
 }
 
 /**
  * What a file chosen for a question of a card becomes, checked before the file is stored and again when it is
  * recorded: a file question of the form of the card, the consent given (the cards are health data), the card the
- * family's own when it is already there. Its title is the question, with the first name for {nome}.
+ * family's own when it is already there. Its title is the question, with the first name for {nome}. The form is the
+ * one the family is filling in, which a card can change before it is saved: the save checks the answers against the
+ * form of the card (checkFileAnswers).
  */
 export async function memberFileQuestion(
   db: DbOrTx,

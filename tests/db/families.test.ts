@@ -1,6 +1,3 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { and, eq, inArray } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import {
@@ -41,7 +38,6 @@ import {
 } from './helpers'
 
 const db = useTestDb()
-const uploadsDir = mkdtempSync(join(tmpdir(), 'invictus-a3-'))
 
 const child = (values: Partial<MemberInput> = {}): MemberInput => ({
   firstName: 'Matteo',
@@ -171,10 +167,11 @@ describe('ownership', () => {
     expect(listed[0]!.member?.id).toBe(a.referent.id)
     expect(await listPersonalDocuments(db, b.user.id)).toHaveLength(0)
 
-    await expect(removePersonalDocument(db, uploadsDir, { userId: b.user.id, documentId: id })).rejects.toMatchObject({
+    await expect(removePersonalDocument(db, { userId: b.user.id, documentId: id })).rejects.toMatchObject({
       statusCode: 404,
     })
-    await removePersonalDocument(db, uploadsDir, { userId: a.user.id, documentId: id })
+    // The record goes, the bytes after the commit (their key comes back).
+    expect(await removePersonalDocument(db, { userId: a.user.id, documentId: id })).toEqual([fileA.storageKey])
     expect(await listPersonalDocuments(db, a.user.id)).toHaveLength(0)
     expect(await db.select().from(t.files).where(eq(t.files.id, fileA.id))).toHaveLength(0)
   })

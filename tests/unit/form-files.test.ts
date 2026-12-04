@@ -74,13 +74,13 @@ describe('a file question', () => {
     expect(keepsAnswers({ type: 'text' }, { type: 'file' })).toBe(false)
   })
 
-  it('keeps the category of the document only for a file, «Altro» when none is given', () => {
+  it('keeps the category of the document only for a file, an attestato when none is given', () => {
     const question = { id: 'q', label: 'Carica il documento', type: 'file' }
     expect(formQuestionSchema.parse({ ...question, document: 'id_document' })).toEqual({
       ...question,
       document: 'id_document',
     })
-    expect(formQuestionSchema.parse(question)).toEqual({ ...question, document: 'other' })
+    expect(formQuestionSchema.parse(question)).toEqual({ ...question, document: 'certification' })
     expect(formQuestionSchema.parse({ ...question, type: 'text', document: 'id_document' })).not.toHaveProperty(
       'document',
     )

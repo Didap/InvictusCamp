@@ -82,10 +82,10 @@ import { writeAudit } from './audit'
 import { enterRegistry, moveContactKind } from './contacts'
 import type { DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
-import { deleteStoredFile } from './storage'
+import { deleteFileRecord, toFileDto } from './storage'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { cancelRequests } from './signatures'
-import { answerFiles, answeredQuestion } from './form-files'
+import { answerFiles, answeredQuestion, lockDocument } from './form-files'
 import { getForm, formView } from './questionnaires'
 import { profileOf, readSheet, sheetMissingOf, sheetVersion } from './staff-form'
 import { checkLabels, checkRoles } from './staff-labels'
@@ -116,7 +116,6 @@ export async function leaveOpenSessions(db: DbOrTx, userId: string): Promise<voi
 }
 
 type ProfileRow = typeof staffProfiles.$inferSelect
-type FileRow = typeof files.$inferSelect
 
 /** Who acts, for the audit log. */
 export interface Actor {
@@ -154,18 +153,6 @@ export async function reopenSessionAvailability(db: DbOrTx, sessionId: string): 
 const SESSION_CLOSED = 'La sessione è conclusa o annullata: le convocazioni non si possono più cambiare'
 
 const iso = (value: Date | null | undefined) => value?.toISOString() ?? null
-
-export function toFileDto(
-  file: Pick<FileRow, 'id' | 'originalName' | 'mimeType' | 'sizeBytes' | 'createdAt'>,
-): FileDto {
-  return {
-    id: file.id,
-    originalName: file.originalName,
-    mimeType: file.mimeType,
-    sizeBytes: file.sizeBytes,
-    createdAt: file.createdAt.toISOString(),
-  }
-}
 
 /** The fields of a session the availability pages show. */
 const availabilitySession = {
@@ -1180,30 +1167,20 @@ export async function myStaffDocuments(
 }
 
 /**
- * Deletes one of the person's own personal documents, its file with it: 404 for anyone else's, 409 while it is the
- * answer of a question of the sheet, which is where it changes (form-files.ts).
+ * Deletes one of the person's own personal documents with its file record, and returns the storage key of the file,
+ * whose bytes go after the commit: 404 for anyone else's, 409 while it is the answer of a question of the sheet, which
+ * is where it changes (form-files.ts).
  */
 export async function removeStaffDocument(
   db: DbOrTx,
-  uploadsDir: string,
   input: { userId: string; documentId: string },
-): Promise<void> {
-  // The profile locked: a save of the sheet at once would answer with a document going away.
-  const [row] = await db
-    .select({
-      id: personalDocuments.id,
-      fileId: personalDocuments.fileId,
-      formQuestion: personalDocuments.formQuestion,
-      profile: staffProfiles,
-    })
-    .from(personalDocuments)
-    .innerJoin(staffProfiles, eq(staffProfiles.userId, personalDocuments.userId))
-    .where(and(eq(personalDocuments.id, input.documentId), eq(personalDocuments.userId, input.userId)))
-    .for('update', { of: staffProfiles })
-  if (!row) throw createError({ statusCode: 404, message: 'Documento non trovato' })
-  if (row.formQuestion) {
-    const form = await getForm(db, row.profile.team)
-    const question = answeredQuestion(row, row.profile.formAnswers, formQuestions(form.content.sections))
+): Promise<string[]> {
+  const document = await lockDocument(db, input.userId, input.documentId)
+  if (!document) throw createError({ statusCode: 404, message: 'Documento non trovato' })
+  if (document.formQuestion) {
+    const profile = await profileOf(db, input.userId)
+    const form = await getForm(db, profile.team)
+    const question = answeredQuestion(document, profile.formAnswers, formQuestions(form.content.sections))
     if (question) {
       throw createError({
         statusCode: 409,
@@ -1211,7 +1188,8 @@ export async function removeStaffDocument(
       })
     }
   }
-  await deleteStoredFile(db, uploadsDir, row.fileId)
+  // The row goes with its file (personal_documents.file_id cascades).
+  return deleteFileRecord(db, document.fileId)
 }
 
 /** Personal documents of an account, newest first. */

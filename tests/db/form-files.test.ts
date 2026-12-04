@@ -71,7 +71,7 @@ async function upload(input: { key: FormKey; userId: string; memberId?: string |
     memberId: input.memberId,
     question,
     title: input.title ?? question.label,
-    fileId: file.id,
+    file,
     uploadedBy: input.userId,
   })
 }
@@ -190,7 +190,7 @@ describe('a file question in the sheet of the staff', () => {
     const first = await upload({ key: 'staff', userId: user.id })
     await saveSheet(user.id, { haccp: true, haccpFile: first.id })
     const remove = (documentId: string) =>
-      db.transaction(tx => removeStaffDocument(tx, uploadsDir, { userId: user.id, documentId }))
+      db.transaction(tx => removeStaffDocument(tx, { userId: user.id, documentId }))
     await expect(remove(first.id)).rejects.toMatchObject({
       statusCode: 409,
       message: expect.stringContaining('vai alla Scheda personale'),
@@ -205,7 +205,7 @@ describe('a file question in the sheet of the staff', () => {
     // Nobody else's.
     const other = await makeStaff(db)
     await expect(
-      db.transaction(tx => removeStaffDocument(tx, uploadsDir, { userId: other.user.id, documentId: second.id })),
+      db.transaction(tx => removeStaffDocument(tx, { userId: other.user.id, documentId: second.id })),
     ).rejects.toMatchObject({ statusCode: 404 })
   })
 
@@ -310,9 +310,23 @@ describe('a file question in the card of a member', () => {
         member: child({ firstName: 'Sara', gender: 'female', health: withFile(first.id) }),
         actor,
       }),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: '«Carica qui l’attestato HACCP di Sara»: il file non è più tra i tuoi documenti, caricalo di nuovo',
+    })
+    // Nor one of no card: only a card being added takes those.
+    const loose = await upload({ key: 'youngWithoutCondition', userId: user.id })
+    await expect(
+      updateFamilyMember(db, {
+        familyId: family.id,
+        memberId: sara.id,
+        member: child({ firstName: 'Sara', gender: 'female', health: withFile(loose.id) }),
+        actor,
+      }),
     ).rejects.toMatchObject({ statusCode: 400 })
 
-    const remove = (documentId: string) => removePersonalDocument(db, uploadsDir, { userId: user.id, documentId })
+    const remove = (documentId: string) =>
+      db.transaction(tx => removePersonalDocument(tx, { userId: user.id, documentId }))
     await expect(remove(first.id)).rejects.toMatchObject({
       statusCode: 409,
       message: expect.stringContaining('nella scheda di Matteo'),

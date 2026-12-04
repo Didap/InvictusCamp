@@ -13,7 +13,7 @@ import {
   type FormQuestion,
 } from '../types/forms'
 import { FORM_FILE_CATEGORIES, FORM_QUESTION_TYPES, FORM_RULE_OPS } from '../utils/constants'
-import { OTHER, conditionProblems, hasOptions, needsValues, pickable, sameLabel } from '../utils/forms'
+import { OTHER, conditionProblems, fileCategoryOf, hasOptions, needsValues, pickable, sameLabel } from '../utils/forms'
 import { zRequiredText, zText, zWebAddress } from './common'
 
 export const MAX_FORM_SECTIONS = 20
@@ -186,7 +186,7 @@ export const formQuestionSchema = z
             },
           }
         : {}),
-      ...(type === 'file' ? { document: document ?? 'other' } : {}),
+      ...(type === 'file' ? { document: fileCategoryOf({ document }) } : {}),
       ...(showIf ? { showIf } : {}),
     }
   })

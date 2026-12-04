@@ -4,12 +4,21 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, extname, resolve, sep } from 'node:path'
 import { eq } from 'drizzle-orm'
+import type { FileDto } from '../../shared/types/api'
 import type { FilePurpose, UploadMimeType } from '../../shared/utils/constants'
 import { files } from '../db/schema'
 import { sha256 } from './crypto'
 import type { DbOrTx } from './db'
 
 export type FileRow = typeof files.$inferSelect
+
+/** A stored file as the pages show it and link it (IcFileLink). */
+export function toFileDto(
+  file: Pick<FileRow, 'id' | 'originalName' | 'mimeType' | 'sizeBytes' | 'createdAt'>,
+): FileDto {
+  const { id, originalName, mimeType, sizeBytes, createdAt } = file
+  return { id, originalName, mimeType, sizeBytes, createdAt: createdAt.toISOString() }
+}
 
 const EXTENSIONS: Record<string, string> = {
   'application/pdf': '.pdf',
@@ -80,6 +89,15 @@ export async function storeFile(db: DbOrTx, uploadsDir: string, input: StoreFile
 
 export async function readStoredFile(uploadsDir: string, file: Pick<FileRow, 'storageKey'>): Promise<Buffer> {
   return readFile(absolutePath(uploadsDir, file.storageKey))
+}
+
+/**
+ * Removes the record of a file (a personal document goes with it) and returns its storage key: the bytes go once the
+ * transaction is committed (removeStoredBytes), so a rollback leaves the file whole.
+ */
+export async function deleteFileRecord(db: DbOrTx, fileId: string): Promise<string[]> {
+  const rows = await db.delete(files).where(eq(files.id, fileId)).returning({ storageKey: files.storageKey })
+  return rows.map(row => row.storageKey)
 }
 
 /** Removes the record and the bytes. */
