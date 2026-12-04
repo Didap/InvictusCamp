@@ -203,6 +203,11 @@ async function move(to: StaffStatus) {
 
 const outcomeOpen = ref(false)
 const outcomePending = computed(() => Boolean(person.value?.outcome.template && !person.value.outcome.sentAt))
+/** «Stato» has buttons: a decision to take or to change, an outcome that never left, a reactivation. */
+const statusActions = computed(() => {
+  const status = person.value?.status
+  return outcomePending.value || status === 'applied' || status === 'rejected' || status === 'inactive'
+})
 
 const statusLine = computed(() => {
   const p = person.value
@@ -413,10 +418,7 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
               Esito comunicato il {{ formatDateTime(person.outcome.sentAt) }}
             </p>
 
-            <div
-              v-if="outcomePending || !['registered', 'approved'].includes(person.status)"
-              class="flex flex-wrap gap-2"
-            >
+            <div v-if="statusActions" class="flex flex-wrap gap-2">
               <template v-if="person.status === 'applied'">
                 <UButton
                   class="pointer-coarse:min-h-11"
