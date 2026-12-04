@@ -107,6 +107,10 @@ export const zListQuery = z.object({
 })
 export type ListQuery = z.infer<typeof zListQuery>
 
+/** The file of an exported list: «Excel», a CSV that Excel in Italian opens as it is, or a PDF. */
+export const zExportFormat = z.enum(['csv', 'pdf']).default('csv')
+export type ExportFormat = z.output<typeof zExportFormat>
+
 /** The most ids a query takes: the names of the people a message was written for. */
 export const ID_LIST_MAX = 200
 

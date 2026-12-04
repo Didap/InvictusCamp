@@ -123,6 +123,17 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
   }
   const headingLines = (heading: Heading) =>
     runLines(fonts, styled(heading.runs, headingStyle(heading.level), headingStyle(heading.level)), WIDTH)
+  /** A table's rows as lines, the height of each and of the whole box. */
+  const tableLayout = (table: Extract<ReleaseBlock, { type: 'table' }>) => {
+    const valueWidth = WIDTH - TABLE.x * 2 - TABLE.label
+    const rows = table.rows.map(row => ({
+      label: wrapped(fonts, upper(row.label), STYLES.label, TABLE.label - 3),
+      value: wrapped(fonts, row.value || ' ', STYLE.value, valueWidth),
+    }))
+    const heights = rows.map(row => Math.max(row.label.length * STYLES.label.line, row.value.length * STYLE.value.line))
+    const height = heights.reduce((total, h) => total + h, 0) + TABLE.row * (rows.length - 1) + TABLE.y * 2
+    return { rows, heights, height }
+  }
   /** Lines of words, each on this page if it fits: a long paragraph goes on in the next. `beside` draws by each. */
   const drawFlow = (lines: Run[][], x: number, style: Style, beside?: (top: number, first: boolean) => void) => {
     for (const [at, line] of lines.entries()) {
@@ -142,12 +153,18 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
         const style = headingStyle(block.level)
         const lines = headingLines(block)
         if (y > pageTop) y += headingSpace(block.level)
-        // A title followed by another keeps both, and the lines after them, on the same page.
+        // A title stays on the page of what follows it: another title and the lines after both, a whole table (it
+        // never splits), the first lines of a text.
         const then =
           next?.type === 'heading'
-            ? headingSpace(next.level) + headingLines(next).length * headingStyle(next.level).line + SPACE.afterHeading
-            : 0
-        room(lines.length * style.line + SPACE.afterHeading + then + KEEP_LINES * TEXT.line)
+            ? headingSpace(next.level) +
+              headingLines(next).length * headingStyle(next.level).line +
+              SPACE.afterHeading +
+              KEEP_LINES * TEXT.line
+            : next?.type === 'table' && next.rows.length
+              ? tableLayout(next).height
+              : KEEP_LINES * TEXT.line
+        room(lines.length * style.line + SPACE.afterHeading + then)
         drawFlow(lines, MARGIN, style)
         y += SPACE.afterHeading
         break
@@ -174,15 +191,7 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
       }
       case 'table': {
         if (!block.rows.length) break
-        const valueWidth = WIDTH - TABLE.x * 2 - TABLE.label
-        const rows = block.rows.map(row => ({
-          label: wrapped(fonts, upper(row.label), STYLES.label, TABLE.label - 3),
-          value: wrapped(fonts, row.value || ' ', STYLE.value, valueWidth),
-        }))
-        const heights = rows.map(row =>
-          Math.max(row.label.length * STYLES.label.line, row.value.length * STYLE.value.line),
-        )
-        const height = heights.reduce((total, h) => total + h, 0) + TABLE.row * (rows.length - 1) + TABLE.y * 2
+        const { rows, heights, height } = tableLayout(block)
         room(height)
         drawShape(page, roundedPath(WIDTH, height, TABLE.radius), MARGIN, y, PAPER)
         let rowTop = y + TABLE.y
