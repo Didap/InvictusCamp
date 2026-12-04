@@ -167,7 +167,7 @@ export const PERSONAL_DOCUMENT_CATEGORIES = [
 export type PersonalDocumentCategory = (typeof PERSONAL_DOCUMENT_CATEGORIES)[number]
 
 /** What a stored file is for; decides who may download it (server/utils/files.ts). */
-export const FILE_PURPOSES = ['personal_document', 'cv', 'document', 'signed_copy'] as const
+export const FILE_PURPOSES = ['personal_document', 'cv', 'document', 'signed_copy', 'lodging_photo'] as const
 export type FilePurpose = (typeof FILE_PURPOSES)[number]
 
 /** The longest body of an automatic email, and of the outcome of a candidacy proposed from one: of its HTML. */
@@ -284,8 +284,8 @@ export type GuestAgeStatus = 'unknown' | 'in' | 'out'
 
 /** Default place of a session. */
 export const DEFAULT_LOCATION = 'Invictus Camp, Maruggio (TA)'
-/** Default places for families of a new session. */
-export const DEFAULT_FAMILY_SLOTS = 8
+/** Default places for families of a new session: a guess, each session sets its own (Nicola, 04/12/2026). */
+export const DEFAULT_FAMILY_SLOTS = 20
 /** The base of a session: 10 people of the staff, plus the coordinators of the staff and of the v-team. */
 export const DEFAULT_STAFF_NEEDED = 10
 

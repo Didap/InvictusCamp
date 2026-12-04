@@ -94,7 +94,11 @@ async function onSubmit(event: FormSubmitEvent<LodgingValues>) {
             :ui="{ fieldset: 'gap-y-3' }"
           />
         </UFormField>
-        <UFormField label="Note" name="description" help="Altro da sapere, ad esempio il piano o dove sono le chiavi.">
+        <UFormField
+          label="Note"
+          name="description"
+          help="Altro da sapere, ad esempio il piano o dove sono le chiavi. Le legge anche la famiglia a cui assegni l’alloggio, quando glielo mostri."
+        >
           <UInput v-model="state.description" maxlength="300" autocomplete="off" class="w-full" />
         </UFormField>
         <div class="flex flex-wrap justify-end gap-2 pt-2">

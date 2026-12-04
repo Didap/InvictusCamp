@@ -2,10 +2,10 @@
 import { staffOutcomeSchema } from '#shared/schemas/staff'
 import type { DeliveryReport } from '#shared/types/communications'
 import type { StaffOutcome } from '#shared/types/staff'
-import { formatDateTime } from '#shared/utils/format'
 
-// "Comunica l’esito" (spec 3.4): never automatic. The administration reads the proposed message, edits
-// it if it wants, and sends one email (`staff.approved` or `staff.rejected`).
+// "Comunica l’esito" (spec 3.4), for a decision whose outcome email never left: one taken before the email went with
+// the decision, or not delivered. The administration reads the proposed message, edits it if it wants, and sends one
+// email (`staff.approved` or `staff.rejected`).
 const props = defineProps<{
   userId: string
   firstName: string
@@ -58,14 +58,6 @@ async function send() {
   >
     <template #body>
       <UForm :id="formId" :schema="staffOutcomeSchema" :state="state" class="space-y-4" @submit="send">
-        <UAlert
-          v-if="outcome.sentAt"
-          color="info"
-          variant="subtle"
-          icon="i-lucide-info"
-          :title="`Esito già comunicato il ${formatDateTime(outcome.sentAt)}`"
-          description="Se invii di nuovo, la persona riceve una seconda email."
-        />
         <div class="space-y-1 text-sm">
           <p>
             <span class="font-semibold text-muted">Oggetto:</span>

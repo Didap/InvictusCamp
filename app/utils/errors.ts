@@ -35,6 +35,11 @@ export function notifyError(error: unknown, title = 'Operazione non riuscita') {
   toast().add({ title, description: apiErrorMessage(error), color: 'error', icon: 'i-lucide-circle-alert' })
 }
 
+/** What every upload that succeeds says (DESIGN.md, Files), with what was uploaded. */
+export function notifyUploaded(description?: string) {
+  notifySuccess('Caricamento completato', description)
+}
+
 /** A success toast; `action` points to where the result went (e.g. «Vai a Sessioni»). */
 export function notifySuccess(title: string, description?: string, action?: { label: string; to: string }) {
   toast().add({
@@ -67,10 +72,15 @@ export async function focusFirstError(event: FormErrorEvent) {
   control.focus({ preventScroll: true })
 }
 
-/** What takes the focus of a field: itself, the first choice of a group, the area of an upload (its input is hidden). */
+/**
+ * What takes the focus of a field: itself, the first choice of a group, what an upload shows (its input is hidden):
+ * the area, or the file chosen in its place.
+ */
 function controlOf(field: HTMLElement): HTMLElement | null | undefined {
   if (field.matches('input[type="file"]'))
-    return field.parentElement?.querySelector<HTMLElement>('[role="button"], button')
+    return [...(field.parentElement?.querySelectorAll<HTMLElement>('[role="button"], button') ?? [])].find(
+      control => control.getClientRects().length > 0,
+    )
   if (field.matches('input, textarea, button, select')) return field
   return field.querySelector<HTMLElement>('input, textarea, button')
 }

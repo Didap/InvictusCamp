@@ -3,7 +3,7 @@ import type { RadioGroupItem } from '@nuxt/ui'
 import { formText, memberContext } from '#shared/content/forms'
 import { joinMemberAnswers, splitMemberAnswers, withName } from '#shared/content/member-form'
 import { COMPOSITION_GROUPS, compositionGroupOf, memberSchemaFor } from '#shared/schemas/families'
-import type { OwnFamilyMember } from '#shared/types/families'
+import type { FamilyMemberCard } from '#shared/types/families'
 import {
   MEMBER_FORMS,
   type AnswerFiles,
@@ -13,15 +13,16 @@ import {
 } from '#shared/types/forms'
 import type { MemberGender, MemberKind, MemberRelationship } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
-import { asksGuardianship, cardSigner, fullName, isEmptyCard } from '#shared/utils/format'
+import { asksGuardianship, cardSigner, fullName, isCardToFill } from '#shared/utils/format'
 import { focusFirstError } from '~/utils/errors'
 import type { FormFiles } from '~/utils/form-answers'
 
-// Adds or edits a member of the signed-in family. It starts from who the card is about, which picks one of the
-// three forms the administration built (docs/spec.md, 3.8). Its questions, after the fixed fields, are health
+// Adds or edits a member of the signed-in family. A new card starts from who it is about, which picks one of the
+// three forms the administration built (docs/spec.md, 3.8); a card already there keeps it, without asking again, and
+// whether the person is a referent is never the family's to say. Its questions, after the fixed fields, are health
 // data: they appear only with the consent; without it the request carries no health data at all.
 const props = defineProps<{
-  member: OwnFamilyMember | null
+  member: FamilyMemberCard | null
   consent: boolean
   /** The first names of the young people with a condition, «Luca e Sara»: the relationship is to them. */
   reference: string
@@ -41,7 +42,6 @@ interface State {
   gender: MemberGender | undefined
   relationship: MemberRelationship | undefined
   kind: MemberKind | undefined
-  isReferent: boolean
   birthPlace: string
   fiscalCode: string
   email: string
@@ -50,7 +50,7 @@ interface State {
   health: { hasDisability: boolean }
 }
 
-function initialState(member: OwnFamilyMember | null): State {
+function initialState(member: FamilyMemberCard | null): State {
   return {
     firstName: member?.firstName ?? '',
     lastName: member?.lastName ?? '',
@@ -58,7 +58,6 @@ function initialState(member: OwnFamilyMember | null): State {
     gender: member?.gender ?? undefined,
     relationship: member?.relationship ?? undefined,
     kind: member?.kind,
-    isReferent: member?.isReferent ?? false,
     birthPlace: member?.birthPlace ?? '',
     fiscalCode: member?.fiscalCode ?? '',
     email: member?.email ?? '',
@@ -95,7 +94,7 @@ const { fields, typed, visible, load, answers, problems } = useFormAnswers({
       birthDate: state.birthDate,
       gender: state.gender,
       relationship: withCondition.value ? null : state.relationship,
-      isReferent: state.isReferent,
+      isReferent: props.member?.isReferent,
     }),
 })
 /** Everything typed in the forms picked so far: changing who the card is about and back loses nothing. */
@@ -151,11 +150,11 @@ const personal = (value: string) => withName(value, state.firstName)
 const api = useApi()
 const saving = ref(false)
 
-/** A card created from the family data and still empty: the family fills it in for the first time. */
-const emptyCard = computed(() => Boolean(props.member && isEmptyCard(props.member)))
+/** A card with something still to fill in: the one made from the family data, or with questions to answer. */
+const toFill = computed(() => Boolean(props.member && isCardToFill(props.member)))
 const title = computed(() => {
   if (!props.member) return 'Aggiungi un componente'
-  return emptyCard.value ? 'Compila la scheda' : `Modifica ${fullName(props.member)}`
+  return toFill.value ? 'Compila la scheda' : `Modifica ${fullName(props.member)}`
 })
 
 async function save() {
@@ -167,7 +166,6 @@ async function save() {
     gender: state.gender,
     relationship: withCondition.value ? null : state.relationship,
     kind: state.kind,
-    isReferent: state.isReferent,
     birthPlace: state.birthPlace,
     fiscalCode: state.fiscalCode,
     // The server keeps each only for whom it is asked.
@@ -184,7 +182,7 @@ async function save() {
   try {
     if (props.member) {
       await api(`/api/family/members/${props.member.id}`, { method: 'PATCH', body })
-      notifySuccess(emptyCard.value ? 'Scheda compilata' : 'Dati salvati', fullName(state))
+      notifySuccess(toFill.value ? 'Scheda compilata' : 'Dati salvati', fullName(state))
     } else {
       await api('/api/family/members', { method: 'POST', body })
       notifySuccess('Componente aggiunto')
@@ -224,7 +222,8 @@ async function save() {
         @submit="save"
         @error="focusFirstError"
       >
-        <UFormField name="kind" required>
+        <!-- Who the card is about is chosen once, when the person is added: then it does not change. -->
+        <UFormField v-if="!member" name="kind" required>
           <URadioGroup
             :model-value="group"
             :items="choices"
@@ -259,15 +258,6 @@ async function save() {
               />
             </UFormField>
           </div>
-          <UFormField name="isReferent">
-            <UCheckbox
-              v-model="state.isReferent"
-              :label="words('isReferent').label"
-              :description="words('isReferent').help"
-              :ui="{ description: 'whitespace-pre-wrap' }"
-            />
-          </UFormField>
-
           <div class="grid gap-5 sm:grid-cols-2">
             <UFormField :label="words('birthPlace').label" name="birthPlace" :help="words('birthPlace').help" required>
               <UInput v-model="state.birthPlace" autocomplete="off" class="w-full" />

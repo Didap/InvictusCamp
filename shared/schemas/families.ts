@@ -175,7 +175,8 @@ export const memberHealthSchema = z.object({
 
 /**
  * A member of the family; everyone's birth date and gender are required. `health` is accepted only with the consent;
- * when absent it stays as it is.
+ * when absent it stays as it is. Who the card is about (`kind` and the condition) is chosen when the card is added and
+ * never changes afterwards; whether the person is a referent is not the family's to say (setMemberReferent).
  */
 const memberFields = z.object({
   firstName: zPersonName,
@@ -185,7 +186,6 @@ const memberFields = z.object({
   /** Null for the young person with a condition: everyone else's relationship is to them. */
   relationship: z.enum(MEMBER_RELATIONSHIPS, { error: 'Scegli il legame di parentela' }).nullable().optional(),
   kind: z.enum(MEMBER_KINDS, { error: 'Scegli di chi è la scheda' }),
-  isReferent: z.boolean().default(false),
   /** What the release needs of everyone. */
   birthPlace: zRequiredText(100),
   fiscalCode: zFiscalCode,
@@ -282,15 +282,19 @@ export const healthConsentSchema = z.object({ given: z.boolean() })
 
 // ─── Personal documents ─────────────────────────────────────────────────────────────────────────────
 
-/** The text fields that come with an upload (multipart): POST /api/family/documents. */
-export const personalDocumentSchema = z.object({
-  category: z
-    .enum(PERSONAL_DOCUMENT_CATEGORIES, { error: 'Scegli il tipo di documento' })
-    .refine(category => FAMILY_DOCUMENT_CATEGORIES.includes(category), { error: 'Scegli il tipo di documento' }),
-  title: zRequiredText(150),
-  familyMemberId: z.preprocess(blankAsMissing, zUuid.optional()),
+/**
+ * What a family uploads: the identity document of one of its members, the camp asks for no certificates (Nicola,
+ * 04/12/2026). Those uploaded before stay where they are.
+ */
+export const ID_DOCUMENT_KINDS = ['Carta d’identità', 'Patente'] as const
+export type IdDocumentKind = (typeof ID_DOCUMENT_KINDS)[number]
+
+/** The fields that come with an upload (multipart): POST /api/family/documents. The server writes the title. */
+export const familyDocumentSchema = z.object({
+  kind: z.enum(ID_DOCUMENT_KINDS, { error: 'Scegli il documento' }),
+  familyMemberId: z.uuid({ error: 'Scegli la persona' }),
 })
-export type PersonalDocumentInput = z.output<typeof personalDocumentSchema>
+export type FamilyDocumentInput = z.output<typeof familyDocumentSchema>
 
 /**
  * A file chosen for a question of the card of a member (POST /api/family/members/file): the form of the card, the
@@ -303,17 +307,8 @@ export const memberFileSchema = formFileSchema.extend({
 })
 export type MemberFileInput = z.output<typeof memberFileSchema>
 
-/** Documents that carry health data: a family uploads them only with the consent, withdrawing it deletes them. */
+/** Documents that carry health data, uploaded before 04/12/2026 with the consent: withdrawing it deletes them. */
 export const HEALTH_DOCUMENT_CATEGORIES: readonly PersonalDocumentCategory[] = ['medical_certificate', 'diagnosis']
-
-/** The categories of a family's documents: the CV is the staff's. */
-export const FAMILY_DOCUMENT_CATEGORIES: readonly PersonalDocumentCategory[] = PERSONAL_DOCUMENT_CATEGORIES.filter(
-  category => category !== 'cv',
-)
-
-export function isHealthDocument(category: PersonalDocumentCategory): boolean {
-  return HEALTH_DOCUMENT_CATEGORIES.includes(category)
-}
 
 // ─── Administration ─────────────────────────────────────────────────────────────────────────────────
 
@@ -360,3 +355,6 @@ export type AdminFamilyListQuery = z.output<typeof adminFamilyListQuerySchema>
 
 /** PUT /api/admin/families/:id/notes */
 export const adminNotesSchema = z.object({ adminNotes: zText(5000) })
+
+/** PUT /api/admin/families/:id/members/:memberId/referent: the camp says who the referents are, never the family. */
+export const memberReferentSchema = z.object({ isReferent: z.boolean() })

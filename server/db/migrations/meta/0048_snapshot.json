@@ -1,5 +1,5 @@
 {
-  "id": "d63f3746-6aef-45ad-a338-9768ac821009",
+  "id": "48718e84-6cb1-47ce-b204-73c5eb02df48",
   "prevId": "3c66d22f-b63c-4e00-8ed3-556c828bb564",
   "version": "7",
   "dialect": "postgresql",
@@ -2451,12 +2451,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "form_question": {
-          "name": "form_question",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "notes": {
           "name": "notes",
           "type": "text",
@@ -4182,6 +4176,12 @@
         "description": {
           "name": "description",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date": {
+          "name": "date",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
         },

@@ -120,6 +120,8 @@ async function confirmPlace() {
       class="mt-4 pointer-coarse:min-h-11"
     />
 
+    <LodgingsFamilyLodging v-if="item.lodging" :lodging="item.lodging" />
+
     <div v-if="item.canConfirm || item.canDecline" class="mt-5 flex flex-col gap-3 sm:flex-row">
       <UButton
         v-if="item.canConfirm"
