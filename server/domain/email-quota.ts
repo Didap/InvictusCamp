@@ -30,7 +30,7 @@ const QUEUE_ORDER = [asc(isMailing), asc(emailLog.createdAt), asc(emailLog.id)]
 const INTERRUPTED_AFTER_MS = 15 * 60 * 1000
 
 const INTERRUPTED = 'Invio interrotto: l’email potrebbe essere partita, controlla prima di rimandarla.'
-const ACCOUNT_DISABLED = 'Account disattivato mentre l’email era in coda: non è partita.'
+const ACCOUNT_DISABLED = 'Account eliminato mentre l’email era in coda: non è partita.'
 const UNSUBSCRIBED = 'Il contatto ha chiesto di non ricevere messaggi mentre l’email era in coda: non è partita.'
 const CONTACT_DELETED = 'Contatto eliminato mentre l’email era in coda: non è partita.'
 const WITHDRAWN = 'Ritirata prima di partire: non è stata inviata.'
@@ -390,6 +390,14 @@ export async function withdrawQueuedEmails(
     )
     .returning({ id: emailLog.id })
   return rows.length
+}
+
+/** Takes back every email still waiting for an account about to be erased: without it, nothing would stop them. */
+export async function withdrawEmailsTo(db: DbOrTx, userId: string): Promise<void> {
+  await db
+    .update(emailLog)
+    .set({ status: 'withdrawn', error: WITHDRAWN, textBody: null })
+    .where(and(eq(emailLog.status, 'queued'), eq(emailLog.toUserId, userId)))
 }
 
 /** Takes back the emails still waiting that ask to sign or read these requests: their link is in the text. */

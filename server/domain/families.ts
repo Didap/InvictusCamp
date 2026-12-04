@@ -614,8 +614,9 @@ function auditMemberRemoved(db: DbOrTx, actor: Actor, row: MemberRow) {
 }
 
 /**
- * Deletes the family of an account (it moves to the administration) with what the family holds: members, with
- * their health audit, participations, questionnaires, its documents (cascade). Its id, or null without a family.
+ * Deletes the family of an account (it moves to the administration, or it is erased) with what the family holds:
+ * members, with their health audit, participations, questionnaires, its documents (cascade). Its id, or null without
+ * a family.
  */
 export async function deleteFamilyOf(db: DbOrTx, userId: string, actor: Actor): Promise<string | null> {
   const [family] = await db.select({ id: families.id }).from(families).where(eq(families.userId, userId)).limit(1)
@@ -1136,9 +1137,12 @@ export const familyPhoneSql = sql<string | null>`coalesce(${families.phone}, ${u
 /** How many cards (family_members) a family has. */
 export const memberCountSql = sql<number>`(select count(*)::int from ${familyMembers} where ${familyMembers.familyId} = ${families.id})`
 
-/** The filters of the admin list (search, questionnaire, province, members with a disability). */
+/** The account of the family is not deleted: the lists never show it. */
+const notDeleted = ne(users.status, 'disabled')
+
+/** The filters of the admin list (search, questionnaire, province, members with a disability), never a deleted account. */
 function familyListWhere(query: AdminFamilyListQuery): SQL | undefined {
-  const conditions: SQL[] = []
+  const conditions: SQL[] = [notDeleted]
   if (query.q) {
     const pattern = `%${escapeLike(query.q)}%`
     conditions.push(
@@ -1185,7 +1189,7 @@ function familyListWhere(query: AdminFamilyListQuery): SQL | undefined {
         : sql`${memberCountSql} = ${query.members}`,
     )
   }
-  return conditions.length ? and(...conditions) : undefined
+  return and(...conditions)
 }
 
 function familyListOrder(query: AdminFamilyListQuery): SQL[] {
@@ -1260,7 +1264,9 @@ export async function listFamilies(db: DbOrTx, query: AdminFamilyListQuery): Pro
         ),
         regions: distinctValues<ItalianRegion>(families.region),
       })
-      .from(families),
+      .from(families)
+      .innerJoin(users, eq(users.id, families.userId))
+      .where(notDeleted),
   ])
   const familyIds = rows.map(row => row.id)
   const [latest, ages] = await Promise.all([latestSessions(db, familyIds), fragileAges(db, familyIds)])

@@ -8,6 +8,10 @@
 export const USER_ROLES = ['admin', 'family', 'staff'] as const
 export type UserRole = (typeof USER_ROLES)[number]
 
+/**
+ * `disabled` is an account deleted («Eliminato», docs/spec.md 3.1) whose data stay for the five years of the privacy
+ * notice: it cannot sign in, receives no email and is in no list but /admin/utenti with «Mostra gli eliminati».
+ */
 export const USER_STATUSES = ['invited', 'active', 'disabled'] as const
 export type UserStatus = (typeof USER_STATUSES)[number]
 
@@ -296,7 +300,12 @@ const userRole: Record<UserRole, EnumMeta> = {
 const userStatus: Record<UserStatus, EnumMeta> = {
   invited: { label: 'Invitato', icon: 'i-lucide-mail', color: 'info', description: 'Non ha ancora scelto la password' },
   active: { label: 'Attivo', icon: 'i-lucide-circle-check', color: 'success' },
-  disabled: { label: 'Disattivato', icon: 'i-lucide-ban', color: 'neutral', description: 'Non può accedere' },
+  disabled: {
+    label: 'Eliminato',
+    icon: 'i-lucide-user-x',
+    color: 'neutral',
+    description: 'Non può accedere e non compare negli elenchi',
+  },
 }
 
 const sessionStatus: Record<SessionStatus, EnumMeta> = {

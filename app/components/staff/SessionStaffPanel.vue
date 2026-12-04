@@ -85,7 +85,7 @@ async function cancel(c: SessionConvocation) {
       : {
           title: `Annulli la convocazione di ${name}?`,
           description: `${
-            c.sendable ? `Partirà 1 email a ${name} con l’avviso.` : 'Nessuna email parte: l’account è disattivato.'
+            c.sendable ? `Partirà 1 email a ${name} con l’avviso.` : 'Nessuna email parte: l’account è eliminato.'
           }${
             c.status === 'accepted' && c.contract === 'pending'
               ? ' Anche la richiesta di firma del contratto viene annullata, se non serve per un’altra sessione.'

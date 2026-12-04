@@ -5,8 +5,8 @@ import { formatDateTime, formatTown, fullName, isEmptyCard, memberLine, memberNa
 
 // The record of one family for the administration: data and contacts, members (health details only
 // in the reserved section, loaded on demand), sessions (A1), questionnaire, personal documents,
-// signatures (A4), internal notes; "Aggiungi a una sessione" (A1's endpoint) and "Scrivi alla
-// famiglia" (A5's composer).
+// signatures (A4), internal notes; "Aggiungi a una sessione" (A1's endpoint), "Scrivi alla
+// famiglia" (A5's composer) and, in the menu, "Elimina l’account".
 const route = useRoute()
 const familyId = computed(() => String(route.params.id))
 const api = useApi()
@@ -63,6 +63,16 @@ const writeTo = computed(() =>
   family.value ? `/admin/comunicazioni/nuova?userIds=${family.value.referent.userId}` : '/admin/comunicazioni/nuova',
 )
 
+// ─── Elimina l’account ───
+const deleteAccount = useDeleteAccount()
+const moreItems = computed(() => [
+  [{ label: 'Elimina l’account', icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: removeAccount }],
+])
+async function removeAccount() {
+  const referent = family.value?.referent
+  if (referent && (await deleteAccount(referent.userId, fullName(referent)))) await navigateTo('/admin/famiglie')
+}
+
 // ─── Aggiungi a una sessione ───
 const addOpen = ref(false)
 const historyKey = ref(0)
@@ -117,6 +127,15 @@ async function saveNotes() {
       <UButton icon="i-lucide-calendar-plus" aria-label="Aggiungi a una sessione" @click="addOpen = true">
         <span class="hidden md:inline">Aggiungi a una sessione</span>
       </UButton>
+      <UDropdownMenu v-if="family.referent.status !== 'disabled'" :items="moreItems" :content="{ align: 'end' }">
+        <UButton
+          class="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          icon="i-lucide-ellipsis-vertical"
+          color="neutral"
+          variant="ghost"
+          aria-label="Altre azioni"
+        />
+      </UDropdownMenu>
     </template>
 
     <UEmpty

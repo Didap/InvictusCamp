@@ -36,7 +36,7 @@ async function remind(row: SignatureRequestRow) {
   try {
     const result = await api<RemindResult>(`/api/admin/signatures/${row.id}/remind`, { method: 'POST' })
     if (result.emails) notifySuccess('Promemoria inviato', `Email inviata a ${row.person.email}.`)
-    else notifySuccess('Promemoria registrato', 'Nessuna email: l’account è disattivato.')
+    else notifySuccess('Promemoria registrato', 'Nessuna email: l’account è eliminato.')
     emit('changed')
   } catch (error) {
     notifyError(error)

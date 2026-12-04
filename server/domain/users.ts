@@ -1,20 +1,40 @@
 // Accounts managed by the administration (docs/spec.md, 3.1): invite a person (family, staff or
-// administration), send the invitation again, disable and enable an account (never your own), send a
+// administration), send the invitation again, delete an account (never your own) and restore it, send a
 // password reset link, make a family account an administrator. Every function returns the emails to deliver
 // after the commit.
-import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm'
-import type { InviteUserInput, UserListQuery } from '../../shared/schemas/users'
+import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
+import type { DeleteUserInput, InviteUserInput, UserListQuery } from '../../shared/schemas/users'
 import type { Paginated } from '../../shared/types/api'
-import type { UserListItem } from '../../shared/types/users'
+import type { AccountDeletion, DeletionKeep, UserListItem } from '../../shared/types/users'
+import { OPEN_CONVOCATIONS } from '../../shared/utils/constants'
 import { familyNameOf } from '../../shared/utils/format'
-import { authTokens, documentViews, families, files, signatureRequests, staffProfiles, users } from '../db/schema'
+import { SESSION_EDITABLE_STATUSES } from '../../shared/utils/session-status'
+import { ACTIVE_STATUSES } from '../../shared/utils/slots'
+import {
+  auditLog,
+  authTokens,
+  campSessions,
+  documents,
+  documentViews,
+  families,
+  files,
+  personalDocuments,
+  sessionFamilies,
+  sessionStaff,
+  signatureRequests,
+  staffProfiles,
+  users,
+} from '../db/schema'
 import { inviteEmail, resetPasswordEmail } from '../emails/auth'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
-import { enterRegistry, moveContactKind } from './contacts'
+import { enterRegistry, leaveRegistry, moveContactKind } from './contacts'
+import { withdrawEmailsTo } from './email-quota'
 import { deleteFamilyOf, insertHolderCard } from './families'
 import type { DbOrTx } from './db'
-import { leaveOpenSessions } from './staff'
+import { cancelParticipation } from './sessions'
+import { cancelRequests } from './signatures'
+import { cancelConvocation } from './staff'
 import { expireTokens, issueToken } from './tokens'
 import { DomainError } from './errors'
 
@@ -54,7 +74,13 @@ export async function inviteUser(
   input: InviteUserInput,
   actor: Actor,
 ): Promise<{ user: UserRow; messages: EmailMessage[] }> {
-  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
+  const [existing] = await db.select({ status: users.status }).from(users).where(eq(users.email, input.email)).limit(1)
+  if (existing?.status === 'disabled') {
+    throw httpError(
+      409,
+      'L’email è di un account eliminato: lo trovi in Utenti con «Mostra gli eliminati» e lo ripristini da lì',
+    )
+  }
   if (existing) throw duplicateEmail()
   const now = new Date()
   const [user] = await db
@@ -111,7 +137,7 @@ export async function resendInvite(
     throw httpError(
       409,
       user.status === 'disabled'
-        ? 'L’account è disattivato: riattivalo prima di inviare l’invito'
+        ? 'L’account è eliminato: ripristinalo prima di inviare l’invito'
         : 'L’account è già attivo: se serve, invia il link per reimpostare la password',
     )
   }
@@ -126,34 +152,160 @@ export async function resendInvite(
   return { user, messages: [inviteEmail(ctx, { ...recipientOf(user), role: user.role, token })] }
 }
 
-/**
- * Disables or enables an account. A disabled account cannot sign in, its open sessions stop at the
- * next request and its pending links stop working; enabled again it goes back to `active`, or to
- * `invited` when it never chose a password. Never on your own account.
- */
-export async function setUserEnabled(db: DbOrTx, userId: string, enabled: boolean, actor: Actor): Promise<UserRow> {
-  if (userId === actor.userId) {
-    throw httpError(400, 'Non puoi disattivare o riattivare il tuo account')
+/** The account to delete, locked until the commit: never your own, one already deleted, the last administrator. */
+async function deletableUser(db: DbOrTx, userId: string, actor: Actor): Promise<UserRow> {
+  if (userId === actor.userId) throw httpError(400, 'Non puoi eliminare il tuo account')
+  const [user] = await db.select().from(users).where(eq(users.id, userId)).for('update')
+  if (!user) throw notFound()
+  if (user.status === 'disabled') throw httpError(409, 'L’account è già eliminato')
+  if (user.role === 'admin') {
+    const [other] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.role, 'admin'), eq(users.status, 'active'), ne(users.id, user.id)))
+      .limit(1)
+    if (!other) throw httpError(409, 'È l’ultimo account dell’amministrazione: non si può eliminare')
   }
+  return user
+}
+
+/**
+ * What keeps the data of an account once deleted, for the five years of the privacy notice: a session, as a family or
+ * as staff (any participation or convocation, also declined); a signature; a document uploaded or made for it (a file
+ * of its own, a personal document, its release or its personal sheet); for the administration, what it did in the
+ * gestionale (the audit log, its own sign-ins aside).
+ */
+async function deletionKeeps(db: DbOrTx, user: UserRow): Promise<DeletionKeep[]> {
+  const id = user.id
+  const ownFamily = sql`(select ${families.id} from ${families} where ${families.userId} = ${id})`
+  const [row] = await db
+    .select({
+      sessions: sql<boolean>`exists (select 1 from ${sessionFamilies} where ${sessionFamilies.familyId} in ${ownFamily})
+        or exists (select 1 from ${sessionStaff} where ${sessionStaff.userId} = ${id})`,
+      signatures: sql<boolean>`exists (
+        select 1 from ${signatureRequests} where ${signatureRequests.userId} = ${id} and ${signatureRequests.status} = 'signed'
+      )`,
+      documents: sql<boolean>`exists (select 1 from ${files} where ${files.ownerUserId} = ${id})
+        or exists (select 1 from ${personalDocuments} where ${personalDocuments.userId} = ${id})
+        or exists (
+          select 1 from ${documents} where ${documents.staffUserId} = ${id} or ${documents.familyId} in ${ownFamily}
+        )`,
+      actions:
+        user.role === 'admin'
+          ? sql<boolean>`exists (
+              select 1 from ${auditLog} where ${auditLog.actorUserId} = ${id}
+                and not (${auditLog.entityType} = 'user' and ${auditLog.entityId} = ${id})
+            )`
+          : sql<boolean>`false`,
+    })
+    .from(users)
+    .where(eq(users.id, id))
+  return row ? (Object.keys(row) as DeletionKeep[]).filter(keep => row[keep]) : []
+}
+
+/** The places the account holds in the sessions still open: participations of its family, its convocations. */
+async function openPlacesOf(db: DbOrTx, userId: string) {
+  const open = inArray(campSessions.status, [...SESSION_EDITABLE_STATUSES])
+  const session = { sessionId: campSessions.id, title: campSessions.title, startDate: campSessions.startDate }
+  const [participations, convocations] = await Promise.all([
+    db
+      .select({ id: sessionFamilies.id, ...session })
+      .from(sessionFamilies)
+      .innerJoin(families, eq(families.id, sessionFamilies.familyId))
+      .innerJoin(campSessions, eq(campSessions.id, sessionFamilies.sessionId))
+      .where(and(eq(families.userId, userId), inArray(sessionFamilies.status, [...ACTIVE_STATUSES]), open)),
+    db
+      .select({ id: sessionStaff.id, ...session })
+      .from(sessionStaff)
+      .innerJoin(campSessions, eq(campSessions.id, sessionStaff.sessionId))
+      .where(and(eq(sessionStaff.userId, userId), inArray(sessionStaff.status, [...OPEN_CONVOCATIONS]), open)),
+  ])
+  return { participations, convocations }
+}
+
+/** GET /api/admin/users/:id/deletion: what «Elimina l’account» would do, refused as the deletion would be. */
+export async function accountDeletion(db: DbOrTx, userId: string, actor: Actor): Promise<AccountDeletion> {
+  const user = await deletableUser(db, userId, actor)
+  const [keeps, places] = await Promise.all([deletionKeeps(db, user), openPlacesOf(db, user.id)])
+  const sessions = [...places.participations, ...places.convocations].sort((a, b) =>
+    a.startDate.localeCompare(b.startDate),
+  )
+  return { erase: !keeps.length, keeps, openSessions: sessions.map(row => row.title) }
+}
+
+/**
+ * «Elimina l’account» (docs/spec.md 3.1), never your own nor the last administrator. With nothing to keep
+ * (deletionKeeps) the account goes with its data. Otherwise it is deleted: it cannot sign in, its links stop
+ * working, it leaves the sessions still open (as «Togli» or «Annulla la convocazione» would, without emails), its
+ * signatures still to give and the «Anagrafica», and no list shows it but /admin/utenti with «Mostra gli eliminati»;
+ * its data stay for the five years of the privacy notice. `erase` is what the confirmation said: if meanwhile the
+ * outcome changed, nothing is done.
+ */
+export async function deleteUser(
+  db: DbOrTx,
+  ctx: EmailContext,
+  userId: string,
+  input: DeleteUserInput,
+  actor: Actor,
+): Promise<{ erased: boolean; messages: EmailMessage[] }> {
+  const user = await deletableUser(db, userId, actor)
+  const keeps = await deletionKeeps(db, user)
+  if (input.erase !== !keeps.length) {
+    throw httpError(409, 'Nel frattempo i dati dell’account sono cambiati: riprova')
+  }
+  await leaveRegistry(db, user.id)
+  const audit = { actorUserId: actor.userId, entityType: 'user', entityId: user.id, ip: actor.ip }
+  if (input.erase) {
+    await withdrawEmailsTo(db, user.id)
+    const familyId = await deleteFamilyOf(db, user.id, actor)
+    await db.delete(users).where(eq(users.id, user.id))
+    // The address stays in the log, to show the account was erased (privacy notice, «Contatti»).
+    await writeAudit(db, { ...audit, action: 'user.erase', data: { email: user.email, role: user.role, familyId } })
+    return { erased: true, messages: [] }
+  }
+  // First the status: the sessions it leaves then write it nothing.
+  await db.update(users).set({ status: 'disabled' }).where(eq(users.id, user.id))
+  await expireTokens(db, user.id)
+  const { participations, convocations } = await openPlacesOf(db, user.id)
+  const messages: EmailMessage[] = []
+  for (const row of participations) {
+    const result = await cancelParticipation(db, ctx, { sessionId: row.sessionId, participationId: row.id, actor })
+    messages.push(...result.emails)
+  }
+  for (const row of convocations) messages.push(...(await cancelConvocation(db, ctx, { id: row.id, actor })).emails)
+  const signatures = await cancelRequests(db, eq(signatureRequests.userId, user.id))
+  await writeAudit(db, {
+    ...audit,
+    action: 'user.delete',
+    data: {
+      from: user.status,
+      keeps,
+      sessions: participations.length + convocations.length,
+      signatures: signatures.length,
+    },
+  })
+  return { erased: false, messages }
+}
+
+/**
+ * «Ripristina» a deleted account: back to `active`, or `invited` when it never chose a password (a new invitation
+ * comes from the menu), and into the «Anagrafica». What it left when deleted, sessions and signatures, stays as it is.
+ */
+export async function restoreUser(db: DbOrTx, userId: string, actor: Actor): Promise<UserRow> {
   const user = await findUser(db, userId)
-  if (enabled === (user.status !== 'disabled')) return user
-  const now = new Date()
-  const status = enabled ? (user.passwordHash ? 'active' : 'invited') : 'disabled'
-  const [updated] = await db.update(users).set({ status }).where(eq(users.id, user.id)).returning()
-  if (!enabled) {
-    await expireTokens(db, user.id, now)
-    // Out of the session staff: group and lodging of the open sessions go free, the closed keep theirs.
-    await leaveOpenSessions(db, user.id)
-  } else await enterRegistry(db, [user.id])
+  if (user.status !== 'disabled') throw httpError(409, 'L’account non è eliminato')
+  const status = user.passwordHash ? 'active' : 'invited'
+  const [restored] = await db.update(users).set({ status }).where(eq(users.id, user.id)).returning()
+  await enterRegistry(db, [user.id])
   await writeAudit(db, {
     actorUserId: actor.userId,
-    action: enabled ? 'user.enable' : 'user.disable',
+    action: 'user.restore',
     entityType: 'user',
     entityId: user.id,
-    data: { from: user.status, to: status },
+    data: { to: status },
     ip: actor.ip,
   })
-  return updated!
+  return restored!
 }
 
 /**
@@ -189,7 +341,7 @@ export async function promoteToAdmin(db: DbOrTx, userId: string, actor: Actor): 
 
 /**
  * Sends a link to choose a new password (1 hour); to an account that never chose one, a fresh
- * invitation instead. Refused for disabled accounts.
+ * invitation instead. Refused for deleted accounts.
  */
 export async function sendPasswordReset(
   db: DbOrTx,
@@ -199,7 +351,7 @@ export async function sendPasswordReset(
 ): Promise<{ user: UserRow; messages: EmailMessage[] }> {
   const user = await findUser(db, userId)
   if (user.status === 'disabled') {
-    throw httpError(409, 'L’account è disattivato: riattivalo prima di inviare il link')
+    throw httpError(409, 'L’account è eliminato: ripristinalo prima di inviare il link')
   }
   const invitation = user.status === 'invited' || !user.passwordHash
   const token = await issueToken(db, user.id, invitation ? 'invite' : 'reset_password')
@@ -245,14 +397,22 @@ function userListOrder(query: UserListQuery): SQL[] {
   }
 }
 
-/** The accounts page: search by name, email or family name; filter by role and status; sortable columns. */
+/**
+ * The accounts page: search by name, email or family name; filter by role and status, the deleted accounts only when
+ * asked; sortable columns.
+ */
 export async function listUsers(db: DbOrTx, query: UserListQuery): Promise<Paginated<UserListItem>> {
   const { page, pageSize } = query
   if (query.ids && !query.ids.length) return { items: [], total: 0, page, pageSize }
   const pattern = query.q ? containsPattern(query.q) : null
   const conditions: (SQL | undefined)[] = [
     query.role ? eq(users.role, query.role) : undefined,
-    query.status ? eq(users.status, query.status) : undefined,
+    // The deleted accounts only with «Mostra gli eliminati», or for the names of chosen people.
+    query.status
+      ? eq(users.status, query.status)
+      : query.deleted || query.ids
+        ? undefined
+        : ne(users.status, 'disabled'),
     query.ids ? inArray(users.id, query.ids) : undefined,
     pattern
       ? or(

@@ -27,7 +27,7 @@ docs/BUILD.md who builds what. Data model: `server/db/schema.ts`; enumerations: 
 | Staff | all | no | their own |
 | Resources and documents | add, choose who sees them, assign, follow who signed and who opened them | sign their own, upload personal ones, read the families' resources | sign their own, upload personal ones, read their team's resources |
 | Communications | write, send, read the log | receive | receive |
-| Accounts | invite, disable, reset | their own | their own |
+| Accounts | invite, delete and restore, reset | their own | their own |
 
 The server enforces this on every request (`requireAdmin`, `requireFamily`, `requireStaff`); the client
 middleware only keeps people on their own pages. A family or staff member never sees another person's data.
@@ -73,7 +73,18 @@ Everyone: `/account`, `/firma/:requestId`, `/guida` (3.15), `/privacy` (3.17, op
   creates the `families` row; for staff the profile (`registered`, or `approved` when the administration
   says so).
 - Password reset by email (1 hour). Changing the password closes the sessions on other devices.
-- A `disabled` account cannot sign in and its open sessions stop at the next request.
+- «Elimina l’account» (from the menu of its row in `/admin/utenti`, of the family page, of the staff page), never your
+  own nor the last administrator. The confirmation says first what happens, which the server decides:
+  - **nothing to keep** (no session as family or staff, also declined; no signature; no file or document uploaded or
+    made for it; for the administration, nothing done in the audit log but its own sign-ins): the account is erased
+    with its data (`user.erase`, with the email, to show it);
+  - **otherwise** it is deleted (`disabled`, «Eliminato», `user.delete`): it cannot sign in, its open sessions stop at the
+    next request and its links stop working; it leaves the sessions still open (as «Togli» and «Annulla la
+    convocazione», without emails), its signatures still to give and the Anagrafica (a contact of another type
+    stays); no list, search, choice or audience shows it, and a session it came to keeps it. Its data stay for the
+    five years of the privacy notice. `/admin/utenti` shows it with «Mostra gli eliminati», where «Ripristina»
+    brings it back (`active`, or `invited` without a password; `user.restore`); what it left does not come back.
+  No email leaves. An address of a deleted account cannot register again nor be invited: it is restored.
 - A family account can move to the administration («Sposta nell’amministrazione», from the menu of its row): same
   account, email and password; the family goes with all it holds (members, participations, questionnaires,
   documents, signatures, the account's files), as if the account were deleted and an administrator invited. In the

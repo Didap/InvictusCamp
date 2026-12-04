@@ -29,3 +29,16 @@ export interface UserActionResult {
   /** Emails that left with the action. */
   emails: number
 }
+
+/** What keeps the data of a deleted account: sessions, signatures, documents, or the actions of an administrator. */
+export type DeletionKeep = 'sessions' | 'signatures' | 'documents' | 'actions'
+
+/** GET /api/admin/users/:id/deletion: what «Elimina l’account» does, for the confirmation to say it first. */
+export interface AccountDeletion {
+  /** Nothing to keep: the account goes with its data. Otherwise it is deleted and its data stay five years. */
+  erase: boolean
+  /** Why the data stay, empty when `erase`. */
+  keeps: DeletionKeep[]
+  /** The sessions still open it leaves, by title. */
+  openSessions: string[]
+}

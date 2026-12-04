@@ -307,7 +307,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         'Tutti i contatti del camp, con o senza account: li importi da un elenco, li dividi in gruppi ed esporti il CSV.',
       '/admin/feedback': 'Cosa hanno detto le famiglie a fine sessione: voti, commenti e staff.',
       '/admin/utenti':
-        'Gli account: inviti una persona, mandi di nuovo un invito o il link per la password, disattivi un account.',
+        'Gli account: inviti una persona, mandi di nuovo un invito o il link per la password, elimini un account e, se serve, lo ripristini.',
       ...COMMON_AREAS,
     },
     howTos: [
@@ -458,7 +458,12 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Una persona non riesce a entrare',
         answer:
-          'In «Utenti» cercala e, dal menu della riga, mandale di nuovo l’invito o il link per la password. Se l’account è disattivato, riattivalo da lì.',
+          'In «Utenti» cercala e, dal menu della riga, mandale di nuovo l’invito o il link per la password. Se l’account è stato eliminato, lo trovi con «Mostra gli eliminati» e lo ripristini da lì.',
+      },
+      {
+        question: 'Come elimino un account?',
+        answer:
+          'Con «Elimina l’account», dal menu della sua riga in «Utenti» o dalla pagina della famiglia o della persona. Prima ti dice cosa succede: se a suo nome non ci sono sessioni, firme o documenti, l’account si cancella del tutto; altrimenti sparisce da elenchi, scelte e destinatari e i dati restano per i cinque anni dell’informativa. Gli account eliminati li trovi in «Utenti» con «Mostra gli eliminati», dove puoi ripristinarli.',
       },
       {
         question: 'Posso tornare indietro dopo aver concluso o annullato una sessione?',

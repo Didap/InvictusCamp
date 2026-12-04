@@ -1,7 +1,7 @@
 // «Formazione» (docs/spec.md 3.4): the trainings the administration proposes, and the staff and v-team who say they
 // are interested. The administration adds, renames and deletes the proposals; each person ticks their own. Explicit
 // imports only, so the database tests can load it.
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, ne, sql } from 'drizzle-orm'
 import type { TrainingOptionInput } from '../../shared/schemas/staff'
 import type { MyTrainingOption, TrainingOptionDto } from '../../shared/types/staff'
 import { fullName } from '../../shared/utils/format'
@@ -14,7 +14,7 @@ const NOT_FOUND = 'Proposta di formazione non trovata'
 /** In the order they were added; the seed adds several at once. */
 const ORDER = [asc(trainingOptions.createdAt), asc(trainingOptions.title)]
 
-/** The proposals with who is interested, for the administration. */
+/** The proposals with who is interested (a deleted account aside), for the administration. */
 export async function trainingOptionsWithPeople(db: DbOrTx): Promise<TrainingOptionDto[]> {
   const [options, interests] = await Promise.all([
     db
@@ -32,6 +32,7 @@ export async function trainingOptionsWithPeople(db: DbOrTx): Promise<TrainingOpt
       .from(trainingInterests)
       .innerJoin(users, eq(users.id, trainingInterests.userId))
       .innerJoin(staffProfiles, eq(staffProfiles.userId, users.id))
+      .where(ne(users.status, 'disabled'))
       .orderBy(asc(users.lastName), asc(users.firstName)),
   ])
   const byOption = Map.groupBy(interests, interest => interest.optionId)

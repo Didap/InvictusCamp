@@ -175,7 +175,7 @@ async function remove(item: SessionFamilyItem) {
         ? 'La famiglia riceve un’email che la avvisa. Partirà 1 email.'
         : item.status === 'selected'
           ? 'Non era ancora stata invitata: non partirà nessuna email.'
-          : 'L’account è disattivato: non partirà nessuna email.',
+          : 'L’account è eliminato: non partirà nessuna email.',
     ]
       .filter(Boolean)
       .join(' '),

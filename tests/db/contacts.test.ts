@@ -18,11 +18,12 @@ import {
   updateContact,
 } from '../../server/domain/contacts'
 import { approveApplications, changeStaffStatus, setStaffTeam } from '../../server/domain/staff'
-import { setUserEnabled } from '../../server/domain/users'
+import { deleteUser, restoreUser } from '../../server/domain/users'
 import { contactListQuery } from '../../shared/schemas/contacts'
-import { makeAdmin, makeFamily, makeStaff, makeUser, t, useTestDb } from './helpers'
+import { makeAdmin, makeFamily, makeSession, makeStaff, makeUser, t, useTestDb } from './helpers'
 
 const db = useTestDb()
+const ctx = { appUrl: 'http://localhost:3080' }
 
 async function setup() {
   const admin = await makeAdmin(db)
@@ -208,16 +209,26 @@ describe('the contacts of the accounts', () => {
   })
 })
 
-describe('a disabled account', () => {
-  it('enters when it is enabled again', async () => {
+describe('a deleted account', () => {
+  it('leaves the registry, unless it has a type of its own, and enters again when restored', async () => {
     const actor = await setup()
-    const { user } = await makeFamily(db)
+    const session = await makeSession(db)
+    const { user, family } = await makeFamily(db)
     await db.update(t.users).set({ passwordHash: 'x' }).where(eq(t.users.id, user.id))
-    await setUserEnabled(db, user.id, false, actor)
+    // A session to keep it: deleted, not erased.
+    await db.insert(t.sessionFamilies).values({ sessionId: session.id, familyId: family.id, kind: 'slot' })
+    const partner = await makeStaff(db)
+    await db.insert(t.sessionStaff).values({ sessionId: session.id, userId: partner.user.id, status: 'declined' })
+    await enterRegistry(db, [user.id, partner.user.id])
+    await db.update(t.contacts).set({ kind: 'partner' }).where(eq(t.contacts.email, partner.user.email))
+    expect((await emails()).sort()).toEqual([user.email, partner.user.email].sort())
+
+    for (const id of [user.id, partner.user.id]) await deleteUser(db, ctx, id, { erase: false }, actor)
+    expect(await emails()).toEqual([partner.user.email])
     await enterRegistry(db, [user.id])
-    expect(await emails()).toEqual([])
-    await setUserEnabled(db, user.id, true, actor)
-    expect(await emails()).toEqual([user.email])
+    expect(await emails()).toEqual([partner.user.email])
+    await restoreUser(db, user.id, actor)
+    expect((await emails()).sort()).toEqual([user.email, partner.user.email].sort())
   })
 })
 
