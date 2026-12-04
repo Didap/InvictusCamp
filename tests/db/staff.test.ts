@@ -61,6 +61,15 @@ async function auditActions(entityId: string) {
   return rows.map(row => row.action)
 }
 
+/** What deliver() records for an outcome email. */
+async function logOutcome(
+  user: { id: string; email: string },
+  template: 'staff.approved' | 'staff.rejected',
+  status: 'simulated' | 'failed',
+) {
+  await db.insert(t.emailLog).values({ template, toEmail: user.email, toUserId: user.id, subject: 'Esito', status })
+}
+
 async function convocation(id: string) {
   const [row] = await db.select().from(t.sessionStaff).where(eq(t.sessionStaff.id, id))
   return row
@@ -143,7 +152,7 @@ describe('review', () => {
   it('approves an application with notes and returns its outcome email', async () => {
     const admin = await makeAdmin(db)
     const { user } = await makeStaff(db, 'applied')
-    const result = await changeStaffStatus(db, ctx, {
+    const emails = await changeStaffStatus(db, ctx, {
       userId: user.id,
       status: 'approved',
       notes: ' Colloquio ok ',
@@ -154,9 +163,8 @@ describe('review', () => {
     expect(profile.reviewNotes).toBe('Colloquio ok')
     expect(profile.reviewedBy).toBe(admin.id)
     expect(profile.reviewedAt).toBeInstanceOf(Date)
-    expect(result.status).toBe('approved')
-    expect(result.emails).toHaveLength(1)
-    const [email] = result.emails
+    expect(emails).toHaveLength(1)
+    const [email] = emails
     expect(email).toMatchObject({ to: user.email, toUserId: user.id, template: 'staff.approved' })
     expect(email!.html).toContain('è stata accettata')
     expect(email!.html).toContain(`Ciao ${user.firstName},`)
@@ -171,7 +179,7 @@ describe('review', () => {
     const admin = await makeAdmin(db)
     const { user } = await makeStaff(db, 'applied')
     const texts = { ...automaticEmailDefinition('staff.rejected').defaults, body: '<p>Testo scritto da noi.</p>' }
-    const { emails } = await changeStaffStatus(
+    const emails = await changeStaffStatus(
       db,
       { ...ctx, texts: { 'staff.rejected': texts } },
       { userId: user.id, status: 'rejected', actor: { userId: admin.id } },
@@ -205,7 +213,7 @@ describe('review', () => {
     const actor = { userId: admin.id }
     const { user } = await makeStaff(db, 'applied')
     const templates = async (status: 'approved' | 'rejected' | 'inactive') =>
-      (await changeStaffStatus(db, ctx, { userId: user.id, status, actor })).emails.map(email => email.template)
+      (await changeStaffStatus(db, ctx, { userId: user.id, status, actor })).map(email => email.template)
     expect(await templates('rejected')).toEqual(['staff.rejected'])
     expect(await templates('approved')).toEqual(['staff.approved'])
     const reviewedAt = (await profileStatus(user.id)).reviewedAt
@@ -228,12 +236,10 @@ describe('review', () => {
     const admin = await makeAdmin(db)
     const { user } = await makeStaff(db, 'applied')
     await db.update(t.users).set({ status: 'disabled' }).where(eq(t.users.id, user.id))
-    const result = await changeStaffStatus(db, ctx, {
-      userId: user.id,
-      status: 'approved',
-      actor: { userId: admin.id },
-    })
-    expect(result).toEqual({ status: 'approved', emails: [] })
+    expect(
+      await changeStaffStatus(db, ctx, { userId: user.id, status: 'approved', actor: { userId: admin.id } }),
+    ).toEqual([])
+    expect((await profileStatus(user.id)).status).toBe('approved')
     expect(await auditActions(user.id)).toEqual(['staff.review'])
   })
 
@@ -283,13 +289,7 @@ describe('review', () => {
     expect(approved!.html).toContain('https://gestionale.test/staff')
     expect(await auditActions(user.id)).toEqual(['staff.outcome_sent'])
     // Delivered: a second one is refused.
-    await db.insert(t.emailLog).values({
-      template: 'staff.approved',
-      toEmail: user.email,
-      toUserId: user.id,
-      subject: approved!.subject,
-      status: 'simulated',
-    })
+    await logOutcome(user, 'staff.approved', 'simulated')
     await expect(staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })).rejects.toMatchObject({
       statusCode: 409,
       message: expect.stringContaining('già stato comunicato'),
@@ -297,13 +297,7 @@ describe('review', () => {
 
     // Not delivered: it can be sent again.
     const other = await makeStaff(db, 'rejected')
-    await db.insert(t.emailLog).values({
-      template: 'staff.rejected',
-      toEmail: other.user.email,
-      toUserId: other.user.id,
-      subject: 'Esito',
-      status: 'failed',
-    })
+    await logOutcome(other.user, 'staff.rejected', 'failed')
     const [rejected] = await staffOutcomeEmails(db, ctx, { userId: other.user.id, message: 'Grazie.', actor })
     expect(rejected!.template).toBe('staff.rejected')
 
@@ -316,7 +310,7 @@ describe('review', () => {
   it('the detail shows the notes, the proposed message and when the outcome was sent', async () => {
     const admin = await makeAdmin(db)
     const { user } = await makeStaff(db, 'applied')
-    const { emails } = await changeStaffStatus(db, ctx, {
+    await changeStaffStatus(db, ctx, {
       userId: user.id,
       status: 'approved',
       notes: 'Nota interna',
@@ -329,15 +323,11 @@ describe('review', () => {
     expect(detail.outcome).toMatchObject({ template: 'staff.approved', sentAt: null })
     expect(detail.outcome.defaultMessage.length).toBeGreaterThan(20)
 
-    await db.insert(t.emailLog).values({
-      template: emails[0]!.template,
-      toEmail: user.email,
-      toUserId: user.id,
-      subject: emails[0]!.subject,
-      status: 'simulated',
-    })
+    await logOutcome(user, 'staff.approved', 'simulated')
     detail = await staffDetail(db, user.id)
     expect(detail.outcome.sentAt).not.toBeNull()
+    // Nothing left to propose.
+    expect(detail.outcome.defaultMessage).toBe('')
   })
 })
 

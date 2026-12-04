@@ -10,7 +10,7 @@ export default defineEventHandler(async event => {
   const userId = requireUuidParam(event, 'userId')
   const input = await parseBody(event, staffStatusSchema)
   const ctx = await emailContext()
-  const result = await useDb().transaction(tx =>
+  const emails = await useDb().transaction(tx =>
     changeStaffStatus(tx, ctx, {
       userId,
       status: input.status,
@@ -18,5 +18,5 @@ export default defineEventHandler(async event => {
       actor: { userId: admin.id, ip: clientIp(event) },
     }),
   )
-  return { status: result.status, ...(await deliver(result.emails)) }
+  return deliver(emails)
 })

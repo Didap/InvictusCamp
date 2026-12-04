@@ -133,9 +133,10 @@ export interface StaffConvocationSummary {
   confirmed: boolean
 }
 
-/** The outcome email of the review: the one the status calls for, its proposed text, when it last left. */
+/** The outcome email of the review: the one the status calls for, when it last left, and its proposed text. */
 export interface StaffOutcome {
   template: StaffOutcomeTemplate | null
+  /** For «Comunica l’esito»: empty once the outcome left. */
   subject: string
   defaultMessage: string
   sentAt: string | null

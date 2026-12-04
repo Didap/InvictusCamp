@@ -275,33 +275,36 @@ const outcomeRecipient = {
 }
 
 /**
- * The outcome email of a decision, recorded in the audit: with the texts of Comunicazioni › Automatiche, or the
- * message kept in "Comunica l’esito". None for a disabled account, which receives nothing.
+ * The outcome emails of a decision, recorded in the audit in one insert: with the texts of Comunicazioni ›
+ * Automatiche, or the message kept in "Comunica l’esito". None for a disabled account, which receives nothing.
  */
 async function outcomeEmails(
   db: DbOrTx,
   ctx: EmailContext,
-  input: { to: OutcomeRecipient; template: StaffOutcomeTemplate; message?: string; actor: Actor },
+  input: { to: OutcomeRecipient[]; template: StaffOutcomeTemplate; message?: string; actor: Actor },
 ): Promise<EmailMessage[]> {
-  const { to, template } = input
-  if (to.accountStatus === 'disabled') return []
-  await writeAudit(db, {
-    actorUserId: input.actor.userId,
-    action: 'staff.outcome_sent',
-    entityType: 'user',
-    entityId: to.userId,
-    data: { template },
-    ip: input.actor.ip ?? null,
-  })
-  return [
+  const { template, message, actor } = input
+  const to = input.to.filter(person => person.accountStatus !== 'disabled')
+  await writeAudit(
+    db,
+    to.map(person => ({
+      actorUserId: actor.userId,
+      action: 'staff.outcome_sent',
+      entityType: 'user',
+      entityId: person.userId,
+      data: { template },
+      ip: actor.ip ?? null,
+    })),
+  )
+  return to.map(person =>
     staffOutcomeEmail(ctx, {
-      to: to.email,
-      toUserId: to.userId,
-      firstName: to.firstName,
+      to: person.email,
+      toUserId: person.userId,
+      firstName: person.firstName,
       template,
-      message: input.message,
+      message,
     }),
-  ]
+  )
 }
 
 /** The last outcome email of this kind that left for the person, or is still waiting in the queue. */
@@ -330,7 +333,7 @@ export async function changeStaffStatus(
   db: DbOrTx,
   ctx: EmailContext,
   input: { userId: string; status: StaffStatus; notes?: string | null; actor: Actor },
-): Promise<{ status: StaffStatus; emails: EmailMessage[] }> {
+): Promise<EmailMessage[]> {
   const profile = await profileOf(db, input.userId, { lock: true })
   if (!canMoveStaff(profile.status, input.status)) {
     throw createError({
@@ -345,7 +348,7 @@ export async function changeStaffStatus(
   // Out of the approved staff the availability starts over: back in, nothing of it is fixed.
   const leaving = profile.status === 'approved'
   if (leaving) await db.delete(availabilityConfirmations).where(eq(availabilityConfirmations.userId, input.userId))
-  const [updated] = await db
+  await db
     .update(staffProfiles)
     .set({
       status: input.status,
@@ -354,7 +357,6 @@ export async function changeStaffStatus(
       ...(review ? { reviewedAt: new Date(), reviewedBy: input.actor.userId } : {}),
     })
     .where(eq(staffProfiles.id, profile.id))
-    .returning()
   await writeAudit(db, {
     actorUserId: input.actor.userId,
     action: review ? 'staff.review' : 'staff.status',
@@ -365,10 +367,9 @@ export async function changeStaffStatus(
   })
   if (input.status === 'approved') await enterRegistry(db, [input.userId])
   const template = review ? outcomeTemplate(input.status) : null
-  if (!template) return { status: updated!.status, emails: [] }
-  const [to] = await db.select(outcomeRecipient).from(users).where(eq(users.id, input.userId))
-  const emails = await outcomeEmails(db, ctx, { to: to!, template, actor: input.actor })
-  return { status: updated!.status, emails }
+  if (!template) return []
+  const to = await db.select(outcomeRecipient).from(users).where(eq(users.id, input.userId))
+  return outcomeEmails(db, ctx, { to, template, actor: input.actor })
 }
 
 /**
@@ -387,36 +388,34 @@ export async function approveApplications(
     .innerJoin(users, eq(users.id, staffProfiles.userId))
     .where(and(inArray(staffProfiles.userId, userIds), eq(staffProfiles.status, 'applied')))
     .for('update', { of: staffProfiles })
-  if (waiting.length) {
-    await db
-      .update(staffProfiles)
-      .set({ status: 'approved', reviewedAt: new Date(), reviewedBy: input.actor.userId })
-      .where(
-        inArray(
-          staffProfiles.id,
-          waiting.map(row => row.id),
-        ),
-      )
-    for (const row of waiting) {
-      await writeAudit(db, {
-        actorUserId: input.actor.userId,
-        action: 'staff.review',
-        entityType: 'user',
-        entityId: row.userId,
-        data: { from: 'applied', to: 'approved', bulk: true },
-        ip: input.actor.ip ?? null,
-      })
-    }
-    await enterRegistry(
-      db,
-      waiting.map(row => row.userId),
+  const skipped = userIds.length - waiting.length
+  if (!waiting.length) return { approved: 0, skipped, emails: [] }
+  await db
+    .update(staffProfiles)
+    .set({ status: 'approved', reviewedAt: new Date(), reviewedBy: input.actor.userId })
+    .where(
+      inArray(
+        staffProfiles.id,
+        waiting.map(row => row.id),
+      ),
     )
-  }
-  const emails: EmailMessage[] = []
-  for (const to of waiting) {
-    emails.push(...(await outcomeEmails(db, ctx, { to, template: 'staff.approved', actor: input.actor })))
-  }
-  return { approved: waiting.length, skipped: userIds.length - waiting.length, emails }
+  await writeAudit(
+    db,
+    waiting.map(row => ({
+      actorUserId: input.actor.userId,
+      action: 'staff.review',
+      entityType: 'user',
+      entityId: row.userId,
+      data: { from: 'applied', to: 'approved', bulk: true },
+      ip: input.actor.ip ?? null,
+    })),
+  )
+  await enterRegistry(
+    db,
+    waiting.map(row => row.userId),
+  )
+  const emails = await outcomeEmails(db, ctx, { to: waiting, template: 'staff.approved', actor: input.actor })
+  return { approved: waiting.length, skipped, emails }
 }
 
 /**
@@ -582,7 +581,7 @@ export async function staffOutcomeEmails(
   if (await lastOutcomeEmail(db, input.userId, template)) {
     throw createError({ statusCode: 409, message: 'L’esito è già stato comunicato: ricarica la pagina' })
   }
-  return outcomeEmails(db, ctx, { to: row, template, message: input.message, actor: input.actor })
+  return outcomeEmails(db, ctx, { to: [row], template, message: input.message, actor: input.actor })
 }
 
 // ─── Availability ──────────────────────────────────────────────────────────────────────────────────
@@ -1329,8 +1328,10 @@ export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDeta
   })
 
   const template = outcomeTemplate(profile.status)
-  const proposal = template ? outcomeProposal((await loadEmailSettings(db)).texts, template, user.firstName) : null
   const lastOutcome = template ? await lastOutcomeEmail(db, userId, template) : undefined
+  // Proposed in «Comunica l’esito», only while the outcome never left.
+  const proposal =
+    template && !lastOutcome ? outcomeProposal((await loadEmailSettings(db)).texts, template, user.firstName) : null
 
   const { firstName, lastName, email, phone } = user
   const [documents, training, sheet] = await Promise.all([

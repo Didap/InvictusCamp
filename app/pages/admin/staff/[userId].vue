@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { fieldMode, formText } from '#shared/content/forms'
-import { requiredDocumentsText } from '#shared/schemas/staff'
+import { isReviewMove, requiredDocumentsText } from '#shared/schemas/staff'
 import type { DeliveryReport } from '#shared/types/communications'
 import type { StaffDetail, StaffTagDto } from '#shared/types/staff'
 import { IN_TEAM, inStaffArea, OF_TEAM, type StaffStatus, type StaffTeam } from '#shared/utils/constants'
@@ -145,9 +145,9 @@ async function move(to: StaffStatus) {
   const p = person.value
   if (!p) return
   const from = p.status
-  // A decision on the application sends the outcome email with it; a disabled account receives nothing.
-  const tells = p.accountStatus !== 'disabled'
-  const outcome = tells ? 'Riceve l’email con l’esito: parte 1 email.' : 'L’account è disattivato: nessuna email parte.'
+  // A decision on the application sends its outcome, as on the server; a disabled account receives nothing.
+  const sends = isReviewMove(from, to) && p.accountStatus !== 'disabled'
+  const outcome = sends ? 'Riceve l’email con l’esito: parte 1 email.' : 'L’account è disattivato: nessuna email parte.'
   const questions: Partial<
     Record<StaffStatus, { title: string; description: string; confirmLabel: string; danger?: boolean }>
   > = {
@@ -161,12 +161,12 @@ async function move(to: StaffStatus) {
         : {
             title: `Approvi la candidatura di ${name.value}?`,
             description: `Entra ${inTheArea(p.team)}. ${outcome}`,
-            confirmLabel: tells ? 'Approva e invia 1 email' : 'Approva la candidatura',
+            confirmLabel: sends ? 'Approva e invia 1 email' : 'Approva la candidatura',
           },
     rejected: {
       title: `Non selezioni ${name.value}?`,
       description: `Nella sua area vedrà che la candidatura non è stata accolta. ${outcome}`,
-      confirmLabel: tells ? 'Non selezionare e invia 1 email' : 'Non selezionare',
+      confirmLabel: sends ? 'Non selezionare e invia 1 email' : 'Non selezionare',
       danger: true,
     },
     inactive: {
@@ -191,7 +191,7 @@ async function move(to: StaffStatus) {
         : to === 'rejected'
           ? 'Candidatura non selezionata'
           : 'Profilo disattivato',
-      deliveryOutcome(report) || undefined,
+      deliveryOutcome(report),
     )
     await refresh()
   } catch (error) {

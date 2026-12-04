@@ -120,9 +120,8 @@ const labelsOpen = ref(false)
 
 // Bulk approval (Da valutare): each person approved receives the outcome email, a disabled account nothing.
 const selection = ref<Record<string, boolean>>({})
-const selectedIds = computed(() =>
-  Object.keys(selection.value).filter(id => selection.value[id] && rows.value.some(row => row.userId === id)),
-)
+const selectedRows = computed(() => rows.value.filter(row => selection.value[row.userId]))
+const selectedIds = computed(() => selectedRows.value.map(row => row.userId))
 watch(tab, () => {
   selection.value = {}
 })
@@ -138,7 +137,7 @@ function toggleAll(value: boolean) {
 const approving = ref(false)
 async function approveSelected() {
   const count = selectedIds.value.length
-  const emails = rows.value.filter(row => selection.value[row.userId] && row.accountStatus !== 'disabled').length
+  const emails = selectedRows.value.filter(row => row.accountStatus !== 'disabled').length
   const who =
     count === 1
       ? 'La persona potrà indicare la disponibilità ed essere convocata'
@@ -162,7 +161,7 @@ async function approveSelected() {
     })
     notifySuccess(
       result.approved === 1 ? 'Candidatura approvata' : `${result.approved} candidature approvate`,
-      deliveryOutcome(result) || undefined,
+      deliveryOutcome(result),
     )
     selection.value = {}
     await refresh()
