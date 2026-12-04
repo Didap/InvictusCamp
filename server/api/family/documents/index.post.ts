@@ -1,18 +1,17 @@
-import { personalDocumentSchema } from '#shared/schemas/families'
-import { addPersonalDocument, assertPersonalDocument } from '../../../domain/families'
+import { familyDocumentSchema } from '#shared/schemas/families'
+import { addPersonalDocument, requireDocumentMember } from '../../../domain/families'
 
 /**
- * The family uploads a personal document (multipart: `file` plus category, title and optionally the
- * member it refers to): PDF, JPG or PNG up to 15 MB, stored privately and owned by the family account.
- * Certificates and diagnoses need the consent to health data.
+ * The family uploads the identity document of one of its members (multipart: `file`, the kind of document and the
+ * member): PDF, JPG or PNG up to 15 MB, stored privately and owned by the family account. The title is written here.
  */
 export default defineEventHandler(async event => {
   const { user, family } = await requireFamily(event)
   const upload = await readUpload(event)
-  const document = parseFields(upload.fields, personalDocumentSchema)
+  const document = parseFields(upload.fields, familyDocumentSchema)
   const db = useDb()
   // Checked before the file is written, so a refused upload leaves nothing behind.
-  await assertPersonalDocument(db, family.id, document)
+  await requireDocumentMember(db, family.id, document.familyMemberId)
   return db.transaction(async tx => {
     const file = await saveFile(
       {

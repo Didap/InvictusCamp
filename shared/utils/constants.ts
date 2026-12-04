@@ -295,8 +295,8 @@ export type GuestAgeStatus = 'unknown' | 'in' | 'out'
 
 /** Default place of a session. */
 export const DEFAULT_LOCATION = 'Invictus Camp, Maruggio (TA)'
-/** Default places for families of a new session. */
-export const DEFAULT_FAMILY_SLOTS = 8
+/** Default places for families of a new session: a guess, each session sets its own (Nicola, 04/12/2026). */
+export const DEFAULT_FAMILY_SLOTS = 20
 /** The base of a session: 10 people of the staff, plus the coordinators of the staff and of the v-team. */
 export const DEFAULT_STAFF_NEEDED = 10
 

@@ -6,6 +6,7 @@ import {
   cleanName,
   deleteStoredFile,
   readStoredFile,
+  removeStoredBytes,
   sniffMimeType,
   storeFile,
   type FileRow,
@@ -86,6 +87,13 @@ export function loadFile(file: Pick<FileRow, 'storageKey'>): Promise<Buffer> {
 
 export function removeFile(fileId: string, db: DbOrTx = useDb()): Promise<void> {
   return deleteStoredFile(db, uploadsDir(), fileId)
+}
+
+/** Removes the bytes of files whose records are gone, after the commit: a failure leaves them on disk, logged. */
+export async function removeFileBytes(storageKeys: string[]): Promise<void> {
+  await removeStoredBytes(uploadsDir(), storageKeys).catch(error => {
+    console.error('[files] file non rimossi dal disco:', error instanceof Error ? error.message : error)
+  })
 }
 
 /** Answers with a stored file, inline (preview) or as a download. Never kept by shared caches. */

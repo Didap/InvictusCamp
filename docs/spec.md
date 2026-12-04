@@ -74,6 +74,11 @@ Everyone: `/account`, `/firma/:requestId`, `/guida` (3.15), `/privacy` (3.17, op
   says so).
 - Password reset by email (1 hour). Changing the password closes the sessions on other devices.
 - A `disabled` account cannot sign in and its open sessions stop at the next request.
+- A family account can move to the administration («Sposta nell’amministrazione», from the menu of its row): same
+  account, email and password; the family goes with all it holds (members, participations, questionnaires,
+  documents, signatures, the account's files), as if the account were deleted and an administrator invited. In the
+  Anagrafica its address passes from «Famiglia» to «Altro». Open sessions stop, so the next sign-in is as
+  administration. No email; audited as `user.role_change`. Not for staff, whose history stays with the sessions.
 
 ### 3.2 Life of a session
 
@@ -540,9 +545,10 @@ availability or receive convocations. The administration can move a person to th
   cards can also be added by hand, at most 12 per number of the composition (the most the form takes).
 - The health data consent (`healthDataConsentAt`) can be given or withdrawn in Componenti; withdrawing
   deletes the details and the condition of every card (the card stays, as a young person without).
-- Personal documents (certificates, diagnoses, ID, health card): PDF, JPG or PNG up to 15 MB, with a
-  category, a title and optionally the member they refer to. Medical certificates and diagnoses are health
-  data: uploaded only with the consent, deleted with their files when it is withdrawn.
+- Personal documents: since 04/12/2026 (Nicola) a family uploads only the identity document of a member,
+  identity card or driving licence, PDF, JPG or PNG up to 15 MB; the title says which one and whose. Those
+  uploaded before (certificates, diagnoses, health card, documents of the whole family) stay. Medical
+  certificates and diagnoses are health data: deleted with their files when the consent is withdrawn.
 
 ### 3.9 Panoramica (administration home)
 
@@ -804,6 +810,13 @@ five years, who is told what at the camp, photos) is what invictuscamp.it and it
   notice can say so, and the only cookies are the session's and the sidebar's.
 
 ## 4. Emails
+
+**Do not reply.** Emails leave from `noreply@invictuscamp.it` and, while `NUXT_EMAIL_REPLY_TO` is empty (as in
+production), nobody reads a reply: the layout (`server/emails/layout.ts`) then opens the small print of every one
+with «Non rispondere a questa email» and a link to
+`/scrivici`: a public page (contacts of the Anagrafica have no account) with the addresses to write to. Signed-in
+families and staff see their own (`useContact`), everyone else the addresses of families, staff, v-team and the
+general one.
 
 **Daily limit.** At most 100 emails leave per day (`server/domain/email-quota.ts`), the quota of Resend's free plan.
 Resend counts a UTC day, so the count restarts at 01:00 Italian time (02:00 in summer). If Resend refuses for its own

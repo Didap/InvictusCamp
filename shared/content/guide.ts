@@ -99,7 +99,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/famiglia/membri':
         'Una scheda per ogni persona della famiglia: nome, data di nascita, parentela, informazioni utili come allergie e alimentazione, e il documento di identità.',
       '/famiglia/documenti':
-        'I documenti da firmare, come la liberatoria, e i documenti che carichi tu: certificati, documenti di identità, tessera sanitaria.',
+        'I documenti da firmare, come la liberatoria, e il documento d’identità di ogni persona della famiglia, che carichi tu.',
       '/famiglia/risorse':
         'I documenti e i link che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare.',
       ...COMMON_AREAS,
@@ -161,7 +161,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       },
       {
         question: 'Quali documenti posso caricare?',
-        answer: `Certificati, diagnosi, documenti di identità e tessera sanitaria, in PDF, JPG o PNG fino a ${formatBytes(MAX_UPLOAD_BYTES)}. Certificati medici e diagnosi si possono caricare solo dopo aver dato il consenso sui dati di salute.`,
+        answer: `Il documento d’identità di ogni persona della famiglia, carta d’identità o patente, in PDF, JPG o PNG fino a ${formatBytes(MAX_UPLOAD_BYTES)}. Certificati e diagnosi non li chiediamo.`,
       },
       {
         question: 'Dove vedo l’alloggio e il gruppo della mia famiglia?',
@@ -205,7 +205,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         title: 'Completare e firmare la scheda personale',
         steps: [
           'Apri «Scheda personale», compila i dati anagrafici e rispondi alle domande: quelle con l’asterisco sono obbligatorie. Staff e v-team hanno ognuno le sue.',
-          'Allergie, intolleranze, preferenze alimentari e le altre informazioni sulla salute sono sempre facoltative: se le indichi, spunta il consenso.',
+          'Se hai allergie, intolleranze, preferenze alimentari o altre esigenze di salute, indicale e spunta il consenso: restano riservate, ma senza non possiamo inserirti in una sessione.',
           'Premi «Salva la scheda».',
           'Il gestionale prepara la scheda in PDF: premi «Leggi e firma» e firmala con il codice che ti arriva via email. Se vedi «Prepara il PDF da firmare», premilo prima.',
           'Se poi cambi la scheda, il nome o il telefono, la scheda si rifà e va firmata di nuovo.',

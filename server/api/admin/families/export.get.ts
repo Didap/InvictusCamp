@@ -15,8 +15,8 @@ export default defineEventHandler(async event => {
   const rows = await familiesForExport(useDb(), query)
   const header = [
     'Famiglia',
-    'Nome referente',
-    'Cognome referente',
+    'Nome referente famiglia',
+    'Cognome referente famiglia',
     'Email',
     'Telefono',
     'Indirizzo',

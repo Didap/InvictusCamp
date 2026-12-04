@@ -22,7 +22,6 @@ import {
   HEALTH_DOCUMENT_CATEGORIES,
   hasHealthData,
   healthChangedFields,
-  isHealthDocument,
   cardsWithin,
   COMPOSITION_GROUPS,
   compositionGroupOf,
@@ -37,7 +36,7 @@ import {
   type FamilyDataInput,
   type FamilyProfileInput,
   type MemberInput,
-  type PersonalDocumentInput,
+  type FamilyDocumentInput,
 } from '../../shared/schemas/families'
 import { familyContext, memberContext } from '../../shared/content/forms'
 import { joinMemberAnswers, splitMemberAnswers } from '../../shared/content/member-form'
@@ -64,6 +63,7 @@ import {
   asksGuardianship,
   cardSigner,
   familyNameOf,
+  fullName,
   guestAgeStatus,
   isCardToComplete,
   isYoungWithCondition,
@@ -614,6 +614,23 @@ async function auditHealth(
   })
 }
 
+/** The health audit of a member deleted with its details. */
+function auditMemberRemoved(db: DbOrTx, actor: Actor, row: MemberRow) {
+  return auditHealth(db, actor, row, healthChangedFields(healthOf(row), NO_HEALTH), 'member_removed')
+}
+
+/**
+ * Deletes the family of an account (it moves to the administration) with what the family holds: members, with
+ * their health audit, participations, questionnaires, its documents (cascade). Its id, or null without a family.
+ */
+export async function deleteFamilyOf(db: DbOrTx, userId: string, actor: Actor): Promise<string | null> {
+  const [family] = await db.select({ id: families.id }).from(families).where(eq(families.userId, userId)).limit(1)
+  if (!family) return null
+  for (const row of await listMemberRows(db, family.id)) await auditMemberRemoved(db, actor, row)
+  await db.delete(families).where(eq(families.id, family.id))
+  return family.id
+}
+
 /** 409 unless another member of the family is a referent. */
 async function requireAnotherReferent(db: DbOrTx, familyId: string, memberId: string, message: string) {
   const [other] = await db
@@ -738,7 +755,7 @@ export async function updateFamilyMember(
       db,
       family.id,
       row.id,
-      'Serve almeno una persona di riferimento: indica prima un altro componente come referente',
+      'Serve almeno una persona di riferimento: indica prima un altro componente come referente famiglia',
     )
   }
   const [updated] = await db
@@ -777,12 +794,12 @@ export async function removeFamilyMember(
       db,
       input.familyId,
       row.id,
-      'Non puoi rimuovere l’unica persona di riferimento: indica prima un altro componente come referente',
+      'Non puoi rimuovere l’unica persona di riferimento: indica prima un altro componente come referente famiglia',
     )
   }
   await archiveReleasesOf(db, [row.id], input.actor)
   await db.delete(familyMembers).where(eq(familyMembers.id, row.id))
-  await auditHealth(db, input.actor, row, healthChangedFields(healthOf(row), NO_HEALTH), 'member_removed')
+  await auditMemberRemoved(db, input.actor, row)
 }
 
 /**
@@ -923,37 +940,30 @@ export async function listPersonalDocuments(db: DbOrTx, userId: string): Promise
 }
 
 /**
- * What a family may upload: certificates and diagnoses only with the consent to health data, and only
- * about one of its own members. Checked before the file is stored, and again when it is recorded.
+ * The member an identity document is about: one of the family's own with the card filled in (it has the name the
+ * title needs), else 404 or 400. Checked before the file is stored, and again when it is recorded.
  */
-export async function assertPersonalDocument(
-  db: DbOrTx,
-  familyId: string,
-  document: PersonalDocumentInput,
-): Promise<void> {
-  if (isHealthDocument(document.category) && !(await requireFamilyRow(db, familyId)).healthDataConsentAt) {
-    throw createError({
-      statusCode: 400,
-      message:
-        'Per caricare certificati medici e diagnosi serve il consenso ai dati sulla salute: puoi darlo in fondo alla pagina Componenti',
-    })
+export async function requireDocumentMember(db: DbOrTx, familyId: string, memberId: string) {
+  const member = await requireFamilyMember(db, familyId, memberId)
+  if (member.filledAt === null) {
+    throw createError({ statusCode: 400, message: 'Prima compila la scheda di questa persona in Componenti' })
   }
-  if (document.familyMemberId) await requireFamilyMember(db, familyId, document.familyMemberId)
+  return member
 }
 
-/** Records an uploaded file as a personal document of the family (assertPersonalDocument). */
+/** Records an uploaded file as the identity document of a member: «Carta d’identità di Anna Rossi». */
 export async function addPersonalDocument(
   db: DbOrTx,
-  input: { familyId: string; userId: string; document: PersonalDocumentInput; fileId: string; uploadedBy: string },
+  input: { familyId: string; userId: string; document: FamilyDocumentInput; fileId: string; uploadedBy: string },
 ): Promise<{ id: string }> {
-  await assertPersonalDocument(db, input.familyId, input.document)
+  const member = await requireDocumentMember(db, input.familyId, input.document.familyMemberId)
   const [row] = await db
     .insert(personalDocuments)
     .values({
       userId: input.userId,
-      familyMemberId: input.document.familyMemberId ?? null,
-      category: input.document.category,
-      title: input.document.title,
+      familyMemberId: member.id,
+      category: 'id_document',
+      title: `${input.document.kind} di ${fullName(member)}`,
       fileId: input.fileId,
       uploadedBy: input.uploadedBy,
     })

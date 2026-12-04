@@ -10,12 +10,7 @@ const parts = computed(() => contactParts(contact.value, props.lead))
 <template>
   <component :is="as">
     <template v-for="(part, index) in parts" :key="index">
-      <a
-        v-if="part.href"
-        :href="part.href"
-        class="rounded-sm font-semibold break-words text-primary underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >{{ part.text }}</a
-      >
+      <a v-if="part.href" :href="part.href" :class="CONTACT_LINK_CLASS">{{ part.text }}</a>
       <template v-else>{{ part.text }}</template>
     </template>
   </component>
