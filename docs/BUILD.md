@@ -159,8 +159,9 @@ P0:
   columns name, team, roles, city, status, applied on, sessions available (Nov 2026: per session).
 - `/admin/staff/:userId`: contacts, application (roles, qualifications, experience, motivation, CV),
   team, sessions available, convocations, personal documents, `UserSignatures`; review: approve or reject
-  with internal notes; "Comunica l’esito" (explicit, message prefilled and editable, `staff.approved` /
-  `staff.rejected`); deactivate / reactivate (spec 3.4).
+  with internal notes, the outcome email (`staff.approved` / `staff.rejected`) leaving with the decision since
+  December 2026 ("Comunica l’esito", message prefilled and editable, only for an outcome that never left);
+  deactivate / reactivate (spec 3.4).
 - `SessionStaffPanel`: convocations of the session with status and derived "Confermata" (contract
   signed); add approved staff and v-team, only those available for the session, with team and roles; choose the role for the session; "Invia la convocazione" (one or selected, optional message);
   cancel (spec 3.5).

@@ -1,7 +1,10 @@
 import { staffOutcomeSchema } from '#shared/schemas/staff'
 import { staffOutcomeEmails } from '../../../../domain/staff'
 
-/** "Comunica l’esito": one email (`staff.approved` or `staff.rejected`) with the message kept or written. */
+/**
+ * "Comunica l’esito": one email (`staff.approved` or `staff.rejected`) with the message kept or written, for a
+ * decision whose outcome never left (one taken before it went with the decision, or not delivered).
+ */
 export default defineEventHandler(async event => {
   const admin = await requireAdmin(event)
   const userId = requireUuidParam(event, 'userId')

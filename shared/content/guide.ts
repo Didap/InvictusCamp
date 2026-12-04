@@ -329,7 +329,7 @@ export const GUIDES: Record<UserRole, Guide> = {
           'La Panoramica ti dice quante candidature aspettano, per lo staff e per il v-team.',
           'Apri la persona da «Staff» o «V-team»: il CV è in «Documenti personali».',
           'In «Stato» premi «Approva la candidatura» o «Non selezionare»: approvata, la persona entra nell’area staff. Le note interne la persona non le vede mai.',
-          'L’email con l’esito non parte da sola: la mandi tu quando vuoi, con un messaggio che puoi cambiare.',
+          'L’email con l’esito parte da sola appena approvi o non selezioni la candidatura, anche con «Approva le selezionate». Il testo lo cambi in Comunicazioni › Automatiche.',
         ],
       },
       {

@@ -201,8 +201,12 @@ interested, with a link to each person. Staff and v-team in the staff area tick 
 interest them, each tick saved at once (`training_interests`); the person's admin page lists them. Both lists show the
 date when there is one («Data indicativa: 12 marzo 2027») and go by it, the trainings without one after, in the order
 they were added.
-The outcome email (`staff.approved` / `staff.rejected`) is **not automatic**: the administration sends it
-from the dashboard when it chooses, with a message it can edit. Until approved, a staff member cannot give
+The outcome email (`staff.approved` / `staff.rejected`, the texts of Comunicazioni › Automatiche) **leaves with the
+decision**: approving (one person or «Approva le selezionate», one email each) or «Non selezionare»; the confirmation
+says how many emails leave. Deactivating and reactivating send nothing. A disabled account receives nothing. One
+outcome per decision: «Comunica l’esito», with a message the administration can edit, is offered only while the
+outcome of the current status never left (a decision taken before the email went with it, or one not delivered),
+and the server refuses it once it has. Until approved, a staff member cannot give
 availability or receive convocations. The administration can move a person to the other team from their page
 (audited).
 
@@ -230,11 +234,12 @@ availability or receive convocations. The administration can move a person to th
   The Valutazione is the same for both lists. The Panoramica has a tile of applications to review for
   each list.
 - A person's page (`/admin/staff/:userId`): beside, «Stato» (status, what it means, roles, «Approva la
-  candidatura» / «Non selezionare» while the application waits: the admin decides, and approved the person
-  enters the staff area: sheet, availability, convocations), «Valutazione» (tags, internal notes), contacts. The
-  main column: personal sheet (the health data in its reserved section), availability, convocations (confirmed or
-  to confirm), personal documents (the CV sent with the application first), signatures, and the trainings the
-  person is interested in, closed until opened. Nothing else of the application: its older texts are not shown.
+  candidatura» / «Non selezionare» while the application waits: the admin decides, the outcome email leaves, and
+  approved the person enters the staff area: sheet, availability, convocations), «Valutazione» (tags, internal
+  notes), contacts. The main column: personal sheet (the health data in its reserved section), availability,
+  convocations (confirmed or to confirm), personal documents (the CV sent with the application first), signatures,
+  and the trainings the person is interested in, closed until opened. Nothing else of the application: its older
+  texts are not shown.
 - Each list shows name, roles, city, age and Valutazione; status, application date and availability are on
   each person's page. Filters: search, role, age (ranges of years at today), availability (at least one
   session, none, or a session not started yet).
@@ -382,7 +387,7 @@ availability or receive convocations. The administration can move a person to th
     outside the daily count, and so do the ones of its kind already waiting in the queue. The confirmation of
     a session move says which emails are off, and the toasts after an action count only the emails that left. Access emails
     (invitations, address confirmation, password reset), the signature code and the outcomes of a candidacy
-    (sent by hand from «Comunica l’esito», whose proposed text is the one saved here) cannot be switched off.
+    (they leave with the decision) cannot be switched off.
   - **Invia una prova a me**: the email as written, with example data, to the administrator's address; it asks
     first, as it counts in the daily limit.
   - **Invia a mano** (the session emails, to the families of a chosen session by kind and status, starting from
@@ -833,7 +838,7 @@ today's count, the expected departures and the queue in Comunicazioni, and the q
 | `staff.convocation_cancelled` | sent convocation cancelled | staff member |
 | `staff.session_cancelled` | session cancelled with sent convocations | staff member |
 | `staff.availability_reopened` | «Riapri la disponibilità» from the person's page | staff member |
-| `staff.approved` / `staff.rejected` | sent by the administration from the review | candidate |
+| `staff.approved` / `staff.rejected` | application approved (one or in bulk) / not selected | candidate |
 | `signature.request` / `signature.reminder` | document to sign assigned / reminder | assignee |
 | `document.read` / `document.read_reminder` | document to read assigned / reminder | assignee |
 | `signature.otp` | code requested | signer |

@@ -17,7 +17,7 @@ import type {
 } from '../utils/constants'
 import type { IsoDay } from '../utils/dates'
 
-/** The outcome emails of a review, sent only by an explicit action of the administration. */
+/** The outcome emails of a review, sent with the decision (or from «Comunica l’esito» when they never left). */
 export type StaffOutcomeTemplate = 'staff.approved' | 'staff.rejected'
 
 /** The health answers of a sheet, under the consent: in GET /api/staff/sheet, for the person. */
