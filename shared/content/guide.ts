@@ -99,7 +99,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/famiglia/membri':
         'Una scheda per ogni persona della famiglia: nome, data di nascita, parentela, informazioni utili come allergie e alimentazione, e il documento di identità.',
       '/famiglia/documenti':
-        'I documenti da firmare, come la liberatoria, e i documenti che carichi tu: certificati, documenti di identità, tessera sanitaria.',
+        'I documenti da firmare, come la liberatoria, e il documento d’identità di ogni persona della famiglia, che carichi tu.',
       '/famiglia/risorse':
         'I documenti e i link che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare.',
       ...COMMON_AREAS,
@@ -111,7 +111,7 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Apri «Dati della famiglia» e compila tutto: cognome, telefono, residenza, quante persone siete e le domande del camp.',
           'Per i ragazzi e le ragazze con patologie o disabilità scrivi il nome e spunta «Acconsento al trattamento dei dati sulla salute dei componenti della mia famiglia»: senza il consenso i dati non si possono confermare.',
           'Premi «Conferma i dati». Il gestionale prepara una scheda per ogni persona che hai indicato.',
-          'Apri «Componenti» e completa ogni scheda con «Compila»: controlla in cima di chi è la scheda (adulto, ragazzo o ragazza con patologie o senza), poi scrivi nome, cognome, data di nascita e parentela.',
+          'Apri «Componenti» e completa ogni scheda con «Compila»: nome, cognome, data di nascita, genere, parentela, luogo di nascita e codice fiscale. «Compila» resta finché una scheda ha domande a cui rispondere, anche la tua.',
           'In ogni scheda carica il documento di identità con «Carica il documento di identità».',
           'Quando le schede sono complete, in «Documenti» trovi la liberatoria: firmala (vedi «Firmare un documento»).',
         ],
@@ -155,13 +155,18 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Sì, quando vuoi: apri «Dati della famiglia», correggi e premi «Salva le modifiche». Se cambiano le persone della famiglia, la liberatoria si rifà e va firmata di nuovo.',
       },
       {
+        question: 'Come cambio la persona di riferimento o il tipo di una scheda?',
+        answer:
+          'La persona di riferimento la indichiamo noi, di solito è chi ha creato l’account: per cambiarla scrivici. Il tipo di scheda (adulto, ragazzo o ragazza con patologie o senza) si sceglie quando aggiungi una persona e poi non cambia: se è sbagliato, rimuovi la scheda in «Componenti» e aggiungi di nuovo la persona.',
+      },
+      {
         question: 'Chi vede le informazioni sulla salute?',
         answer:
           'Tu e chi organizza il camp. Per i pasti, allergie, intolleranze, alimentazione, selettività alimentare e le note delle informazioni utili arrivano con il nome anche a chi cucina, e chi vi segue durante la sessione riceve solo le indicazioni che servono al suo compito. Serve il tuo consenso: lo dai in «Dati della famiglia» e puoi ritirarlo in «Componenti», e in quel caso le cancelliamo.',
       },
       {
         question: 'Quali documenti posso caricare?',
-        answer: `Certificati, diagnosi, documenti di identità e tessera sanitaria, in PDF, JPG o PNG fino a ${formatBytes(MAX_UPLOAD_BYTES)}. Certificati medici e diagnosi si possono caricare solo dopo aver dato il consenso sui dati di salute.`,
+        answer: `Il documento d’identità di ogni persona della famiglia, carta d’identità o patente, in PDF, JPG o PNG fino a ${formatBytes(MAX_UPLOAD_BYTES)}. Certificati e diagnosi non li chiediamo.`,
       },
       {
         question: 'Dove vedo l’alloggio e il gruppo della mia famiglia?',

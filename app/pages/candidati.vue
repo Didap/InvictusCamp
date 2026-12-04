@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { registerStaffSchema } from '#shared/schemas/auth'
 import { MAX_UPLOAD_BYTES } from '#shared/utils/constants'
+import { fileTooBig } from '#shared/utils/format'
 import { teamOfSlug } from '#shared/utils/routes'
 
 definePageMeta({ layout: 'auth' })
@@ -23,7 +24,7 @@ const schema = registerStaffSchema.extend({
   cv: z
     .instanceof(File, { error: 'Carica il tuo CV in PDF' })
     .refine(file => file.type === 'application/pdf', { error: 'Il CV va caricato in PDF' })
-    .refine(file => file.size <= MAX_UPLOAD_BYTES, { error: 'Il file supera 15 MB' }),
+    .refine(file => file.size <= MAX_UPLOAD_BYTES, { error: fileTooBig(MAX_UPLOAD_BYTES) }),
 })
 const state = reactive({
   firstName: '',
@@ -77,7 +78,7 @@ async function onSubmit() {
       <UFormField label="Telefono" name="phone" required>
         <UInput v-model="state.phone" type="tel" autocomplete="tel" size="lg" class="w-full" />
       </UFormField>
-      <UFormField label="Password" name="password" help="Almeno 8 caratteri." required>
+      <UFormField label="Crea una password" name="password" help="Almeno 8 caratteri." required>
         <IcPasswordInput v-model="state.password" autocomplete="new-password" />
       </UFormField>
       <UFormField label="Il tuo CV" name="cv" required>

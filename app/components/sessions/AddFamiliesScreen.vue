@@ -135,7 +135,7 @@ async function submit() {
           <UInput
             v-model="search"
             icon="i-lucide-search"
-            placeholder="Cerca per famiglia, referente o città"
+            placeholder="Cerca per famiglia, referente famiglia o città"
             aria-label="Cerca una famiglia"
             class="w-full"
           />
