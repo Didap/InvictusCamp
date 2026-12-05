@@ -283,7 +283,7 @@ const assignStaff = (person: SessionLodgingStaff, value: string | null | undefin
 
       <IcSection
         title="Schema della sessione"
-        description="Località per località, chi dorme in ogni alloggio: è lo schema del PDF, con il telefono del referente di ogni famiglia."
+        description="Località per località, chi dorme in ogni alloggio: è lo schema del PDF, con il telefono del referente famiglia."
       >
         <div v-for="group in layout" :key="group.location" class="mb-8 last:mb-0">
           <h3 class="mb-3 font-semibold text-highlighted">{{ group.label }}</h3>

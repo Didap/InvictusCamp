@@ -192,13 +192,6 @@ const memberTexts = (key: MemberFormKey): FixedText[] => [
         },
       ]),
   {
-    id: 'isReferent',
-    group: 'Dati della persona',
-    label: 'Persona di riferimento',
-    help: 'Chi parla con il camp per organizzare il soggiorno. Può essercene più di una.',
-    withHelp: true,
-  },
-  {
     id: 'birthPlace',
     group: 'Per la liberatoria',
     label: 'Luogo di nascita',

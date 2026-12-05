@@ -292,7 +292,7 @@ describe('a session', () => {
     const { filename, csv } = await lodgingsCsv(db, session.id)
     expect(filename).toBe('alloggi-sessione-di-prova-21-06-2027.csv')
     expect(csv.replace('﻿', '').trim().split('\r\n')).toEqual([
-      'Località;Alloggio;Posti letto;Letti;Accessibile;Dotazioni;Chi ci dorme;Referente;Telefono;Persone;Esigenze;Da controllare',
+      'Località;Alloggio;Posti letto;Letti;Accessibile;Dotazioni;Chi ci dorme;Referente famiglia;Telefono;Persone;Esigenze;Da controllare',
       'B&B Melina;Camera 1;3;;Sì;;;;;;;',
       'Alloggi Invictus Camp;Villetta 1;4;1 letto matrimoniale, 2 letti singoli;No;Cucina;Famiglia Rossi;Prova Utente;333 1234567;5;Bagno senza barriere;5 persone e 4 posti letto. Manca: Bagno senza barriere',
       ';;;;;;Famiglia Bianchi;Prova Utente;;3;;Senza alloggio',
@@ -312,11 +312,11 @@ describe('a session', () => {
       '3 posti letto · Accessibile',
       { heading: 'Alloggi Invictus Camp' },
       { label: 'Villetta 1' },
-      'Famiglia Rossi, 5 persone. Referente: Prova Utente, 333 1234567.',
+      'Famiglia Rossi, 5 persone. Referente famiglia: Prova Utente, 333 1234567.',
       '4 posti letto (1 letto matrimoniale, 2 letti singoli) · Cucina',
       { heading: 'Senza alloggio' },
-      'Famiglia Bianchi, 3 persone. Referente: Prova Utente, 080 1234567.',
-      'Famiglia Verdi, componenti non ancora indicati. Referente: Prova Utente, telefono non indicato.',
+      'Famiglia Bianchi, 3 persone. Referente famiglia: Prova Utente, 080 1234567.',
+      'Famiglia Verdi, componenti non ancora indicati. Referente famiglia: Prova Utente, telefono non indicato.',
       'Staff: Prova Utente (Staff).',
     ])
     // The tab gets the families without their contacts.

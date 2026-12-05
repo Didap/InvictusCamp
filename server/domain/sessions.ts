@@ -1278,7 +1278,7 @@ export async function participantsCsv(db: DbOrTx, sessionId: string): Promise<{ 
   const dto = await sessionFamiliesOf(db, sessionId)
   const header = [
     'Famiglia',
-    'Referente',
+    'Referente famiglia',
     'Email',
     'Telefono',
     'Città',

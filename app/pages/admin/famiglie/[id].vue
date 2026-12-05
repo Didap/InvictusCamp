@@ -1,7 +1,17 @@
 <script setup lang="ts">
+import type { DropdownMenuItem } from '@nuxt/ui'
 import { adminNotesSchema } from '#shared/schemas/families'
 import type { AdminFamilyDetail, FamilyMemberDto } from '#shared/types/families'
-import { formatDateTime, formatTown, fullName, isEmptyCard, memberLine, memberName, plural } from '#shared/utils/format'
+import {
+  canBeReferent,
+  formatDateTime,
+  formatTown,
+  fullName,
+  isEmptyCard,
+  memberLine,
+  memberName,
+  plural,
+} from '#shared/utils/format'
 
 // The record of one family for the administration: data and contacts, members (health details only
 // in the reserved section, loaded on demand), sessions (A1), questionnaire, personal documents,
@@ -21,7 +31,7 @@ const contacts = computed(() => {
   if (!f) return []
   const phone = f.phone ?? f.referent.phone
   return [
-    { label: 'Referente', value: fullName(f.referent) },
+    { label: 'Referente famiglia', value: fullName(f.referent) },
     { label: 'Email', value: f.referent.email },
     { label: 'Telefono', value: phone, action: whatsappLink(phone) },
     { label: 'Indirizzo', value: f.address },
@@ -58,6 +68,40 @@ const releaseLines = computed(
       ]),
     ),
 )
+
+// ─── Referenti: li indica il camp, mai la famiglia; ne resta sempre almeno uno ───
+const referents = computed(() => family.value?.members.filter(member => member.isReferent).length ?? 0)
+
+const memberActions = computed(
+  () => new Map((family.value?.members ?? []).map(member => [member.id, actionsOf(member)])),
+)
+
+function actionsOf(member: FamilyMemberDto): DropdownMenuItem[] {
+  if (member.isReferent) {
+    return referents.value > 1
+      ? [{ label: 'Togli referente', icon: 'i-lucide-star-off', onSelect: () => setReferent(member, false) }]
+      : []
+  }
+  return canBeReferent(member)
+    ? [{ label: 'Rendi referente', icon: 'i-lucide-star', onSelect: () => setReferent(member, true) }]
+    : []
+}
+
+async function setReferent(member: FamilyMemberDto, isReferent: boolean) {
+  const url: string = `/api/admin/families/${familyId.value}/members/${member.id}/referent`
+  try {
+    const updated = await api<FamilyMemberDto>(url, { method: 'PUT', body: { isReferent } })
+    // Nothing else of the record depends on it: the member as it is now, without reading the family again. The data
+    // of useFetch is shallow: the record is replaced, not changed in place.
+    if (family.value) {
+      const members = family.value.members.map(item => (item.id === updated.id ? updated : item))
+      family.value = { ...family.value, members }
+    }
+    notifySuccess(isReferent ? 'Ora è referente' : 'Non è più referente', fullName(member))
+  } catch (error) {
+    notifyError(error, 'Referente non cambiato')
+  }
+}
 
 const writeTo = computed(() =>
   family.value ? `/admin/comunicazioni/nuova?userIds=${family.value.referent.userId}` : '/admin/comunicazioni/nuova',
@@ -168,16 +212,22 @@ async function saveNotes() {
 
       <IcSection
         title="Componenti"
-        description="Senza dati sulla salute: quelli sono nella sezione riservata qui sotto."
+        description="Senza dati sulla salute: quelli sono nella sezione riservata qui sotto. Chi è referente lo decidi tu, dal menu accanto a ogni adulto."
       >
         <ul v-if="family.members.length" class="divide-y divide-default rounded-lg border border-default bg-elevated">
           <li
             v-for="member in family.members"
             :key="member.id"
-            class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3"
+            class="relative flex flex-wrap items-center gap-x-3 gap-y-1 py-3 ps-4 pe-14"
           >
             <span class="font-semibold text-highlighted">{{ memberName(member, family.members) }}</span>
-            <UBadge v-if="member.isReferent" color="primary" variant="subtle" icon="i-lucide-star" label="Referente" />
+            <UBadge
+              v-if="member.isReferent"
+              color="primary"
+              variant="subtle"
+              icon="i-lucide-star"
+              label="Referente famiglia"
+            />
             <UBadge
               v-if="member.isHolder"
               color="neutral"
@@ -189,6 +239,17 @@ async function saveNotes() {
             <span v-if="releaseLines.get(member.id)" class="basis-full text-sm text-muted">{{
               releaseLines.get(member.id)
             }}</span>
+            <div v-if="memberActions.get(member.id)?.length" class="absolute end-2 top-2">
+              <UDropdownMenu :items="memberActions.get(member.id)" :content="{ align: 'end' }">
+                <UButton
+                  icon="i-lucide-ellipsis-vertical"
+                  color="neutral"
+                  variant="ghost"
+                  class="pointer-coarse:min-h-11 pointer-coarse:min-w-11 justify-center"
+                  :aria-label="`Azioni per ${memberName(member, family.members)}`"
+                />
+              </UDropdownMenu>
+            </div>
           </li>
         </ul>
         <p v-else class="text-muted">La famiglia non ha ancora indicato i componenti.</p>
@@ -257,7 +318,7 @@ async function saveNotes() {
       <IcScreen
         v-model:open="editOpen"
         title="Modifica i dati della famiglia"
-        description="Per conto della famiglia: la modifica viene registrata. Email e nome del referente sono dell’account (Utenti)."
+        description="Per conto della famiglia: la modifica viene registrata. Email e nome del referente famiglia sono dell’account (Utenti)."
       >
         <template #body>
           <FamiliesFamilyDataForm :family="family" @saved="onDataSaved" />

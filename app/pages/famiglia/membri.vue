@@ -2,7 +2,15 @@
 import { hasHealthData } from '#shared/schemas/families'
 import type { FamilyMemberCard, FamilyMembersResponse, OwnFamilyMember } from '#shared/types/families'
 import { enumMeta } from '#shared/utils/constants'
-import { andList, isEmptyCard, memberLine, memberName, plural, releaseDataMissing } from '#shared/utils/format'
+import {
+  andList,
+  isCardToFill,
+  isEmptyCard,
+  memberLine,
+  memberName,
+  plural,
+  releaseDataMissing,
+} from '#shared/utils/format'
 
 // The members of the family. Health details (disability) only after the explicit consent, which the
 // family gives or withdraws at the bottom of the page (docs/spec.md, 3.8).
@@ -15,13 +23,14 @@ const consent = computed(() => Boolean(data.value?.healthDataConsentAt))
 const withHealth = computed(() => members.value.filter(member => member.health && hasHealthData(member.health)).length)
 /** The cards come from the family data: until it is confirmed there is only the account holder's. */
 const confirmed = computed(() => data.value?.formStatus === 'submitted')
-const toComplete = computed(() => members.value.filter(member => member.toComplete))
-/** The first card to fill in carries the one primary button of the page. */
-const nextCardId = computed(() => toComplete.value[0]?.id ?? members.value.find(member => member.questionsToAnswer)?.id)
+/** The cards that ask «Compila»: to complete, or with questions to answer. */
+const toFill = computed(() => members.value.filter(isCardToFill))
+/** The first card to fill in carries the one primary button of the page: one to complete before one with questions. */
+const nextCardId = computed(() => (toFill.value.find(member => member.toComplete) ?? toFill.value[0])?.id)
 
 const description = computed(() => {
   const people = plural(members.value.length, 'persona', 'persone')
-  return toComplete.value.length ? `${people}, ${toComplete.value.length} da compilare.` : `${people}.`
+  return toFill.value.length ? `${people}, ${toFill.value.length} da compilare.` : `${people}.`
 })
 
 // The home links to #consenso: the page body scrolls inside the dashboard panel, not the window.
@@ -31,9 +40,9 @@ onMounted(() => {
 })
 
 const formOpen = ref(false)
-const editing = ref<OwnFamilyMember | null>(null)
+const editing = ref<FamilyMemberCard | null>(null)
 
-function openForm(member: OwnFamilyMember | null) {
+function openForm(member: FamilyMemberCard | null) {
   editing.value = member
   formOpen.value = true
 }
@@ -136,7 +145,7 @@ async function remove(member: OwnFamilyMember) {
                 color="primary"
                 variant="subtle"
                 icon="i-lucide-star"
-                label="Referente"
+                label="Referente famiglia"
               />
               <UBadge
                 v-if="member.toComplete"
@@ -176,11 +185,11 @@ async function remove(member: OwnFamilyMember) {
             />
             <UButton
               icon="i-lucide-pencil"
-              :label="member.toComplete ? 'Compila' : 'Modifica'"
+              :label="isCardToFill(member) ? 'Compila' : 'Modifica'"
               :color="member.id === nextCardId ? 'primary' : 'neutral'"
               :variant="member.id === nextCardId ? 'solid' : 'outline'"
               class="pointer-coarse:min-h-11"
-              :aria-label="`${member.toComplete ? 'Compila la scheda' : 'Modifica'} ${title(member)}`"
+              :aria-label="`${isCardToFill(member) ? 'Compila la scheda' : 'Modifica'} ${title(member)}`"
               @click="openForm(member)"
             />
             <UButton
@@ -233,13 +242,7 @@ async function remove(member: OwnFamilyMember) {
       description="Nel gestionale lo vedete solo voi e chi organizza il camp. Lo ritrovi nella pagina Documenti."
     >
       <template #body>
-        <FamiliesDocumentUploadForm
-          v-if="idMember"
-          :members="members"
-          :health-consent="consent"
-          :preset="{ category: 'id_document', member: idMember.id }"
-          @uploaded="idUploaded"
-        />
+        <FamiliesDocumentUploadForm v-if="idMember" :members="members" :member="idMember.id" @uploaded="idUploaded" />
       </template>
     </IcScreen>
   </IcPage>

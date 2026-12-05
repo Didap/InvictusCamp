@@ -111,7 +111,9 @@ inputs, badges); panels are `rounded-lg` (8px). No shadows on panels; floating l
 - **Forms**: `UForm` with the shared zod schema, `UFormField` with label, help and hint ("Facoltativo"),
   one column on phones, two at most on desktop. Submit button at the end, primary.
 - **Calendar**: `<IcCalendarMonth :events>` (month grid on desktop, agenda on phones).
-- **Files**: `<IcFileUpload endpoint>`, `<IcFileLink :file>`, `<IcPdfViewer src title>`.
+- **Files**: `<IcFileUpload endpoint>`, `<IcFileLink :file>`, `<IcPdfViewer src title>`. `<IcFilePicker>` is the drop
+  zone of every upload: a file chosen takes its place with its name, size and «File pronto» (a preview for an image,
+  the limit in red when it is too big), and every upload that succeeds says «Caricamento completato».
 - **Full-screen forms**: `<IcScreen v-model:open title description>` for a form or a detail opened from a page:
   the whole window, «Indietro» at the top left (the browser's and the phone's back button do the same), slots
   `body` and `footer`, `<IcScreenCancel>` for its «Annulla». Leaving asks first when `values` changed (a form
