@@ -58,6 +58,7 @@ describe('release', () => {
     expect(await documentDetail(db, document!.id)).toMatchObject({
       generated: true,
       owner: 'family',
+      familyId: family.id,
       requests: [{ document: { generated: true } }],
     })
 

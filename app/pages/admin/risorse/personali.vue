@@ -21,7 +21,11 @@ const kind = computed({
     router.replace({ query: { ...route.query, tipo: value === 'staff' ? 'schede' : undefined } }),
 })
 const archivedView = computed(() => route.query.vista === 'archiviati')
-const search = ref('')
+// In the address, as in «Risorse»: going back from a document finds the same list.
+const search = ref(typeof route.query.q === 'string' ? route.query.q : '')
+watchDebounced(search, value => router.replace({ query: { ...route.query, q: value.trim() || undefined } }), {
+  debounce: 300,
+})
 
 const personal = computed(() => (data.value ?? []).filter(d => d.owner))
 const inView = computed(() => personal.value.filter(d => Boolean(d.archivedAt) === archivedView.value))
@@ -58,9 +62,9 @@ const tally = computed(() => {
   return parts.some(Boolean) ? `${parts.filter(Boolean).join(', ')}.` : ''
 })
 
-/** The team of a sheet, from who it is asked to. */
+/** The team of a sheet in force, from who it is asked to: of an archived one the request may be cancelled. */
 const teamOf = (d: DocumentListItem) => {
-  const team = d.owner === 'staff' && d.audiences.find(audience => audience !== 'family')
+  const team = d.owner === 'staff' && !d.archivedAt && d.audiences.find(audience => audience !== 'family')
   return team ? enumLabel('documentAudience', team) : ''
 }
 const preparedOn = (d: DocumentListItem) => formatDay(todayIso(new Date(d.createdAt)))
@@ -111,7 +115,7 @@ const columns: TableColumn<Row>[] = [
     <template v-else>
       <div v-if="archivedView" class="mb-5">
         <ULink
-          :to="{ query: { tipo: route.query.tipo } }"
+          :to="{ query: { ...route.query, vista: undefined } }"
           class="inline-flex min-h-11 items-center gap-1.5 font-semibold text-primary hover:underline sm:min-h-0"
         >
           <UIcon name="i-lucide-arrow-left" class="size-4 shrink-0" aria-hidden="true" />

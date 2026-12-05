@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { AsyncDataRequestStatus } from '#app'
 import type { TableColumn } from '@nuxt/ui'
 import type { DocumentDetail, ResourcePerson, ResourceViewer, ResourceViews } from '#shared/types/documents'
 import { enumLabel } from '#shared/utils/constants'
@@ -12,27 +11,26 @@ import { teamPath } from '#shared/utils/routes'
 // shows the openings of a resource to consult too: one request for both. Of a resource to consult it is the list of
 // people of the page, so it is open; of one to sign or read, and of a document of the gestionale, the requests are,
 // so it opens with «Mostra chi l’ha aperta». The bar is the page's: here the count is words.
-const props = defineProps<{
-  document: DocumentDetail
-  views: ResourceViews | undefined
-  status: AsyncDataRequestStatus
-  error: unknown
-}>()
+const props = defineProps<{ document: DocumentDetail; views: ResourceViews | undefined; error: unknown }>()
 defineEmits<{ retry: [] }>()
-const data = computed(() => props.views)
 
 const collapsible = computed(() => askOf(props.document) !== 'consult')
 const expanded = ref(false)
 const logId = useId()
-const seen = computed(() =>
-  data.value?.audience ? `Vista da ${data.value.seen} su ${data.value.audience}.` : 'Per nessuno, per ora.',
-)
+/** Of one archived nobody is counted any more, but who opened it before is in the log. */
+const seen = computed(() => {
+  const views = props.views
+  if (views?.audience) return `Vista da ${views.seen} su ${views.audience}.`
+  return views?.viewers.length
+    ? `Vista da ${plural(views.viewers.length, 'persona', 'persone')}.`
+    : 'Per nessuno, per ora.'
+})
 
 const tab = ref('people')
 const tabs = computed(() => [
-  { value: 'people', label: `Chi l’ha vista (${data.value?.viewers.length ?? 0})`, icon: 'i-lucide-users' },
-  { value: 'missing', label: `Chi manca (${data.value?.missing.length ?? 0})`, icon: 'i-lucide-user-x' },
-  { value: 'log', label: `Aperture (${formatNumber(data.value?.logged ?? 0)})`, icon: 'i-lucide-history' },
+  { value: 'people', label: `Chi l’ha vista (${props.views?.viewers.length ?? 0})`, icon: 'i-lucide-users' },
+  { value: 'missing', label: `Chi manca (${props.views?.missing.length ?? 0})`, icon: 'i-lucide-user-x' },
+  { value: 'log', label: `Aperture (${formatNumber(props.views?.logged ?? 0)})`, icon: 'i-lucide-history' },
 ])
 
 // On a phone the tabs wrap: the sliding indicator cannot follow, so the active one draws its own line (as the tabs
@@ -49,21 +47,23 @@ const matches = (person: ResourcePerson) => {
   const q = search.value.trim().toLocaleLowerCase('it')
   return !q || `${person.name} ${person.email} ${person.family?.name ?? ''}`.toLocaleLowerCase('it').includes(q)
 }
-const viewers = computed(() => (data.value?.viewers ?? []).filter(viewer => matches(viewer.person)))
-const missing = computed(() => (data.value?.missing ?? []).filter(matches))
-const people = computed(() => new Map((data.value?.viewers ?? []).map(viewer => [viewer.person.userId, viewer.person])))
+const viewers = computed(() => (props.views?.viewers ?? []).filter(viewer => matches(viewer.person)))
+const missing = computed(() => (props.views?.missing ?? []).filter(matches))
+const people = computed(
+  () => new Map((props.views?.viewers ?? []).map(viewer => [viewer.person.userId, viewer.person])),
+)
 const log = computed(() =>
-  (data.value?.log ?? []).flatMap(({ userId, at }) => {
+  (props.views?.log ?? []).flatMap(({ userId, at }) => {
     const person = people.value.get(userId)
     return person && matches(person) ? [{ person, at }] : []
   }),
 )
 /** A short list needs no search; one already written stays, to be cleared. */
 const searchable = computed(
-  () => Boolean(search.value) || (data.value?.viewers.length ?? 0) + (data.value?.missing.length ?? 0) > 8,
+  () => Boolean(search.value) || (props.views?.viewers.length ?? 0) + (props.views?.missing.length ?? 0) > 8,
 )
 /** Openings beyond the last ones are not listed, nor searched. */
-const older = computed(() => (data.value ? data.value.logged - data.value.log.length : 0))
+const older = computed(() => (props.views ? props.views.logged - props.views.log.length : 0))
 
 const group = (person: ResourcePerson) =>
   person.family
@@ -108,11 +108,11 @@ const columns: TableColumn<ResourceViewer>[] = [
     title="Visualizzazioni"
     description="Chi ha aperto la risorsa e quando. Le aperture a pochi minuti di distanza contano una volta, quelle dell’amministrazione non contano."
   >
-    <div v-if="status === 'pending' && !data" class="space-y-2" aria-busy="true" aria-label="Caricamento del registro">
+    <div v-if="!views && !error" class="space-y-2" aria-busy="true" aria-label="Caricamento del registro">
       <USkeleton v-for="i in 3" :key="i" class="h-12 w-full" />
     </div>
     <UAlert
-      v-else-if="error || !data"
+      v-else-if="error || !views"
       color="error"
       variant="subtle"
       icon="i-lucide-circle-alert"
@@ -122,7 +122,7 @@ const columns: TableColumn<ResourceViewer>[] = [
     />
 
     <UEmpty
-      v-else-if="!data.audience && !data.viewers.length"
+      v-else-if="!views.audience && !views.viewers.length"
       icon="i-lucide-history"
       :title="empty.title"
       :description="empty.description"
@@ -219,7 +219,7 @@ const columns: TableColumn<ResourceViewer>[] = [
               {{
                 search
                   ? 'Nessuno corrisponde alla ricerca.'
-                  : data.audience
+                  : views.audience
                     ? 'L’hanno vista tutti.'
                     : 'Ora non è rivolta a nessuno: non manca nessuno.'
               }}
@@ -261,8 +261,8 @@ const columns: TableColumn<ResourceViewer>[] = [
               </li>
             </ol>
             <p v-if="older > 0" class="mt-3 text-sm text-muted">
-              {{ search ? 'La ricerca guarda le ultime' : 'Le ultime' }} {{ data.log.length }} aperture di
-              {{ formatNumber(data.logged) }}. In «Chi l’ha vista» ci sono tutte le persone.
+              {{ search ? 'La ricerca guarda le ultime' : 'Le ultime' }} {{ views.log.length }} aperture di
+              {{ formatNumber(views.logged) }}. In «Chi l’ha vista» ci sono tutte le persone.
             </p>
           </template>
         </template>

@@ -159,6 +159,8 @@ export interface SignatureRequestRow {
 /** GET /api/admin/documents/:id */
 export interface DocumentDetail extends Omit<DocumentListItem, 'audiences' | 'views'> {
   description: string | null
+  /** The family of a release, whose page it links to. */
+  familyId: string | null
   /** Its PDF, or (a link) its address: exactly one of the two. */
   file: (FileDto & { sha256: string }) | null
   url: string | null

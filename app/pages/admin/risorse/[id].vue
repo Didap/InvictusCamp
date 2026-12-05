@@ -24,7 +24,6 @@ const {
 // Who opened it: the measure of a resource to consult, and the log further down. One request for both.
 const {
   data: views,
-  status: viewsStatus,
   error: viewsError,
   refresh: refreshViews,
 } = useApiFetch<ResourceViews>(() => `/api/admin/documents/${documentId.value}/views`, {
@@ -90,10 +89,13 @@ const seenBy = computed(() => {
   const mode = d.staffResource ? `, ${enumLabel('staffResourceMode', d.staffResource).toLocaleLowerCase('it')}` : ''
   return `${enumLabel('resourceVisibility', d.visibility)}${mode}`
 })
-/** Whose document the gestionale prepared: the person of its request, linked when we know their page. */
+/** Whose document the gestionale prepared: the family or the person of its request, with their page. */
 const holder = computed(() => {
-  const person = doc.value?.generated && doc.value.requests[0]?.person
-  return person ? { name: person.familyName ?? person.name, to: person.team && teamPath(person.team, person.id) } : null
+  const d = doc.value
+  const person = d?.generated && d.requests[0]?.person
+  if (!person) return null
+  const to = d.familyId ? `/admin/famiglie/${d.familyId}` : person.team ? teamPath(person.team, person.id) : null
+  return { name: person.familyName ?? person.name, to }
 })
 /** A document of one person: its request's status says more than a bar «0 su 1». */
 const onlyRequest = computed(() =>
@@ -390,13 +392,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         </template>
       </IcSection>
 
-      <DocumentsViewLog
-        :document="doc"
-        :views="views"
-        :status="viewsStatus"
-        :error="viewsError"
-        @retry="refreshViews"
-      />
+      <DocumentsViewLog :document="doc" :views="views" :error="viewsError" @retry="refreshViews" />
 
       <IcSection title="Dettagli">
         <IcDataList :items="details" :columns="2" />

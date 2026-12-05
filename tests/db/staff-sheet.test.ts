@@ -357,6 +357,7 @@ describe('staff personal sheet', () => {
     expect(await documentDetail(db, document!.id)).toMatchObject({
       generated: true,
       owner: 'staff',
+      familyId: null,
       requests: [{ document: { generated: true } }],
     })
 

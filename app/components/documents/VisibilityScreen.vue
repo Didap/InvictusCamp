@@ -139,7 +139,7 @@ function outcome({ asked, cancelled }: VisibilityResult): string | undefined {
     v-model:open="open"
     title="Chi la vede"
     description="La trovano nella loro pagina «Risorse». Chi la riceve con «Assegna» la vede comunque."
-    :values="[choice.visibility, choice.mode]"
+    :values="next"
   >
     <template #body>
       <div class="grid gap-8 sm:grid-cols-2">
