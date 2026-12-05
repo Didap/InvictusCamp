@@ -13,6 +13,7 @@ import type {
   DocumentDetail,
   DocumentListItem,
   DocumentOptions,
+  DocumentOwner,
   MySignatureItem,
   ResourceSource,
   SignatureCodeState,
@@ -125,6 +126,11 @@ export function sourceOf(document: Pick<DocumentRow, 'url'>, file: FileRow | nul
 // member's sheet (staff-sheets.ts). Never changed, assigned or restored by hand.
 const NOT_GENERATED = and(isNull(documents.familyId), isNull(documents.staffUserId))
 const GENERATED = sql<boolean>`not ${NOT_GENERATED}`
+/** Whose it is, from the document: the requests of an archived one are cancelled and say nothing. */
+function whoseIs(document: Pick<DocumentRow, 'familyId' | 'staffUserId'>) {
+  const owner: DocumentOwner | null = document.familyId ? 'family' : document.staffUserId ? 'staff' : null
+  return { generated: owner !== null, owner }
+}
 
 /** A request no longer to answer: its code goes too. */
 const CANCELLED_REQUEST = { status: 'cancelled', otpHash: null, otpExpiresAt: null, otpAttempts: 0 } as const
@@ -1369,7 +1375,8 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
       category: documents.category,
       requiresSignature: documents.requiresSignature,
       url: documents.url,
-      generated: GENERATED,
+      familyId: documents.familyId,
+      staffUserId: documents.staffUserId,
       visibility: documents.visibility,
       staffResource: documents.staffResource,
       createdAt: documents.createdAt,
@@ -1406,6 +1413,7 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
     .orderBy(desc(documents.createdAt))
   const views = await viewSummaries(db, rows)
   return rows.map(row => ({
+    ...whoseIs(row),
     id: row.id,
     title: row.title,
     category: row.category,
@@ -1416,7 +1424,6 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
     audiences: DOCUMENT_AUDIENCES.filter(
       audience => row.audiences.includes(audience) || (row.visibility && VISIBLE_TO[row.visibility].includes(audience)),
     ),
-    generated: row.generated,
     visibility: row.visibility,
     staffResource: row.staffResource,
     views: views.get(row.id)!,
@@ -1430,7 +1437,6 @@ export async function documentDetail(db: DbOrTx, documentId: string): Promise<Do
   const [row] = await db
     .select({
       document: documents,
-      generated: GENERATED,
       file: files,
       session: { id: campSessions.id, title: campSessions.title },
       author: { firstName: users.firstName, lastName: users.lastName },
@@ -1442,7 +1448,7 @@ export async function documentDetail(db: DbOrTx, documentId: string): Promise<Do
     .where(eq(documents.id, documentId))
     .limit(1)
   if (!row) throw fail(404, 'Risorsa non trovata')
-  const { document, generated, file, session, author } = row
+  const { document, file, session, author } = row
   const requests = await signatureRows(db, eq(signatureRequests.documentId, document.id))
   const live = requests.filter(r => r.status !== 'cancelled')
   return {
@@ -1456,7 +1462,8 @@ export async function documentDetail(db: DbOrTx, documentId: string): Promise<Do
     createdAt: document.createdAt.toISOString(),
     archivedAt: document.archivedAt?.toISOString() ?? null,
     description: document.description,
-    generated,
+    ...whoseIs(document),
+    familyId: document.familyId,
     visibility: document.visibility,
     staffResource: document.staffResource,
     file: file && {

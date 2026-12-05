@@ -365,8 +365,9 @@ export const GUIDES: Record<UserRole, Guide> = {
         steps: [
           'In «Risorse» premi «Aggiungi una risorsa» e scegli se è un PDF o un link.',
           'Sotto «Chi la vede» scegli «Staff e v-team», «Solo staff», «Solo v-team (volontari)» o «Solo famiglie»: la trovano subito nelle loro «Risorse», da consultare.',
-          'Per chiedere a tutti di leggerla, nella sua pagina scegli «Da leggere e accettare»: prima di inviare ti dice quante email partono.',
-          'Nella stessa pagina, sotto «Visualizzazioni», vedi chi l’ha aperta, quando e quante volte, e chi ancora non l’ha fatto.',
+          'Per chiedere a tutti di leggerla, nella sua pagina premi «Cambia» accanto a «Chi la vede» e scegli «Da leggere e accettare»: prima di inviare ti dice quante email partono.',
+          'Nella stessa pagina, sotto «Visualizzazioni», vedi chi l’ha aperta, quando e quante volte, e chi ancora non l’ha fatto. Per una risorsa da firmare o da leggere premi prima «Mostra chi l’ha aperta».',
+          'Le liberatorie e le schede personali le trovi in «Risorse», nel link «Liberatorie e schede personali», e nella pagina di ogni famiglia o persona.',
         ],
       },
       {
@@ -419,7 +420,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Come vedo chi ha aperto una risorsa?',
         answer:
-          'Nella sua pagina, sotto «Visualizzazioni»: persona per persona, con la prima e l’ultima volta, oppure tutte le aperture in ordine di tempo. Sotto «Chi manca» trovi chi non l’ha ancora aperta. Le aperture dell’amministrazione non contano.',
+          'Nella sua pagina, sotto «Visualizzazioni»: persona per persona, con la prima e l’ultima volta, oppure tutte le aperture in ordine di tempo. Sotto «Chi manca» trovi chi non l’ha ancora aperta. Per una risorsa da firmare o da leggere premi prima «Mostra chi l’ha aperta». Le aperture dell’amministrazione non contano.',
       },
       {
         question: 'Se cambio chi vede una risorsa, cosa succede?',
