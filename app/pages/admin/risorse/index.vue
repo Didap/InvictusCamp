@@ -1,13 +1,22 @@
 <script setup lang="ts">
-import type { EmptyProps, TableColumn } from '@nuxt/ui'
+import type { ButtonProps, EmptyProps, TableColumn } from '@nuxt/ui'
 import type { DocumentListItem } from '#shared/types/documents'
-import { enumLabel, enumMeta, type DocumentAudience } from '#shared/utils/constants'
-import { formatDay } from '#shared/utils/format'
-import { ASK_META, askOf, whoSees, type ResourceAsk } from '#shared/utils/resources'
+import {
+  DOCUMENT_AUDIENCES,
+  DOCUMENT_CATEGORIES,
+  DOCUMENT_FORMATS,
+  enumLabel,
+  enumMeta,
+  type DocumentAudience,
+} from '#shared/utils/constants'
+import { ASK_META, askOf, forWhom, type ResourceAsk } from '#shared/utils/resources'
+import { TEAM_SLUG } from '#shared/utils/routes'
 
-// The resources of the administration, PDFs and links: what each one asks, who sees it, how many people signed or
-// read it out of those assigned and how many opened it. "Aggiungi una risorsa" is the primary action. The releases
-// and the staff sheets the gestionale prepares are here too, as a format of their own.
+// The PDFs and links the camp adds (docs/spec.md 3.6). Each row says what it is, who it is for and one measure of
+// where it is; the rest is on its page. A tab for each group it is for; what it asks, format and category behind
+// «Filtri». Tab, search and filters live in the address, so going back from a resource finds the same list. The
+// releases and the sheets the gestionale prepares have their own page (personali.vue), the archived resources a view
+// of their own. "Aggiungi una risorsa" is the primary action.
 const { data, error, refresh } = await useApiFetch<DocumentListItem[]>('/api/admin/documents', {
   key: 'admin-documents',
 })
@@ -15,60 +24,116 @@ const { options } = useEnums()
 const route = useRoute()
 const router = useRouter()
 
-const tab = computed({
-  get: () => (route.query.vista === 'archiviati' ? 'archived' : 'active'),
-  set: (value: string) =>
-    router.replace({ query: { ...route.query, vista: value === 'archived' ? 'archiviati' : undefined } }),
+const ALL = 'all'
+function queryValue(key: string): string | undefined {
+  const value = route.query[key]
+  return typeof value === 'string' && value ? value : undefined
+}
+const setQuery = (patch: Record<string, string | undefined>) => router.replace({ query: { ...route.query, ...patch } })
+
+/** A filter kept in the address: one of its values, or all. */
+function queryFilter<T extends string>(key: string, values: readonly T[]) {
+  return computed({
+    get: () => values.find(value => value === queryValue(key)) ?? ALL,
+    set: (value: T | typeof ALL) => setQuery({ [key]: value === ALL ? undefined : value }),
+  })
+}
+const ask = queryFilter('chiede', Object.keys(ASK_META) as ResourceAsk[])
+const format = queryFilter('formato', DOCUMENT_FORMATS)
+const category = queryFilter('categoria', DOCUMENT_CATEGORIES)
+const activeFilters = computed(() => [ask, format, category].filter(filter => filter.value !== ALL).length)
+
+/** The tab: who the resources are for («?per=famiglie»). */
+const AUDIENCE_SLUG: Record<DocumentAudience, string> = { family: 'famiglie', ...TEAM_SLUG }
+const audience = computed({
+  get: () => DOCUMENT_AUDIENCES.find(value => AUDIENCE_SLUG[value] === queryValue('per')) ?? ALL,
+  set: (value: DocumentAudience | typeof ALL) => setQuery({ per: value === ALL ? undefined : AUDIENCE_SLUG[value] }),
 })
-const search = ref('')
-const category = ref('all')
-const format = ref('all')
-const ask = ref<ResourceAsk | 'all'>('all')
-const audience = ref<DocumentAudience | 'all'>('all')
+const archivedView = computed(() => queryValue('vista') === 'archiviati')
+
+const search = ref(queryValue('q') ?? '')
+watchDebounced(search, value => setQuery({ q: value.trim() || undefined }), { debounce: 300 })
+// The archive and the resources in use: each view starts from the search in its own address.
+watch(archivedView, () => (search.value = queryValue('q') ?? ''))
+/** The archive has only the search. */
+const filtering = computed(() => Boolean(search.value.trim()) || (!archivedView.value && activeFilters.value > 0))
+function clearFilters() {
+  search.value = ''
+  setQuery({ q: undefined, chiede: undefined, formato: undefined, categoria: undefined })
+}
+const filtersOpen = ref(activeFilters.value > 0)
+const filtersId = useId()
 
 const all = computed(() => data.value ?? [])
-const active = computed(() => all.value.filter(d => !d.archivedAt))
-const archived = computed(() => all.value.filter(d => d.archivedAt))
-const filters = [category, format, ask, audience]
-const filtering = computed(() => !!search.value.trim() || filters.some(filter => filter.value !== 'all'))
-/** A release or a sheet is a PDF too, but nobody looks for it among the others. */
-const formatOf = (d: DocumentListItem) => (d.generated ? 'generated' : d.format)
+/** Added by hand: the releases and the sheets are on their own page. */
+const added = computed(() => all.value.filter(d => !d.generated))
+const inUse = computed(() => added.value.filter(d => !d.archivedAt))
+const archived = computed(() => added.value.filter(d => d.archivedAt))
+const personal = computed(() => all.value.filter(d => d.generated))
+/** The signatures still missing on the releases and sheets in force. */
+const personalToSign = computed(() =>
+  personal.value.reduce((sum, d) => sum + (d.archivedAt ? 0 : d.progress.assigned - d.progress.signed), 0),
+)
+
+/** «Tutte» has the resources for nobody yet too. */
+const isFor = (d: DocumentListItem, group: DocumentAudience | typeof ALL) =>
+  group === ALL || d.audiences.includes(group)
+const tabItems = computed(() =>
+  ([ALL, ...DOCUMENT_AUDIENCES] as const).map(value => ({
+    value,
+    label: `${value === ALL ? 'Tutte' : enumLabel('documentAudience', value)} (${inUse.value.filter(d => isFor(d, value)).length})`,
+  })),
+)
+
 const rows = computed(() => {
-  const q = search.value.trim().toLowerCase()
-  return (tab.value === 'archived' ? archived.value : active.value).filter(
+  const q = search.value.trim().toLocaleLowerCase('it')
+  const found = (d: DocumentListItem) =>
+    !q || [d.title, d.session?.title ?? ''].some(text => text.toLocaleLowerCase('it').includes(q))
+  if (archivedView.value) return archived.value.filter(found)
+  return inUse.value.filter(
     d =>
-      (!q || d.title.toLowerCase().includes(q) || d.session?.title.toLowerCase().includes(q)) &&
-      (category.value === 'all' || d.category === category.value) &&
-      (format.value === 'all' || formatOf(d) === format.value) &&
-      (ask.value === 'all' || askOf(d) === ask.value) &&
-      (audience.value === 'all' || d.audiences.includes(audience.value)),
+      found(d) &&
+      isFor(d, audience.value) &&
+      (ask.value === ALL || askOf(d) === ask.value) &&
+      (format.value === ALL || d.format === format.value) &&
+      (category.value === ALL || d.category === category.value),
   )
 })
 
-const tabItems = computed(() => [
-  { label: `In uso (${active.value.length})`, value: 'active', icon: 'i-lucide-library' },
-  { label: `Archiviate (${archived.value.length})`, value: 'archived', icon: 'i-lucide-archive' },
-])
-const categoryItems = computed(() => [{ label: 'Tutte le categorie', value: 'all' }, ...options('documentCategory')])
-const formatItems = computed(() => [
-  { label: 'PDF e link', value: 'all' },
-  ...options('documentFormat').map(({ label, value }) => ({ label, value })),
-  { label: 'Liberatorie e schede', value: 'generated' },
-])
+/** The line under the title: who it is for, what it asks (on a phone, where there is no column) and its session. */
+const aboutOf = (d: DocumentListItem, withAsk = false) =>
+  [forWhom(d.audiences), withAsk && ASK_META[askOf(d)].label, d.session?.title].filter(Boolean).join(' · ')
+
 const askItems = [
-  { label: 'Qualsiasi richiesta', value: 'all' },
+  { label: 'Tutto', value: ALL },
   ...Object.entries(ASK_META).map(([value, { label }]) => ({ label, value })),
 ]
+const formatItems = [
+  { label: 'PDF e link', value: ALL },
+  { label: 'Solo PDF', value: 'pdf' },
+  { label: 'Solo link', value: 'link' },
+]
+const categoryItems = computed(() => [{ label: 'Tutte le categorie', value: ALL }, ...options('documentCategory')])
 
-// Point 7: who a resource is for, assigned to them or in their «Risorse». One for nobody yet shows only with "Tutti".
-const audienceItems = computed(() => [{ label: 'Per chiunque', value: 'all' }, ...options('documentAudience')])
-
-function clearFilters() {
-  search.value = ''
-  for (const filter of filters) filter.value = 'all'
+const uploadOpen = ref(false)
+async function onCreated(id: string) {
+  await refresh()
+  await navigateTo(`/admin/risorse/${id}`)
+}
+const ADD: ButtonProps = {
+  label: 'Aggiungi una risorsa',
+  icon: 'i-lucide-plus',
+  color: 'neutral',
+  variant: 'outline',
+  onClick: () => (uploadOpen.value = true),
 }
 
-/** Why the tab is empty: its filters, or nothing in it. */
+const EMPTY_TAB: Record<DocumentAudience, string> = {
+  family: 'Le famiglie non hanno ancora risorse',
+  staff: 'Lo staff non ha ancora risorse',
+  volunteer: 'Il v-team non ha ancora risorse',
+}
+/** Why the list is empty: the search or the filters, the archive, the tab, or all of them archived. */
 const nothing = computed((): EmptyProps => {
   if (filtering.value) {
     return {
@@ -78,34 +143,28 @@ const nothing = computed((): EmptyProps => {
       actions: [{ label: 'Azzera i filtri', color: 'neutral', variant: 'outline', onClick: clearFilters }],
     }
   }
-  if (tab.value === 'archived') {
+  if (archivedView.value) {
     return {
       icon: 'i-lucide-archive',
       title: 'Nessuna risorsa archiviata',
       description: 'Archivia le risorse che non usi più: escono dalle scelte ma restano qui, con le loro firme.',
     }
   }
+  if (audience.value !== ALL) {
+    return {
+      icon: 'i-lucide-library',
+      title: EMPTY_TAB[audience.value],
+      description: 'Aggiungine una e scegli chi la vede, oppure apri una risorsa già caricata e assegnala.',
+      actions: [ADD],
+    }
+  }
   return {
     icon: 'i-lucide-library',
     title: 'Nessuna risorsa in uso',
     description: 'Sono tutte archiviate: aggiungine una, o riapri un’archiviata e ripristinala.',
-    actions: [
-      {
-        label: 'Aggiungi una risorsa',
-        icon: 'i-lucide-plus',
-        color: 'neutral',
-        variant: 'outline',
-        onClick: () => (uploadOpen.value = true),
-      },
-    ],
+    actions: [ADD],
   }
 })
-
-const uploadOpen = ref(false)
-async function onCreated(id: string) {
-  await refresh()
-  await navigateTo(`/admin/risorse/${id}`)
-}
 
 const UButton = resolveComponent('UButton')
 function sortableHeader(label: string) {
@@ -130,21 +189,21 @@ function sortableHeader(label: string) {
     })
   }
 }
+// The newest first; «Risorsa» sorts by title. The date is only the key of that first order, not a column.
 const sorting = ref([{ id: 'createdAt', desc: true }])
+const hidden = ref({ createdAt: false })
 const columns: TableColumn<DocumentListItem>[] = [
   { accessorKey: 'title', header: sortableHeader('Risorsa') },
-  { id: 'ask', header: 'Cosa chiede' },
-  { id: 'audiences', header: 'Chi la vede' },
-  { id: 'progress', header: 'Avanzamento' },
-  { id: 'views', header: 'Visualizzazioni' },
-  { accessorKey: 'createdAt', header: sortableHeader('Aggiunta il') },
+  { id: 'ask', header: 'Cosa chiede', meta: { class: { th: 'w-40', td: 'w-40 whitespace-nowrap' } } },
+  { id: 'progress', header: 'Avanzamento', meta: { class: { th: 'w-56', td: 'w-56' } } },
+  { accessorKey: 'createdAt' },
 ]
 </script>
 
 <template>
   <IcPage
     title="Risorse"
-    description="PDF e link per staff, v-team e famiglie: scegli chi li vede o a chi assegnarli, e guarda chi li ha aperti."
+    description="PDF e link per famiglie, staff e v-team. Aprine una per vedere chi l’ha firmata, letta o aperta."
     width="wide"
   >
     <template #actions>
@@ -161,134 +220,166 @@ const columns: TableColumn<DocumentListItem>[] = [
       :actions="[{ label: 'Riprova', color: 'error', variant: 'outline', onClick: () => refresh() }]"
     />
 
-    <UEmpty
-      v-else-if="!all.length"
-      icon="i-lucide-library"
-      title="Nessuna risorsa"
-      description="Aggiungi il regolamento, un contratto o il link a un video: poi scegli se lo vedono lo staff, il v-team, tutti e due o le famiglie, oppure assegnalo a chi deve firmarlo o leggerlo."
-      :actions="[
-        {
-          label: 'Aggiungi una risorsa',
-          icon: 'i-lucide-plus',
-          color: 'neutral',
-          variant: 'outline',
-          onClick: () => (uploadOpen = true),
-        },
-      ]"
-    />
-
     <template v-else>
-      <UTabs v-model="tab" :items="tabItems" :content="false" variant="link" class="mb-5" />
-
-      <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-        <UInput
-          v-model="search"
-          icon="i-lucide-search"
-          placeholder="Cerca per titolo o sessione"
-          aria-label="Cerca una risorsa"
-          class="w-full sm:w-72"
-        />
-        <USelect v-model="format" :items="formatItems" aria-label="Formato" class="w-full sm:w-48" />
-        <USelect v-model="ask" :items="askItems" aria-label="Cosa chiede la risorsa" class="w-full sm:w-48" />
-        <USelect v-model="audience" :items="audienceItems" aria-label="Chi la vede" class="w-full sm:w-40" />
-        <USelect v-model="category" :items="categoryItems" aria-label="Categoria" class="w-full sm:w-52" />
-        <UButton
-          v-if="filtering"
-          color="neutral"
-          variant="link"
-          icon="i-lucide-x"
-          label="Azzera i filtri"
-          @click="clearFilters"
-        />
+      <div v-if="archivedView" class="mb-5">
+        <ULink
+          to="/admin/risorse"
+          class="inline-flex min-h-11 items-center gap-1.5 font-semibold text-primary hover:underline sm:min-h-0"
+        >
+          <UIcon name="i-lucide-arrow-left" class="size-4 shrink-0" aria-hidden="true" />
+          Torna alle risorse in uso
+        </ULink>
+        <p class="mt-1 max-w-prose text-sm text-muted">
+          Non sono più nelle «Risorse» di nessuno e non si assegnano. Restano qui con le loro firme: aprine una per
+          ripristinarla.
+        </p>
+      </div>
+      <div
+        v-else-if="added.length || personal.length"
+        class="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between"
+      >
+        <UTabs v-if="added.length" v-model="audience" :items="tabItems" :content="false" variant="link" />
+        <ULink
+          v-if="personal.length"
+          to="/admin/risorse/personali"
+          class="flex min-h-11 items-center gap-2 font-semibold text-primary hover:underline md:min-h-0"
+        >
+          <UIcon name="i-lucide-file-user" class="size-5 shrink-0" aria-hidden="true" />
+          Liberatorie e schede personali
+          <UBadge
+            v-if="personalToSign"
+            color="warning"
+            variant="subtle"
+            size="sm"
+            :label="`${personalToSign} da firmare`"
+          />
+        </ULink>
       </div>
 
-      <UEmpty v-if="!rows.length" v-bind="nothing" />
+      <UEmpty
+        v-if="!added.length"
+        icon="i-lucide-library"
+        title="Nessuna risorsa, per ora"
+        description="Aggiungi il regolamento, un contratto o il link a un video e scegli chi lo vede. Per chiederne la firma o la lettura usa «Assegna» nella sua pagina."
+        :actions="[ADD]"
+      />
 
       <template v-else>
-        <UTable
-          v-model:sorting="sorting"
-          :data="rows"
-          :columns="columns"
-          class="hidden rounded-lg border border-default bg-elevated md:block"
-          :ui="{ th: 'text-sm font-semibold text-muted', td: 'align-top text-default whitespace-normal' }"
+        <div class="mb-5 flex flex-wrap items-center gap-2">
+          <UInput
+            v-model="search"
+            icon="i-lucide-search"
+            placeholder="Cerca per titolo o sessione"
+            aria-label="Cerca una risorsa"
+            class="min-w-48 flex-1 sm:w-80 sm:flex-none"
+          />
+          <UButton
+            v-if="!archivedView"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-sliders-horizontal"
+            :label="activeFilters ? `Filtri (${activeFilters})` : 'Filtri'"
+            :aria-expanded="filtersOpen"
+            :aria-controls="filtersId"
+            @click="filtersOpen = !filtersOpen"
+          />
+          <UButton
+            v-if="filtering"
+            color="neutral"
+            variant="link"
+            icon="i-lucide-x"
+            label="Azzera i filtri"
+            @click="clearFilters"
+          />
+        </div>
+        <!-- In the page, not a popup (DESIGN.md 7). -->
+        <div
+          v-if="!archivedView"
+          v-show="filtersOpen"
+          :id="filtersId"
+          class="mb-5 grid gap-4 rounded-lg bg-muted p-4 sm:grid-cols-3"
         >
-          <template #title-cell="{ row }">
-            <div class="flex items-start gap-2.5">
-              <UIcon
-                :name="enumMeta('documentFormat', row.original.format).icon"
-                :aria-label="enumLabel('documentFormat', row.original.format)"
-                class="mt-0.5 size-4 shrink-0 text-muted"
-              />
-              <div class="min-w-0">
-                <ULink :to="`/admin/risorse/${row.original.id}`" class="font-semibold text-primary hover:underline">
-                  {{ row.original.title }}
-                </ULink>
-                <p class="text-sm text-muted">
-                  {{ enumLabel('documentCategory', row.original.category)
-                  }}<template v-if="row.original.session"> · {{ row.original.session.title }}</template>
-                </p>
-              </div>
-            </div>
-          </template>
-          <template #ask-cell="{ row }">
-            <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <UIcon :name="ASK_META[askOf(row.original)].icon" class="size-4 text-muted" aria-hidden="true" />
-              {{ ASK_META[askOf(row.original)].label }}
-            </span>
-          </template>
-          <template #audiences-cell="{ row }">
-            <ul v-if="whoSees(row.original).length">
-              <li v-for="who in whoSees(row.original)" :key="who" class="whitespace-nowrap">{{ who }}</li>
-            </ul>
-            <span v-else class="text-muted">Nessuno, per ora</span>
-          </template>
-          <template #progress-cell="{ row }">
-            <span v-if="askOf(row.original) === 'consult'" class="text-sm text-muted">Niente da confermare</span>
-            <DocumentsSignatureProgress
-              v-else
-              :signed="row.original.progress.signed"
-              :assigned="row.original.progress.assigned"
-              :requires-signature="row.original.requiresSignature"
-            />
-          </template>
-          <template #views-cell="{ row }">
-            <DocumentsViewProgress :views="row.original.views" />
-          </template>
-          <template #createdAt-cell="{ row }">
-            <span class="tabular-nums">{{ formatDay(row.original.createdAt.slice(0, 10)) }}</span>
-          </template>
-        </UTable>
+          <UFormField label="Cosa chiede">
+            <USelect v-model="ask" :items="askItems" class="w-full" />
+          </UFormField>
+          <UFormField label="Formato">
+            <USelect v-model="format" :items="formatItems" class="w-full" />
+          </UFormField>
+          <UFormField label="Categoria">
+            <USelect v-model="category" :items="categoryItems" class="w-full" />
+          </UFormField>
+        </div>
 
-        <ul class="divide-y divide-default rounded-lg border border-default bg-elevated md:hidden">
-          <li v-for="doc in rows" :key="doc.id">
-            <NuxtLink
-              :to="`/admin/risorse/${doc.id}`"
-              class="flex items-start gap-3 p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-            >
-              <UIcon
-                :name="enumMeta('documentFormat', doc.format).icon"
-                :aria-label="enumLabel('documentFormat', doc.format)"
-                class="mt-1 size-4 shrink-0 text-muted"
-              />
-              <div class="min-w-0 flex-1 space-y-2">
-                <p class="font-semibold break-words text-primary">{{ doc.title }}</p>
-                <p class="text-sm text-muted">
-                  {{ enumLabel('documentCategory', doc.category) }} · {{ ASK_META[askOf(doc)].label }}
-                  <template v-if="doc.session"> · {{ doc.session.title }}</template>
-                  <template v-if="whoSees(doc).length"> · {{ whoSees(doc).join(', ') }}</template>
-                </p>
-                <DocumentsSignatureProgress
-                  v-if="askOf(doc) !== 'consult'"
-                  :signed="doc.progress.signed"
-                  :assigned="doc.progress.assigned"
-                  :requires-signature="doc.requiresSignature"
+        <UEmpty v-if="!rows.length" v-bind="nothing" />
+
+        <template v-else>
+          <UTable
+            v-model:sorting="sorting"
+            v-model:column-visibility="hidden"
+            :data="rows"
+            :columns="columns"
+            class="hidden rounded-lg border border-default bg-elevated md:block"
+            :ui="{ th: 'text-sm font-semibold text-muted', td: 'align-top text-default whitespace-normal' }"
+          >
+            <template #title-cell="{ row }">
+              <div class="flex items-start gap-2.5">
+                <UIcon
+                  :name="enumMeta('documentFormat', row.original.format).icon"
+                  :aria-label="enumLabel('documentFormat', row.original.format)"
+                  class="mt-0.5 size-4 shrink-0 text-muted"
                 />
-                <DocumentsViewProgress :views="doc.views" />
+                <div class="min-w-0">
+                  <ULink :to="`/admin/risorse/${row.original.id}`" class="font-semibold text-primary hover:underline">
+                    {{ row.original.title }}
+                  </ULink>
+                  <p v-if="aboutOf(row.original)" class="text-sm text-muted">{{ aboutOf(row.original) }}</p>
+                </div>
               </div>
-              <UIcon name="i-lucide-chevron-right" class="mt-1 size-5 shrink-0 text-dimmed" aria-hidden="true" />
-            </NuxtLink>
-          </li>
-        </ul>
+            </template>
+            <template #ask-cell="{ row }">
+              <span class="inline-flex items-center gap-1.5">
+                <UIcon :name="ASK_META[askOf(row.original)].icon" class="size-4 text-muted" aria-hidden="true" />
+                {{ ASK_META[askOf(row.original)].label }}
+              </span>
+            </template>
+            <template #progress-cell="{ row }">
+              <DocumentsResourceProgress :resource="row.original" />
+            </template>
+          </UTable>
+
+          <ul class="divide-y divide-default rounded-lg border border-default bg-elevated md:hidden">
+            <li v-for="doc in rows" :key="doc.id">
+              <NuxtLink
+                :to="`/admin/risorse/${doc.id}`"
+                class="flex items-start gap-3 p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+              >
+                <UIcon
+                  :name="enumMeta('documentFormat', doc.format).icon"
+                  :aria-label="enumLabel('documentFormat', doc.format)"
+                  class="mt-1 size-4 shrink-0 text-muted"
+                />
+                <div class="min-w-0 flex-1 space-y-2">
+                  <div>
+                    <p class="font-semibold break-words text-primary">{{ doc.title }}</p>
+                    <p class="text-sm text-muted">{{ aboutOf(doc, true) }}</p>
+                  </div>
+                  <DocumentsResourceProgress :resource="doc" />
+                </div>
+                <UIcon name="i-lucide-chevron-right" class="mt-1 size-5 shrink-0 text-dimmed" aria-hidden="true" />
+              </NuxtLink>
+            </li>
+          </ul>
+        </template>
+
+        <UButton
+          v-if="!archivedView && archived.length"
+          :to="{ query: { vista: 'archiviati' } }"
+          color="neutral"
+          variant="link"
+          icon="i-lucide-archive"
+          :label="`Risorse archiviate (${archived.length})`"
+          class="mt-4 px-0 pointer-coarse:min-h-11"
+        />
       </template>
     </template>
 

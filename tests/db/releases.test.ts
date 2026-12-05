@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { and, eq, isNull } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { familyRelease, releaseTextDto, renewReleases, saveReleaseText } from '../../server/domain/releases'
-import { assignDocument, documentDetail, setDocumentArchived } from '../../server/domain/signatures'
+import { assignDocument, documentDetail, listDocuments, setDocumentArchived } from '../../server/domain/signatures'
 import { saveForm } from '../../server/domain/questionnaires'
 import { FORMS } from '../../shared/content/forms'
 import { formSaveSchema } from '../../shared/schemas/questionnaires'
@@ -57,6 +57,7 @@ describe('release', () => {
     // The administration sees it as the gestionale's, so it offers none of those actions.
     expect(await documentDetail(db, document!.id)).toMatchObject({
       generated: true,
+      owner: 'family',
       requests: [{ document: { generated: true } }],
     })
 
@@ -76,6 +77,11 @@ describe('release', () => {
       .from(t.signatureRequests)
       .where(eq(t.signatureRequests.documentId, document!.id))
     expect(request!.status).toBe('cancelled')
+    // Still the family's in «Liberatorie e schede personali»: from the document, since nobody is asked any more.
+    expect((await listDocuments(db)).find(item => item.id === document!.id)).toMatchObject({
+      owner: 'family',
+      audiences: [],
+    })
     await expect(setDocumentArchived(db, { documentId: document!.id, archived: false, actor })).rejects.toMatchObject({
       statusCode: 409,
     })

@@ -28,6 +28,9 @@ export interface SignatureProgress {
   signed: number
 }
 
+/** Who a document the gestionale prepares is for: a family (its release) or one person of staff or v-team (its sheet). */
+export type DocumentOwner = 'family' | 'staff'
+
 /** GET /api/admin/documents (and ?sessionId=, where the progress counts the requests of that session). */
 export interface DocumentListItem {
   id: string
@@ -42,6 +45,11 @@ export interface DocumentListItem {
   audiences: DocumentAudience[]
   /** A family's release or a staff sheet, prepared by the gestionale: never changed by hand. */
   generated: boolean
+  /**
+   * Whose it is, when the gestionale prepared it: a family's release or the sheet of a staff or v-team member. From
+   * the document itself: an archived one has its requests cancelled, so nobody in `audiences`.
+   */
+  owner: DocumentOwner | null
   /** The teams that see it in «Risorse», and how: to accept or to consult. Null: only who it is assigned to. */
   visibility: ResourceVisibility | null
   staffResource: StaffResourceMode | null

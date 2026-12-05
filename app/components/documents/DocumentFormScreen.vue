@@ -9,7 +9,7 @@ import { VISIBILITY_TEXT } from '#shared/utils/resources'
 import { focusFirstError } from '~/utils/errors'
 
 // Adds a resource, a PDF or a link, with who sees it; or edits the details of `document`, whose format stays and
-// whose visibility changes on its page (DocumentsVisibilityPanel: it may ask people). v-model:open; emits `saved`
+// whose visibility changes on its page («Cambia», DocumentsVisibilityScreen: it may ask people). v-model:open; emits `saved`
 // with the id. `sessionId` preselects the session (the Risorse tab of a session).
 const props = defineProps<{ document?: DocumentDetail; sessionId?: string }>()
 const open = defineModel<boolean>('open', { default: false })

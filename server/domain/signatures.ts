@@ -13,6 +13,7 @@ import type {
   DocumentDetail,
   DocumentListItem,
   DocumentOptions,
+  DocumentOwner,
   MySignatureItem,
   ResourceSource,
   SignatureCodeState,
@@ -116,6 +117,9 @@ export function sourceOf(document: Pick<DocumentRow, 'url'>, file: FileRow | nul
 // member's sheet (staff-sheets.ts). Never changed, assigned or restored by hand.
 const NOT_GENERATED = and(isNull(documents.familyId), isNull(documents.staffUserId))
 const GENERATED = sql<boolean>`not ${NOT_GENERATED}`
+/** Whose it is, from the document: the requests of an archived one are cancelled and say nothing. */
+const ownerOf = (document: Pick<DocumentRow, 'familyId' | 'staffUserId'>): DocumentOwner | null =>
+  document.familyId ? 'family' : document.staffUserId ? 'staff' : null
 
 /** A request no longer to answer: its code goes too. */
 const CANCELLED_REQUEST = { status: 'cancelled', otpHash: null, otpExpiresAt: null, otpAttempts: 0 } as const
@@ -1243,6 +1247,8 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
       requiresSignature: documents.requiresSignature,
       url: documents.url,
       generated: GENERATED,
+      familyId: documents.familyId,
+      staffUserId: documents.staffUserId,
       visibility: documents.visibility,
       staffResource: documents.staffResource,
       createdAt: documents.createdAt,
@@ -1290,6 +1296,7 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
       audience => row.audiences.includes(audience) || (row.visibility && VISIBLE_TO[row.visibility].includes(audience)),
     ),
     generated: row.generated,
+    owner: ownerOf(row),
     visibility: row.visibility,
     staffResource: row.staffResource,
     views: views.get(row.id)!,
@@ -1330,6 +1337,7 @@ export async function documentDetail(db: DbOrTx, documentId: string): Promise<Do
     archivedAt: document.archivedAt?.toISOString() ?? null,
     description: document.description,
     generated,
+    owner: ownerOf(document),
     visibility: document.visibility,
     staffResource: document.staffResource,
     file: file && {

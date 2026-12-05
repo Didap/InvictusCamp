@@ -39,20 +39,21 @@ async function onAssigned() {
         Le risorse della sessione e quelle chieste alle sue famiglie o al suo staff. L’avanzamento conta le richieste di
         questa sessione.
       </p>
+      <!-- Two different things, with a different weight: assigning one already there, or adding a new one. -->
       <div class="flex flex-wrap gap-2">
-        <UButton
-          color="neutral"
-          variant="outline"
-          icon="i-lucide-plus"
-          label="Aggiungi una risorsa"
-          @click="uploadOpen = true"
-        />
         <UButton
           color="neutral"
           variant="outline"
           icon="i-lucide-user-plus"
           label="Assegna una risorsa"
           @click="assign()"
+        />
+        <UButton
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-plus"
+          label="Aggiungi una nuova risorsa"
+          @click="uploadOpen = true"
         />
       </div>
     </div>
@@ -98,7 +99,10 @@ async function onAssigned() {
             <template v-if="doc.archivedAt"> · Archiviata</template>
           </p>
         </div>
+        <!-- One to consult has nothing to confirm: «Da consultare» above says it. -->
+        <div v-if="askOf(doc) === 'consult'" class="max-sm:hidden" />
         <DocumentsSignatureProgress
+          v-else
           :signed="doc.progress.signed"
           :assigned="doc.progress.assigned"
           :requires-signature="doc.requiresSignature"

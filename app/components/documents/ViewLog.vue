@@ -1,17 +1,31 @@
 <script setup lang="ts">
+import type { AsyncDataRequestStatus } from '#app'
 import type { TableColumn } from '@nuxt/ui'
 import type { DocumentDetail, ResourcePerson, ResourceViewer, ResourceViews } from '#shared/types/documents'
 import { enumLabel } from '#shared/utils/constants'
 import { formatDateTime, formatNumber, plural } from '#shared/utils/format'
+import { askOf } from '#shared/utils/resources'
 import { teamPath } from '#shared/utils/routes'
 
 // The log of a resource (docs/spec.md 3.6): who opened it and when, person by person or one opening after the other,
-// and who of the people it is for has not yet. Desktop: a table; phones: a list.
-const props = defineProps<{ document: DocumentDetail }>()
+// and who of the people it is for has not yet. Desktop: a table; phones: a list. The page loads it, since its summary
+// shows the openings of a resource to consult too: one request for both. Of a resource to consult it is the list of
+// people of the page, so it is open; of one to sign or read, and of a document of the gestionale, the requests are,
+// so it opens with «Mostra chi l’ha aperta». The bar is the page's: here the count is words.
+const props = defineProps<{
+  document: DocumentDetail
+  views: ResourceViews | undefined
+  status: AsyncDataRequestStatus
+  error: unknown
+}>()
+defineEmits<{ retry: [] }>()
+const data = computed(() => props.views)
 
-const { data, status, error, refresh } = useApiFetch<ResourceViews>(
-  () => `/api/admin/documents/${props.document.id}/views`,
-  { key: `document-views-${props.document.id}`, lazy: true },
+const collapsible = computed(() => askOf(props.document) !== 'consult')
+const expanded = ref(false)
+const logId = useId()
+const seen = computed(() =>
+  data.value?.audience ? `Vista da ${data.value.seen} su ${data.value.audience}.` : 'Per nessuno, per ora.',
 )
 
 const tab = ref('people')
@@ -104,7 +118,7 @@ const columns: TableColumn<ResourceViewer>[] = [
       icon="i-lucide-circle-alert"
       title="Non riesco a caricare le visualizzazioni"
       :description="apiErrorMessage(error)"
-      :actions="[{ label: 'Riprova', color: 'error', variant: 'outline', onClick: () => refresh() }]"
+      :actions="[{ label: 'Riprova', color: 'error', variant: 'outline', onClick: () => $emit('retry') }]"
     />
 
     <UEmpty
@@ -115,127 +129,144 @@ const columns: TableColumn<ResourceViewer>[] = [
     />
 
     <template v-else>
-      <DocumentsViewProgress :views="data" class="mb-6 max-w-sm" />
-      <UTabs v-model="tab" :items="tabs" :content="false" variant="link" class="mb-5" :ui="TABS_UI" />
-      <UInput
-        v-if="searchable"
-        v-model="search"
-        icon="i-lucide-search"
-        placeholder="Cerca per nome, famiglia o email"
-        aria-label="Cerca una persona"
-        class="mb-4 w-full sm:w-72"
-      />
+      <!-- Of one to consult the count is the measure at the top of the page already. -->
+      <div v-if="collapsible" class="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <p class="tabular-nums">{{ seen }}</p>
+        <UButton
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-history"
+          :label="expanded ? 'Nascondi il registro' : 'Mostra chi l’ha aperta'"
+          :aria-expanded="expanded"
+          :aria-controls="logId"
+          class="pointer-coarse:min-h-11"
+          @click="expanded = !expanded"
+        />
+      </div>
+      <div :id="logId">
+        <template v-if="expanded || !collapsible">
+          <UTabs v-model="tab" :items="tabs" :content="false" variant="link" class="mb-5" :ui="TABS_UI" />
+          <UInput
+            v-if="searchable"
+            v-model="search"
+            icon="i-lucide-search"
+            placeholder="Cerca per nome, famiglia o email"
+            aria-label="Cerca una persona"
+            class="mb-4 w-full sm:w-72"
+          />
 
-      <!-- Person by person -->
-      <template v-if="tab === 'people'">
-        <p v-if="!viewers.length" class="text-muted">
-          {{ search ? 'Nessuno corrisponde alla ricerca.' : 'Ancora nessuno l’ha aperta.' }}
-        </p>
-        <template v-else>
-          <UTable
-            :data="viewers"
-            :columns="columns"
-            caption="Chi ha visto la risorsa"
-            class="hidden rounded-lg border border-default bg-elevated md:block"
-            :ui="{ th: 'text-sm font-semibold text-muted', td: 'align-top text-default whitespace-normal' }"
-          >
-            <template #person-cell="{ row }">
-              <ULink
-                v-if="pathOf(row.original.person)"
-                :to="pathOf(row.original.person)"
-                class="font-semibold text-primary hover:underline"
+          <!-- Person by person -->
+          <template v-if="tab === 'people'">
+            <p v-if="!viewers.length" class="text-muted">
+              {{ search ? 'Nessuno corrisponde alla ricerca.' : 'Ancora nessuno l’ha aperta.' }}
+            </p>
+            <template v-else>
+              <UTable
+                :data="viewers"
+                :columns="columns"
+                caption="Chi ha visto la risorsa"
+                class="hidden rounded-lg border border-default bg-elevated md:block"
+                :ui="{ th: 'text-sm font-semibold text-muted', td: 'align-top text-default whitespace-normal' }"
               >
-                {{ row.original.person.name }}
-              </ULink>
-              <p v-else class="font-semibold text-highlighted">{{ row.original.person.name }}</p>
-              <p class="text-sm text-muted">{{ standing(row.original) }}</p>
-            </template>
-            <template #firstAt-cell="{ row }">
-              <template v-if="row.original.firstAt">{{ formatDateTime(row.original.firstAt) }}</template>
-              <span v-else class="text-muted">Apertura non registrata</span>
-            </template>
-            <template #lastAt-cell="{ row }">
-              <template v-if="row.original.lastAt">{{ formatDateTime(row.original.lastAt) }}</template>
-              <p v-if="row.original.signedAt" class="text-sm text-muted">{{ answered(row.original) }}</p>
-            </template>
-            <template #times-cell="{ row }">
-              <span class="tabular-nums">{{ row.original.times }}</span>
-            </template>
-          </UTable>
+                <template #person-cell="{ row }">
+                  <ULink
+                    v-if="pathOf(row.original.person)"
+                    :to="pathOf(row.original.person)"
+                    class="font-semibold text-primary hover:underline"
+                  >
+                    {{ row.original.person.name }}
+                  </ULink>
+                  <p v-else class="font-semibold text-highlighted">{{ row.original.person.name }}</p>
+                  <p class="text-sm text-muted">{{ standing(row.original) }}</p>
+                </template>
+                <template #firstAt-cell="{ row }">
+                  <template v-if="row.original.firstAt">{{ formatDateTime(row.original.firstAt) }}</template>
+                  <span v-else class="text-muted">Apertura non registrata</span>
+                </template>
+                <template #lastAt-cell="{ row }">
+                  <template v-if="row.original.lastAt">{{ formatDateTime(row.original.lastAt) }}</template>
+                  <p v-if="row.original.signedAt" class="text-sm text-muted">{{ answered(row.original) }}</p>
+                </template>
+                <template #times-cell="{ row }">
+                  <span class="tabular-nums">{{ row.original.times }}</span>
+                </template>
+              </UTable>
 
-          <ul class="divide-y divide-default rounded-lg border border-default bg-elevated md:hidden">
-            <li v-for="viewer in viewers" :key="viewer.person.userId" class="space-y-1 p-4">
-              <ULink
-                v-if="pathOf(viewer.person)"
-                :to="pathOf(viewer.person)"
-                class="block font-semibold break-words text-primary"
+              <ul class="divide-y divide-default rounded-lg border border-default bg-elevated md:hidden">
+                <li v-for="viewer in viewers" :key="viewer.person.userId" class="space-y-1 p-4">
+                  <ULink
+                    v-if="pathOf(viewer.person)"
+                    :to="pathOf(viewer.person)"
+                    class="block font-semibold break-words text-primary"
+                  >
+                    {{ viewer.person.name }}
+                  </ULink>
+                  <p v-else class="font-semibold break-words text-highlighted">{{ viewer.person.name }}</p>
+                  <p class="text-sm text-muted">{{ standing(viewer) }}</p>
+                  <p v-if="viewer.lastAt" class="text-sm">
+                    {{ plural(viewer.times, 'volta', 'volte') }}, l’ultima il {{ formatDateTime(viewer.lastAt) }}
+                  </p>
+                  <p v-else class="text-sm text-muted">Apertura non registrata</p>
+                  <p v-if="viewer.signedAt" class="text-sm text-muted">{{ answered(viewer) }}</p>
+                </li>
+              </ul>
+            </template>
+          </template>
+
+          <!-- Who has not yet -->
+          <template v-else-if="tab === 'missing'">
+            <p v-if="!missing.length" class="text-muted">
+              {{
+                search
+                  ? 'Nessuno corrisponde alla ricerca.'
+                  : data.audience
+                    ? 'L’hanno vista tutti.'
+                    : 'Ora non è rivolta a nessuno: non manca nessuno.'
+              }}
+            </p>
+            <ul v-else class="divide-y divide-default rounded-lg border border-default bg-elevated">
+              <li
+                v-for="person in missing"
+                :key="person.userId"
+                class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3"
               >
-                {{ viewer.person.name }}
-              </ULink>
-              <p v-else class="font-semibold break-words text-highlighted">{{ viewer.person.name }}</p>
-              <p class="text-sm text-muted">{{ standing(viewer) }}</p>
-              <p v-if="viewer.lastAt" class="text-sm">
-                {{ plural(viewer.times, 'volta', 'volte') }}, l’ultima il {{ formatDateTime(viewer.lastAt) }}
-              </p>
-              <p v-else class="text-sm text-muted">Apertura non registrata</p>
-              <p v-if="viewer.signedAt" class="text-sm text-muted">{{ answered(viewer) }}</p>
-            </li>
-          </ul>
+                <ULink
+                  v-if="pathOf(person)"
+                  :to="pathOf(person)"
+                  class="font-semibold break-words text-primary hover:underline"
+                >
+                  {{ person.name }}
+                </ULink>
+                <span v-else class="font-semibold break-words text-highlighted">{{ person.name }}</span>
+                <span class="text-sm text-muted">{{ group(person) }} · {{ person.email }}</span>
+              </li>
+            </ul>
+          </template>
+
+          <!-- One opening after the other -->
+          <template v-else>
+            <p v-if="!log.length" class="text-muted">
+              {{ search ? 'Nessuna apertura corrisponde alla ricerca.' : 'Nessuna apertura registrata.' }}
+            </p>
+            <ol v-else class="divide-y divide-default rounded-lg border border-default bg-elevated">
+              <li
+                v-for="(entry, index) in log"
+                :key="index"
+                class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3"
+              >
+                <span class="font-semibold break-words text-highlighted">{{ entry.person.name }}</span>
+                <span class="text-sm text-muted">
+                  {{ group(entry.person) }} · <span class="tabular-nums">{{ formatDateTime(entry.at) }}</span>
+                </span>
+              </li>
+            </ol>
+            <p v-if="older > 0" class="mt-3 text-sm text-muted">
+              {{ search ? 'La ricerca guarda le ultime' : 'Le ultime' }} {{ data.log.length }} aperture di
+              {{ formatNumber(data.logged) }}. In «Chi l’ha vista» ci sono tutte le persone.
+            </p>
+          </template>
         </template>
-      </template>
-
-      <!-- Who has not yet -->
-      <template v-else-if="tab === 'missing'">
-        <p v-if="!missing.length" class="text-muted">
-          {{
-            search
-              ? 'Nessuno corrisponde alla ricerca.'
-              : data.audience
-                ? 'L’hanno vista tutti.'
-                : 'Ora non è rivolta a nessuno: non manca nessuno.'
-          }}
-        </p>
-        <ul v-else class="divide-y divide-default rounded-lg border border-default bg-elevated">
-          <li
-            v-for="person in missing"
-            :key="person.userId"
-            class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3"
-          >
-            <ULink
-              v-if="pathOf(person)"
-              :to="pathOf(person)"
-              class="font-semibold break-words text-primary hover:underline"
-            >
-              {{ person.name }}
-            </ULink>
-            <span v-else class="font-semibold break-words text-highlighted">{{ person.name }}</span>
-            <span class="text-sm text-muted">{{ group(person) }} · {{ person.email }}</span>
-          </li>
-        </ul>
-      </template>
-
-      <!-- One opening after the other -->
-      <template v-else>
-        <p v-if="!log.length" class="text-muted">
-          {{ search ? 'Nessuna apertura corrisponde alla ricerca.' : 'Nessuna apertura registrata.' }}
-        </p>
-        <ol v-else class="divide-y divide-default rounded-lg border border-default bg-elevated">
-          <li
-            v-for="(entry, index) in log"
-            :key="index"
-            class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3"
-          >
-            <span class="font-semibold break-words text-highlighted">{{ entry.person.name }}</span>
-            <span class="text-sm text-muted">
-              {{ group(entry.person) }} · <span class="tabular-nums">{{ formatDateTime(entry.at) }}</span>
-            </span>
-          </li>
-        </ol>
-        <p v-if="older > 0" class="mt-3 text-sm text-muted">
-          {{ search ? 'La ricerca guarda le ultime' : 'Le ultime' }} {{ data.log.length }} aperture di
-          {{ formatNumber(data.logged) }}. In «Chi l’ha vista» ci sono tutte le persone.
-        </p>
-      </template>
+      </div>
     </template>
   </IcSection>
 </template>
