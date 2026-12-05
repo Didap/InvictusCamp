@@ -1,6 +1,7 @@
 // «Risposta della scheda» in the lists of staff and v-team (docs/spec.md 3.4) against a real database: the people whose
 // sheet answers a question of their team's form so, Sì or No, an option, whether there is an answer at all. Each team
 // with its own form, never by a health answer.
+import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { getForm, saveForm } from '../../server/domain/questionnaires'
@@ -141,6 +142,22 @@ describe('Risposta della scheda', () => {
     await expect(listed('staff', 'place', 'is:kitchen')).rejects.toMatchObject({ statusCode: 400 })
     expect(await listed('staff', 'place', 'answered')).toEqual([kitchen])
     expect(await listed('staff', 'place', 'is:garden')).toEqual([])
+  })
+
+  it('filters a file question by whether the file is there, as any other kind', async () => {
+    const UPLOAD: FormQuestion = {
+      id: 'haccpFile',
+      label: 'Carica qui l’attestato HACCP',
+      type: 'file',
+      document: 'certification',
+      showIf: { match: 'all', rules: [{ question: HACCP.id, op: 'is', values: ['true'] }] },
+    }
+    await addQuestions('staff', HACCP, UPLOAD)
+    const uploaded = await person('staff', { formAnswers: { haccp: true, haccpFile: randomUUID() } })
+    const missing = await person('staff', { formAnswers: { haccp: true } })
+    expect(sheetAnswerChoices(UPLOAD).map(choice => choice.label)).toEqual(['Ha risposto', 'Non ha risposto'])
+    expect(await listed('staff', 'haccpFile', 'answered')).toEqual([uploaded])
+    expect(await listed('staff', 'haccpFile', 'empty')).toEqual([missing])
   })
 
   it('keeps staff and v-team apart, each with the questions of its own form', async () => {
