@@ -1,13 +1,13 @@
 // «Formazione» (docs/spec.md 3.4): the trainings the administration proposes, and the staff and v-team who say they
 // are interested. The administration adds, renames and deletes the proposals; each person ticks their own. Explicit
 // imports only, so the database tests can load it.
-import { and, asc, eq, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import type { TrainingOptionInput } from '../../shared/schemas/staff'
 import type { MyTrainingOption, TrainingOptionDto } from '../../shared/types/staff'
 import { fullName } from '../../shared/utils/format'
 import { staffProfiles, trainingInterests, trainingOptions, users } from '../db/schema'
 import { writeAudit } from './audit'
-import type { DbOrTx } from './db'
+import { notDeleted, type DbOrTx } from './db'
 import { httpError, type Actor } from './users'
 
 const NOT_FOUND = 'Proposta di formazione non trovata'
@@ -32,7 +32,7 @@ export async function trainingOptionsWithPeople(db: DbOrTx): Promise<TrainingOpt
       .from(trainingInterests)
       .innerJoin(users, eq(users.id, trainingInterests.userId))
       .innerJoin(staffProfiles, eq(staffProfiles.userId, users.id))
-      .where(ne(users.status, 'disabled'))
+      .where(notDeleted)
       .orderBy(asc(users.lastName), asc(users.firstName)),
   ])
   const byOption = Map.groupBy(interests, interest => interest.optionId)

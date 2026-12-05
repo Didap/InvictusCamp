@@ -1,10 +1,11 @@
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
 import {
   FAILED_EMAIL_DAYS,
   type DashboardDto,
   type DashboardSession,
   type DashboardTodo,
 } from '#shared/types/dashboard'
+import { notDeleted } from '~~/server/domain/db'
 import { queuedCount } from '~~/server/domain/email-quota'
 import { staffCountsOf } from '~~/server/domain/sessions'
 import { OF_TEAM, STAFF_TEAMS, enumLabel, type SessionStatus, type StaffTeam } from '#shared/utils/constants'
@@ -30,8 +31,6 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
   const db = useDb()
   const t = tables
   const today = todayIso()
-  // A deleted account has nothing left to do.
-  const notDeleted = ne(t.users.status, 'disabled')
 
   const sessions = await db
     .select({

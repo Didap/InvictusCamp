@@ -66,7 +66,7 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import { loadEmailSettings } from './automatic-emails'
 import { writeAudit } from './audit'
 import { sessionCsv } from './csv'
-import type { DbOrTx } from './db'
+import { notDeleted, type DbOrTx } from './db'
 import { DomainError } from './errors'
 import { familyPhoneSql } from './families'
 import { isYearArchived, ownResponse, questionnaireOpen } from './feedback'
@@ -477,9 +477,10 @@ function toFamilyItem(row: ParticipationRow, deadline: string | null): SessionFa
 /** GET /api/admin/sessions/:id/families : titolari (by status) then reserves (in calling order). */
 export async function sessionFamiliesOf(db: DbOrTx, sessionId: string): Promise<SessionFamiliesDto> {
   const session = await findSession(db, sessionId)
-  // A deleted account is gone from the session it left; where it came, it stays.
+  // A deleted account stays where it came and, in a session still open, where it holds a place: «Togli» frees it.
+  const kept = isSessionEditable(session.status) ? ACTIVE_STATUSES : ['confirmed']
   const rows = (await participationsOf(db, sessionId)).filter(
-    row => row.userStatus !== 'disabled' || ACTIVE_STATUSES.includes(row.status),
+    row => row.userStatus !== 'disabled' || kept.includes(row.status),
   )
   const titolari = rows
     .filter(row => row.kind === 'slot')
@@ -521,7 +522,7 @@ export async function sessionCandidates(db: DbOrTx, sessionId: string, q?: strin
     .leftJoin(sessionFamilies, and(eq(sessionFamilies.familyId, families.id), eq(sessionFamilies.sessionId, sessionId)))
     .where(
       and(
-        ne(users.status, 'disabled'),
+        notDeleted,
         or(isNull(sessionFamilies.id), inArray(sessionFamilies.status, ['declined', 'cancelled'])),
         pattern
           ? or(

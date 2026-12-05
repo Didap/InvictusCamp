@@ -216,7 +216,9 @@ describe('a deleted account', () => {
     const { user, family } = await makeFamily(db)
     await db.update(t.users).set({ passwordHash: 'x' }).where(eq(t.users.id, user.id))
     // A session to keep it: deleted, not erased.
-    await db.insert(t.sessionFamilies).values({ sessionId: session.id, familyId: family.id, kind: 'slot' })
+    await db
+      .insert(t.sessionFamilies)
+      .values({ sessionId: session.id, familyId: family.id, kind: 'slot', status: 'confirmed' })
     const partner = await makeStaff(db)
     await db.insert(t.sessionStaff).values({ sessionId: session.id, userId: partner.user.id, status: 'declined' })
     await enterRegistry(db, [user.id, partner.user.id])

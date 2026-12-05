@@ -164,14 +164,15 @@ async function saveNotes() {
 
 <template>
   <IcPage :title="family?.name ?? 'Famiglia'" back="/admin/famiglie">
-    <template v-if="family" #actions>
+    <!-- A deleted account receives nothing and joins no session: its page is only to read. -->
+    <template v-if="family && family.referent.status !== 'disabled'" #actions>
       <UButton :to="writeTo" icon="i-lucide-mail" color="neutral" variant="outline" aria-label="Scrivi alla famiglia">
         <span class="hidden md:inline">Scrivi alla famiglia</span>
       </UButton>
       <UButton icon="i-lucide-calendar-plus" aria-label="Aggiungi a una sessione" @click="addOpen = true">
         <span class="hidden md:inline">Aggiungi a una sessione</span>
       </UButton>
-      <UDropdownMenu v-if="family.referent.status !== 'disabled'" :items="moreItems" :content="{ align: 'end' }">
+      <UDropdownMenu :items="moreItems" :content="{ align: 'end' }">
         <UButton
           class="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           icon="i-lucide-ellipsis-vertical"

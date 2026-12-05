@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { listFamilies } from '../../server/domain/families'
 import { sessionFamiliesOf } from '../../server/domain/sessions'
@@ -268,6 +268,13 @@ describe('deleting an account', () => {
     await expect(accountDeletion(db, admin.id, { userId: staff.user.id })).rejects.toMatchObject({ statusCode: 409 })
     const deleted = await makeUser(db, { status: 'disabled' })
     await expect(accountDeletion(db, deleted.id, { userId: admin.id })).rejects.toMatchObject({ statusCode: 409 })
+    // Two administrators deleting each other: the second to go through is no longer active, and is refused.
+    const second = await makeAdmin(db)
+    await db.insert(t.auditLog).values({ actorUserId: second.id, action: 'session.create', entityType: 'session' })
+    await deleteUser(db, ctx, second.id, { erase: false }, { userId: admin.id })
+    await expect(deleteUser(db, ctx, admin.id, { erase: true }, { userId: second.id })).rejects.toMatchObject({
+      statusCode: 409,
+    })
   })
 
   it('keeps a signature, and an administrator who worked in the gestionale', async () => {
@@ -287,5 +294,73 @@ describe('deleting an account', () => {
       .insert(t.auditLog)
       .values({ actorUserId: newcomer.id, action: 'user.accept_invite', entityType: 'user', entityId: newcomer.id })
     expect(await accountDeletion(db, newcomer.id, actor)).toEqual({ erase: true, keeps: [], openSessions: [] })
+  })
+
+  it('erases an account no session reached: a family only selected, a convocation never sent', async () => {
+    const admin = await makeAdmin(db)
+    const actor = { userId: admin.id }
+    const draft = await makeSession(db, { title: 'Sessione di luglio', status: 'draft' })
+    const { user, family } = await makeFamily(db)
+    const next = await makeFamily(db)
+    const staff = await makeStaff(db)
+    await db.insert(t.sessionFamilies).values([
+      { sessionId: draft.id, familyId: family.id, kind: 'reserve', reserveRank: 1 },
+      { sessionId: draft.id, familyId: next.family.id, kind: 'reserve', reserveRank: 2 },
+    ])
+    await db.insert(t.sessionStaff).values({ sessionId: draft.id, userId: staff.user.id })
+
+    expect(await accountDeletion(db, user.id, actor)).toEqual({
+      erase: true,
+      keeps: [],
+      openSessions: ['Sessione di luglio'],
+    })
+    await deleteUser(db, ctx, user.id, { erase: true }, actor)
+    expect((await accountDeletion(db, staff.user.id, actor)).erase).toBe(true)
+    await deleteUser(db, ctx, staff.user.id, { erase: true }, actor)
+
+    expect(
+      await db
+        .select()
+        .from(t.users)
+        .where(inArray(t.users.id, [user.id, staff.user.id])),
+    ).toHaveLength(0)
+    expect(await db.select().from(t.sessionStaff)).toHaveLength(0)
+    // It left the session as «Togli» does: the reserve after it moves up.
+    expect(await db.select().from(t.sessionFamilies)).toMatchObject([{ familyId: next.family.id, reserveRank: 1 }])
+  })
+
+  it('a closed session keeps a deleted account only where it came', async () => {
+    const admin = await makeAdmin(db)
+    const actor = { userId: admin.id }
+    const past = await makeSession(db, { status: 'completed', startDate: '2026-06-22', endDate: '2026-06-28' })
+    const came = await makeFamily(db)
+    const invited = await makeFamily(db)
+    const accepted = await makeStaff(db)
+    const unanswered = await makeStaff(db)
+    await db.insert(t.sessionFamilies).values([
+      { sessionId: past.id, familyId: came.family.id, kind: 'slot', status: 'confirmed' },
+      { sessionId: past.id, familyId: invited.family.id, kind: 'slot', status: 'invited' },
+    ])
+    await db.insert(t.sessionStaff).values([
+      { sessionId: past.id, userId: accepted.user.id, status: 'accepted' },
+      { sessionId: past.id, userId: unanswered.user.id, status: 'sent' },
+    ])
+    for (const id of [came.user.id, invited.user.id, accepted.user.id, unanswered.user.id]) {
+      await deleteUser(db, ctx, id, { erase: false }, actor)
+    }
+
+    expect((await sessionFamiliesOf(db, past.id)).participations.map(p => p.familyId)).toEqual([came.family.id])
+    expect((await sessionStaffData(db, past.id)).convocations.map(c => c.userId)).toEqual([accepted.user.id])
+  })
+
+  it('a deleted family does not move to the administration: its data stay', async () => {
+    const admin = await makeAdmin(db)
+    const actor = { userId: admin.id }
+    const { user, family } = await makeFamily(db)
+    await makeFile(db, { ownerUserId: user.id, purpose: 'cv' })
+    await deleteUser(db, ctx, user.id, { erase: false }, actor)
+
+    await expect(promoteToAdmin(db, user.id, actor)).rejects.toMatchObject({ statusCode: 409 })
+    expect(await db.select().from(t.families).where(eq(t.families.id, family.id))).toHaveLength(1)
   })
 })

@@ -357,6 +357,7 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
   <IcPage :title="person ? name : label('staffTeam', team)" :back="list" width="wide">
     <template #actions>
       <UButton
+        v-if="person?.accountStatus !== 'disabled'"
         class="pointer-coarse:min-h-11"
         :to="`/admin/comunicazioni/nuova?userIds=${userId}`"
         icon="i-lucide-mail"

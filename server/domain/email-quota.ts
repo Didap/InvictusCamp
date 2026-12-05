@@ -372,10 +372,13 @@ export async function canSendAccessEmail(db: DbOrTx, now: Date = new Date()): Pr
   return (await usedToday(db, now)) < EMAIL_DAILY_LIMIT
 }
 
-/** Takes back the emails still waiting for this person and session. Returns how many. */
+/**
+ * Takes back the emails still waiting for this person: of one template and session, or every one (an account about
+ * to be erased, whose emails nothing would stop after). Returns how many.
+ */
 export async function withdrawQueuedEmails(
   db: DbOrTx,
-  input: { template: string; toUserId: string; sessionId: string },
+  input: { toUserId: string; template?: string; sessionId?: string },
 ): Promise<number> {
   const rows = await db
     .update(emailLog)
@@ -383,21 +386,13 @@ export async function withdrawQueuedEmails(
     .where(
       and(
         eq(emailLog.status, 'queued'),
-        eq(emailLog.template, input.template),
         eq(emailLog.toUserId, input.toUserId),
-        eq(emailLog.sessionId, input.sessionId),
+        input.template ? eq(emailLog.template, input.template) : undefined,
+        input.sessionId ? eq(emailLog.sessionId, input.sessionId) : undefined,
       ),
     )
     .returning({ id: emailLog.id })
   return rows.length
-}
-
-/** Takes back every email still waiting for an account about to be erased: without it, nothing would stop them. */
-export async function withdrawEmailsTo(db: DbOrTx, userId: string): Promise<void> {
-  await db
-    .update(emailLog)
-    .set({ status: 'withdrawn', error: WITHDRAWN, textBody: null })
-    .where(and(eq(emailLog.status, 'queued'), eq(emailLog.toUserId, userId)))
 }
 
 /** Takes back the emails still waiting that ask to sign or read these requests: their link is in the text. */

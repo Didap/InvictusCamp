@@ -79,7 +79,7 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import { loadEmailSettings } from './automatic-emails'
 import { writeAudit } from './audit'
 import { enterRegistry, moveContactKind } from './contacts'
-import type { DbOrTx } from './db'
+import { notDeleted, type DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { cancelRequests } from './signatures'
@@ -665,9 +665,7 @@ export async function addConvocations(
     .select({ userId: staffProfiles.userId, team: staffProfiles.team })
     .from(staffProfiles)
     .innerJoin(users, eq(users.id, staffProfiles.userId))
-    .where(
-      and(inArray(staffProfiles.userId, userIds), eq(staffProfiles.status, 'approved'), ne(users.status, 'disabled')),
-    )
+    .where(and(inArray(staffProfiles.userId, userIds), eq(staffProfiles.status, 'approved'), notDeleted))
     .for('share', { of: staffProfiles })
   if (eligible.length !== userIds.length) {
     throw createError({
@@ -965,13 +963,7 @@ export async function sessionConvocationNotices(db: DbOrTx, sessionId: string): 
     .select({ id: sessionStaff.id })
     .from(sessionStaff)
     .innerJoin(users, eq(users.id, sessionStaff.userId))
-    .where(
-      and(
-        eq(sessionStaff.sessionId, sessionId),
-        inArray(sessionStaff.status, ['sent', 'accepted']),
-        ne(users.status, 'disabled'),
-      ),
-    )
+    .where(and(eq(sessionStaff.sessionId, sessionId), inArray(sessionStaff.status, ['sent', 'accepted']), notDeleted))
   return rows.length
 }
 
@@ -1093,7 +1085,7 @@ export async function staffList(
     })
     .from(staffProfiles)
     .innerJoin(users, eq(users.id, staffProfiles.userId))
-    .where(and(ne(users.status, 'disabled'), options.team ? eq(staffProfiles.team, options.team) : undefined))
+    .where(and(notDeleted, options.team ? eq(staffProfiles.team, options.team) : undefined))
     .orderBy(asc(users.lastName), asc(users.firstName))
   const answered = db
     .select({ userId: sessionAvailability.userId, count: sql<number>`count(*)::int` })
@@ -1339,11 +1331,15 @@ export async function sessionStaffData(db: DbOrTx, sessionId: string): Promise<S
       .from(sessionStaff)
       .innerJoin(users, eq(users.id, sessionStaff.userId))
       .leftJoin(staffProfiles, eq(staffProfiles.userId, sessionStaff.userId))
-      // A deleted account is gone from the session it left; where it came, it stays.
+      // A deleted account stays where it came and, in a session still open, where it holds a place: «Annulla la
+      // convocazione» frees it.
       .where(
         and(
           eq(sessionStaff.sessionId, sessionId),
-          or(ne(users.status, 'disabled'), inArray(sessionStaff.status, OPEN_CONVOCATIONS)),
+          or(
+            notDeleted,
+            inArray(sessionStaff.status, isSessionEditable(session.status) ? OPEN_CONVOCATIONS : ['accepted']),
+          ),
         ),
       )
       .orderBy(asc(users.lastName), asc(users.firstName)),
@@ -1365,7 +1361,7 @@ export async function sessionStaffData(db: DbOrTx, sessionId: string): Promise<S
         sessionAvailability,
         and(eq(sessionAvailability.userId, staffProfiles.userId), eq(sessionAvailability.sessionId, sessionId)),
       )
-      .where(and(eq(staffProfiles.status, 'approved'), ne(users.status, 'disabled')))
+      .where(and(eq(staffProfiles.status, 'approved'), notDeleted))
       .orderBy(asc(users.lastName), asc(users.firstName)),
     availableFor(db, sessionId),
   ])

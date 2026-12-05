@@ -103,7 +103,7 @@ import {
 import { guestAgeEmail } from '../emails/families'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
-import type { DbOrTx } from './db'
+import { notDeleted, type DbOrTx } from './db'
 import { FEEDBACK_REMINDER_DAYS, ownResponse, questionnaireOpen } from './feedback'
 import { checkedAnswers, formView, getForm, getForms, getMemberForms, requireRevision } from './questionnaires'
 import { deleteStoredFile } from './storage'
@@ -1198,9 +1198,6 @@ export const familyPhoneSql = sql<string | null>`coalesce(${families.phone}, ${u
 
 /** How many cards (family_members) a family has. */
 export const memberCountSql = sql<number>`(select count(*)::int from ${familyMembers} where ${familyMembers.familyId} = ${families.id})`
-
-/** The account of the family is not deleted: the lists never show it. */
-const notDeleted = ne(users.status, 'disabled')
 
 /** The filters of the admin list (search, questionnaire, province, members with a disability), never a deleted account. */
 function familyListWhere(query: AdminFamilyListQuery): SQL | undefined {
