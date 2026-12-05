@@ -136,7 +136,7 @@ async function remove(member: OwnFamilyMember) {
                 color="primary"
                 variant="subtle"
                 icon="i-lucide-star"
-                label="Referente"
+                label="Referente famiglia"
               />
               <UBadge
                 v-if="member.toComplete"
@@ -233,13 +233,7 @@ async function remove(member: OwnFamilyMember) {
       description="Nel gestionale lo vedete solo voi e chi organizza il camp. Lo ritrovi nella pagina Documenti."
     >
       <template #body>
-        <FamiliesDocumentUploadForm
-          v-if="idMember"
-          :members="members"
-          :health-consent="consent"
-          :preset="{ category: 'id_document', member: idMember.id }"
-          @uploaded="idUploaded"
-        />
+        <FamiliesDocumentUploadForm v-if="idMember" :members="members" :member="idMember.id" @uploaded="idUploaded" />
       </template>
     </IcScreen>
   </IcPage>

@@ -531,9 +531,10 @@ availability or receive convocations. The administration can move a person to th
   cards can also be added by hand, at most 12 per number of the composition (the most the form takes).
 - The health data consent (`healthDataConsentAt`) can be given or withdrawn in Componenti; withdrawing
   deletes the details and the condition of every card (the card stays, as a young person without).
-- Personal documents (certificates, diagnoses, ID, health card): PDF, JPG or PNG up to 15 MB, with a
-  category, a title and optionally the member they refer to. Medical certificates and diagnoses are health
-  data: uploaded only with the consent, deleted with their files when it is withdrawn.
+- Personal documents: since 04/12/2026 (Nicola) a family uploads only the identity document of a member,
+  identity card or driving licence, PDF, JPG or PNG up to 15 MB; the title says which one and whose. Those
+  uploaded before (certificates, diagnoses, health card, documents of the whole family) stay. Medical
+  certificates and diagnoses are health data: deleted with their files when the consent is withdrawn.
 
 ### 3.9 Panoramica (administration home)
 

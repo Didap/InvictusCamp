@@ -21,7 +21,7 @@ const contacts = computed(() => {
   if (!f) return []
   const phone = f.phone ?? f.referent.phone
   return [
-    { label: 'Referente', value: fullName(f.referent) },
+    { label: 'Referente famiglia', value: fullName(f.referent) },
     { label: 'Email', value: f.referent.email },
     { label: 'Telefono', value: phone, action: whatsappLink(phone) },
     { label: 'Indirizzo', value: f.address },
@@ -158,7 +158,13 @@ async function saveNotes() {
             class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3"
           >
             <span class="font-semibold text-highlighted">{{ memberName(member, family.members) }}</span>
-            <UBadge v-if="member.isReferent" color="primary" variant="subtle" icon="i-lucide-star" label="Referente" />
+            <UBadge
+              v-if="member.isReferent"
+              color="primary"
+              variant="subtle"
+              icon="i-lucide-star"
+              label="Referente famiglia"
+            />
             <UBadge
               v-if="member.isHolder"
               color="neutral"
@@ -238,7 +244,7 @@ async function saveNotes() {
       <IcScreen
         v-model:open="editOpen"
         title="Modifica i dati della famiglia"
-        description="Per conto della famiglia: la modifica viene registrata. Email e nome del referente sono dell’account (Utenti)."
+        description="Per conto della famiglia: la modifica viene registrata. Email e nome del referente famiglia sono dell’account (Utenti)."
       >
         <template #body>
           <FamiliesFamilyDataForm :family="family" @saved="onDataSaved" />
