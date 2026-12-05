@@ -180,7 +180,7 @@ describe('to accept', () => {
     expect(await statusOf(rules.id, volunteer.id)).toBeUndefined()
 
     // Approved later: no request until they open it, then one (no email from here).
-    await changeStaffStatus(db, { userId: later.id, status: 'approved', actor })
+    await changeStaffStatus(db, ctx, { userId: later.id, status: 'approved', actor })
     expect((await myResources(db, later))[0]!.request).toBeNull()
     const requestId = await openResource(db, { viewer: later, documentId: rules.id })
     expect((await myResources(db, later))[0]!.request).toMatchObject({ id: requestId, status: 'pending' })

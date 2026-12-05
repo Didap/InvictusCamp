@@ -2,8 +2,8 @@
 import type { FamilyMembersResponse, PersonalDocumentDto } from '#shared/types/families'
 
 // The family's documents: the ones to sign (A4's PendingSignatures), the releases the adults without an account sign
-// by themselves, and the personal ones it uploads (certificates, diagnoses, ID, health card), visible only to the
-// family and the administration.
+// by themselves, and the identity documents it uploads, visible only to the family and the administration (with what
+// was uploaded before, certificates included).
 const api = useApi()
 const confirm = useConfirm()
 const { data: documents, refresh } = await useApiFetch<PersonalDocumentDto[]>('/api/family/documents')
@@ -37,23 +37,19 @@ async function remove(document: PersonalDocumentDto) {
 
     <IcSection
       title="I tuoi documenti"
-      description="Certificati, diagnosi, documenti d’identità e tessere sanitarie. Nel gestionale li vedete solo voi e chi organizza il camp."
+      description="Il documento d’identità di ogni persona della famiglia: carta d’identità o patente. Nel gestionale lo vedete solo voi e chi organizza il camp."
     >
       <FamiliesDocumentsList v-if="documents?.length" :documents="documents" removable @remove="remove" />
       <UEmpty
         v-else
         icon="i-lucide-folder-open"
         title="Nessun documento caricato"
-        description="Carica qui sotto i documenti che il camp ti chiede, per esempio il certificato medico."
+        description="Carica qui sotto il documento d’identità di ogni persona della famiglia."
       />
     </IcSection>
 
-    <IcSection title="Carica un documento" description="Scegli il tipo e la persona a cui si riferisce, poi il file.">
-      <FamiliesDocumentUploadForm
-        :members="members?.members ?? []"
-        :health-consent="Boolean(members?.healthDataConsentAt)"
-        @uploaded="refresh"
-      />
+    <IcSection title="Carica un documento d’identità" description="Scegli il documento e la persona, poi il file.">
+      <FamiliesDocumentUploadForm :members="members?.members ?? []" @uploaded="refresh" />
     </IcSection>
   </IcPage>
 </template>

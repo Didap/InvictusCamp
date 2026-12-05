@@ -19,7 +19,7 @@ import type {
   ContactListItem,
   ContactSubscription,
 } from '../../shared/types/contacts'
-import { STAFF_TEAMS, type StaffTeam } from '../../shared/utils/constants'
+import type { ContactKind } from '../../shared/utils/constants'
 import { maskEmail } from '../../shared/utils/format'
 import { contactGroupMembers, contactGroups, contacts, mailingOptOuts, staffProfiles, users } from '../db/schema'
 import { writeAudit } from './audit'
@@ -356,15 +356,23 @@ export async function confirmAddress(db: DbOrTx, userId: string): Promise<void> 
   if (first) await enterRegistry(db, [userId])
 }
 
-/** Who passes to the other team passes to its type of contact, unless the administration chose another one. */
-export async function moveContactTeam(db: DbOrTx, userId: string, team: StaffTeam): Promise<void> {
+/**
+ * Who changes kind of account (staff to v-team, a family to the administration) passes to the type of contact
+ * `to`, unless the administration chose a type outside `from`.
+ */
+export async function moveContactKind(
+  db: DbOrTx,
+  userId: string,
+  from: readonly ContactKind[],
+  to: ContactKind,
+): Promise<void> {
   await db
     .update(contacts)
-    .set({ kind: team })
+    .set({ kind: to })
     .where(
       and(
         inArray(contacts.email, db.select({ email: users.email }).from(users).where(eq(users.id, userId))),
-        inArray(contacts.kind, STAFF_TEAMS),
+        inArray(contacts.kind, from),
       ),
     )
 }

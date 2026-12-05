@@ -34,6 +34,10 @@ export function contactParts(contact: ContactConfig, lead?: string): ContactPart
   return parts
 }
 
+/** The look of a mailto: or tel: link in a sentence (<IcContactLine>, the page Scrivici). */
+export const CONTACT_LINK_CLASS =
+  'rounded-sm font-semibold break-words text-primary underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+
 /** The same sentence as plain text, for places that take no links (the description of a confirmation). */
 export function contactSentence(contact: ContactConfig, lead?: string): string {
   return contactParts(contact, lead)
@@ -69,4 +73,15 @@ export function useContact(families?: MaybeRefOrGetter<boolean | undefined>) {
       question: 'Serve aiuto?',
     }
   })
+}
+
+/** Every address to write to, with who it is for: the page Scrivici for guests and the administration. */
+export function useContactAddresses(): { label: string; email: string }[] {
+  const { email, familiesEmail, staffEmail, volunteersEmail } = useRuntimeConfig().public.contact
+  return [
+    { label: 'Famiglie', email: familiesEmail },
+    { label: 'Staff', email: staffEmail },
+    { label: 'V-team', email: volunteersEmail },
+    { label: 'Per tutto il resto', email },
+  ].filter(row => row.email)
 }

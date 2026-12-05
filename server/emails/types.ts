@@ -13,6 +13,8 @@ export interface EmailContext {
    * secret (server/utils/signature-link.ts): needed by the emails that carry one.
    */
   signatureLinkKey?: string
+  /** Emails carry a reply-to (NUXT_EMAIL_REPLY_TO): replies reach someone, so they do not say «Non rispondere». */
+  repliesRead?: boolean
 }
 
 /** A rendered email, ready for deliver() (server/utils/email.ts). Domain functions return these. */

@@ -99,7 +99,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/famiglia/membri':
         'Una scheda per ogni persona della famiglia: nome, data di nascita, parentela, informazioni utili come allergie e alimentazione, e il documento di identità.',
       '/famiglia/documenti':
-        'I documenti da firmare, come la liberatoria, e i documenti che carichi tu: certificati, documenti di identità, tessera sanitaria.',
+        'I documenti da firmare, come la liberatoria, e il documento d’identità di ogni persona della famiglia, che carichi tu.',
       '/famiglia/risorse':
         'I documenti e i link che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare.',
       ...COMMON_AREAS,
@@ -111,7 +111,7 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Apri «Dati della famiglia» e compila tutto: cognome, telefono, residenza, quante persone siete e le domande del camp.',
           'Per i ragazzi e le ragazze con patologie o disabilità scrivi il nome e spunta «Acconsento al trattamento dei dati sulla salute dei componenti della mia famiglia»: senza il consenso i dati non si possono confermare.',
           'Premi «Conferma i dati». Il gestionale prepara una scheda per ogni persona che hai indicato.',
-          'Apri «Componenti» e completa ogni scheda con «Compila»: controlla in cima di chi è la scheda (adulto, ragazzo o ragazza con patologie o senza), poi scrivi nome, cognome, data di nascita e parentela.',
+          'Apri «Componenti» e completa ogni scheda con «Compila»: nome, cognome, data di nascita, genere, parentela, luogo di nascita e codice fiscale. «Compila» resta finché una scheda ha domande a cui rispondere, anche la tua.',
           'In ogni scheda carica il documento di identità con «Carica il documento di identità».',
           'Quando le schede sono complete, in «Documenti» trovi le liberatorie: firma la tua e quelle di chi firmi tu (vedi «Firmare un documento»). Gli altri adulti firmano la loro con il link che arriva all’email della loro scheda.',
         ],
@@ -160,18 +160,23 @@ export const GUIDES: Record<UserRole, Guide> = {
           'La firmano loro, senza account: nella loro scheda scrivi email e telefono e, quando la scheda è completa, ricevono un’email con il link per leggerla e firmarla. In «Documenti», sotto «Chi firma da sé», vedi a che punto sono e puoi mandare di nuovo il link. Tu firmi la liberatoria dei minori e di chi segui come tutore o amministratore di sostegno.',
       },
       {
+        question: 'Come cambio la persona di riferimento o il tipo di una scheda?',
+        answer:
+          'La persona di riferimento la indichiamo noi, di solito è chi ha creato l’account: per cambiarla scrivici. Il tipo di scheda (adulto, ragazzo o ragazza con patologie o senza) si sceglie quando aggiungi una persona e poi non cambia: se è sbagliato, rimuovi la scheda in «Componenti» e aggiungi di nuovo la persona.',
+      },
+      {
         question: 'Chi vede le informazioni sulla salute?',
         answer:
           'Tu e chi organizza il camp. Per i pasti, allergie, intolleranze, alimentazione, selettività alimentare e le note delle informazioni utili arrivano con il nome anche a chi cucina, e chi vi segue durante la sessione riceve solo le indicazioni che servono al suo compito. Serve il tuo consenso: lo dai in «Dati della famiglia» e puoi ritirarlo in «Componenti», e in quel caso le cancelliamo.',
       },
       {
         question: 'Quali documenti posso caricare?',
-        answer: `Certificati, diagnosi, documenti di identità e tessera sanitaria, in PDF, JPG o PNG fino a ${formatBytes(MAX_UPLOAD_BYTES)}. Certificati medici e diagnosi si possono caricare solo dopo aver dato il consenso sui dati di salute.`,
+        answer: `Il documento d’identità di ogni persona della famiglia, carta d’identità o patente, in PDF, JPG o PNG fino a ${formatBytes(MAX_UPLOAD_BYTES)}. Certificati e diagnosi non li chiediamo.`,
       },
       {
         question: 'Dove vedo l’alloggio e il gruppo della mia famiglia?',
         answer:
-          'Li organizziamo noi e prima della sessione non compaiono nel gestionale. Finita la sessione li ritrovi nelle sessioni passate, in fondo a «Sessioni».',
+          'Li organizziamo noi. Quando lo schema degli alloggi è pronto, in «Sessioni» trovi il tuo alloggio nella scheda della sessione, con le foto. Il gruppo non compare prima della sessione: finita la sessione ritrovi gruppo e alloggio nelle sessioni passate, in fondo a «Sessioni».',
       },
       CHANGE_ACCOUNT,
       CODE,
@@ -191,7 +196,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/staff/documenti':
         'I documenti obbligatori (CV e documento d’identità), quelli da firmare, come la tua scheda o il contratto di una sessione, e quelli che carichi tu, tutti in PDF.',
       '/staff/formazione':
-        'Le formazioni che proponiamo: spunta quelle che ti interessano, ogni spunta si salva da sola.',
+        'Le formazioni che proponiamo, con la data indicativa quando c’è: spunta quelle che ti interessano, ogni spunta si salva da sola.',
       '/staff/risorse':
         'I documenti e i link che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare.',
       ...COMMON_AREAS,
@@ -210,7 +215,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         title: 'Completare e firmare la scheda personale',
         steps: [
           'Apri «Scheda personale», compila i dati anagrafici e rispondi alle domande: quelle con l’asterisco sono obbligatorie. Staff e v-team hanno ognuno le sue.',
-          'Allergie, intolleranze, preferenze alimentari e le altre informazioni sulla salute sono sempre facoltative: se le indichi, spunta il consenso.',
+          'Se hai allergie, intolleranze, preferenze alimentari o altre esigenze di salute, indicale e spunta il consenso: restano riservate, ma senza non possiamo inserirti in una sessione.',
           'Premi «Salva la scheda».',
           'Il gestionale prepara la scheda in PDF: premi «Leggi e firma» e firmala con il codice che ti arriva via email. Se vedi «Prepara il PDF da firmare», premilo prima.',
           'Se poi cambi la scheda, il nome o il telefono, la scheda si rifà e va firmata di nuovo.',
@@ -303,7 +308,8 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/admin/v-team': 'Come lo staff, per i volontari del v-team.',
       '/admin/moduli':
         'Le domande che compilano famiglie, staff e v-team, un modulo per ognuno: da qui le aggiungi, le togli e le cambi.',
-      '/admin/formazione': 'Le formazioni che proponi a staff e v-team, e chi è interessato a ognuna.',
+      '/admin/formazione':
+        'Le formazioni che proponi a staff e v-team, con una data indicativa se vuoi, e chi è interessato a ognuna.',
       '/admin/risorse':
         'PDF e link per staff, v-team e famiglie: scegli chi li vede, li assegni da firmare o da leggere e guardi chi li ha aperti.',
       '/admin/comunicazioni':
@@ -333,7 +339,7 @@ export const GUIDES: Record<UserRole, Guide> = {
           'La Panoramica ti dice quante candidature aspettano, per lo staff e per il v-team.',
           'Apri la persona da «Staff» o «V-team»: il CV è in «Documenti personali».',
           'In «Stato» premi «Approva la candidatura» o «Non selezionare»: approvata, la persona entra nell’area staff. Le note interne la persona non le vede mai.',
-          'L’email con l’esito non parte da sola: la mandi tu quando vuoi, con un messaggio che puoi cambiare.',
+          'L’email con l’esito parte da sola appena approvi o non selezioni la candidatura, anche con «Approva le selezionate». Il testo lo cambi in Comunicazioni › Automatiche.',
         ],
       },
       {
@@ -366,7 +372,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         title: 'Alloggi, gruppi e mensa di una sessione',
         steps: [
-          'Alloggi: inserisci una volta i posti letto in «Alloggi». Nella scheda «Alloggi» della sessione dai un alloggio a ogni famiglia e alle persone dello staff; «Genera PDF dello schema» lo prepara da stampare.',
+          'Alloggi: inserisci una volta i posti letto in «Alloggi», con le foto di ogni alloggio. Nella scheda «Alloggi» della sessione dai un alloggio a ogni famiglia e alle persone dello staff; «Genera PDF dello schema» lo prepara da stampare. Quando lo schema è definitivo accendi «Mostra l’alloggio alle famiglie»: ognuna vede il suo, con le foto, senza email.',
           'Gruppi: nella scheda «Gruppi», «Dividi le famiglie senza gruppo» le distribuisce fra Giallo, Rosso e Blu. Poi le sposti trascinandole e scegli chi guida ogni gruppo.',
           'Mensa: la scheda «Mensa» conta i pasti e raccoglie allergie e alimentazione. «Genera PDF per il fornitore» prepara il foglio per chi cucina.',
         ],
@@ -454,6 +460,11 @@ export const GUIDES: Record<UserRole, Guide> = {
         question: 'Posso rendere obbligatoria una domanda collegata?',
         answer:
           'Sì: spunta «Risposta obbligatoria quando compare» nella domanda, oppure apri il suo menu e premi «Rendi obbligatoria». Vale solo per chi la vede: se la risposta da cui dipende è un’altra, non si chiede. Nell’anteprima, «Prova a salvare» ti mostra cosa manca.',
+      },
+      {
+        question: 'Come chiedo un documento, per esempio un attestato?',
+        answer:
+          'Nelle schede dei componenti, dello staff o del v-team aggiungi una domanda con il tipo di risposta «Caricamento di un file» e scegli il tipo di documento: attestato o titolo, documento d’identità, altro. Per chiederlo solo a chi ce l’ha, crea prima «Hai l’attestato HACCP?» (Sì o no) e dal suo menu premi «Aggiungi una domanda collegata». Il file finisce tra i Documenti della persona con la domanda come titolo, e lo apri dalla sua scheda; nel PDF della scheda di staff e v-team c’è il nome del file. Nelle schede dei componenti serve il consenso ai dati sulla salute, come per le altre risposte, e ogni apertura resta registrata. Non si chiede nei dati della famiglia, nel questionario né tra i dati sulla salute dello staff.',
       },
       {
         question: 'Come cambio il testo della liberatoria?',

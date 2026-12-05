@@ -63,7 +63,7 @@ export interface AutomaticEmailDefinition {
   /** What makes it leave, in the dashboard's words. */
   trigger: string
   fields: readonly EmailField[]
-  /** Why it cannot be switched off (an access link, a code, a message the administration sends itself). */
+  /** Why it cannot be switched off (an access link, a code, the outcome of a candidacy). */
   alwaysOn?: string
   /** It can be sent by hand to the families of a session; the choice starts from these kinds and statuses. */
   manual?: { kinds: ParticipationKind[]; statuses: ParticipationStatus[] }
@@ -86,8 +86,7 @@ const STILL_IN = {
 const REMOVED = { kinds: ['slot'], statuses: ['cancelled'] } satisfies AutomaticEmailDefinition['manual']
 const RESERVES_REMOVED = { kinds: ['reserve'], statuses: ['cancelled'] } satisfies AutomaticEmailDefinition['manual']
 const ACCESS_LINK = 'Contiene un link personale per entrare: senza, nessuno potrebbe accedere.'
-const SENT_BY_HAND =
-  'La mandi tu con «Comunica l’esito» nella scheda della persona, dove puoi ancora cambiare il testo.'
+const OUTCOME = 'È la risposta a chi si è candidato: parte quando decidi la candidatura.'
 
 /** Paragraphs as the body and the closing store them. */
 const paragraphs = (...parts: string[]) => parts.map(part => `<p>${part}</p>`).join('')
@@ -375,9 +374,9 @@ export const AUTOMATIC_EMAILS = {
     area: 'staff',
     label: 'Candidatura approvata',
     recipient: 'Chi si è candidato',
-    trigger: 'Quando premi «Comunica l’esito» per una candidatura approvata. Il testo qui è quello che ti proponiamo.',
+    trigger: 'Quando approvi una candidatura, dalla scheda della persona o con «Approva le selezionate».',
     fields: NAME_ONLY,
-    alwaysOn: SENT_BY_HAND,
+    alwaysOn: OUTCOME,
     defaults: texts({
       subject: 'La tua candidatura per lo staff è stata accettata',
       preheader: 'La tua candidatura è stata accettata.',
@@ -395,10 +394,9 @@ export const AUTOMATIC_EMAILS = {
     area: 'staff',
     label: 'Candidatura non accolta',
     recipient: 'Chi si è candidato',
-    trigger:
-      'Quando premi «Comunica l’esito» per una candidatura non accolta. Il testo qui è quello che ti proponiamo.',
+    trigger: 'Quando premi «Non selezionare» per una candidatura.',
     fields: NAME_ONLY,
-    alwaysOn: SENT_BY_HAND,
+    alwaysOn: OUTCOME,
     defaults: texts({
       subject: 'L’esito della tua candidatura',
       preheader: 'L’esito della tua candidatura.',

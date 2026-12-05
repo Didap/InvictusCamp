@@ -1,5 +1,5 @@
 {
-  "id": "87c53532-5014-4561-ba0a-ff7f96e77331",
+  "id": "48718e84-6cb1-47ce-b204-73c5eb02df48",
   "prevId": "3c66d22f-b63c-4e00-8ed3-556c828bb564",
   "version": "7",
   "dialect": "postgresql",
@@ -1100,12 +1100,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "staff_user_id": {
           "name": "staff_user_id",
           "type": "uuid",
@@ -1194,22 +1188,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "documents_member_release_key": {
-          "name": "documents_member_release_key",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"documents\".\"archived_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1237,19 +1215,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "documents_member_id_family_members_id_fk": {
-          "name": "documents_member_id_family_members_id_fk",
-          "tableFrom": "documents",
-          "tableTo": "family_members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "documents_staff_user_id_users_id_fk": {
@@ -1296,10 +1261,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "documents_member": {
-          "name": "documents_member",
-          "value": "\"documents\".\"member_id\" is null or \"documents\".\"family_id\" is not null"
-        },
         "documents_source": {
           "name": "documents_source",
           "value": "(\"documents\".\"file_id\" is null) <> (\"documents\".\"url\" is null)"
@@ -4215,6 +4176,12 @@
         "description": {
           "name": "description",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date": {
+          "name": "date",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
         },

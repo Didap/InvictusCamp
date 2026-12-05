@@ -1,6 +1,8 @@
 // The rules of the forms the administration builds (shared/types/forms.ts): which questions show given the
 // answers, which answers are right, how they read. Pure functions, used by the pages and by the server.
+import type { FileDto } from '../types/api'
 import type {
+  AnswerFiles,
   FormAnswer,
   FormAnswers,
   FormCondition,
@@ -11,7 +13,7 @@ import type {
   FormRule,
   FormSection,
 } from '../types/forms'
-import type { FormQuestionType, FormRuleOp } from './constants'
+import type { FormFileCategory, FormQuestionType, FormRuleOp } from './constants'
 import { isIsoDay } from './dates'
 import { formatDay } from './format'
 import { sameContent, storable } from './plain'
@@ -94,6 +96,9 @@ export function isAnswered(value: FormAnswer | undefined): boolean {
 }
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+/** The answer to a file question: the id of the personal document the file became (server/domain/form-files.ts). */
+const DOCUMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const isDocumentId = (value: unknown): value is string => typeof value === 'string' && DOCUMENT_ID.test(value)
 
 /** The stored answer as the question takes it now; undefined when it does not fit any more. */
 export function fitAnswer(question: FormQuestion, value: FormAnswer | undefined): FormAnswer | undefined {
@@ -107,6 +112,8 @@ export function fitAnswer(question: FormQuestion, value: FormAnswer | undefined)
       return typeof value === 'boolean' ? value : undefined
     case 'number':
       return typeof value === 'number' ? value : undefined
+    case 'file':
+      return isDocumentId(value) ? value : undefined
     case 'scale': {
       const { min, max } = scaleOf(question)
       return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : undefined
@@ -207,7 +214,7 @@ export function visibleSections(
   })
 }
 
-/** The comparisons a question takes, by its kind of answer. */
+/** The comparisons a question takes, by its kind of answer: a text, a date or a file has one, or not. */
 export function opsFor(type: FormQuestionType): readonly FormRuleOp[] {
   if (hasOptions(type) || type === 'boolean') return ['is', 'not', 'answered', 'empty']
   if (type === 'number' || type === 'scale') return ['is', 'atLeast', 'atMost', 'answered', 'empty']
@@ -480,6 +487,9 @@ export function answerProblem(question: FormQuestion, value: FormAnswer): string
       return typeof value === 'string' && TIME.test(value) ? null : 'Orario non valido'
     case 'boolean':
       return typeof value === 'boolean' ? null : INVALID
+    // Whose document it is, and of which question, the server checks (server/domain/form-files.ts).
+    case 'file':
+      return isDocumentId(value) ? null : 'Carica di nuovo il file'
     case 'number': {
       if (typeof value !== 'number' || !Number.isFinite(value)) return 'Scrivi un numero'
       if (question.min !== undefined && value < question.min) return `Almeno ${question.min}`
@@ -592,9 +602,33 @@ export function retiredAnswers(answers: FormAnswers, retired: readonly FormQuest
   )
 }
 
-/** An answer as it reads: labels of the options (also of those taken out), Sì/No, dates in Italian. */
-export function displayAnswer(question: FormQuestion, value: FormAnswer | undefined): string | null {
+/** What the file of a question becomes among the person's documents: an attestato, unless the question says otherwise. */
+export const fileCategoryOf = (question: Pick<FormQuestion, 'document'>): FormFileCategory =>
+  question.document ?? 'certification'
+
+/** The file of the answer to a file question, among those of the answers (server/domain/form-files.ts, answerFiles). */
+export function answerFile(
+  question: Pick<FormQuestion, 'type'>,
+  value: FormAnswer | undefined,
+  files: AnswerFiles,
+): FileDto | undefined {
+  return question.type === 'file' && typeof value === 'string' ? files[value] : undefined
+}
+
+/**
+ * An answer as it reads: labels of the options (also of those taken out), Sì/No, dates in Italian; a file as uploaded,
+ * with its name when `files` has it.
+ */
+export function displayAnswer(
+  question: FormQuestion,
+  value: FormAnswer | undefined,
+  files: AnswerFiles = {},
+): string | null {
   if (value === undefined || value === null || !isAnswered(value)) return null
+  if (question.type === 'file') {
+    const name = answerFile(question, value, files)?.originalName
+    return name ? `File caricato: ${name}` : 'File caricato'
+  }
   if (typeof value === 'boolean') return value ? 'Sì' : 'No'
   if (typeof value === 'number') {
     return question.type === 'scale' ? `${value} su ${scaleOf(question).max}` : String(value)

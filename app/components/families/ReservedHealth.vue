@@ -12,7 +12,7 @@ const api = useApi()
 async function load() {
   const url: string = `/api/admin/families/${props.familyId}/health`
   const health = await api<AdminFamilyHealth>(url)
-  return { members: health.members, withHealth: health.members.filter(hasHealthData), forms: health.forms }
+  return { ...health, withHealth: health.members.filter(hasHealthData) }
 }
 </script>
 
@@ -21,7 +21,7 @@ async function load() {
     v-slot="{ data }"
     :load="load"
     :consent-at="consentAt"
-    no-consent="La famiglia non ha dato il consenso al trattamento dei dati sulla salute: non ci sono dati da mostrare."
+    no-consent="La famiglia non ha segnalato disabilità, allergie, diete o altre informazioni sulla salute dei componenti."
   >
     <p v-if="!data.withHealth.length" class="text-muted">Nessun componente con dati sulla salute.</p>
     <div
@@ -33,6 +33,7 @@ async function load() {
       <FamiliesHealthDetails
         :health="member"
         :form="data.forms[compositionGroupOf(member)]"
+        :files="data.files"
         :name="member.firstName ?? memberName(member, data.members)"
       />
     </div>

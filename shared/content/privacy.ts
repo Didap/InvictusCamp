@@ -24,7 +24,7 @@ interface PrivacySection {
   blocks: PrivacyBlock[]
 }
 
-export const PRIVACY_UPDATED = '2026-12-01'
+export const PRIVACY_UPDATED = '2026-12-04'
 
 const CONTACTS: PrivacyDetail[] = [
   { label: 'Email', text: CONTROLLER.email, href: `mailto:${CONTROLLER.email}` },
@@ -134,7 +134,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Documenti caricati',
-            text: 'Documento d’identità, tessera sanitaria e altri documenti. Certificati medici, diagnosi e relazioni cliniche solo con il consenso ai dati sulla salute.',
+            text: 'Il documento d’identità di ogni persona (carta d’identità o patente). Restano conservati i documenti caricati prima: tessera sanitaria e altri documenti, certificati medici, diagnosi e relazioni cliniche (questi solo con il consenso ai dati sulla salute).',
           },
           {
             label: 'Partecipazione',
@@ -330,7 +330,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Staff e v-team',
-            text: 'Il consenso si dà nella «Scheda personale» ed è facoltativo: senza, si può collaborare lo stesso, ma non possiamo tenere conto di allergie e altre esigenze. I certificati medici sono facoltativi: chi ne carica uno acconsente a farcelo conservare, e ritira il consenso eliminandolo da «Documenti».',
+            text: 'Il consenso si dà nella «Scheda personale». Chi non ha niente da segnalare può non darlo; chi ha allergie, intolleranze o altre esigenze di salute deve darlo, perché senza non possiamo tenerne conto e non possiamo inserirlo in una sessione. I certificati medici sono facoltativi: chi ne carica uno acconsente a farcelo conservare, e ritira il consenso eliminandolo da «Documenti».',
           },
           {
             label: 'Ritirare il consenso',

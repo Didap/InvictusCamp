@@ -11,7 +11,7 @@
       </div>
       <div class="space-y-4">
         <IcBrandStripe />
-        <p class="text-sm text-muted">Invictus Camp · Maruggio (TA), Puglia</p>
+        <IcFoundationNotice />
       </div>
     </aside>
     <div class="flex flex-col px-5 sm:px-10">
@@ -21,8 +21,10 @@
           <slot />
         </div>
       </main>
-      <footer class="flex justify-end pb-5">
-        <IcPrivacyLink />
+      <!-- On a phone the side panel is hidden: the Fondazione's notice comes here, above the link. -->
+      <footer class="flex flex-col gap-3 pb-5 sm:flex-row sm:items-end sm:justify-between lg:justify-end">
+        <IcFoundationNotice class="lg:hidden" />
+        <IcPrivacyLink class="shrink-0 self-start sm:self-auto" />
       </footer>
     </div>
   </div>

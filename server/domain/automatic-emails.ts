@@ -25,7 +25,6 @@ import {
   availabilityReopenedEmail,
   convocationCancelledEmail,
   convocationEmail,
-  outcomeProposal,
   staffOutcomeEmail,
 } from '../emails/staff'
 import type { EmailContext, EmailMessage } from '../emails/types'
@@ -134,7 +133,7 @@ export async function saveEmailTexts(
 
 /**
  * Switches an email on or off. Off, the ones of its kind still waiting in the queue stay there as disabled too:
- * returns how many. Access links, codes and the outcomes sent by hand cannot be switched off.
+ * returns how many. Access links, codes and the outcomes of a candidacy cannot be switched off.
  */
 export async function setEmailActive(
   db: DbOrTx,
@@ -200,7 +199,7 @@ const selfRelease = (reminder: boolean) => (ctx: EmailContext, r: EmailRecipient
     },
   )
 const outcome = (template: 'staff.approved' | 'staff.rejected') => (ctx: EmailContext, r: EmailRecipient) =>
-  staffOutcomeEmail(ctx, { ...r, template, message: outcomeProposal(ctx.texts, template, r.firstName).message })
+  staffOutcomeEmail(ctx, { ...r, template })
 
 /** Every email built by its real template, with example data. */
 const EXAMPLES: Record<AutomaticEmailKey, (ctx: EmailContext, recipient: EmailRecipient) => EmailMessage> = {
@@ -247,7 +246,7 @@ export function exampleEmail(
   texts?: EmailTexts,
 ): EmailMessage {
   // Never switched off; written with the texts given (the other emails' texts are not read).
-  const context = { appUrl: ctx.appUrl, texts: texts ? { [key]: texts } : ctx.texts }
+  const context = { ...ctx, off: undefined, texts: texts ? { [key]: texts } : ctx.texts }
   // The example session does not exist: the log row of a test belongs to no session.
   return { ...EXAMPLES[key](context, recipient), sessionId: null }
 }

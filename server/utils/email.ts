@@ -56,9 +56,10 @@ export async function requireAccessEmailRoom(then: string): Promise<void> {
   })
 }
 
-/** The app's address only: for the written messages and the examples, which read no saved texts. */
+/** The app's address and whether replies are read: for the written messages and the examples, which read no saved texts. */
 export function appEmailContext(): EmailContext {
-  return { appUrl: useRuntimeConfig().appUrl }
+  const config = useRuntimeConfig()
+  return { appUrl: config.appUrl, repliesRead: Boolean(config.emailReplyTo) }
 }
 
 export function logEmailError(label: string, error: unknown) {

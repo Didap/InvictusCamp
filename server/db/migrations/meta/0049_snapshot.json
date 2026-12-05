@@ -1,6 +1,6 @@
 {
-  "id": "56a7758c-dbe1-46e9-9183-4a2213c02924",
-  "prevId": "87c53532-5014-4561-ba0a-ff7f96e77331",
+  "id": "95845b9b-4f35-42c8-9552-9e81f60f5e92",
+  "prevId": "48718e84-6cb1-47ce-b204-73c5eb02df48",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -458,6 +458,12 @@
         "notes": {
           "name": "notes",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lodgings_shared_at": {
+          "name": "lodgings_shared_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -1100,12 +1106,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "staff_user_id": {
           "name": "staff_user_id",
           "type": "uuid",
@@ -1194,22 +1194,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "documents_member_release_key": {
-          "name": "documents_member_release_key",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"documents\".\"archived_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1237,19 +1221,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "documents_member_id_family_members_id_fk": {
-          "name": "documents_member_id_family_members_id_fk",
-          "tableFrom": "documents",
-          "tableTo": "family_members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "documents_staff_user_id_users_id_fk": {
@@ -1296,10 +1267,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "documents_member": {
-          "name": "documents_member",
-          "value": "\"documents\".\"member_id\" is null or \"documents\".\"family_id\" is not null"
-        },
         "documents_source": {
           "name": "documents_source",
           "value": "(\"documents\".\"file_id\" is null) <> (\"documents\".\"url\" is null)"
@@ -2264,6 +2231,121 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.lodging_photos": {
+      "name": "lodging_photos",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "lodging_id": {
+          "name": "lodging_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_id": {
+          "name": "file_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "caption": {
+          "name": "caption",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "lodging_photos_lodging_idx": {
+          "name": "lodging_photos_lodging_idx",
+          "columns": [
+            {
+              "expression": "lodging_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "position",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "lodging_photos_file_key": {
+          "name": "lodging_photos_file_key",
+          "columns": [
+            {
+              "expression": "file_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "lodging_photos_lodging_id_lodgings_id_fk": {
+          "name": "lodging_photos_lodging_id_lodgings_id_fk",
+          "tableFrom": "lodging_photos",
+          "tableTo": "lodgings",
+          "columnsFrom": [
+            "lodging_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "lodging_photos_file_id_files_id_fk": {
+          "name": "lodging_photos_file_id_files_id_fk",
+          "tableFrom": "lodging_photos",
+          "tableTo": "files",
+          "columnsFrom": [
+            "file_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
     },
     "public.lodgings": {
       "name": "lodgings",
@@ -3409,13 +3491,7 @@
           "name": "user_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "member_id": {
-          "name": "member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "session_id": {
           "name": "session_id",
@@ -3547,28 +3623,6 @@
           "method": "btree",
           "with": {}
         },
-        "signature_requests_member_document_key": {
-          "name": "signature_requests_member_document_key",
-          "columns": [
-            {
-              "expression": "member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "document_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"signature_requests\".\"member_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "signature_requests_user_idx": {
           "name": "signature_requests_user_idx",
           "columns": [
@@ -3627,19 +3681,6 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "signature_requests_member_id_family_members_id_fk": {
-          "name": "signature_requests_member_id_family_members_id_fk",
-          "tableFrom": "signature_requests",
-          "tableTo": "family_members",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "signature_requests_session_id_camp_sessions_id_fk": {
           "name": "signature_requests_session_id_camp_sessions_id_fk",
           "tableFrom": "signature_requests",
@@ -3683,12 +3724,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "signature_requests_signer": {
-          "name": "signature_requests_signer",
-          "value": "\"signature_requests\".\"user_id\" is null or \"signature_requests\".\"member_id\" is null"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.staff_profiles": {
@@ -4261,6 +4297,12 @@
         "description": {
           "name": "description",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date": {
+          "name": "date",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
         },
