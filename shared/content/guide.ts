@@ -427,6 +427,11 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Chi non la vede più non la trova nelle sue «Risorse» e non la può aprire nemmeno con il link. Se era «Da leggere e accettare», le sue richieste ancora aperte vengono annullate senza email; chi l’aveva già firmata o letta la conserva tra i suoi documenti.',
       },
       {
+        question: 'Come trovo chi ha un attestato, o chi ha dato una certa risposta nella scheda?',
+        answer:
+          'In «Staff» o in «V-team», sotto «Risposta della scheda», scegli la domanda (per esempio «Hai l’attestato HACCP?») e poi la risposta: «Sì» o «No», una delle opzioni, oppure «Ha risposto» o «Non ha risposto», che valgono per ogni domanda (per una domanda con un file: chi l’ha caricato e chi no). Si combina con gli altri filtri e l’elenco dice quante persone corrispondono. Le domande sulla salute non sono tra quelle da scegliere.',
+      },
+      {
         question: 'Come cambio la scheda personale di staff e v-team?',
         answer:
           'Staff e v-team hanno due moduli diversi: li trovi in «Moduli» con quelli delle famiglie, oppure da «Staff» o da «V-team» con «Modulo della scheda». Aggiungi e riordini le domande, anche con condizioni, e sotto «Campi fissi» decidi per nascita, codice fiscale e residenza se sono obbligatori, facoltativi o da non chiedere. Le domande sulla salute stanno nell’ultima sezione, sempre facoltative e dietro il consenso; le altre risposte finiscono nel PDF della scheda da firmare.',

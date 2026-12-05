@@ -13,6 +13,7 @@ import {
   STAFF_DOCUMENT_TYPES,
   type ConvocationAddInput,
   type RequiredStaffDocument,
+  type SheetAnswerFilter,
 } from '../../shared/schemas/staff'
 import type { FileDto } from '../../shared/types/api'
 import type { FormDto } from '../../shared/types/forms'
@@ -87,7 +88,7 @@ import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } 
 import { cancelRequests } from './signatures'
 import { answerFiles, removeOwnDocument } from './form-files'
 import { getForm, formView } from './questionnaires'
-import { profileOf, readSheet, sheetMissingOf, sheetVersion } from './staff-form'
+import { peopleAnswering, profileOf, readSheet, sheetMissingOf, sheetVersion } from './staff-form'
 import { checkLabels, checkRoles } from './staff-labels'
 import { staffSheetDetail } from './staff-sheets'
 import { trainingInterestsOf } from './training'
@@ -1136,11 +1137,13 @@ export async function answerConvocation(
 /**
  * Every staff account with its application, for /admin/staff and /admin/v-team (with `team`, one of the
  * two): how many sessions not started yet each person can come to and, with `sessionId`, whether they can
- * come to that one (P1: filter by session).
+ * come to that one (P1: filter by session). With `sheet`, only who answers so in the sheet of the team.
  */
 export async function staffList(
   db: DbOrTx,
-  options: { today?: string; team?: StaffTeam; sessionId?: string } = {},
+  options: { today?: string; sessionId?: string } & (
+    { team?: StaffTeam; sheet?: undefined } | { team: StaffTeam; sheet: SheetAnswerFilter }
+  ) = {},
 ): Promise<StaffListItem[]> {
   const today = options.today ?? todayIso()
   const session = options.sessionId ? await sessionFor(db, options.sessionId) : null
@@ -1170,18 +1173,21 @@ export async function staffList(
     .innerJoin(campSessions, eq(campSessions.id, sessionAvailability.sessionId))
     .where(openForAvailability(today))
     .groupBy(sessionAvailability.userId)
-  const [rows, counts, forSession] = await Promise.all([
+  const [rows, counts, forSession, matching] = await Promise.all([
     people,
     answered,
     session ? availableFor(db, session.id) : null,
+    options.sheet ? peopleAnswering(db, options.team, options.sheet) : null,
   ])
   const countOf = new Map(counts.map(row => [row.userId, row.count]))
-  return rows.map(row => ({
-    ...row,
-    appliedAt: iso(row.appliedAt),
-    availableSessions: countOf.get(row.userId) ?? 0,
-    available: forSession ? forSession.has(row.userId) : null,
-  }))
+  return rows
+    .filter(row => !matching || matching.has(row.userId))
+    .map(row => ({
+      ...row,
+      appliedAt: iso(row.appliedAt),
+      availableSessions: countOf.get(row.userId) ?? 0,
+      available: forSession ? forSession.has(row.userId) : null,
+    }))
 }
 
 /** The people who said they can come to a session. */

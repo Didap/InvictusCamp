@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import type { TableColumn } from '@nuxt/ui'
+import type { ButtonProps, TableColumn } from '@nuxt/ui'
 import type { DeliveryReport } from '#shared/types/communications'
 import type { SessionListItem } from '#shared/types/sessions'
-import { STAFF_AGE_FILTERS } from '#shared/schemas/staff'
+import { STAFF_AGE_FILTERS, sheetAnswerChoices, sheetFilterQuestions } from '#shared/schemas/staff'
+import type { FormDto } from '#shared/types/forms'
 import type { StaffListItem } from '#shared/types/staff'
 import { ageOn, todayIso } from '#shared/utils/dates'
-import { formatAge, formatDayRange, fullName } from '#shared/utils/format'
+import { formatAge, formatDayRange, fullName, plural } from '#shared/utils/format'
 import { teamOfSlug, teamPath } from '#shared/utils/routes'
 
 // The staff, or the v-team (/admin/v-team): two separate lists of the same page (spec 3.4). Applications to
-// review, approved people, everyone; tab in the query string. The table shows who people are (roles, city,
-// age) and the «Valutazione»; status, application date and availability are on the page of each person.
+// review, approved people, everyone; tab and filters in the query string, so the back button returns to the same
+// list. The table shows who people are (roles, city, age) and the «Valutazione»; status, application date and
+// availability are on the page of each person.
 definePageMeta({ path: '/admin/:team(staff|v-team)' })
 const route = useRoute()
 const team = computed(() => teamOfSlug(route.params.team))
@@ -19,15 +21,49 @@ const router = useRouter()
 const api = useApi()
 const confirm = useConfirm()
 const { roleFilterItems, roleList, tagsOf } = useStaffLabels(team)
+
+const queryValue = (key: string) => {
+  const value = route.query[key]
+  return typeof value === 'string' && value ? value : undefined
+}
+/**
+ * Every change of one move in a single replace (two in a row would both start from the same query), with the tab shown:
+ * the counts a filter changes do not move it to another.
+ */
+const setQuery = (patch: Record<string, string | undefined>) =>
+  router.replace({ query: { tab: tab.value, ...route.query, ...patch } })
+const filterModel = (key: string) =>
+  computed({
+    get: () => queryValue(key) ?? 'all',
+    set: (value: string) => setQuery({ [key]: value === 'all' ? undefined : value }),
+  })
+
 // Availability (P1): anyone, at least one session not started yet, none, or a session (who can come to it).
-const availability = ref('all')
+const availability = filterModel('availability')
 const SESSION_FREE = ['all', 'any', 'none']
 const sessionId = computed(() => (SESSION_FREE.includes(availability.value) ? null : availability.value))
-const [{ data, refresh }, { data: sessions }] = await Promise.all([
+// «Risposta della scheda»: a question of the team's sheet, never of the health data, and what its answer is. The
+// server filters: the answers never reach this page.
+const question = computed({
+  get: () => queryValue('question') ?? 'all',
+  // A question starts from its first answer (Sì, its first option, «Ha risposto»): never half a filter.
+  set: (value: string) => {
+    const first = answersOf.value.get(value)?.[0]
+    setQuery({ question: first && value, answer: first?.value })
+  },
+})
+const answer = filterModel('answer')
+const bySheet = computed(() => question.value !== 'all' && answer.value !== 'all')
+const [{ data, error, refresh }, { data: sessions }, { data: sheetForm }] = await Promise.all([
   useApiFetch<StaffListItem[]>('/api/admin/staff', {
-    query: computed(() => ({ team: team.value, sessionId: sessionId.value ?? undefined })),
+    query: computed(() => ({
+      team: team.value,
+      sessionId: sessionId.value ?? undefined,
+      ...(bySheet.value && { question: question.value, answer: answer.value }),
+    })),
   }),
   useApiFetch<SessionListItem[]>('/api/admin/sessions', { query: { status: 'draft,inviting,confirmed' } }),
+  useApiFetch<FormDto>(() => `/api/admin/forms/${team.value}`),
 ])
 const staff = computed(() => data.value ?? [])
 const availabilityItems = computed(() => [
@@ -65,21 +101,71 @@ const tabItems = computed(() => [
   { label: 'Tutti', value: 'all', badge: counts.value.all },
 ])
 
-const q = ref('')
-const role = ref('all')
-const age = ref('all')
+const q = ref(queryValue('q') ?? '')
+watchDebounced(
+  q,
+  value => {
+    if (value.trim() !== (queryValue('q') ?? '')) setQuery({ q: value.trim() || undefined })
+  },
+  { debounce: 300 },
+)
+// The same page opened without a search (the menu) clears the box too.
+watch(
+  () => queryValue('q'),
+  value => {
+    if (!value) q.value = ''
+  },
+)
+const role = filterModel('role')
+const age = filterModel('age')
 const ageItems = [
   { label: 'Tutte le età', value: 'all' },
   ...STAFF_AGE_FILTERS.map(filter => ({ label: filter.label, value: filter.value })),
 ]
+
+const sheetQuestions = computed(() => sheetFilterQuestions(sheetForm.value?.content.sections ?? []))
+const questionItems = computed(() => [
+  { label: 'Tutte le risposte', value: 'all' },
+  ...sheetQuestions.value.map(item => ({ label: item.short ?? item.label, value: item.id })),
+])
+/** The answers to choose of each question. */
+const answersOf = computed(() => new Map(sheetQuestions.value.map(item => [item.id, sheetAnswerChoices(item)])))
+const answerItems = computed(() => answersOf.value.get(question.value) ?? [])
+// What an old link names and the menus no longer have (a session closed since, a question taken out of the form, an
+// answer it no longer has): the list without those filters, in one replace.
+watchEffect(() => {
+  const stale: Record<string, undefined> = {}
+  if (sessions.value && sessionId.value && !sessions.value.some(session => session.id === sessionId.value)) {
+    stale.availability = undefined
+  }
+  if (sheetForm.value && question.value !== 'all' && !answerItems.value.some(item => item.value === answer.value)) {
+    Object.assign(stale, { question: undefined, answer: undefined })
+  }
+  if (Object.keys(stale).length) setQuery(stale)
+})
+/** The menus as wide as their longest choice, within the screen. */
+const SELECT_UI = { content: 'min-w-fit max-w-[90vw]' }
+
 const filtered = computed(
-  () => Boolean(q.value.trim()) || role.value !== 'all' || age.value !== 'all' || byAvailability.value,
+  () => Boolean(q.value.trim()) || role.value !== 'all' || age.value !== 'all' || byAvailability.value || bySheet.value,
 )
+/** A list that does not load: again, or without the filters (an old link can name what is no longer there). */
+const errorActions = computed<ButtonProps[]>(() => [
+  { label: 'Riprova', color: 'error', variant: 'outline', onClick: () => refresh() },
+  ...(filtered.value
+    ? [{ label: 'Azzera i filtri', color: 'neutral', variant: 'ghost', onClick: resetFilters } as const]
+    : []),
+])
 function resetFilters() {
   q.value = ''
-  role.value = 'all'
-  age.value = 'all'
-  availability.value = 'all'
+  setQuery({
+    q: undefined,
+    role: undefined,
+    age: undefined,
+    availability: undefined,
+    question: undefined,
+    answer: undefined,
+  })
 }
 
 const today = todayIso()
@@ -247,6 +333,26 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
         <UFormField v-if="tab !== 'review'" label="Disponibilità" class="w-full sm:w-80">
           <USelect v-model="availability" :items="availabilityItems" class="w-full" />
         </UFormField>
+        <fieldset class="w-full sm:w-auto">
+          <legend class="text-sm font-medium text-default">Risposta della scheda</legend>
+          <div class="mt-1 flex flex-col gap-2 sm:flex-row">
+            <USelect
+              v-model="question"
+              :items="questionItems"
+              :ui="SELECT_UI"
+              aria-label="Domanda della scheda"
+              class="w-full sm:w-64"
+            />
+            <USelect
+              v-if="question !== 'all'"
+              v-model="answer"
+              :items="answerItems"
+              :ui="SELECT_UI"
+              aria-label="Risposta"
+              class="w-full sm:w-44"
+            />
+          </div>
+        </fieldset>
         <UButton
           class="pointer-coarse:min-h-11"
           v-if="filtered"
@@ -265,9 +371,21 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
           @click="approveSelected"
         />
       </div>
+      <p v-if="!error" class="text-sm text-muted" aria-live="polite">
+        {{ plural(rows.length, 'persona', 'persone') }}{{ filtered ? ' con questi filtri' : '' }}
+      </p>
 
+      <UAlert
+        v-if="error"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        title="Non riesco a caricare l’elenco"
+        :description="apiErrorMessage(error)"
+        :actions="errorActions"
+      />
       <UEmpty
-        v-if="!rows.length && filtered"
+        v-else-if="!rows.length && filtered"
         icon="i-lucide-search-x"
         title="Nessuna persona corrisponde alla ricerca"
         description="Cambia le parole cercate o i filtri."

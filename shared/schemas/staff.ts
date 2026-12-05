@@ -2,7 +2,8 @@
 // both sides need: the moves of a review (docs/spec.md 3.4, 3.5).
 import { z } from 'zod'
 import { fieldMode } from '../content/forms'
-import type { FieldMode, FormAnswers, FormContent } from '../types/forms'
+import { openSections } from '../content/staff-form'
+import type { FieldMode, FormAnswers, FormContent, FormQuestion, FormRule, FormSection } from '../types/forms'
 import type { StaffSheet } from '../types/staff'
 import {
   COORDINATOR_ROLE,
@@ -17,6 +18,7 @@ import {
   type UploadMimeType,
 } from '../utils/constants'
 import { andList } from '../utils/format'
+import { formQuestions, hasOptions, ruleChoices, takesAnswer } from '../utils/forms'
 import { changedKeys } from '../utils/plain'
 import {
   requiredResidence,
@@ -234,8 +236,62 @@ export const availabilityConfirmSchema = z.object({ sessionIds: z.array(zUuid).m
 
 // ─── Convocations ──────────────────────────────────────────────────────────────────────────────────
 
-/** GET /api/admin/staff?team=&sessionId=: one team, and whether each person gave availability for that session. */
-export const staffListQuerySchema = z.object({ team: zStaffTeam.optional(), sessionId: zUuid.optional() })
+/**
+ * GET /api/admin/staff?team=&sessionId=&question=&answer=: one team; whether each person gave availability for that
+ * session; only the people whose sheet answers `question` of the team's form as `answer` says (sheetAnswerChoices).
+ */
+export const staffListQuerySchema = z
+  .object({
+    team: zStaffTeam.optional(),
+    sessionId: zUuid.optional(),
+    question: z.string().min(1).max(60).optional(),
+    answer: z.string().min(1).max(200).optional(),
+  })
+  .transform(({ question, answer, ...query }, ctx) => {
+    if (!question && !answer) return query
+    if (question && answer && query.team) return { ...query, team: query.team, sheet: { question, answer } }
+    const message = question && answer ? 'Scegli lo staff o il v-team' : 'Scegli la domanda della scheda e la risposta'
+    ctx.addIssue({ code: 'custom', message })
+    return z.NEVER
+  })
+
+// ─── «Risposta della scheda» ───────────────────────────────────────────────────────────────────────
+
+/** A filter of the lists of staff and v-team: a question of the team's sheet and one of its sheetAnswerChoices. */
+export interface SheetAnswerFilter {
+  question: string
+  answer: string
+}
+
+/** The questions of a sheet the lists filter by: those with an answer, never the health data (openSections). */
+export function sheetFilterQuestions(sections: readonly FormSection[]): FormQuestion[] {
+  return formQuestions(openSections(sections)).filter(takesAnswer)
+}
+
+/** One choice of the filter: `value` travels in the query string, `rule` is what the answer has to meet. */
+export interface SheetAnswerChoice {
+  value: string
+  label: string
+  rule: FormRule
+}
+
+/**
+ * What the filter can ask of a question: one of its answers (Sì, No, an option, «Altro») for a yes/no and a choice,
+ * then, whatever its kind, whether there is an answer. The rules are those of the form's conditions.
+ */
+export function sheetAnswerChoices(question: FormQuestion): SheetAnswerChoice[] {
+  const { id } = question
+  const answers = question.type === 'boolean' || hasOptions(question.type) ? ruleChoices(question) : []
+  return [
+    ...answers.map(answer => ({
+      value: `is:${answer.id}`,
+      label: answer.label,
+      rule: { question: id, op: 'is' as const, values: [answer.id] },
+    })),
+    { value: 'answered', label: 'Ha risposto', rule: { question: id, op: 'answered' } },
+    { value: 'empty', label: 'Non ha risposto', rule: { question: id, op: 'empty' } },
+  ]
+}
 
 /** GET /api/admin/convocations?sessionId= */
 export const sessionStaffQuerySchema = z.object({ sessionId: zUuid })
