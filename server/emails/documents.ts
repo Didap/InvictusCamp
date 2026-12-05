@@ -16,7 +16,7 @@ export function signatureSignedEmail(
     documentTitle: string
     requestId: string
     /** Signed without an account, by the link of the email. */
-    byLink?: boolean
+    withoutAccount?: boolean
     signedAt: Date
     sessionId?: string | null
   },
@@ -29,8 +29,8 @@ export function signatureSignedEmail(
       { label: 'Documento', value: input.documentTitle },
       { label: 'Firmato il', value: formatDateTime(input.signedAt) },
     ],
-    actionUrl: input.byLink ? signatureLink(ctx, input.requestId) : appLink(ctx, `/firma/${input.requestId}`),
+    actionUrl: input.withoutAccount ? signatureLink(ctx, input.requestId) : appLink(ctx, `/firma/${input.requestId}`),
     sessionId: input.sessionId ?? null,
-    sensitive: input.byLink,
+    sensitive: input.withoutAccount,
   })
 }

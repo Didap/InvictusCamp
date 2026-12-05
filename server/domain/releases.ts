@@ -17,6 +17,7 @@ import type { ReleaseTextDto, SelfSignedReleaseDto } from '../../shared/types/fa
 import type { ReleaseKind } from '../../shared/utils/constants'
 import { cardSigner, formatTown, fullName, isCardToComplete } from '../../shared/utils/format'
 import { documents, emailLog, families, familyMembers, releaseTexts, signatureRequests, users } from '../db/schema'
+import { SELF_RELEASE_KEYS } from '../emails/signatures'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import { sha256 } from './crypto'
@@ -226,14 +227,12 @@ export async function familyReleases(
 const selfSignedOf = (familyId: string) =>
   and(eq(familyMembers.familyId, familyId), isNull(documents.archivedAt), ne(signatureRequests.status, 'cancelled'))
 
-/** The emails that carry the link of who signs their own release. */
-const LINK_EMAILS = ['release.self', 'release.self_reminder']
 /** An email with the link that never left: refused over the daily limit (access emails do not wait), or taken back. */
 const NOT_LEFT = new Set(['failed', 'withdrawn', 'disabled'])
 
 /**
- * GET /api/family/releases: the releases in force of who signs their own, in the order of the cards, with when their
- * link last left, or that it did not: the log of the emails to their address since the request, the newest first.
+ * GET /api/family/releases: the releases in force of who signs their own, in the order of the cards; of those to sign,
+ * when their link last left, or that it did not: the log of the emails to their address since the request.
  */
 export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<SelfSignedReleaseDto[]> {
   const rows = await db
@@ -253,17 +252,18 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
     .where(selfSignedOf(familyId))
     .orderBy(asc(familyMembers.position))
-  const since = rows.reduce<Date | null>((min, row) => (!min || row.requestedAt < min ? row.requestedAt : min), null)
+  const pending = rows.filter(row => row.status === 'pending')
+  const since = pending.map(row => row.requestedAt).sort((a, b) => a.getTime() - b.getTime())[0]
   const sent = since
     ? await db
         .select({ to: emailLog.toEmail, status: emailLog.status, at: emailLog.createdAt })
         .from(emailLog)
         .where(
           and(
-            inArray(emailLog.template, LINK_EMAILS),
+            inArray(emailLog.template, [...SELF_RELEASE_KEYS]),
             inArray(
               emailLog.toEmail,
-              rows.flatMap(row => row.email ?? []),
+              pending.flatMap(row => row.email ?? []),
             ),
             gte(emailLog.createdAt, since),
           ),
@@ -278,7 +278,6 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
       email: row.email ?? '',
       title: row.title,
       status: row.status === 'signed' ? 'signed' : 'pending',
-      requestedAt: row.requestedAt.toISOString(),
       linkSentAt: (last?.at ?? row.remindedAt ?? row.requestedAt).toISOString(),
       linkFailed: last ? NOT_LEFT.has(last.status) : false,
       signedAt: row.signedAt?.toISOString() ?? null,

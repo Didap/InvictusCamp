@@ -2,7 +2,6 @@
 // by the staff area (the contract of a session after a convocation is accepted). Idempotent: an
 // existing request is kept as it is; a cancelled one is reopened for the session asking now.
 import { and, eq, exists, inArray, sql, type SQL } from 'drizzle-orm'
-import { alias } from 'drizzle-orm/pg-core'
 import { SESSION_EDITABLE_STATUSES } from '../../shared/utils/session-status'
 import { campSessions, documents, families, familyMembers, sessionStaff, signatureRequests, users } from '../db/schema'
 import { documentRequestEmail, selfReleaseEmail } from '../emails/signatures'
@@ -10,17 +9,24 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import type { DbOrTx } from './db'
 
 /**
- * Who answers a request, by the account it is for or, signing without one, by their card: to select with `users`
- * and `family_members` left joined on the request.
+ * The account behind a request: its own or, for who signs their release without one (`memberId`), the family's.
+ * Join `users` on it to read the status, the role, the family and the owner of any request.
  */
-export const signerColumns = {
-  email: sql<string>`coalesce(${users.email}, ${familyMembers.email}, '')`,
-  firstName: sql<string>`coalesce(${users.firstName}, ${familyMembers.firstName}, '')`,
-  lastName: sql<string>`coalesce(${users.lastName}, ${familyMembers.lastName}, '')`,
-}
+export const requestAccountId = sql<string>`coalesce(${signatureRequests.userId}, (
+  select ${families.userId} from ${familyMembers} join ${families} on ${families.id} = ${familyMembers.familyId}
+  where ${familyMembers.id} = ${signatureRequests.memberId}
+))`
 
-/** The account of the family of who signs without one. */
-const holders = alias(users, 'holders')
+const byCard = sql`${signatureRequests.memberId} is not null`
+/**
+ * Who signs a request: the account behind it (`users` joined on requestAccountId) or, signing without one, their card
+ * (`family_members` left joined on the request's `memberId`).
+ */
+export const signerContact = {
+  email: sql<string>`case when ${byCard} then coalesce(${familyMembers.email}, '') else ${users.email} end`,
+  firstName: sql<string>`case when ${byCard} then coalesce(${familyMembers.firstName}, '') else ${users.firstName} end`,
+  lastName: sql<string>`case when ${byCard} then coalesce(${familyMembers.lastName}, '') else ${users.lastName} end`,
+}
 
 /**
  * The team of a person and what a team is asked change one at a time, until the end of the transaction: somebody
@@ -115,22 +121,20 @@ export async function signatureRequestEmails(
       dueDate: signatureRequests.dueDate,
       sessionId: signatureRequests.sessionId,
       userId: signatureRequests.userId,
-      memberId: signatureRequests.memberId,
-      ...signerColumns,
-      disabled: sql<boolean>`coalesce(${users.status}, ${holders.status}) = 'disabled'`,
+      ...signerContact,
+      accountStatus: users.status,
       familyName: families.name,
       title: documents.title,
       requiresSignature: documents.requiresSignature,
     })
     .from(signatureRequests)
-    .leftJoin(users, eq(users.id, signatureRequests.userId))
+    .innerJoin(users, eq(users.id, requestAccountId))
     .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
-    .leftJoin(families, eq(families.id, familyMembers.familyId))
-    .leftJoin(holders, eq(holders.id, families.userId))
+    .leftJoin(families, eq(families.userId, users.id))
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
     .where(and(inArray(signatureRequests.id, requestIds), eq(signatureRequests.status, 'pending')))
   return rows
-    .filter(row => !row.disabled)
+    .filter(row => row.accountStatus !== 'disabled')
     .map(row => {
       const input = {
         to: row.email,
@@ -141,7 +145,8 @@ export async function signatureRequestEmails(
         sessionId: row.sessionId,
         reminder: options.reminder,
       }
-      if (row.userId === null) return selfReleaseEmail(ctx, { ...input, familyName: row.familyName ?? '' })
+      if (row.userId === null)
+        return selfReleaseEmail(ctx, { ...input, toUserId: null, familyName: row.familyName ?? '' })
       return documentRequestEmail(ctx, { ...input, toUserId: row.userId, requiresSignature: row.requiresSignature })
     })
 }

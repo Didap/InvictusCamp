@@ -270,7 +270,6 @@ export interface SelfSignedReleaseDto {
   email: string
   title: string
   status: 'pending' | 'signed'
-  requestedAt: string
   /** When the link last left (the first email or a reminder): the request's dates while the log has none. */
   linkSentAt: string
   /** The last email with the link did not leave (the daily limit, a refusal): to send again. */

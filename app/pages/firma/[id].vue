@@ -39,15 +39,9 @@ function requestUrl(path = '', download = false): string {
 
 const { data: page, error, refresh } = await useApiFetch<SignaturePage>(() => requestUrl())
 
-const back = computed(() =>
-  byLink
-    ? undefined
-    : user.value?.role === 'staff'
-      ? '/staff/documenti'
-      : user.value?.role === 'admin'
-        ? '/admin/risorse'
-        : '/famiglia/documenti',
-)
+/** Where the documents of who is signed in are; by the link there is nowhere to go back to. */
+const DOCUMENTS = { admin: '/admin/risorse', family: '/famiglia/documenti', staff: '/staff/documenti' } as const
+const back = computed(() => (byLink ? undefined : DOCUMENTS[user.value?.role ?? 'family']))
 const doc = computed(() => page.value?.document)
 const fileUrl = computed(() =>
   doc.value?.file ? (byLink ? requestUrl('/file') : `/api/files/${doc.value.file.id}`) : '',
@@ -383,7 +377,7 @@ async function confirmRead() {
             <UFormField
               label="Il tuo nome e cognome"
               name="name"
-              :help="`Scrivili per esteso: valgono come firma. ${page.byLink ? 'La liberatoria' : 'Il tuo account'} è a nome di ${page.accountName}.`"
+              :help="`Scrivili per esteso: valgono come firma. ${byLink ? 'La liberatoria' : 'Il tuo account'} è a nome di ${page.accountName}.`"
               required
             >
               <UInput v-model="form.name" autocomplete="name" size="lg" class="w-full" />

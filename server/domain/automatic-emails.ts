@@ -188,8 +188,8 @@ const session = (key: SessionEmailKey) => (ctx: EmailContext, r: EmailRecipient)
   familySessionEmail(ctx, key, r, EXAMPLE_SESSION)
 const document = (requiresSignature: boolean, reminder: boolean) => (ctx: EmailContext, r: EmailRecipient) =>
   documentRequestEmail(ctx, { ...r, ...EXAMPLE_DOCUMENT, requiresSignature, reminder })
-const selfRelease = (reminder: boolean) => (ctx: EmailContext, r: EmailRecipient) => ({
-  ...selfReleaseEmail(
+const selfRelease = (reminder: boolean) => (ctx: EmailContext, r: EmailRecipient) =>
+  selfReleaseEmail(
     { ...ctx, signatureLinkKey: EXAMPLE_TOKEN },
     {
       ...r,
@@ -198,9 +198,7 @@ const selfRelease = (reminder: boolean) => (ctx: EmailContext, r: EmailRecipient
       familyName: 'Famiglia Rossi',
       reminder,
     },
-  ),
-  toUserId: r.toUserId,
-})
+  )
 const outcome = (template: 'staff.approved' | 'staff.rejected') => (ctx: EmailContext, r: EmailRecipient) =>
   staffOutcomeEmail(ctx, { ...r, template, message: outcomeProposal(ctx.texts, template, r.firstName).message })
 

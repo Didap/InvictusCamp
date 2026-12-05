@@ -258,8 +258,6 @@ export interface SignaturePage {
   code: SignatureCodeState | null
   /** A release of a person: signed after ticking the boxes of RELEASE_APPROVALS, not the one of the reading. */
   release: boolean
-  /** Signed without an account, opened by the link of the email: the release of who signs their own. */
-  byLink: boolean
 }
 
 export interface SignatureCodeState {

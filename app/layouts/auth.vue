@@ -21,17 +21,8 @@
           <slot />
         </div>
       </main>
-      <!-- In a new tab, as in the forms: leaving one half filled would lose it. -->
       <footer class="flex justify-end pb-5">
-        <UButton
-          to="/privacy"
-          target="_blank"
-          color="neutral"
-          variant="link"
-          label="Informativa privacy"
-          trailing-icon="i-lucide-arrow-up-right"
-          class="px-0 pointer-coarse:min-h-11"
-        />
+        <IcPrivacyLink />
       </footer>
     </div>
   </div>

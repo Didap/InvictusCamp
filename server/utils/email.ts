@@ -2,8 +2,10 @@ import { Resend } from 'resend'
 import type { DeliveryReport } from '#shared/types/communications'
 import { unsubscribeMailPath } from '#shared/utils/routes'
 import {
+  canSendAccessEmail,
   claimEmailSlots,
   claimQueuedEmails,
+  emailQuotaResetTime,
   hasQueueWork,
   providerRefusal,
   recordDisabled,
@@ -40,6 +42,18 @@ export async function emailContext(db: DbOrTx = useDb()): Promise<EmailContext> 
     logEmailError('email automatiche non lette, testi iniziali', error)
     return app
   }
+}
+
+/**
+ * Before an access email the person asks for (a code, a link): access emails never wait in the queue, so with the day's
+ * limit reached it answers 503 and says when `then` (what they can do, «chiedere il codice») works again.
+ */
+export async function requireAccessEmailRoom(then: string): Promise<void> {
+  if (await canSendAccessEmail(useDb())) return
+  throw createError({
+    statusCode: 503,
+    message: `Abbiamo raggiunto il limite giornaliero di email. Puoi ${then} dopo le ${emailQuotaResetTime()}.`,
+  })
 }
 
 /** The app's address only: for the written messages and the examples, which read no saved texts. */

@@ -55,7 +55,13 @@ import type { DbOrTx } from './db'
 import { withdrawRequestEmails } from './email-quota'
 import { activeFamily, approvedStaff, viewSummaries } from './document-views'
 import { isSignatureLinkToken } from './signature-links'
-import { lockTeams, requestSignatures, signatureRequestEmails, signerColumns } from './signature-requests'
+import {
+  lockTeams,
+  requestAccountId,
+  requestSignatures,
+  signatureRequestEmails,
+  signerContact,
+} from './signature-requests'
 import { cleanName, deleteStoredFile, readStoredFile, storeFile, type FileRow } from './storage'
 import { DomainError } from './errors'
 import { toWinAnsi, wrap } from './pdf'
@@ -685,10 +691,44 @@ function opens(access: SignerAccess, request: { id: string; userId: string | nul
 }
 
 /**
- * A request `access` opens, with its document, file (none for a link) and who signs it (their account, or their card
- * and the family's account the signed copy belongs to); 404 for anybody else. The link of who signs without an
- * account opens nothing once the request is cancelled or its release no longer in force. With `lock`, the document
- * is locked first (requireDocument), so what follows reads the file it has now.
+ * A request with its document, file (none for a link) and who signs it: their name and email, and the account the
+ * signed copy belongs to (theirs, or the family's for who signs without one).
+ */
+async function requestWithSigner(db: DbOrTx, requestId: string) {
+  const [row] = await db
+    .select({
+      request: signatureRequests,
+      document: documents,
+      file: files,
+      signer: { ...signerContact, ownerUserId: users.id },
+    })
+    .from(signatureRequests)
+    .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
+    .leftJoin(files, eq(files.id, documents.fileId))
+    .innerJoin(users, eq(users.id, requestAccountId))
+    .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
+    .where(eq(signatureRequests.id, requestId))
+    .limit(1)
+  return row
+}
+
+/**
+ * 404 unless `access` opens the request. The link of who signs without an account opens nothing once the request is
+ * cancelled or its release no longer in force.
+ */
+function assertOpens(access: SignerAccess, row: Awaited<ReturnType<typeof requestWithSigner>>): asserts row {
+  if (
+    !row ||
+    !opens(access, row.request) ||
+    (row.request.memberId && (row.request.status === 'cancelled' || row.document.archivedAt))
+  ) {
+    throw fail(404, 'Documento non trovato')
+  }
+}
+
+/**
+ * A request `access` opens (requestWithSigner); 404 for anybody else. With `lock`, the document is locked first
+ * (requireDocument), so what follows reads the file it has now.
  */
 export async function requireSignerRequest(db: DbOrTx, requestId: string, access: SignerAccess, lock?: DocumentLock) {
   if (lock) {
@@ -704,25 +744,8 @@ export async function requireSignerRequest(db: DbOrTx, requestId: string, access
       .limit(1)
     if (own && opens(access, own)) await requireDocument(db, own.documentId, lock)
   }
-  const [row] = await db
-    .select({
-      request: signatureRequests,
-      document: documents,
-      file: files,
-      signer: { ...signerColumns, ownerUserId: sql<string>`coalesce(${signatureRequests.userId}, ${families.userId})` },
-    })
-    .from(signatureRequests)
-    .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
-    .leftJoin(files, eq(files.id, documents.fileId))
-    .leftJoin(users, eq(users.id, signatureRequests.userId))
-    .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
-    .leftJoin(families, eq(families.id, familyMembers.familyId))
-    .where(eq(signatureRequests.id, requestId))
-    .limit(1)
-  if (!row || !opens(access, row.request)) throw fail(404, 'Documento non trovato')
-  if (row.request.memberId && (row.request.status === 'cancelled' || row.document.archivedAt)) {
-    throw fail(404, 'Documento non trovato')
-  }
+  const row = await requestWithSigner(db, requestId)
+  assertOpens(access, row)
   return row
 }
 
@@ -772,7 +795,6 @@ export async function signaturePage(
     accountName: fullName(signer),
     code: codeAlive ? codeState(request.otpExpiresAt!, request.otpAttempts) : null,
     release: document.memberId !== null,
-    byLink: request.memberId !== null,
   }
 }
 
@@ -963,7 +985,7 @@ export async function signRequest(
     firstName: signer.firstName,
     documentTitle: document.title,
     requestId: request.id,
-    byLink: request.memberId !== null,
+    withoutAccount: request.memberId !== null,
     signedAt: now,
     sessionId: request.sessionId,
   })
@@ -1059,23 +1081,16 @@ async function storeSignedCopy(
  * The signed copy of a signed request (to download): requests signed before copies existed (the
  * demo data) get theirs now, built from what the request recorded at signing.
  */
-export async function ensureSignedCopy(db: DbOrTx, uploadsDir: string, requestId: string): Promise<FileRow> {
-  const [row] = await db
-    .select({
-      request: signatureRequests,
-      document: documents,
-      file: files,
-      signer: { ...signerColumns, ownerUserId: sql<string>`coalesce(${signatureRequests.userId}, ${families.userId})` },
-    })
-    .from(signatureRequests)
-    .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
-    .innerJoin(files, eq(files.id, documents.fileId))
-    .leftJoin(users, eq(users.id, signatureRequests.userId))
-    .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
-    .leftJoin(families, eq(families.id, familyMembers.familyId))
-    .where(eq(signatureRequests.id, requestId))
-    .limit(1)
-  if (!row || row.request.status !== 'signed' || !row.document.requiresSignature) {
+export async function ensureSignedCopy(
+  db: DbOrTx,
+  uploadsDir: string,
+  requestId: string,
+  /** Who asks for it, but the administration: 404 unless it opens the request. */
+  access?: SignerAccess,
+): Promise<FileRow> {
+  const row = await requestWithSigner(db, requestId)
+  if (access) assertOpens(access, row)
+  if (!row?.file || row.request.status !== 'signed' || !row.document.requiresSignature) {
     throw fail(404, 'La copia firmata non è disponibile')
   }
   const fileById = async (id: string | null) =>
@@ -1257,8 +1272,9 @@ export async function signatureRows(
         signedName: signatureRequests.signedName,
       },
       person: {
-        id: sql<string>`coalesce(${users.id}, ${familyMembers.id})`,
-        ...signerColumns,
+        id: sql<string>`coalesce(${signatureRequests.memberId}, ${users.id})`,
+        ...signerContact,
+        // Who signs without an account is a person of the family behind the request.
         role: users.role,
         team: staffProfiles.team,
       },
@@ -1273,17 +1289,16 @@ export async function signatureRows(
     })
     .from(signatureRequests)
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
-    .leftJoin(users, eq(users.id, signatureRequests.userId))
+    .innerJoin(users, eq(users.id, requestAccountId))
     .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
-    // The family of the account, or of the card.
-    .leftJoin(families, or(eq(families.userId, users.id), eq(families.id, familyMembers.familyId)))
+    .leftJoin(families, eq(families.userId, users.id))
     .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
     .where(where)
     .orderBy(
       STATUS_ORDER,
       ...(order === 'recent'
         ? [desc(signatureRequests.requestedAt), asc(documents.title)]
-        : [asc(signerColumns.lastName), asc(signerColumns.firstName)]),
+        : [asc(signerContact.lastName), asc(signerContact.firstName)]),
     )
   return rows.map(({ request, person, familyName, document }) => ({
     id: request.id,
@@ -1292,8 +1307,7 @@ export async function signatureRows(
       id: person.id,
       name: fullName(person),
       email: person.email,
-      // Who signs without an account is a person of a family.
-      role: person.role ?? 'family',
+      role: person.role,
       team: person.team,
       familyName,
       withoutAccount: request.memberId !== null,
@@ -1313,17 +1327,24 @@ export async function signatureRows(
  * GET /api/admin/signatures: the requests of one account, most recent first and, of a family's, those of the adults
  * who sign their own release without an account too.
  */
-export function accountSignatureRows(db: DbOrTx, userId: string): Promise<SignatureRequestRow[]> {
-  const ofFamily = db
+export async function accountSignatureRows(db: DbOrTx, userId: string): Promise<SignatureRequestRow[]> {
+  // The cards first, written in: an OR with a subquery would read every request.
+  const cards = await db
     .select({ id: familyMembers.id })
     .from(familyMembers)
     .innerJoin(families, eq(families.id, familyMembers.familyId))
     .where(eq(families.userId, userId))
-  return signatureRows(
-    db,
-    or(eq(signatureRequests.userId, userId), inArray(signatureRequests.memberId, ofFamily)),
-    'recent',
-  )
+  const own = eq(signatureRequests.userId, userId)
+  const where = cards.length
+    ? or(
+        own,
+        inArray(
+          signatureRequests.memberId,
+          cards.map(card => card.id),
+        ),
+      )
+    : own
+  return signatureRows(db, where, 'recent')
 }
 
 /**
@@ -1349,17 +1370,15 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
       sessionTitle: campSessions.title,
       assigned: sql<number>`(count(${signatureRequests.id}) filter (where ${signatureRequests.status} <> 'cancelled'${inSession}))::int`,
       signed: sql<number>`(count(${signatureRequests.id}) filter (where ${signatureRequests.status} = 'signed'${inSession}))::int`,
-      // Who the live requests went to (point 7: filter families / staff / v-team); who signs without an account is
-      // a person of a family.
+      // Who the live requests went to (point 7: filter families / staff / v-team).
       audiences: sql<DocumentAudience[]>`coalesce(array_agg(distinct case
-        when ${signatureRequests.memberId} is not null or ${users.role} = 'family' then 'family'
-        when ${staffProfiles.team} = 'volunteer' then 'volunteer' else 'staff' end)
-        filter (where ${signatureRequests.status} <> 'cancelled' and coalesce(${users.role}, 'family') <> 'admin'${inSession}), '{}')`,
+        when ${users.role} = 'family' then 'family' when ${staffProfiles.team} = 'volunteer' then 'volunteer' else 'staff' end)
+        filter (where ${signatureRequests.status} <> 'cancelled' and ${users.role} <> 'admin'${inSession}), '{}')`,
     })
     .from(documents)
     .leftJoin(campSessions, eq(campSessions.id, documents.sessionId))
     .leftJoin(signatureRequests, eq(signatureRequests.documentId, documents.id))
-    .leftJoin(users, eq(users.id, signatureRequests.userId))
+    .leftJoin(users, eq(users.id, requestAccountId))
     .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
     .where(
       sessionId

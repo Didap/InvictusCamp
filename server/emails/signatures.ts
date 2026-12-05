@@ -16,7 +16,7 @@ export function signatureLink(ctx: EmailContext, requestId: string): string {
 
 interface DocumentEmailInput {
   to: string
-  toUserId: string
+  toUserId: string | null
   firstName: string
   documentTitle: string
   requestId: string
@@ -30,6 +30,17 @@ const REQUEST_KEYS = {
   sign: ['signature.request', 'signature.reminder'],
   read: ['document.read', 'document.read_reminder'],
 } as const
+/** The emails that carry the link of who signs their own release without an account: [first email, reminder]. */
+export const SELF_RELEASE_KEYS = ['release.self', 'release.self_reminder'] as const
+
+/** The facts of a request: the document (what is read may be a link) and when it is due. */
+function requestDetails(input: DocumentEmailInput, sign: boolean) {
+  const details = [{ label: sign ? 'Documento' : 'Da leggere', value: input.documentTitle }]
+  if (input.dueDate) {
+    details.push({ label: sign ? 'Da firmare entro' : 'Da leggere entro', value: formatDay(input.dueDate, 'long') })
+  }
+  return details
+}
 
 /** A document to read or to sign, or its reminder: the link opens the request. */
 export function documentRequestEmail(
@@ -38,16 +49,11 @@ export function documentRequestEmail(
 ): EmailMessage {
   const sign = input.requiresSignature
   const key = REQUEST_KEYS[sign ? 'sign' : 'read'][input.reminder ? 1 : 0]
-  // What is read may be a link.
-  const details = [{ label: sign ? 'Documento' : 'Da leggere', value: input.documentTitle }]
-  if (input.dueDate) {
-    details.push({ label: sign ? 'Da firmare entro' : 'Da leggere entro', value: formatDay(input.dueDate, 'long') })
-  }
   return automaticEmail(ctx, key, {
     to: input.to,
     toUserId: input.toUserId,
     values: { nome: input.firstName, documento: input.documentTitle },
-    details,
+    details: requestDetails(input, sign),
     actionUrl: appLink(ctx, `/firma/${input.requestId}`),
     sessionId: input.sessionId ?? null,
   })
@@ -57,18 +63,13 @@ export function documentRequestEmail(
  * To who signs their own release without an account (docs/spec.md 3.8), or its reminder: the family that takes part
  * and the link that opens the release, the same each time. No health data.
  */
-export function selfReleaseEmail(
-  ctx: EmailContext,
-  input: Omit<DocumentEmailInput, 'toUserId'> & { familyName: string },
-): EmailMessage {
+export function selfReleaseEmail(ctx: EmailContext, input: DocumentEmailInput & { familyName: string }): EmailMessage {
   const url = signatureLink(ctx, input.requestId)
-  const details = [{ label: 'Documento', value: input.documentTitle }]
-  if (input.dueDate) details.push({ label: 'Da firmare entro', value: formatDay(input.dueDate, 'long') })
-  return automaticEmail(ctx, input.reminder ? 'release.self_reminder' : 'release.self', {
+  return automaticEmail(ctx, SELF_RELEASE_KEYS[input.reminder ? 1 : 0], {
     to: input.to,
-    toUserId: null,
+    toUserId: input.toUserId,
     values: { nome: input.firstName, documento: input.documentTitle, famiglia: surnameOf(input.familyName) },
-    details,
+    details: requestDetails(input, true),
     actionUrl: url,
     sessionId: input.sessionId ?? null,
     sensitive: true,

@@ -2,10 +2,10 @@
 // document_views each time someone who is not an admin opens the PDF of a resource (GET /api/files/:id) or its link
 // (GET /api/documents/:id/open); openings a few minutes apart are one, since a viewer may ask for the same file
 // twice. Whoever signed or confirmed the reading counts as having seen it, also without an opening on record (on a
-// phone the PDF opens by hand, and the log starts later than the signatures). Imports only the schema: the signing
-// and the resources read it. Explicit imports only, so the database tests can load it.
+// phone the PDF opens by hand, and the log starts later than the signatures). Imports only the schema and the account
+// behind a request (signature-requests.ts): the signing and the resources read it. Explicit imports only, so the
+// database tests can load it.
 import { and, desc, eq, gt, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm'
-import { alias } from 'drizzle-orm/pg-core'
 import type { ResourcePerson, ResourceViews, ViewSummary } from '../../shared/types/documents'
 import { STAFF_STATUSES, VISIBLE_TEAMS, inStaffArea, type StaffTeam } from '../../shared/utils/constants'
 import { fullName } from '../../shared/utils/format'
@@ -20,9 +20,7 @@ import {
 } from '../db/schema'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
-
-/** The account of the family of who signs their release without one. */
-const holders = alias(users, 'holders')
+import { requestAccountId } from './signature-requests'
 
 /** Openings of the same resource by the same person within this time are one. */
 export const VIEW_GAP_MS = 10 * 60_000
@@ -110,16 +108,13 @@ export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<strin
         status: signatureRequests.status,
       })
       .from(signatureRequests)
-      .leftJoin(users, eq(users.id, signatureRequests.userId))
-      .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
-      .leftJoin(families, eq(families.id, familyMembers.familyId))
-      .leftJoin(holders, eq(holders.id, families.userId))
+      // Their account active or, signing without one, the family's.
+      .innerJoin(users, eq(users.id, requestAccountId))
       .where(
         and(
           inArray(signatureRequests.documentId, ids),
           ne(signatureRequests.status, 'cancelled'),
-          // Their account active or, signing without one, the family's.
-          eq(sql`coalesce(${users.status}, ${holders.status})`, 'active'),
+          eq(users.status, 'active'),
         ),
       ),
     db
@@ -227,12 +222,12 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
         familyName: families.name,
         request: signatureRequests.status,
         signedAt: signatureRequests.signedAt,
-        familyActive: sql<boolean>`${holders.status} = 'active'`,
+        familyActive: sql<boolean>`${users.status} = 'active'`,
       })
       .from(signatureRequests)
       .innerJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
       .innerJoin(families, eq(families.id, familyMembers.familyId))
-      .innerJoin(holders, eq(holders.id, families.userId))
+      .innerJoin(users, eq(users.id, families.userId))
       .where(and(eq(signatureRequests.documentId, document.id), ne(signatureRequests.status, 'cancelled'))),
   ])
 

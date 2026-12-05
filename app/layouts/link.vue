@@ -10,17 +10,8 @@
     <main class="mx-auto w-full max-w-3xl grow px-5 py-8 sm:px-8 sm:py-10">
       <slot />
     </main>
-    <!-- In a new tab: leaving the signature half done would lose it. -->
     <footer class="mx-auto flex w-full max-w-3xl justify-end px-5 pb-5 sm:px-8">
-      <UButton
-        to="/privacy"
-        target="_blank"
-        color="neutral"
-        variant="link"
-        label="Informativa privacy"
-        trailing-icon="i-lucide-arrow-up-right"
-        class="px-0 pointer-coarse:min-h-11"
-      />
+      <IcPrivacyLink />
     </footer>
   </div>
 </template>

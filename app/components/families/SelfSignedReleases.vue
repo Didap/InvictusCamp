@@ -29,12 +29,11 @@ async function resend(release: SelfSignedReleaseDto) {
   try {
     await api(url, { method: 'POST' })
     notifySuccess('Link inviato', `Email inviata a ${release.email}.`)
-    await refresh()
   } catch (error) {
     notifyError(error, 'Link non inviato')
-    await refresh()
   } finally {
     sending.value = null
+    await refresh()
   }
 }
 </script>

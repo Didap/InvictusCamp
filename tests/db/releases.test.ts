@@ -18,7 +18,7 @@ import {
   saveReleaseText,
   selfSignedReleases,
 } from '../../server/domain/releases'
-import { signatureLinkToken } from '../../server/domain/signature-links'
+import { signatureLinkPath, signatureLinkToken } from '../../server/domain/signature-links'
 import {
   accountSignatureRows,
   assignDocument,
@@ -85,22 +85,16 @@ async function addChild(familyId: string, values: Partial<typeof t.familyMembers
 }
 
 /** An adult brother: he signs his own release, without an account, by the link of the email of his card. */
-async function addMarco(familyId: string, values: Partial<typeof t.familyMembers.$inferInsert> = {}) {
-  const [card] = await db
-    .insert(t.familyMembers)
-    .values({
-      familyId,
-      firstName: 'Marco',
-      lastName: 'Rossi',
-      birthDate: '1990-01-01',
-      relationship: 'sibling',
-      position: 2,
-      ...ADULT_RELEASE_DATA,
-      ...values,
-    })
-    .returning()
-  return card!
-}
+const addMarco = (familyId: string) =>
+  addChild(familyId, {
+    firstName: 'Marco',
+    birthDate: '1990-01-01',
+    kind: 'adult',
+    hasDisability: false,
+    relationship: 'sibling',
+    position: 2,
+    ...ADULT_RELEASE_DATA,
+  })
 
 const inForce = (familyId: string) =>
   db
@@ -288,7 +282,7 @@ describe('who signs their own release without an account', () => {
     expect(holders.map(email => email.template)).toEqual(['signature.request'])
     const [his] = emails.filter(email => email.to === ADULT_RELEASE_DATA.email)
     expect(his).toMatchObject({ template: 'release.self', toUserId: null, sensitive: true })
-    expect(his!.html).toContain(`/firma/${request.id}?t=${signatureLinkToken(KEY, request.id)}`)
+    expect(his!.html).toContain(signatureLinkPath(KEY, request.id))
     expect(his!.text).toContain('la famiglia Rossi partecipa a Invictus Camp')
 
     // His email changes: his release is made again, the old request cancelled and its link no longer opens anything.
@@ -315,7 +309,6 @@ describe('who signs their own release without an account', () => {
     const page = await signaturePage(db, request.id, link(request.id))
     expect(page).toMatchObject({
       status: 'pending',
-      byLink: true,
       release: true,
       email: ADULT_RELEASE_DATA.email,
       accountName: 'Marco Rossi',
@@ -427,7 +420,7 @@ describe('who signs their own release without an account', () => {
       actor: holder,
     })
     expect(reminder).toMatchObject({ to: ADULT_RELEASE_DATA.email, template: 'release.self_reminder', sensitive: true })
-    expect(reminder!.html).toContain(`/firma/${request.id}?t=${signatureLinkToken(KEY, request.id)}`)
+    expect(reminder!.html).toContain(signatureLinkPath(KEY, request.id))
     const [reminded] = await db.select().from(t.signatureRequests).where(eq(t.signatureRequests.id, request.id))
     expect(reminded!.remindedAt).not.toBeNull()
     const other = await makeFamily(db)
