@@ -118,6 +118,8 @@ sessione avviene al cambio di stato": the status change is the moment invitation
 - The administration can also record an answer received by phone (same effect, audit `participation.answer_by_admin`).
 - «Scarica le famiglie (CSV)» downloads the families of the session: referent, email, phone (the family's, else the
   account's), city, place, status, answer; no health details (audit `session.export`).
+- In the card of a session ahead, once the layout of the lodgings is shown to the families, **Il tuo alloggio**:
+  the lodging the family has, with its photos (3.11).
 - **Storico** on `/famiglia/sessioni`: the past sessions, the declined and the cancelled ones. For a session
   the family was confirmed in that is over (completed, or past its last day): its activity group and who led it
   (an accepted convocation), its lodging with its area, and the programme when there is one.
@@ -610,13 +612,26 @@ Where each family, and each member of the staff and v-team, sleeps during a sess
   architectural barriers, microwave: the three needs the family data asks about) and notes. Editing a lodging leaves the families where they
   are and changes it everywhere, completed sessions included. Deleting one says in how many sessions it
   hosts a family: in open sessions those families are left without one (audited); a lodging in the
-  layout of a completed session cannot be deleted.
+  layout of a completed session cannot be deleted. Its photos go with it.
+- **Photos** («Aggiungi le foto», «3 foto» on each lodging): up to 20 per lodging (`lodging_photos`), JPG or PNG,
+  several at once, made smaller in the browser before the upload (1600 pixels a side, JPEG). The administration
+  puts them in order («Sposta prima», «Sposta dopo»), gives each an optional caption (also the text of the image;
+  without one «Foto 2 di Camera 3 (B&B Melina)») and removes one after a confirmation, its file too. Adding and
+  removing are audited (`lodging.photo_add`, `lodging.photo_remove`). A photo opens through `GET /api/files/:id`:
+  the administration, and a family for the lodging it sees (below).
 - **The Alloggi tab** of a session lists the families holding a place (titolari selected, invited or
   confirmed, by name) with how many people they are (their cards) and their needs ("Esigenze per
   l'alloggio"), never the health details. Each family gets one lodging, and a lodging hosts one family
   per session: a lodging of another family is shown with its name and cannot be chosen. The tab flags a
   family with more people than beds, or placed where something it needs is missing; it does not refuse
   the choice. A reserve gets a lodging once called. Saving a choice sends no email and is audited.
+- **«Mostra l’alloggio alle famiglie»**, a switch of the tab, off for a new session
+  (`camp_sessions.lodgingsSharedAt`): while it is off the administration moves families freely and they see
+  nothing. Once on, each family invited or confirmed in the session with a lodging sees «Il tuo alloggio» in its
+  card on `/famiglia/sessioni`: the location, the beds and how they are made, accessibility, what it offers, the
+  notes and the photos, which open over the whole page (buttons and arrow keys). A change of lodging shows at
+  once; turning it off hides it again. No email; audited (`session.lodgings_shared`). It changes only while the
+  session is open.
 - **Staff** and **V-team**, two lists: the people convoked to the session (a convocation not declined nor withdrawn) get a
   lodging each (`session_staff.lodgingId`, audited `convocation.lodging`). Several can share one, never
   with a family: a lodging of a family cannot be chosen for the staff and the other way round. More people
@@ -628,8 +643,8 @@ Where each family, and each member of the staff and v-team, sleeps during a sess
   without a lodging. «Scarica CSV» downloads the same as a table. Both are audited
   (`session.lodgings_export`, with `format: 'pdf'` for the PDF).
 - A family that declines or is removed frees its lodging, and so does cancelling the session. A
-  completed session keeps its layout, read-only. Families and staff do not see the lodgings, but a family sees its own in the history of a completed
-  session (3.3).
+  completed session keeps its layout, read-only. The staff does not see the lodgings; a family sees its own once
+  the layout is shown to the families (above), and in the history of a completed session (3.3).
 
 ### 3.12 Activity groups
 

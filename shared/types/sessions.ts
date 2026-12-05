@@ -12,6 +12,7 @@ import type {
 } from '../utils/constants'
 import type { IsoDay } from '../utils/dates'
 import type { FeedbackState } from './feedback'
+import type { FamilyLodging } from './lodgings'
 
 /** Places of a session, as slotSummary() counts them (shared/utils/slots.ts). */
 export interface SlotCounts {
@@ -230,4 +231,9 @@ export interface FamilySessionItem {
     /** The session has a programme to read (its own or its year's). */
     hasProgramme: boolean
   } | null
+  /**
+   * The lodging the family has in the session, with its photos, once the layout is shown to the families
+   * (docs/spec.md 3.11). Null before then and without a lodging.
+   */
+  lodging: FamilyLodging | null
 }

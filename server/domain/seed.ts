@@ -55,6 +55,7 @@ const TABLES = [
   'signature_requests',
   'session_staff',
   'session_families',
+  'lodging_photos',
   'lodgings',
   'document_views',
   'documents',

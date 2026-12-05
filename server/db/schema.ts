@@ -437,6 +437,11 @@ export const campSessions = pgTable(
     contractDocumentId: uuid().references((): AnyPgColumn => documents.id, { onDelete: 'set null' }),
     /** Internal notes. */
     notes: text(),
+    /**
+     * Since when the families see the lodging they have in the session, with its photos (docs/spec.md 3.11). Null
+     * while the layout is still being made: the families see nothing.
+     */
+    lodgingsSharedAt: timestamp(tz),
     statusChangedAt: timestamp(tz),
     createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
@@ -482,6 +487,33 @@ export const lodgings = pgTable(
     check('lodgings_location', sql`${t.location} in (${sqlList(LODGING_LOCATIONS)})`),
   ],
 )
+
+/**
+ * A photo of a lodging (docs/spec.md 3.11), shown to the families placed in it once the layout is shown to them.
+ * The file is the photo's own: deleting the lodging or the file deletes the photo. The app owns the table, so its
+ * row level security only closes it to the other roles of the database.
+ */
+export const lodgingPhotos = pgTable(
+  'lodging_photos',
+  {
+    id: pk(),
+    lodgingId: uuid()
+      .notNull()
+      .references(() => lodgings.id, { onDelete: 'cascade' }),
+    fileId: uuid()
+      .notNull()
+      .references(() => files.id, { onDelete: 'cascade' }),
+    /** The order of the photos, the lowest first. */
+    position: integer().notNull(),
+    /** Optional; also what the photo shows to who cannot see it. */
+    caption: text(),
+    createdAt: createdAt(),
+  },
+  t => [
+    index('lodging_photos_lodging_idx').on(t.lodgingId, t.position),
+    uniqueIndex('lodging_photos_file_key').on(t.fileId),
+  ],
+).enableRLS()
 
 /**
  * A titolare holding a place (shared/utils/slots.ts, holdsSlot): only it has a lodging and a group. Used by

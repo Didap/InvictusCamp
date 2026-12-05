@@ -70,6 +70,7 @@ import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { familyPhoneSql } from './families'
 import { isYearArchived, ownResponse, questionnaireOpen } from './feedback'
+import { familyLodgings } from './lodging-photos'
 import { freezeSessionProgramme, sessionHasProgramme } from './programmes'
 import { cancelSessionConvocations, reopenSessionAvailability, sessionConvocationNotices } from './staff'
 
@@ -576,7 +577,7 @@ const leadUser = alias(users, 'lead_user')
  * (`selected`, or cancelled before the invitations left) stays invisible to the family (spec 3.3).
  */
 export async function familySessions(db: DbOrTx, familyId: string): Promise<FamilySessionItem[]> {
-  const rows = await db
+  const query = db
     .select({
       id: sessionFamilies.id,
       sessionId: campSessions.id,
@@ -623,6 +624,7 @@ export async function familySessions(db: DbOrTx, familyId: string): Promise<Fami
       ),
     )
     .orderBy(asc(campSessions.startDate))
+  const [rows, shownLodgings] = await Promise.all([query, familyLodgings(db, familyId)])
   const today = todayIso()
   return rows.map(
     ({
@@ -649,6 +651,7 @@ export async function familySessions(db: DbOrTx, familyId: string): Promise<Fami
               hasProgramme,
             }
           : null,
+        lodging: shownLodgings.get(row.id) ?? null,
         feedback: feedbackOpen ? (feedbackId ? 'sent' : 'open') : null,
         invitedAt: iso(row.invitedAt),
         respondedAt: iso(row.respondedAt),

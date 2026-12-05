@@ -171,7 +171,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Dove vedo l’alloggio e il gruppo della mia famiglia?',
         answer:
-          'Li organizziamo noi e prima della sessione non compaiono nel gestionale. Finita la sessione li ritrovi nelle sessioni passate, in fondo a «Sessioni».',
+          'Li organizziamo noi. Quando lo schema degli alloggi è pronto, in «Sessioni» trovi il tuo alloggio nella scheda della sessione, con le foto. Il gruppo non compare prima della sessione: finita la sessione ritrovi gruppo e alloggio nelle sessioni passate, in fondo a «Sessioni».',
       },
       CHANGE_ACCOUNT,
       CODE,
@@ -367,7 +367,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         title: 'Alloggi, gruppi e mensa di una sessione',
         steps: [
-          'Alloggi: inserisci una volta i posti letto in «Alloggi». Nella scheda «Alloggi» della sessione dai un alloggio a ogni famiglia e alle persone dello staff; «Genera PDF dello schema» lo prepara da stampare.',
+          'Alloggi: inserisci una volta i posti letto in «Alloggi», con le foto di ogni alloggio. Nella scheda «Alloggi» della sessione dai un alloggio a ogni famiglia e alle persone dello staff; «Genera PDF dello schema» lo prepara da stampare. Quando lo schema è definitivo accendi «Mostra l’alloggio alle famiglie»: ognuna vede il suo, con le foto, senza email.',
           'Gruppi: nella scheda «Gruppi», «Dividi le famiglie senza gruppo» le distribuisce fra Giallo, Rosso e Blu. Poi le sposti trascinandole e scegli chi guida ogni gruppo.',
           'Mensa: la scheda «Mensa» conta i pasti e raccoglie allergie e alimentazione. «Genera PDF per il fornitore» prepara il foglio per chi cucina.',
         ],
