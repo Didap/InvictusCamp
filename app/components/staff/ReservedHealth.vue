@@ -17,7 +17,7 @@ function load() {
     v-slot="{ data }"
     :load="load"
     :consent-at="consentAt"
-    no-consent="La persona non ha dato il consenso al trattamento dei dati sulla salute: non ci sono dati da mostrare."
+    no-consent="La persona non ha segnalato allergie, diete o altre informazioni sulla salute."
   >
     <FamiliesQuestionnaireAnswers
       v-if="Object.keys(data.answers).length"

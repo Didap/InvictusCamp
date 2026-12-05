@@ -106,10 +106,6 @@ const when = computed(() => {
 
 <template>
   <IcPage :title="home ? `Ciao ${home.firstName}` : 'Home'" width="narrow">
-    <p v-if="home" class="mb-8 max-w-prose text-muted">
-      Qui trovi cosa resta da fare per la {{ home.familyName }} e la tua prossima sessione al camp.
-    </p>
-
     <UAlert
       v-if="home?.guestAge === 'out'"
       class="mb-8"

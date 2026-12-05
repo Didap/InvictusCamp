@@ -43,7 +43,7 @@ app/
   pages/          public auth pages, account, admin/*, famiglia/*, staff/*, firma/[id]
   layouts/        default (dashboard shell), auth (public pages)
   components/ic/  shared building blocks <Ic...>: Page, Screen, Section, StatusBadge, StatCard, DataList,
-                  CalendarMonth, FileUpload, FileLink, PdfViewer, PasswordInput, EmailSent, Logo, ConfirmModal
+                  CalendarMonth, FileUpload, FileLink, PdfViewer, PasswordInput, EmailSent, Logo, ConfirmModal, ReadingPage
   components/<area>/   sessions, staff, families, documents, communications, dashboard, users, programme, lodgings, feedback,
                        groups
   composables/    useApi, useApiFetch, useEnums, useConfirm, useNav

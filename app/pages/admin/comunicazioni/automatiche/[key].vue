@@ -220,16 +220,7 @@ const updated = computed(() =>
             <UFormField label="Saluto" name="greeting">
               <UInput v-model="state.greeting" :maxlength="EMAIL_TEXT_LIMITS.greeting" class="w-full" />
             </UFormField>
-            <UFormField
-              label="Testo"
-              name="body"
-              required
-              :help="
-                emailKey === 'staff.approved' || emailKey === 'staff.rejected'
-                  ? `${fieldsHelp} È il testo che ti proponiamo in «Comunica l’esito»: lì puoi ancora cambiarlo.`
-                  : fieldsHelp
-              "
-            >
+            <UFormField label="Testo" name="body" required :help="fieldsHelp">
               <LazyIcRichEditor v-model="state.body" label="Testo" :fields="email.fields" />
             </UFormField>
             <UFormField v-if="withButton" label="Testo del pulsante" name="actionLabel" required>

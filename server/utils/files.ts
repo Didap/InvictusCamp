@@ -1,11 +1,13 @@
 import { eq } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { MAX_UPLOAD_BYTES, UPLOAD_MIME_TYPES, type UploadMimeType } from '#shared/utils/constants'
+import { orList } from '#shared/utils/format'
 import type { DbOrTx } from '../domain/db'
 import {
   cleanName,
   deleteStoredFile,
   readStoredFile,
+  removeStoredBytes,
   sniffMimeType,
   storeFile,
   type FileRow,
@@ -28,29 +30,45 @@ export interface Upload {
 /** Uploads per hour, per address and per account. */
 const UPLOADS_PER_HOUR = 60
 
+/** How the formats of an upload are named in its messages. */
+const FORMAT_LABELS: Record<UploadMimeType, string> = {
+  'application/pdf': 'PDF',
+  'image/jpeg': 'JPG',
+  'image/png': 'PNG',
+}
+
+/** The answer to a file in a format the upload does not take: «Carica un file PDF», «… carica un JPG o un PNG». */
+function unsupportedType(accept: readonly UploadMimeType[]) {
+  const labels = accept.map(type => FORMAT_LABELS[type])
+  return createError({
+    statusCode: 415,
+    message:
+      labels.length === 1
+        ? `Carica un file ${labels[0]}`
+        : `Formato non supportato: carica ${orList(labels.map(label => `un ${label}`))}`,
+  })
+}
+
 /**
  * Reads a multipart form: the file in the `file` field plus the text fields. The type comes from the
  * file's first bytes. Before the body is read: the rate limit, and a declared length within the limit
  * (a request without one, chunked, would be buffered whole). 400, 411, 413, 415 or 429 with an Italian
  * message when something is wrong.
  */
-/** The answer to a file in a format the upload does not take. */
-function unsupportedType(accept: readonly UploadMimeType[]) {
-  const onlyPdf = accept.length === 1 && accept[0] === 'application/pdf'
-  return createError({
-    statusCode: 415,
-    message: onlyPdf ? 'Carica un file PDF' : 'Formato non supportato: carica un PDF, un JPG o un PNG',
-  })
-}
-
 export async function readUpload(
   event: H3Event,
-  options: { accept?: readonly UploadMimeType[]; maxBytes?: number } = {},
+  options: {
+    accept?: readonly UploadMimeType[]
+    maxBytes?: number
+    /** Uploads that come many at once (the photos of the lodgings), counted on their own with a higher limit. */
+    limit?: { name: string; perHour: number }
+  } = {},
 ): Promise<Upload> {
+  const { name: limitName, perHour } = options.limit ?? { name: 'upload', perHour: UPLOADS_PER_HOUR }
   const ip = clientIp(event)
-  if (ip) rateLimit(`upload:ip:${ip}`, UPLOADS_PER_HOUR, 60 * 60_000)
+  if (ip) rateLimit(`${limitName}:ip:${ip}`, perHour, 60 * 60_000)
   const { user } = await getUserSession(event)
-  if (user) rateLimit(`upload:user:${user.id}`, UPLOADS_PER_HOUR, 60 * 60_000)
+  if (user) rateLimit(`${limitName}:user:${user.id}`, perHour, 60 * 60_000)
 
   const maxBytes = options.maxBytes ?? MAX_UPLOAD_BYTES
   const accept = options.accept ?? UPLOAD_MIME_TYPES
@@ -86,6 +104,13 @@ export function loadFile(file: Pick<FileRow, 'storageKey'>): Promise<Buffer> {
 
 export function removeFile(fileId: string, db: DbOrTx = useDb()): Promise<void> {
   return deleteStoredFile(db, uploadsDir(), fileId)
+}
+
+/** Removes the bytes of files whose records are gone, after the commit: a failure leaves them on disk, logged. */
+export async function removeFileBytes(storageKeys: string[]): Promise<void> {
+  await removeStoredBytes(uploadsDir(), storageKeys).catch(error => {
+    console.error('[files] file non rimossi dal disco:', error instanceof Error ? error.message : error)
+  })
 }
 
 /** Answers with a stored file, inline (preview) or as a download. Never kept by shared caches. */

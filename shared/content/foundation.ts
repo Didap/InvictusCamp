@@ -11,3 +11,12 @@ export const FOUNDATION = {
   certifiedEmail: 'fondazionevannilongo@pec.it',
   phone: '+39 353 202 3443',
 }
+
+/**
+ * The Fondazione's disclaimer (Nicola, 04/12/2026): who runs the gestionale and where, then FOUNDATION.email as a link.
+ * At the foot of the public pages and of every email; the PDFs get it with their common base.
+ */
+export const FOUNDATION_LINES = [
+  `Gestionale ${FOUNDATION.name} - Progetto Invictus Camp`,
+  `${FOUNDATION.address} - C.F. ${FOUNDATION.fiscalCode}`,
+] as const

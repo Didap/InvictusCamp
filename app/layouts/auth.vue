@@ -11,7 +11,7 @@
       </div>
       <div class="space-y-4">
         <IcBrandStripe />
-        <p class="text-sm text-muted">Invictus Camp · Maruggio (TA), Puglia</p>
+        <IcFoundationNotice />
       </div>
     </aside>
     <div class="flex flex-col px-5 sm:px-10">
@@ -21,16 +21,18 @@
           <slot />
         </div>
       </main>
-      <!-- In a new tab, as in the forms: leaving one half filled would lose it. -->
-      <footer class="flex justify-end pb-5">
+      <!-- On a phone the side panel is hidden: the Fondazione's notice comes here, above the link. -->
+      <footer class="flex flex-col gap-3 pb-5 sm:flex-row sm:items-end sm:justify-between lg:justify-end">
+        <IcFoundationNotice class="lg:hidden" />
+        <!-- In a new tab, as in the forms: leaving one half filled would lose it. Only technical cookies: no banner. -->
         <UButton
-          to="/privacy"
+          to="/privacy#cookie"
           target="_blank"
           color="neutral"
           variant="link"
-          label="Informativa privacy"
+          label="Privacy e cookie"
           trailing-icon="i-lucide-arrow-up-right"
-          class="px-0 pointer-coarse:min-h-11"
+          class="shrink-0 self-start px-0 sm:self-auto pointer-coarse:min-h-11"
         />
       </footer>
     </div>

@@ -1,6 +1,3 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { and, eq, inArray } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import {
@@ -19,16 +16,19 @@ import {
   requireFamilyMember,
   saveFamilyData,
   setHealthConsent,
+  setMemberReferent,
   updateFamilyDataByAdmin,
   updateFamilyMember,
 } from '../../server/domain/families'
 import {
   adminFamilyListQuerySchema,
   MAX_MEMBERS_OF_A_KIND,
+  memberSchema,
   type FamilyDataInput,
   type MemberInput,
 } from '../../shared/schemas/families'
 import {
+  ADULT_RELEASE_DATA,
   EMERGENCY_ANSWERS,
   holderCardOf,
   makeAdmin,
@@ -41,7 +41,6 @@ import {
 } from './helpers'
 
 const db = useTestDb()
-const uploadsDir = mkdtempSync(join(tmpdir(), 'invictus-a3-'))
 
 const child = (values: Partial<MemberInput> = {}): MemberInput => ({
   firstName: 'Matteo',
@@ -50,10 +49,15 @@ const child = (values: Partial<MemberInput> = {}): MemberInput => ({
   gender: 'male',
   relationship: 'sibling',
   kind: 'young',
-  isReferent: false,
   ...RELEASE_DATA,
   ...values,
 })
+
+/** An adult other than the holder: without email and phone, as signing alone needs them. */
+const adult = (values: Partial<MemberInput> = {}): MemberInput =>
+  child({ kind: 'adult', relationship: 'parent', birthDate: '1982-01-01', ...values })
+/** An adult who signs their own release, with email and phone. */
+const paoloAdult = adult({ firstName: 'Paolo', ...ADULT_RELEASE_DATA })
 
 const WEEKEND = 'Sessioni nel weekend (2 notti)'
 const WEEK = 'Sessioni settimanali estive (4 notti)'
@@ -92,13 +96,30 @@ const DETAILS = {
 const withDisability = { hasDisability: true, disability: DETAILS }
 
 /** A family with its account holder's card; its data already confirmed unless `formStatus` says otherwise. */
-async function familyWithReferent(values: Parameters<typeof makeFamily>[1] = {}) {
+async function familyWithReferent(values: Parameters<typeof makeFamily>[1] = {}, { holder = false } = {}) {
   const { user, family } = await makeFamily(db, { formStatus: 'submitted', ...values })
   const [referent] = await db
     .insert(t.familyMembers)
-    .values({ familyId: family.id, firstName: 'Anna', lastName: 'Prova', relationship: 'parent', isReferent: true })
+    .values({
+      familyId: family.id,
+      firstName: 'Anna',
+      lastName: 'Prova',
+      relationship: 'parent',
+      isReferent: true,
+      // The card of the account holder, as the registration makes it.
+      userId: holder ? user.id : null,
+    })
     .returning()
   return { user, family, referent: referent!, actor: { userId: user.id, ip: '127.0.0.1' } }
+}
+
+/** A card the family data form made, not filled in yet. */
+async function emptyCard(familyId: string, values: Partial<typeof t.familyMembers.$inferInsert> = {}) {
+  const [card] = await db
+    .insert(t.familyMembers)
+    .values({ familyId, filledAt: null, ...values })
+    .returning()
+  return card!
 }
 
 async function makeFile(ownerUserId: string) {
@@ -145,36 +166,38 @@ describe('ownership', () => {
     expect(still!.firstName).toBe('Matteo')
   })
 
-  it('a personal document can name only a member of the same family and be removed only by its account', async () => {
+  it('an identity document names a filled card of the same family, titled by the server, removed only by its account', async () => {
     const a = await familyWithReferent()
     const b = await familyWithReferent()
     const fileA = await makeFile(a.user.id)
-    await expect(
+    const upload = (familyMemberId: string) =>
       addPersonalDocument(db, {
         familyId: a.family.id,
         userId: a.user.id,
-        document: { category: 'id_document', title: 'Carta d’identità', familyMemberId: b.referent.id },
+        document: { kind: 'Patente', familyMemberId },
         fileId: fileA.id,
         uploadedBy: a.user.id,
-      }),
-    ).rejects.toMatchObject({ statusCode: 404 })
+      })
+    await expect(upload(b.referent.id)).rejects.toMatchObject({ statusCode: 404 })
+    // A card still to fill in has no name for the title.
+    const [blank] = await db
+      .insert(t.familyMembers)
+      .values({ familyId: a.family.id, kind: 'young', filledAt: null })
+      .returning({ id: t.familyMembers.id })
+    await expect(upload(blank!.id)).rejects.toMatchObject({ statusCode: 400 })
 
-    const { id } = await addPersonalDocument(db, {
-      familyId: a.family.id,
-      userId: a.user.id,
-      document: { category: 'id_document', title: 'Carta d’identità', familyMemberId: a.referent.id },
-      fileId: fileA.id,
-      uploadedBy: a.user.id,
-    })
+    const { id } = await upload(a.referent.id)
     const listed = await listPersonalDocuments(db, a.user.id)
     expect(listed).toHaveLength(1)
+    expect(listed[0]).toMatchObject({ category: 'id_document', title: 'Patente di Anna Prova' })
     expect(listed[0]!.member?.id).toBe(a.referent.id)
     expect(await listPersonalDocuments(db, b.user.id)).toHaveLength(0)
 
-    await expect(removePersonalDocument(db, uploadsDir, { userId: b.user.id, documentId: id })).rejects.toMatchObject({
+    await expect(removePersonalDocument(db, { userId: b.user.id, documentId: id })).rejects.toMatchObject({
       statusCode: 404,
     })
-    await removePersonalDocument(db, uploadsDir, { userId: a.user.id, documentId: id })
+    // The record goes, the bytes after the commit (their key comes back).
+    expect(await removePersonalDocument(db, { userId: a.user.id, documentId: id })).toEqual([fileA.storageKey])
     expect(await listPersonalDocuments(db, a.user.id)).toHaveLength(0)
     expect(await db.select().from(t.files).where(eq(t.files.id, fileA.id))).toHaveLength(0)
   })
@@ -197,7 +220,7 @@ describe('health data consent', () => {
       updateFamilyMember(db, {
         familyId: family.id,
         memberId: member.id,
-        member: child({ health: withDisability }),
+        member: child({ health: { hasDisability: false, info: { allergies: ['gluten'] } } }),
         actor,
       }),
     ).rejects.toMatchObject({ statusCode: 403 })
@@ -232,16 +255,18 @@ describe('health data consent', () => {
     expect(row!.disability).toEqual(DETAILS)
     expect(await auditRows('member.health_update')).toHaveLength(1)
 
-    // Turning the flag off drops the details too.
-    await updateFamilyMember(db, {
-      familyId: family.id,
-      memberId: member.id,
-      member: child({ health: { hasDisability: false, disability: { notes: 'resta?' } } }),
-      actor,
-    })
-    const [cleared] = await db.select().from(t.familyMembers).where(eq(t.familyMembers.id, member.id))
-    expect(cleared!.disability).toBeNull()
-    expect(await auditRows('member.health_update')).toHaveLength(2)
+    // The flag is who the card is about: it stays as the card was made, and so do the details.
+    await expect(
+      updateFamilyMember(db, {
+        familyId: family.id,
+        memberId: member.id,
+        member: child({ health: { hasDisability: false, disability: { notes: 'resta?' } } }),
+        actor,
+      }),
+    ).rejects.toMatchObject({ statusCode: 409 })
+    const [kept] = await db.select().from(t.familyMembers).where(eq(t.familyMembers.id, member.id))
+    expect(kept).toMatchObject({ hasDisability: true, disability: DETAILS })
+    expect(await auditRows('member.health_update')).toHaveLength(1)
   })
 
   it('withdrawing the consent deletes every health detail and hides the fields', async () => {
@@ -276,23 +301,21 @@ describe('health data consent', () => {
 })
 
 describe('health documents', () => {
-  it('certificates and diagnoses need the consent, and withdrawing it deletes them with their files', async () => {
+  it('withdrawing the consent deletes the certificates and diagnoses uploaded before, with their files', async () => {
     const { user, family, referent, actor } = await familyWithReferent()
+    // Families uploaded them until 04/12/2026: now they only stay, so the test writes them as they were.
     const upload = async (category: 'diagnosis' | 'medical_certificate' | 'id_document') => {
       const file = await makeFile(user.id)
-      await addPersonalDocument(db, {
-        familyId: family.id,
+      await db.insert(t.personalDocuments).values({
         userId: user.id,
-        document: { category, title: category, familyMemberId: referent.id },
+        familyMemberId: referent.id,
+        category,
+        title: category,
         fileId: file.id,
         uploadedBy: user.id,
       })
       return file
     }
-    await expect(upload('diagnosis')).rejects.toMatchObject({
-      statusCode: 400,
-      message: expect.stringContaining('serve il consenso ai dati sulla salute'),
-    })
     await upload('id_document')
 
     await setHealthConsent(db, { familyId: family.id, given: true, actor })
@@ -312,54 +335,122 @@ describe('health documents', () => {
 
 describe('members', () => {
   it('keep the holder’s card, and email and phone only of who signs their own release', async () => {
-    const { user, family, referent, actor } = await familyWithReferent()
-    await db.update(t.familyMembers).set({ userId: user.id }).where(eq(t.familyMembers.id, referent.id))
+    const { family, referent, actor } = await familyWithReferent({}, { holder: true })
     await expect(removeFamilyMember(db, { familyId: family.id, memberId: referent.id, actor })).rejects.toMatchObject({
       statusCode: 409,
     })
-    const asAdult = { kind: 'adult', relationship: 'parent', birthDate: '1982-01-01' } as const
     const holder = await updateFamilyMember(db, {
       familyId: family.id,
       memberId: referent.id,
-      member: child({ ...asAdult, firstName: 'Anna', isReferent: true, email: 'anna@example.com', phone: '1' }),
+      member: adult({ firstName: 'Anna', email: 'anna@example.com', phone: '1' }),
       actor,
     })
     expect(holder).toMatchObject({ isHolder: true, email: null, phone: null, fiscalCode: RELEASE_DATA.fiscalCode })
     const minor = await addFamilyMember(db, { familyId: family.id, member: child({ email: 'm@example.com' }), actor })
     expect(minor).toMatchObject({ isHolder: false, email: null, phone: null })
     await expect(
-      addFamilyMember(db, { familyId: family.id, member: child({ ...asAdult, firstName: 'Paolo' }), actor }),
+      addFamilyMember(db, { familyId: family.id, member: adult({ firstName: 'Paolo' }), actor }),
     ).rejects.toMatchObject({ statusCode: 400 })
-    const adult = await addFamilyMember(db, {
+    const paolo = await addFamilyMember(db, {
       familyId: family.id,
-      member: child({ ...asAdult, firstName: 'Paolo', email: 'paolo@example.com', phone: '333 1' }),
+      member: adult({ firstName: 'Paolo', email: 'paolo@example.com', phone: '333 1' }),
       actor,
     })
-    expect(adult).toMatchObject({ email: 'paolo@example.com', phone: '333 1', underGuardianship: false })
+    expect(paolo).toMatchObject({ email: 'paolo@example.com', phone: '333 1', underGuardianship: false })
   })
 
-  it('keep at least one referent', async () => {
-    const { family, referent, actor } = await familyWithReferent()
-    await expect(removeFamilyMember(db, { familyId: family.id, memberId: referent.id, actor })).rejects.toMatchObject({
+  it('take no referent from the family: the account holder stays one, and the cards added never are', async () => {
+    const { family, referent, actor } = await familyWithReferent({}, { holder: true })
+    // As /api/family/members reads them: a referent sent by the family is not even read.
+    const asSent = (values: object) => memberSchema.parse({ ...adult(), ...values })
+    const holder = await updateFamilyMember(db, {
+      familyId: family.id,
+      memberId: referent.id,
+      member: asSent({ firstName: 'Anna', isReferent: false }),
+      actor,
+    })
+    expect(holder).toMatchObject({ firstName: 'Anna', isReferent: true })
+    const added = await addFamilyMember(db, {
+      familyId: family.id,
+      member: asSent({ firstName: 'Paolo', isReferent: true, email: 'paolo@example.com', phone: '333 1' }),
+      actor,
+    })
+    expect(added.isReferent).toBe(false)
+  })
+
+  it('keep who the card is about: the family never changes it once the card is made', async () => {
+    const { family, actor } = await familyWithReferent({ healthDataConsentAt: new Date() })
+    const matteo = await addFamilyMember(db, { familyId: family.id, member: child(), actor })
+    const update = (member: MemberInput) =>
+      updateFamilyMember(db, { familyId: family.id, memberId: matteo.id, member, actor })
+    await expect(update(adult())).rejects.toMatchObject({ statusCode: 409 })
+    await expect(update(child({ relationship: null, health: withDisability }))).rejects.toMatchObject({
       statusCode: 409,
     })
+    // An empty card made from the family data keeps its kind too.
+    const empty = await emptyCard(family.id, { kind: 'young', hasDisability: true })
     await expect(
       updateFamilyMember(db, {
         familyId: family.id,
-        memberId: referent.id,
-        member: child({ firstName: 'Anna', relationship: 'parent', isReferent: false }),
+        memberId: empty.id,
+        member: child({ health: { hasDisability: false } }),
         actor,
       }),
     ).rejects.toMatchObject({ statusCode: 409 })
 
-    const other = await addFamilyMember(db, {
-      familyId: family.id,
-      member: child({ firstName: 'Paolo', relationship: 'parent', isReferent: true }),
-      actor,
-    })
-    await removeFamilyMember(db, { familyId: family.id, memberId: referent.id, actor })
+    expect(await update(child({ firstName: 'Mattia' }))).toMatchObject({ firstName: 'Mattia', kind: 'young' })
+    const [row] = await db.select().from(t.familyMembers).where(eq(t.familyMembers.id, matteo.id))
+    expect(row).toMatchObject({ kind: 'young', hasDisability: false })
+  })
+
+  it('the administration makes an adult a referent or no longer one, audited, and a family always keeps one', async () => {
+    const { family, referent, actor } = await familyWithReferent()
+    const admin = await makeAdmin(db)
+    const set = (memberId: string, isReferent: boolean, familyId = family.id) =>
+      setMemberReferent(db, { familyId, memberId, isReferent, actor: { userId: admin.id, ip: '127.0.0.1' } })
+    const paolo = await addFamilyMember(db, { familyId: family.id, member: paoloAdult, actor })
+    const matteo = await addFamilyMember(db, { familyId: family.id, member: child(), actor })
+    const empty = await emptyCard(family.id, { kind: 'adult' })
+
+    await expect(set(referent.id, false)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(set(empty.id, true)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(set(matteo.id, true)).rejects.toMatchObject({ statusCode: 409 })
+    const other = await familyWithReferent()
+    await expect(set(paolo.id, true, other.family.id)).rejects.toMatchObject({ statusCode: 404 })
+
+    expect(await set(paolo.id, true)).toMatchObject({ id: paolo.id, isReferent: true })
+    expect(await set(referent.id, false)).toMatchObject({ id: referent.id, isReferent: false })
+    await expect(set(paolo.id, false)).rejects.toMatchObject({ statusCode: 409 })
+    // The same again changes nothing and records nothing.
+    expect(await set(paolo.id, true)).toMatchObject({ isReferent: true })
+    const audits = (await auditRows('member.referent')).map(row => [row.entityId, row.actorUserId, row.data])
+    expect(audits).toHaveLength(2)
+    expect(audits).toEqual(
+      expect.arrayContaining([
+        [paolo.id, admin.id, { familyId: family.id, isReferent: true }],
+        [referent.id, admin.id, { familyId: family.id, isReferent: false }],
+      ]),
+    )
+  })
+
+  it('give the referent back to the account holder when the family removes the only one', async () => {
+    const { user, family, referent, actor } = await familyWithReferent({}, { holder: true })
+    const paolo = await addFamilyMember(db, { familyId: family.id, member: paoloAdult, actor })
+    const admin = { userId: (await makeAdmin(db)).id, ip: null }
+    await setMemberReferent(db, { familyId: family.id, memberId: paolo.id, isReferent: true, actor: admin })
+    await setMemberReferent(db, { familyId: family.id, memberId: referent.id, isReferent: false, actor: admin })
+
+    await removeFamilyMember(db, { familyId: family.id, memberId: paolo.id, actor })
     const own = await ownFamilyMembers(db, family.id)
-    expect(own.members.map(member => member.id)).toEqual([other.id])
+    expect(own.members).toMatchObject([{ id: referent.id, isReferent: true }])
+    const byFamily = (await auditRows('member.referent')).filter(row => row.actorUserId === user.id)
+    expect(byFamily).toMatchObject([{ entityId: referent.id, data: { familyId: family.id, isReferent: true } }])
+
+    // Without a card of the account holder to take it, the only referent stays.
+    const other = await familyWithReferent()
+    await expect(
+      removeFamilyMember(db, { familyId: other.family.id, memberId: other.referent.id, actor: other.actor }),
+    ).rejects.toMatchObject({ statusCode: 409 })
   })
 })
 

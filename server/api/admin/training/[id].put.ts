@@ -1,7 +1,7 @@
 import { trainingOptionSchema } from '#shared/schemas/staff'
 import { updateTrainingOption } from '../../../domain/training'
 
-/** Changes the title or the description of a training: the interests stay. */
+/** Changes the title, the description or the date of a training: the interests stay. */
 export default defineEventHandler(async event => {
   const admin = await requireAdmin(event)
   const id = requireUuidParam(event, 'id')

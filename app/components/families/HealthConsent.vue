@@ -5,7 +5,7 @@ import { formatDateTime, plural } from '#shared/utils/format'
 
 // The consent to the processing of health data (GDPR art. 9) on /famiglia/membri: given with an
 // explicit tick, withdrawn at any time; withdrawing deletes the details already entered and the
-// certificates and diagnoses uploaded among the documents.
+// certificates, diagnoses and files of the cards uploaded among the documents.
 const props = defineProps<{ consentAt: string | null; membersWithHealth: number; healthDocuments: number }>()
 const emit = defineEmits<{ changed: [] }>()
 
@@ -31,14 +31,14 @@ async function give() {
   }
 }
 
-/** What withdrawing deletes, for the confirmation: "i dati sulla salute di 2 componenti e i 3 certificati…". */
+/** What withdrawing deletes, for the confirmation: "i dati sulla salute di 2 componenti e 3 documenti…". */
 function toDelete(members: number, documents: number): string {
   return [
     members ? `i dati sulla salute di ${plural(members, 'componente', 'componenti')}` : '',
     documents === 1
-      ? 'il certificato medico o la diagnosi che hai caricato'
+      ? 'un documento che hai caricato (un certificato medico, una diagnosi o il file di una scheda)'
       : documents
-        ? `i ${documents} certificati medici e diagnosi che hai caricato`
+        ? `${documents} documenti che hai caricato (certificati medici, diagnosi e file delle schede)`
         : '',
   ]
     .filter(Boolean)
@@ -99,12 +99,14 @@ async function withdraw() {
   <UForm v-else :schema="schema" :state="state" class="max-w-prose space-y-4" @submit="give">
     <p>
       Per organizzare il soggiorno ci servono alcune informazioni sulla disabilità e sui bisogni di supporto dei
-      ragazzi, e su allergie, intolleranze e preferenze alimentari di tutti. Sono dati particolari: nel gestionale li
-      vedete solo voi e chi organizza il camp, non finiscono mai nelle email e ogni modifica viene registrata. Allergie,
-      intolleranze, preferenze alimentari, selettività alimentare e altre note da segnalare, con il nome, arrivano anche
-      a chi prepara i pasti della sessione, e chi vi segue durante la sessione riceve solo le indicazioni che servono al
-      suo compito. Il consenso serve anche per caricare certificati medici e diagnosi. Puoi ritirarlo quando vuoi: i
-      dati inseriti e i certificati e le diagnosi caricati verranno cancellati.
+      ragazzi, e su allergie, intolleranze e preferenze alimentari di tutti: restano riservate, ma sono indispensabili
+      per organizzare la sessione, e se qualcuno di voi ha una disabilità, allergie o intolleranze e il consenso manca,
+      non possiamo inserirvi in una sessione. Sono dati particolari: nel gestionale li vedete solo voi e chi organizza
+      il camp, non finiscono mai nelle email e ogni modifica viene registrata. Allergie, intolleranze, preferenze
+      alimentari, selettività alimentare e altre note da segnalare, con il nome, arrivano anche a chi prepara i pasti
+      della sessione, e chi vi segue durante la sessione riceve solo le indicazioni che servono al suo compito. Il
+      consenso serve anche per caricare certificati medici e diagnosi. Puoi ritirarlo quando vuoi: i dati inseriti e i
+      certificati e le diagnosi caricati verranno cancellati.
     </p>
     <UFormField name="accepted">
       <FamiliesHealthConsentCheckbox v-model="state.accepted" />

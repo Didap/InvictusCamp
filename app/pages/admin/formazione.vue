@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { trainingOptionSchema } from '#shared/schemas/staff'
 import type { TrainingOptionDto } from '#shared/types/staff'
-import { plural } from '#shared/utils/format'
+import { formatDay, plural } from '#shared/utils/format'
 import { teamPath } from '#shared/utils/routes'
 import { focusFirstError } from '~/utils/errors'
 
-// «Formazione» (spec 3.4): the trainings the administration proposes, which staff and v-team tick to say they are
-// interested; for each one who is.
+// «Formazione» (spec 3.4): the trainings the administration proposes, with an indicative date when there is one,
+// which staff and v-team tick to say they are interested; for each one who is.
 const api = useApi()
 const confirm = useConfirm()
 const { label } = useEnums()
@@ -15,11 +15,12 @@ const options = computed(() => data.value ?? [])
 
 const editing = ref<TrainingOptionDto | null>(null)
 const open = ref(false)
-const state = reactive({ title: '', description: '' })
+const state = reactive({ title: '', description: '', date: '' })
 function edit(option: TrainingOptionDto | null) {
   editing.value = option
   state.title = option?.title ?? ''
   state.description = option?.description ?? ''
+  state.date = option?.date ?? ''
   open.value = true
 }
 
@@ -92,6 +93,7 @@ async function remove(option: TrainingOptionDto) {
           <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div class="min-w-0">
               <p class="font-semibold text-highlighted">{{ option.title }}</p>
+              <p v-if="option.date" class="text-sm text-muted">Data indicativa: {{ formatDay(option.date, 'long') }}</p>
               <p v-if="option.description" class="max-w-prose text-sm whitespace-pre-line text-muted">
                 {{ option.description }}
               </p>
@@ -155,6 +157,14 @@ async function remove(option: TrainingOptionDto) {
           </UFormField>
           <UFormField label="Descrizione" name="description" hint="Facoltativa">
             <UTextarea v-model="state.description" :maxlength="500" :rows="3" autoresize class="w-full" />
+          </UFormField>
+          <UFormField
+            label="Data indicativa"
+            name="date"
+            hint="Facoltativa"
+            help="Quando pensi di organizzarla: staff e v-team la vedono accanto alla proposta."
+          >
+            <UInput v-model="state.date" type="date" class="w-full sm:w-56" />
           </UFormField>
         </UForm>
       </template>

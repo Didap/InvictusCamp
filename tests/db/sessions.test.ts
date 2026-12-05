@@ -940,7 +940,7 @@ describe('the session itself', () => {
     const { csv, filename } = await participantsCsv(db, session.id)
     expect(filename).toBe('partecipanti-sessione-di-prova-21-06-2027.csv')
     const [header, row] = csv.replace('﻿', '').trim().split('\r\n')
-    expect(header).toContain('Famiglia;Referente;Email')
+    expect(header).toContain('Famiglia;Referente famiglia;Email')
     expect(row).toContain("'=Famiglia Rossi")
     expect(row).toContain('"Motivo; con ""virgolette"""')
     expect(csv).not.toContain('DETTAGLIO-RISERVATO')

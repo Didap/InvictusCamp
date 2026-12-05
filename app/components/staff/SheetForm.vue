@@ -4,6 +4,7 @@ import { HEALTH_SECTION, openSections } from '#shared/content/staff-form'
 import { residenceForm } from '#shared/schemas/common'
 import {
   HEALTH_CONSENT_NEEDED,
+  STAFF_DOCUMENT_TYPES,
   needsHealthConsent,
   sheetMissingText,
   sheetModes,
@@ -17,6 +18,7 @@ import { formQuestions, isAnswered, keptAnswers } from '#shared/utils/forms'
 import { sameContent } from '#shared/utils/plain'
 import type { FormError } from '@nuxt/ui'
 import { focusFirstError } from '~/utils/errors'
+import type { FormFiles } from '~/utils/form-answers'
 
 // The personal sheet of a staff or v-team member (docs/spec.md 3.4), for the form of one team: keyed by it, the page
 // starts again when the administration moves the person. Name, email and phone are the account's (changed from
@@ -53,6 +55,17 @@ const { fields, visible, typed, load, answers, problems } = useFormAnswers({
 load(loaded.answers)
 
 const sections = computed(() => openSections(visible.value))
+/** The file questions: PDF only, like the other documents of the staff; the files of the answers saved, and uploaded. */
+const files = reactive<FormFiles>({
+  endpoint: '/api/staff/sheet/file',
+  accept: STAFF_DOCUMENT_TYPES.join(','),
+  description: 'PDF, fino a 15 MB',
+  known: { ...data.value.files },
+})
+watch(
+  () => data.value.files,
+  saved => Object.assign(files.known, saved),
+)
 const healthSection = computed(() => visible.value.find(section => section.id === HEALTH_SECTION))
 const healthQuestions = computed(() => healthSection.value?.questions ?? [])
 const health = computed(() => keptAnswers(typed.value, healthQuestions.value))
@@ -320,7 +333,7 @@ const residenceTexts = computed(() =>
         </div>
       </IcSection>
 
-      <FamiliesFormQuestions :sections="sections" :fields="fields" />
+      <FamiliesFormQuestions :sections="sections" :fields="fields" :files="files" />
 
       <IcSection v-if="healthSection" :title="healthSection.title" :description="healthSection.description">
         <div class="space-y-6">
@@ -344,7 +357,7 @@ const residenceTexts = computed(() =>
             <UCheckbox
               v-model="state.consent"
               label="Acconsento al trattamento di questi dati per organizzare il camp"
-              description="Allergie, intolleranze e le altre informazioni possono essere dati sulla salute: li usiamo solo per organizzare i pasti e la tua partecipazione al camp. Senza consenso non li salviamo. Puoi ritirarlo quando vuoi da questa pagina: in quel caso li cancelliamo."
+              description="Allergie, intolleranze e le altre informazioni possono essere dati sulla salute: li usiamo solo per organizzare i pasti e la tua partecipazione al camp. Restano riservati, ma sono indispensabili. Senza consenso non li salviamo, e se hai allergie o intolleranze non possiamo inserirti in una sessione. Puoi ritirarlo quando vuoi da questa pagina: in quel caso li cancelliamo."
             />
           </UFormField>
           <UButton

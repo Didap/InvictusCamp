@@ -31,7 +31,8 @@ export async function signIn(event: H3Event, user: UserRow) {
 
 /**
  * The signed-in user, read back from the database on every request: an account that is gone or
- * disabled, or a session older than the last password change, is refused and its cookie cleared.
+ * disabled, a session older than the last password change or signed in with another role (the account moved to
+ * the administration) is refused and its cookie cleared.
  * Never return this row to the client as it is (it holds the password hash): map it to a DTO.
  */
 export async function requireUser(event: H3Event): Promise<UserRow> {
@@ -39,7 +40,12 @@ export async function requireUser(event: H3Event): Promise<UserRow> {
   const [user] = await useDb().select().from(tables.users).where(eq(tables.users.id, session.user.id)).limit(1)
   const signedInAt = session.loggedInAt ? Date.parse(session.loggedInAt) : Number.NaN
   const changedAt = user?.passwordChangedAt?.getTime()
-  if (!user || user.status !== 'active' || (changedAt && !(signedInAt >= changedAt))) {
+  if (
+    !user ||
+    user.status !== 'active' ||
+    user.role !== session.user.role ||
+    (changedAt && !(signedInAt >= changedAt))
+  ) {
     await clearUserSession(event)
     throw createError({ statusCode: 401, message: 'Sessione scaduta: accedi di nuovo' })
   }

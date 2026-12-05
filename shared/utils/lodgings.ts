@@ -43,16 +43,17 @@ export function bedKindsLabel(lodging: Record<BedKind, number>): string {
     .join(', ')
 }
 
+/** "4 posti letto (1 letto matrimoniale, 2 letti singoli)", or only "4 posti letto". */
+export function bedsLine(lodging: Record<BedKind, number> & { beds: number }): string {
+  const kinds = bedKindsLabel(lodging)
+  return kinds ? `${bedsLabel(lodging.beds)} (${kinds})` : bedsLabel(lodging.beds)
+}
+
 /** "4 posti letto (1 letto matrimoniale, 2 letti singoli) · Accessibile · Cucina, Microonde". */
 export function lodgingLine(
   lodging: Record<BedKind, number> & { beds: number; accessible: boolean; features: readonly LodgingFeature[] },
 ): string {
-  const kinds = bedKindsLabel(lodging)
-  return [
-    kinds ? `${bedsLabel(lodging.beds)} (${kinds})` : bedsLabel(lodging.beds),
-    lodging.accessible && 'Accessibile',
-    featureLabels(lodging.features),
-  ]
+  return [bedsLine(lodging), lodging.accessible && 'Accessibile', featureLabels(lodging.features)]
     .filter(Boolean)
     .join(' · ')
 }

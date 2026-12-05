@@ -144,7 +144,7 @@ function sortHeader(label: string, key: FamilyListSort) {
 
 const columns: TableColumn<FamilyListItem>[] = [
   { accessorKey: 'name', header: sortHeader('Famiglia', 'name') },
-  { id: 'referent', header: 'Referente' },
+  { id: 'referent', header: 'Referente famiglia' },
   { accessorKey: 'city', header: sortHeader('Città', 'city') },
   { accessorKey: 'memberCount', header: sortHeader('Componenti', 'members') },
   { id: 'fragileAges', header: 'Ragazzi con fragilità' },
@@ -193,7 +193,7 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
           v-model="search"
           type="search"
           icon="i-lucide-search"
-          placeholder="Famiglia, referente, email, città o componente"
+          placeholder="Famiglia, referente famiglia, email, città o componente"
           class="w-full"
         />
       </UFormField>
