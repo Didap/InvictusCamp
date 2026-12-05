@@ -1,21 +1,23 @@
 // The releases of a family (liberatoria, docs/spec.md 3.8), one per person, of the kind of who signs it (cardSigner):
-// `adult` the holder's own, `guardian` the holder's for a minor or for whom they represent as guardian. Prepared once
-// the family confirmed its data (emergency contacts, the choice on photos) and the cards of who signs and of who takes
-// part are complete, in the text the administration keeps in release_texts for that kind (the Fondazione's until
-// the first save); the holder signs it in Documenti. When the data of a person changes their release is made again
-// with the text in force and the old one archived (its pending signature cancelled). A new text alone changes
-// nothing: the administration asks for it (renewReleases). The release of before, one per family (no member),
-// stays in force until each person has theirs. Who signs alone (`self`) has none yet: their release needs a
-// signature without an account. No health data in it. Explicit imports only, so the database tests can load it.
-import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
+// `adult` the holder's own, or that of an adult who signs their own (`self`), `guardian` the holder's for a minor or
+// for whom they represent as guardian. Prepared once the family confirmed its data (emergency contacts, the choice on
+// photos) and the cards of who signs and of who takes part are complete, in the text the administration keeps in
+// release_texts for that kind (the Fondazione's until the first save); the holder signs theirs in Documenti, who
+// signs their own does it without an account, by the link of the email of their card. When the data of a person
+// changes their release is made again with the text in force and the old one archived (its pending signature
+// cancelled). A new text alone changes nothing: the administration asks for it (renewReleases). The release of
+// before, one per family (no member), stays in force until each person has theirs. No health data in it. Explicit
+// imports only, so the database tests can load it.
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import { EMERGENCY_CONTACTS, PHOTO_USES, type PhotoUse } from '../../shared/content/family-form'
 import { releaseBlocks, releaseTitle, type ReleaseInput } from '../../shared/content/release'
 import { DEFAULT_RELEASE_TEXTS } from '../../shared/content/release-texts'
 import type { ReleaseTextSaveValues } from '../../shared/schemas/releases'
-import type { ReleaseTextDto } from '../../shared/types/families'
+import type { ReleaseTextDto, SelfSignedReleaseDto } from '../../shared/types/families'
 import type { ReleaseKind } from '../../shared/utils/constants'
 import { cardSigner, formatTown, fullName, isCardToComplete } from '../../shared/utils/format'
-import { documents, families, releaseTexts, signatureRequests, users } from '../db/schema'
+import { documents, emailLog, families, familyMembers, releaseTexts, signatureRequests, users } from '../db/schema'
+import { SELF_RELEASE_KEYS } from '../emails/signatures'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import { sha256 } from './crypto'
@@ -24,7 +26,7 @@ import { DomainError } from './errors'
 import { cardChecks, cardChecksByFamily, type Actor } from './families'
 import { releasePdf } from './release-pdf'
 import { signatureRequestEmails } from './signature-requests'
-import { createGeneratedDocument, setDocumentArchived } from './signatures'
+import { createGeneratedDocument, remindRequests, setDocumentArchived } from './signatures'
 
 type ReleaseTextState = Omit<ReleaseTextDto, 'inForce' | 'outdated' | 'outdatedSigned'>
 type Card = Awaited<ReturnType<typeof cardChecks>>[number]
@@ -92,12 +94,19 @@ function answer(family: Family, id: string): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+/** The release of a person as planned: what it is written from, and whether they sign it alone, without an account. */
+interface Planned {
+  data: ReleaseInput
+  selfSigned: boolean
+}
+
 /**
  * What the release of each person is written from, by card: none while the family has not confirmed its data or
- * the holder's card is to complete, none for a card to complete or of someone who signs alone.
+ * the holder's card is to complete, none for a card to complete. Who signs their own (`self`) is «il sottoscritto»
+ * of theirs, with the residence of the family and the phone and email of their card.
  */
-function releasePlan(family: Family, cards: Card[]): Map<string, ReleaseInput> {
-  const plan = new Map<string, ReleaseInput>()
+function releasePlan(family: Family, cards: Card[]): Map<string, Planned> {
+  const plan = new Map<string, Planned>()
   const photoUse = answer(family, 'photoUse') as PhotoUse
   if (family.formStatus !== 'submitted' || !PHOTO_USES.includes(photoUse)) return plan
   const [name1, phone1, name2, phone2] = EMERGENCY_CONTACTS.questions.map(question => answer(family, question.id))
@@ -110,23 +119,30 @@ function releasePlan(family: Family, cards: Card[]): Map<string, ReleaseInput> {
     birthPlace: card.birthPlace ?? '',
     fiscalCode: card.fiscalCode ?? '',
   })
-  const signer = {
+  const residence = [family.address, formatTown(family)].filter(Boolean).join(', ')
+  const holderSigner = {
     ...person(holder),
-    residence: [family.address, formatTown(family)].filter(Boolean).join(', '),
+    residence,
     phone: family.phone || family.accountPhone || '',
     email: family.email,
   }
   const contacts = [{ name: name1, phone: phone1 }, ...(name2 && phone2 ? [{ name: name2, phone: phone2 }] : [])]
   for (const card of cards) {
+    if (isCardToComplete(card)) continue
     const signs = cardSigner({ ...card, holder: card === holder })
-    if (signs === 'self' || isCardToComplete(card)) continue
+    const selfSigned = signs === 'self'
     plan.set(card.id, {
-      kind: signs === 'holder' ? 'adult' : 'guardian',
-      signer,
-      participant: signs === 'holder' ? null : person(card),
-      contacts,
-      photoUse,
-      healthConsent: family.healthDataConsentAt !== null,
+      data: {
+        kind: signs === 'guardian' ? 'guardian' : 'adult',
+        signer: selfSigned
+          ? { ...person(card), residence, phone: card.phone ?? '', email: card.email ?? '' }
+          : holderSigner,
+        participant: signs === 'guardian' ? person(card) : null,
+        contacts,
+        photoUse,
+        healthConsent: family.healthDataConsentAt !== null,
+      },
+      selfSigned,
     })
   }
   return plan
@@ -161,7 +177,7 @@ export async function familyReleases(
   const inForce = new Set<string>()
   for (const release of current) {
     if (!release.memberId) continue
-    const data = plan.get(release.memberId)
+    const data = plan.get(release.memberId)?.data
     const [dataPart, textPart] = release.digest?.split('.') ?? []
     const renewed = input.renewWith && data?.kind === input.renewWith.kind && textPart !== input.renewWith.digest
     if (data && dataPart === dataDigest(data) && !renewed) inForce.add(release.memberId)
@@ -174,12 +190,13 @@ export async function familyReleases(
     ? { [input.renewWith.kind]: input.renewWith }
     : {}
   const requestIds: string[] = []
-  for (const [memberId, data] of plan) {
+  for (const [memberId, { data, selfSigned }] of plan) {
     if (inForce.has(memberId)) continue
     const template = (texts[data.kind] ??= templateOf(data.kind, (await getReleaseText(db, data.kind)).body))
     const created = await createGeneratedDocument(db, input.uploadsDir, {
       owner: { familyId: family.id, memberId },
-      signerId: family.userId,
+      accountId: family.userId,
+      selfSigned,
       title: releaseTitle((data.participant ?? data.signer).name),
       description: DESCRIPTION,
       category: 'consent',
@@ -193,7 +210,7 @@ export async function familyReleases(
       action: 'family.release',
       entityType: 'family',
       entityId: family.id,
-      data: { documentId: created.documentId, memberId, kind: data.kind },
+      data: { documentId: created.documentId, memberId, kind: data.kind, ...(selfSigned ? { selfSigned } : {}) },
       ip: input.actor.ip ?? null,
     })
   }
@@ -204,6 +221,89 @@ export async function familyReleases(
     await setDocumentArchived(db, { documentId: before.id, archived: true, actor: input.actor })
   }
   return signatureRequestEmails(db, input.ctx, requestIds)
+}
+
+/** The requests of the releases in force of who signs their own in a family, without an account. */
+const selfSignedOf = (familyId: string) =>
+  and(eq(familyMembers.familyId, familyId), isNull(documents.archivedAt), ne(signatureRequests.status, 'cancelled'))
+
+/** An email with the link that never left: refused over the daily limit (access emails do not wait), or taken back. */
+const NOT_LEFT = new Set(['failed', 'withdrawn', 'disabled'])
+
+/**
+ * GET /api/family/releases: the releases in force of who signs their own, in the order of the cards; of those to sign,
+ * when their link last left, or that it did not: the log of the emails to their address since the request.
+ */
+export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<SelfSignedReleaseDto[]> {
+  const rows = await db
+    .select({
+      id: signatureRequests.id,
+      status: signatureRequests.status,
+      requestedAt: signatureRequests.requestedAt,
+      remindedAt: signatureRequests.remindedAt,
+      signedAt: signatureRequests.signedAt,
+      title: documents.title,
+      firstName: familyMembers.firstName,
+      lastName: familyMembers.lastName,
+      email: familyMembers.email,
+    })
+    .from(signatureRequests)
+    .innerJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
+    .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
+    .where(selfSignedOf(familyId))
+    .orderBy(asc(familyMembers.position))
+  const pending = rows.filter(row => row.status === 'pending')
+  const since = pending.map(row => row.requestedAt).sort((a, b) => a.getTime() - b.getTime())[0]
+  const sent = since
+    ? await db
+        .select({ to: emailLog.toEmail, status: emailLog.status, at: emailLog.createdAt })
+        .from(emailLog)
+        .where(
+          and(
+            inArray(emailLog.template, [...SELF_RELEASE_KEYS]),
+            inArray(
+              emailLog.toEmail,
+              pending.flatMap(row => row.email ?? []),
+            ),
+            gte(emailLog.createdAt, since),
+          ),
+        )
+        .orderBy(desc(emailLog.createdAt))
+    : []
+  return rows.map(row => {
+    const last = sent.find(email => email.to === row.email && email.at >= row.requestedAt)
+    return {
+      id: row.id,
+      name: fullName(row),
+      email: row.email ?? '',
+      title: row.title,
+      status: row.status === 'signed' ? 'signed' : 'pending',
+      linkSentAt: (last?.at ?? row.remindedAt ?? row.requestedAt).toISOString(),
+      linkFailed: last ? NOT_LEFT.has(last.status) : false,
+      signedAt: row.signedAt?.toISOString() ?? null,
+    }
+  })
+}
+
+/**
+ * «Manda di nuovo il link»: the holder sends again to who signs their own the link of their release still to sign, the
+ * same as before (a reminder, audited `signature.remind`). 404 for a request of another family or no longer in force.
+ */
+export async function resendSelfSignedRelease(
+  db: DbOrTx,
+  ctx: EmailContext,
+  input: { familyId: string; requestId: string; actor: Actor },
+): Promise<EmailMessage[]> {
+  const [row] = await db
+    .select({ status: signatureRequests.status })
+    .from(signatureRequests)
+    .innerJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
+    .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
+    .where(and(eq(signatureRequests.id, input.requestId), selfSignedOf(input.familyId)))
+    .limit(1)
+  if (!row) throw new DomainError(404, 'Liberatoria non trovata')
+  if (row.status !== 'pending') throw new DomainError(409, 'La liberatoria è già firmata: non serve mandare il link')
+  return remindRequests(db, ctx, { requestId: input.requestId, actor: input.actor })
 }
 
 /** The PDF of a release: who takes part in the head, the text filled with the data. */
@@ -241,7 +341,7 @@ async function releasesInForce(db: DbOrTx, template: Template) {
   ])
   const plans = new Map(rows.map(family => [family.id, releasePlan(family, cards.get(family.id) ?? [])]))
   const ofKind = releases.flatMap(release => {
-    const data = plans.get(release.familyId!)?.get(release.memberId!)
+    const data = plans.get(release.familyId!)?.get(release.memberId!)?.data
     return data?.kind === template.kind ? [{ ...release, data }] : []
   })
   const outdated = ofKind.filter(release => release.digest !== `${dataDigest(release.data)}.${template.digest}`)
@@ -302,8 +402,8 @@ export async function saveReleaseText(
 
 /**
  * «Chiedi la firma sul nuovo testo»: every release in force of a kind not written with its text is made again
- * with it, signed or not, and the holder asked to sign it. Refused (409) when the text changed since the
- * administration looked at it.
+ * with it, signed or not, and who signs it (the holder, or who signs their own) asked to sign it. Refused (409) when
+ * the text changed since the administration looked at it.
  */
 export async function renewReleases(
   db: DbOrTx,

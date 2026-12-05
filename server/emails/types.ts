@@ -8,6 +8,11 @@ export interface EmailContext {
   texts?: EmailTextsByKey
   /** The automatic emails switched off there: their messages come out `switchedOff`. */
   off?: ReadonlySet<string>
+  /**
+   * The key of the links of who signs without an account (server/domain/signature-links.ts), derived from the app's
+   * secret (server/utils/signature-link.ts): needed by the emails that carry one.
+   */
+  signatureLinkKey?: string
   /** Emails carry a reply-to (NUXT_EMAIL_REPLY_TO): replies reach someone, so they do not say «Non rispondere». */
   repliesRead?: boolean
 }

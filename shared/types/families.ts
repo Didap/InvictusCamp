@@ -262,6 +262,25 @@ export interface ReleaseTextDto {
   outdatedSigned: number
 }
 
+/**
+ * GET /api/family/releases: the release of an adult of the family who signs it alone, by the link the email of their
+ * card receives. The holder sees how it stands and can send the link again, never signs it.
+ */
+export interface SelfSignedReleaseDto {
+  /** The signature request. */
+  id: string
+  /** Who signs it, and where their link goes. */
+  name: string
+  email: string
+  title: string
+  status: 'pending' | 'signed'
+  /** When the link last left (the first email or a reminder): the request's dates while the log has none. */
+  linkSentAt: string
+  /** The last email with the link did not leave (the daily limit, a refusal): to send again. */
+  linkFailed: boolean
+  signedAt: string | null
+}
+
 export interface ReleaseRenewResult {
   /** Releases made again with the text in force. */
   renewed: number

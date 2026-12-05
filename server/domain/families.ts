@@ -907,7 +907,8 @@ export async function removeFamilyMember(
 
 /**
  * The releases in force of cards that go (server/domain/releases.ts): archived first, their pending signature
- * cancelled. The documents stay, with the signatures already given, no longer tied to a card.
+ * cancelled. The documents stay, with the signatures already given, no longer tied to a card: also that of who signed
+ * their own without an account, whose request loses the card (`memberId`) and keeps the typed name, IP and digest.
  */
 async function archiveReleasesOf(db: DbOrTx, memberIds: string[], actor: Actor): Promise<void> {
   const releases = await db

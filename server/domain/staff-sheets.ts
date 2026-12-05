@@ -198,7 +198,7 @@ export async function staffSheetDocument(
   const title = `Scheda personale · ${fullName(account)}`
   const { documentId, requestIds } = await createGeneratedDocument(db, input.uploadsDir, {
     owner: { staffUserId: input.userId },
-    signerId: input.userId,
+    accountId: input.userId,
     title,
     description: PREPARED,
     category: 'other',
