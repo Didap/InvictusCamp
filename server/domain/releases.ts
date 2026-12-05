@@ -9,6 +9,7 @@
 // before, one per family (no member), stays in force until each person has theirs. No health data in it. Explicit
 // imports only, so the database tests can load it.
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
+import { FOUNDATION } from '../../shared/content/foundation'
 import { EMERGENCY_CONTACTS, PHOTO_USES, type PhotoUse } from '../../shared/content/family-form'
 import { releaseBlocks, releaseTitle, type ReleaseInput } from '../../shared/content/release'
 import { DEFAULT_RELEASE_TEXTS } from '../../shared/content/release-texts'
@@ -24,7 +25,7 @@ import { sha256 } from './crypto'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { cardChecks, cardChecksByFamily, type Actor } from './families'
-import { releasePdf } from './release-pdf'
+import { documentPdf } from './document-pdf'
 import { signatureRequestEmails } from './signature-requests'
 import { createGeneratedDocument, remindRequests, setDocumentArchived } from './signatures'
 
@@ -306,14 +307,15 @@ export async function resendSelfSignedRelease(
   return remindRequests(db, ctx, { requestId: input.requestId, actor: input.actor })
 }
 
-/** The PDF of a release: who takes part in the head, the text filled with the data. */
+/** The PDF of a release (a document-pdf.ts): who takes part in the head, the text filled with the data. */
 export function releaseFile(body: string, data: ReleaseInput): Promise<Uint8Array> {
   const name = (data.participant ?? data.signer).name
-  return releasePdf(releaseTitle(name), {
+  return documentPdf(releaseTitle(name), {
+    kicker: 'Liberatoria',
     name,
     subtitle:
       data.kind === 'adult'
-        ? 'Modulo per maggiorenni · Invictus Camp · Fondazione Vanni Longo'
+        ? `Modulo per maggiorenni · Invictus Camp · ${FOUNDATION.name}`
         : `Modulo per minori e persone con tutore · firma ${data.signer.name}`,
     blocks: releaseBlocks(body, data),
   })
