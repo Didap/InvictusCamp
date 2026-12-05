@@ -5,7 +5,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { and, eq, isNotNull, isNull } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { removeFamilyMember } from '../../server/domain/families'
 import { textPdf } from '../../server/domain/pdf'
@@ -194,10 +194,11 @@ describe('releases', () => {
     await removeFamilyMember(db, { familyId: family.id, memberId: luca.id, actor })
     expect(await titles(family.id)).toEqual(['Liberatoria · Anna Rossi', 'Liberatoria · Marco Rossi'])
     expect(await familyReleases(db, input)).toEqual([])
-    // So is Marco's, and his request goes with his card.
+    // So is Marco's: his request still to sign is cancelled, and stays without the card.
     await removeFamilyMember(db, { familyId: family.id, memberId: marco.id, actor })
     expect(await titles(family.id)).toEqual(['Liberatoria · Anna Rossi'])
-    expect(await db.select().from(t.signatureRequests).where(isNotNull(t.signatureRequests.memberId))).toEqual([])
+    const left = await db.select().from(t.signatureRequests).where(isNull(t.signatureRequests.userId))
+    expect(left.map(request => [request.memberId, request.status])).toEqual([[null, 'cancelled']])
   })
 
   it('texts are saved and renewed one kind at a time', async () => {
@@ -356,6 +357,49 @@ describe('who signs their own release without an account', () => {
     expect(copy).toMatchObject({ id: outcome.signedFileId, ownerUserId: user.id, purpose: 'signed_copy' })
   })
 
+  it('keeps the signature when the card goes: the typed name stands for the person', async () => {
+    const { user, family, actor, marco, request } = await withMarco()
+    const { code } = await issueSignatureCode(db, ctx, { requestId: request.id, ...link(request.id) })
+    await signRequest(db, ctx, uploadsDir, {
+      requestId: request.id,
+      ...link(request.id),
+      code,
+      name: 'Marco A. Rossi',
+      approvals: RELEASE_APPROVAL_IDS,
+      ip: '127.0.0.1',
+      userAgent: 'Vitest',
+    })
+    await removeFamilyMember(db, { familyId: family.id, memberId: marco.id, actor })
+
+    // The release is archived; the signature stays with what proves it, no longer tied to a card.
+    const [kept] = await db.select().from(t.signatureRequests).where(eq(t.signatureRequests.id, request.id))
+    expect(kept).toMatchObject({ userId: null, memberId: null, status: 'signed', signedName: 'Marco A. Rossi' })
+    expect(kept!.documentSha256).not.toBeNull()
+    const [release] = await db.select().from(t.documents).where(eq(t.documents.id, request.documentId))
+    expect(release!.archivedAt).not.toBeNull()
+
+    // Where the signer is shown: the name typed in the signature, «scheda tolta», on the release and on the family.
+    const person = {
+      id: request.id,
+      name: 'Marco A. Rossi',
+      email: '',
+      role: 'family',
+      team: null,
+      familyName: 'Famiglia Rossi',
+      withoutAccount: true,
+      cardRemoved: true,
+    }
+    expect((await documentDetail(db, request.documentId)).requests.map(row => row.person)).toEqual([person])
+    const onFamily = (await accountSignatureRows(db, user.id)).find(row => row.id === request.id)
+    expect(onFamily).toMatchObject({ status: 'signed', person })
+    expect((await documentViewLog(db, request.documentId)).viewers.map(viewer => viewer.person.name)).toEqual([
+      'Marco A. Rossi',
+    ])
+    // Nobody opens it by the link any more; the administration still gets the signed copy.
+    await expect(signaturePage(db, request.id, link(request.id))).rejects.toMatchObject({ statusCode: 404 })
+    expect(await ensureSignedCopy(db, uploadsDir, request.id)).toMatchObject({ ownerUserId: user.id })
+  })
+
   it('is listed for the holder and the administration with the name and email of the card', async () => {
     const admin = await makeAdmin(db)
     const { user, family, marco, request } = await withMarco()
@@ -404,6 +448,7 @@ describe('who signs their own release without an account', () => {
       team: null,
       familyName: 'Famiglia Rossi',
       withoutAccount: true,
+      cardRemoved: false,
     })
     expect((await documentDetail(db, request.documentId)).requests[0]!.person.withoutAccount).toBe(true)
     const listed = (await listDocuments(db)).find(item => item.id === request.documentId)!

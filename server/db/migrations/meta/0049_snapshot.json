@@ -1,5 +1,5 @@
 {
-  "id": "74266011-f962-4f38-9f5a-4e8f86ce8c71",
+  "id": "56a7758c-dbe1-46e9-9183-4a2213c02924",
   "prevId": "87c53532-5014-4561-ba0a-ff7f96e77331",
   "version": "7",
   "dialect": "postgresql",
@@ -3637,7 +3637,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "signature_requests_session_id_camp_sessions_id_fk": {
@@ -3686,7 +3686,7 @@
       "checkConstraints": {
         "signature_requests_signer": {
           "name": "signature_requests_signer",
-          "value": "(\"signature_requests\".\"user_id\" is null) <> (\"signature_requests\".\"member_id\" is null)"
+          "value": "\"signature_requests\".\"user_id\" is null or \"signature_requests\".\"member_id\" is null"
         }
       },
       "isRLSEnabled": false

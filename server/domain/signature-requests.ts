@@ -9,23 +9,24 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import type { DbOrTx } from './db'
 
 /**
- * The account behind a request: its own or, for who signs their release without one (`memberId`), the family's.
- * Join `users` on it to read the status, the role, the family and the owner of any request.
+ * The account behind a request: its own or, for who signs their release without one (`memberId`, emptied when their
+ * card is removed), the account of the family the release is of. Join `users` on it to read the status, the role,
+ * the family and the owner of any request.
  */
 export const requestAccountId = sql<string>`coalesce(${signatureRequests.userId}, (
-  select ${families.userId} from ${familyMembers} join ${families} on ${families.id} = ${familyMembers.familyId}
-  where ${familyMembers.id} = ${signatureRequests.memberId}
+  select ${families.userId} from ${documents} join ${families} on ${families.id} = ${documents.familyId}
+  where ${documents.id} = ${signatureRequests.documentId}
 ))`
 
-const byCard = sql`${signatureRequests.memberId} is not null`
+const byAccount = sql`${signatureRequests.userId} is not null`
 /**
  * Who signs a request: the account behind it (`users` joined on requestAccountId) or, signing without one, their card
- * (`family_members` left joined on the request's `memberId`).
+ * (`family_members` left joined on the request's `memberId`); empty once the card is removed (the typed name stays).
  */
 export const signerContact = {
-  email: sql<string>`case when ${byCard} then coalesce(${familyMembers.email}, '') else ${users.email} end`,
-  firstName: sql<string>`case when ${byCard} then coalesce(${familyMembers.firstName}, '') else ${users.firstName} end`,
-  lastName: sql<string>`case when ${byCard} then coalesce(${familyMembers.lastName}, '') else ${users.lastName} end`,
+  email: sql<string>`case when ${byAccount} then ${users.email} else coalesce(${familyMembers.email}, '') end`,
+  firstName: sql<string>`case when ${byAccount} then ${users.firstName} else coalesce(${familyMembers.firstName}, '') end`,
+  lastName: sql<string>`case when ${byAccount} then ${users.lastName} else coalesce(${familyMembers.lastName}, '') end`,
 }
 
 /**
@@ -134,7 +135,7 @@ export async function signatureRequestEmails(
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
     .where(and(inArray(signatureRequests.id, requestIds), eq(signatureRequests.status, 'pending')))
   return rows
-    .filter(row => row.accountStatus !== 'disabled')
+    .filter(row => row.accountStatus !== 'disabled' && row.email)
     .map(row => {
       const input = {
         to: row.email,

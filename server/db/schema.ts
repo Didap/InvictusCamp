@@ -777,8 +777,9 @@ export const signatureRequests = pgTable(
     /**
      * Or who signs without an account (04/12/2026): an adult of a family who signs their own release (cardSigner
      * `self`), by the link of their email (server/domain/signature-links.ts) and a code sent to the email of their card.
+     * Emptied when the card is removed: what was signed stays, with the typed name (what was not is cancelled first).
      */
-    memberId: uuid().references(() => familyMembers.id, { onDelete: 'cascade' }),
+    memberId: uuid().references(() => familyMembers.id, { onDelete: 'set null' }),
     sessionId: uuid().references(() => campSessions.id, { onDelete: 'set null' }),
     status: text().$type<SignatureStatus>().notNull().default('pending'),
     dueDate: day(),
@@ -808,7 +809,8 @@ export const signatureRequests = pgTable(
       .where(sql`${t.memberId} is not null`),
     index('signature_requests_user_idx').on(t.userId),
     index('signature_requests_status_idx').on(t.status),
-    check('signature_requests_signer', sql`(${t.userId} is null) <> (${t.memberId} is null)`),
+    // An account or a card, never both; neither once the card of who signed is removed.
+    check('signature_requests_signer', sql`${t.userId} is null or ${t.memberId} is null`),
   ],
 )
 

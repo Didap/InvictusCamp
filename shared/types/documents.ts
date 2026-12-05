@@ -58,7 +58,7 @@ export interface ViewSummary {
 
 /** Someone in the log of a resource. */
 export interface ResourcePerson {
-  /** Their account or, signing their release without one, their card. */
+  /** Their account, their card (signing their release without one) or, the card removed, the request. */
   id: string
   name: string
   email: string
@@ -117,7 +117,7 @@ export interface DocumentOptions {
 
 /** The person of a request, as the administration sees it. */
 export interface SignaturePerson {
-  /** Their account or, signing without one, their card. */
+  /** Their account, their card or (the card removed) the request. */
   id: string
   name: string
   email: string
@@ -126,6 +126,8 @@ export interface SignaturePerson {
   familyName: string | null
   /** An adult of the family who signs their own release by the link of their email (name and email of the card). */
   withoutAccount: boolean
+  /** Their card was removed after the request: the name is the one typed in the signature, no email. */
+  cardRemoved: boolean
 }
 
 /** One request in the tables of the administration (document page, account page). */

@@ -937,7 +937,7 @@ export async function signRequest(
       signedName,
       accountName: fullName(signer),
       email: signer.email,
-      withoutAccount: request.memberId !== null,
+      withoutAccount: request.userId === null,
       signedAt: now,
       ip: input.ip,
       userAgent,
@@ -985,7 +985,7 @@ export async function signRequest(
     firstName: signer.firstName,
     documentTitle: document.title,
     requestId: request.id,
-    withoutAccount: request.memberId !== null,
+    withoutAccount: request.userId === null,
     signedAt: now,
     sessionId: request.sessionId,
   })
@@ -1107,9 +1107,10 @@ export async function ensureSignedCopy(
     certificate: {
       documentTitle: document.title,
       signedName: request.signedName ?? fullName(signer),
-      accountName: fullName(signer),
+      // The card of who signed without an account may be gone: the name they typed stays.
+      accountName: fullName(signer) || (request.signedName ?? ''),
       email: signer.email,
-      withoutAccount: request.memberId !== null,
+      withoutAccount: request.userId === null,
       signedAt: request.signedAt ?? request.updatedAt,
       ip: request.signedIp,
       userAgent: request.signedUserAgent,
@@ -1252,6 +1253,9 @@ export async function buildSignedPdf(
 
 const STATUS_ORDER = sql`case ${signatureRequests.status} when 'pending' then 0 when 'signed' then 1 else 2 end`
 
+/** Who signed without an account, once their card is removed and no name was typed (the request was never signed). */
+const CARD_REMOVED = 'Persona tolta dalla famiglia'
+
 /** Requests with their person (the account, or the card of who signs without one) and document, pending first. */
 export async function signatureRows(
   db: DbOrTx,
@@ -1262,6 +1266,7 @@ export async function signatureRows(
     .select({
       request: {
         id: signatureRequests.id,
+        userId: signatureRequests.userId,
         memberId: signatureRequests.memberId,
         status: signatureRequests.status,
         sessionId: signatureRequests.sessionId,
@@ -1272,7 +1277,8 @@ export async function signatureRows(
         signedName: signatureRequests.signedName,
       },
       person: {
-        id: sql<string>`coalesce(${signatureRequests.memberId}, ${users.id})`,
+        // Their account, their card or, the card removed, the request itself.
+        id: sql<string>`coalesce(${signatureRequests.userId}, ${signatureRequests.memberId}, ${signatureRequests.id})`,
         ...signerContact,
         // Who signs without an account is a person of the family behind the request.
         role: users.role,
@@ -1305,12 +1311,14 @@ export async function signatureRows(
     status: request.status,
     person: {
       id: person.id,
-      name: fullName(person),
+      // The card of who signed without an account removed: the name typed in the signature.
+      name: fullName(person) || request.signedName || CARD_REMOVED,
       email: person.email,
       role: person.role,
       team: person.team,
       familyName,
-      withoutAccount: request.memberId !== null,
+      withoutAccount: request.userId === null,
+      cardRemoved: request.userId === null && request.memberId === null,
     },
     document,
     sessionId: request.sessionId,
@@ -1324,23 +1332,23 @@ export async function signatureRows(
 }
 
 /**
- * GET /api/admin/signatures: the requests of one account, most recent first and, of a family's, those of the adults
- * who sign their own release without an account too.
+ * GET /api/admin/signatures: the requests of one account, most recent first and, of a family's, all those of its
+ * releases: the adults who sign their own without an account too, also once their card is removed.
  */
 export async function accountSignatureRows(db: DbOrTx, userId: string): Promise<SignatureRequestRow[]> {
-  // The cards first, written in: an OR with a subquery would read every request.
-  const cards = await db
-    .select({ id: familyMembers.id })
-    .from(familyMembers)
-    .innerJoin(families, eq(families.id, familyMembers.familyId))
+  // The releases first, written in: an OR with a subquery would read every request.
+  const releases = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .innerJoin(families, eq(families.id, documents.familyId))
     .where(eq(families.userId, userId))
   const own = eq(signatureRequests.userId, userId)
-  const where = cards.length
+  const where = releases.length
     ? or(
         own,
         inArray(
-          signatureRequests.memberId,
-          cards.map(card => card.id),
+          signatureRequests.documentId,
+          releases.map(release => release.id),
         ),
       )
     : own

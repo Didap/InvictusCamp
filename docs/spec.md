@@ -516,7 +516,7 @@ availability or receive convocations. The administration can move a person to th
   a card removed archives it for good. A release is never assigned to anyone else nor restored once archived. The
   release of before (one per family, no person) stays in force until each person has theirs, who signs alone too.
 - **Signing without an account** (04/12/2026): the request of who signs their own release is of their card
-  (`signature_requests.memberId`, the account empty: exactly one of the two), and the email of their card gets
+  (`signature_requests.memberId`, the account empty: never both), and the email of their card gets
   `release.self` («la famiglia Rossi partecipa a Invictus Camp: ti chiediamo di firmare la tua liberatoria»), with
   the link `/firma/:id?t=<token>`. The token is the HMAC-SHA256 of the request id with a key derived from the app's
   secret (`NUXT_APP_SECRET`), compared in constant time: nothing stored, the same link in every email of the request
@@ -529,7 +529,9 @@ availability or receive convocations. The administration can move a person to th
   («Manda di nuovo il link», one email, at most 3 an hour; when the last email with the link did not leave, over the
   daily limit, the page says so), never sign it; the administration sees the person with
   the name and email of the card, «senza account», among the requests of the release and on the page of the family.
-  A card removed takes its requests with it.
+  A card removed archives its release and cancels what is still to sign; what was signed stays (the request loses
+  the card, at most one of account and card), and where the signer is shown it is the name typed in the signature,
+  «scheda tolta».
 - **Signing a release**: the Fondazione's form has four signatures (privacy and consents, image, final declaration,
   approval of the clauses under artt. 1341-1342 c.c.): the signing page asks a box for each instead of the single
   «Ho letto il documento», and the server refuses the code without all four. They are in the audit
