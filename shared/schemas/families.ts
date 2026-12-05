@@ -21,6 +21,7 @@ import {
   blankAsMissing,
   zBirthDate,
   zEmail,
+  zExportFormat,
   zFiscalCode,
   zOptionalText,
   zListQuery,
@@ -336,7 +337,7 @@ export const GUEST_AGE_FILTERS = [
 /** The members filter stops here: the last choice is «6 o più». */
 export const MEMBERS_FILTER_MAX = 6
 
-/** GET /api/admin/families (and its CSV export). */
+/** GET /api/admin/families, and its export. */
 export const adminFamilyListQuerySchema = zListQuery.extend({
   formStatus: z.enum(FAMILY_FORM_STATUSES).optional(),
   province: z.string().trim().toUpperCase().max(40).optional(),
@@ -352,6 +353,9 @@ export const adminFamilyListQuerySchema = zListQuery.extend({
   order: z.enum(['asc', 'desc']).default('asc'),
 })
 export type AdminFamilyListQuery = z.output<typeof adminFamilyListQuerySchema>
+
+/** GET /api/admin/families/export: the families of the list with its filters and order, as Excel or PDF. */
+export const adminFamilyExportQuerySchema = adminFamilyListQuerySchema.extend({ format: zExportFormat })
 
 /** PUT /api/admin/families/:id/notes */
 export const adminNotesSchema = z.object({ adminNotes: zText(5000) })

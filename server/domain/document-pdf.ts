@@ -157,12 +157,7 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
       case undefined:
         return 0
       case 'heading':
-        return (
-          HEADING[block.level].space +
-          headingLines(block).length * HEADING[block.level].style.line +
-          SPACE.afterHeading +
-          lead(at + 1)
-        )
+        return HEADING[block.level].space + headingRoom(block, at)
       case 'paragraph':
         return Math.min(paragraphLayout(block).lines.length, KEEP_LINES) * TEXT.line
       case 'box':
@@ -174,6 +169,15 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
       case 'rule':
         return HAIRLINE + SPACE.paragraph
     }
+  }
+  /**
+   * The room title `at` needs on its page: its lines with the start of what follows it when the two fit in a page,
+   * else with only the first lines (a table taller than that starts the next page, the title does not go alone on one).
+   */
+  const headingRoom = (block: Heading, at: number) => {
+    const own = headingLines(block).length * HEADING[block.level].style.line + SPACE.afterHeading
+    const after = lead(at + 1)
+    return own + (own + after <= bottom - pageTop ? after : KEEP_LINES * TEXT.line)
   }
   /** Lines of words, each on this page if it fits: a long paragraph goes on in the next. `beside` draws by each. */
   const drawFlow = (lines: Run[][], x: number, style: Style, beside?: (top: number, first: boolean) => void) => {
@@ -192,11 +196,10 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
     switch (block.type) {
       case 'heading': {
         const { style, space } = HEADING[block.level]
-        const lines = headingLines(block)
         if (y > pageTop) y += space
         // A title stays on its page only with the start of what follows it.
-        room(lines.length * style.line + SPACE.afterHeading + lead(at + 1))
-        drawFlow(lines, MARGIN, style)
+        room(headingRoom(block, at))
+        drawFlow(headingLines(block), MARGIN, style)
         y += SPACE.afterHeading
         break
       }
@@ -268,8 +271,14 @@ export async function documentPdf(title: string, document: DocumentPdf): Promise
  */
 export type PdfBlock = string | { heading: string } | { label: string }
 
-const plain = (text: string): ReleaseRun[] => [{ text, bold: false }]
-const paragraph = (text: string): ReleaseBlock => ({ type: 'paragraph', runs: plain(text), depth: 0, quote: false })
+/** Text without bold, as the runs of a block. */
+export const plain = (text: string): ReleaseRun[] => [{ text, bold: false }]
+export const paragraph = (text: string): ReleaseBlock => ({
+  type: 'paragraph',
+  runs: plain(text),
+  depth: 0,
+  quote: false,
+})
 
 /** The simple blocks of the session documents as the blocks of a document: a title, a subtitle, text (its lines kept). */
 function sessionBlock(block: PdfBlock): ReleaseBlock {

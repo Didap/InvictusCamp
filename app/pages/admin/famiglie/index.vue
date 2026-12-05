@@ -15,8 +15,8 @@ import { formatAges, formatDayRange, fullName, plural } from '#shared/utils/form
 // The families of the camp for the administration: search, filters (questionnaire, region and province,
 // members, young people with a condition: how many, of which type, how old), sortable columns. The only
 // health detail shown is the ages of the members with a condition, never the condition itself
-// (docs/spec.md, 5): the type is a filter only, audited by the server.
-// Filters live in the query string, so the back button returns to the same list.
+// (docs/spec.md, 5): the type is a filter only, audited by the server. «Esporta» gives the families of the filters as
+// Excel or PDF, without even those ages. Filters live in the query string, so the back button returns to the same list.
 const PAGE_SIZE = 25
 const ALL = 'all'
 const FILTER_KEYS = ['q', 'formStatus', 'region', 'province', 'members', 'disability', 'condition', 'ageRange'] as const
@@ -113,12 +113,6 @@ const membersItems = allOf(
 /** The menu as wide as its longest choice, not as the field: every choice reads whole. */
 const SELECT_UI = { content: 'min-w-fit' }
 
-const exportUrl = computed(() => {
-  const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(filterQuery.value)) if (value) params.set(key, value)
-  return `/api/admin/families/export?${params}`
-})
-
 // ─── Table ───
 const UButton = resolveComponent('UButton')
 
@@ -175,16 +169,7 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
       >
         <span class="hidden sm:inline">Liberatoria</span>
       </UButton>
-      <UButton
-        :href="exportUrl"
-        external
-        icon="i-lucide-download"
-        color="neutral"
-        variant="outline"
-        aria-label="Esporta l’elenco in CSV"
-      >
-        <span class="hidden sm:inline">Esporta CSV</span>
-      </UButton>
+      <IcExportMenu to="/api/admin/families/export" :query="filterQuery" :disabled="!total" />
     </template>
 
     <div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
