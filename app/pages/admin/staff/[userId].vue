@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { fieldMode, formText } from '#shared/content/forms'
-import { requiredDocumentsText } from '#shared/schemas/staff'
+import { isReviewMove, requiredDocumentsText } from '#shared/schemas/staff'
+import type { DeliveryReport } from '#shared/types/communications'
 import type { StaffDetail, StaffTagDto } from '#shared/types/staff'
 import { IN_TEAM, inStaffArea, OF_TEAM, type StaffStatus, type StaffTeam } from '#shared/utils/constants'
 import { ageOn, todayIso } from '#shared/utils/dates'
@@ -18,7 +19,8 @@ import {
 import { TEAM_SLUG, teamOfSlug, teamPath } from '#shared/utils/routes'
 
 // One member of the staff or of the v-team (spec 3.4), under the list of their team. Beside: status and roles, the
-// review with internal notes, the outcome email sent only from «Comunica l’esito», contacts; the team, from the link
+// review with internal notes, the outcome email that leaves with the decision («Comunica l’esito» only when it never
+// left), contacts; the team, from the link
 // the person applied with, moves only from the menu. Main column: personal sheet with the health data behind the
 // reserved section, availability, convocations, personal documents (the CV of the application among them),
 // signatures, and the training they are interested in, closed.
@@ -135,7 +137,6 @@ async function changeTeam() {
   }
 }
 
-const NO_EMAIL = 'Nessuna email parte adesso: l’esito lo comunichi tu, quando vuoi, con «Comunica l’esito».'
 const moving = ref<StaffStatus | null>(null)
 /** What approval gives, for the status line and the confirmation. */
 const inTheArea = (team: StaffTeam) =>
@@ -144,6 +145,9 @@ async function move(to: StaffStatus) {
   const p = person.value
   if (!p) return
   const from = p.status
+  // A decision on the application sends its outcome, as on the server; a disabled account receives nothing.
+  const sends = isReviewMove(from, to) && p.accountStatus !== 'disabled'
+  const outcome = sends ? 'Riceve l’email con l’esito: parte 1 email.' : 'L’account è disattivato: nessuna email parte.'
   const questions: Partial<
     Record<StaffStatus, { title: string; description: string; confirmLabel: string; danger?: boolean }>
   > = {
@@ -156,13 +160,13 @@ async function move(to: StaffStatus) {
           }
         : {
             title: `Approvi la candidatura di ${name.value}?`,
-            description: `Entra ${inTheArea(p.team)}. ${NO_EMAIL}`,
-            confirmLabel: 'Approva la candidatura',
+            description: `Entra ${inTheArea(p.team)}. ${outcome}`,
+            confirmLabel: sends ? 'Approva e invia 1 email' : 'Approva la candidatura',
           },
     rejected: {
       title: `Non selezioni ${name.value}?`,
-      description: `Nella sua area vedrà che la candidatura non è stata accolta. ${NO_EMAIL}`,
-      confirmLabel: 'Non selezionare',
+      description: `Nella sua area vedrà che la candidatura non è stata accolta. ${outcome}`,
+      confirmLabel: sends ? 'Non selezionare e invia 1 email' : 'Non selezionare',
       danger: true,
     },
     inactive: {
@@ -177,7 +181,8 @@ async function move(to: StaffStatus) {
   if (!question || !(await confirm(question))) return
   moving.value = to
   try {
-    await api(`/api/admin/staff/${userId.value}/status`, { method: 'POST', body: { status: to, notes: notes.value } })
+    const url: string = `/api/admin/staff/${userId.value}/status`
+    const report = await api<DeliveryReport>(url, { method: 'POST', body: { status: to, notes: notes.value } })
     notifySuccess(
       to === 'approved'
         ? from === 'inactive'
@@ -186,7 +191,7 @@ async function move(to: StaffStatus) {
         : to === 'rejected'
           ? 'Candidatura non selezionata'
           : 'Profilo disattivato',
-      to === 'inactive' || from === 'inactive' ? undefined : 'Ricordati di comunicare l’esito.',
+      deliveryOutcome(report),
     )
     await refresh()
   } catch (error) {
@@ -198,6 +203,11 @@ async function move(to: StaffStatus) {
 
 const outcomeOpen = ref(false)
 const outcomePending = computed(() => Boolean(person.value?.outcome.template && !person.value.outcome.sentAt))
+/** «Stato» has buttons: a decision to take or to change, an outcome that never left, a reactivation. */
+const statusActions = computed(() => {
+  const status = person.value?.status
+  return outcomePending.value || status === 'applied' || status === 'rejected' || status === 'inactive'
+})
 
 const statusLine = computed(() => {
   const p = person.value
@@ -280,6 +290,8 @@ const sheet = computed(() => {
 const sheetAsked = computed(() => sheet.value.filter(({ asked, value }) => (withSheet.value ? asked : value)))
 /** Written when the form still asked it: it stays stored, out of the sheet. */
 const sheetNoMore = computed(() => (withSheet.value ? sheet.value.filter(({ asked, value }) => !asked && value) : []))
+/** The files of the answers to file questions, among the person's documents. */
+const documentFiles = computed(() => Object.fromEntries((person.value?.documents ?? []).map(doc => [doc.id, doc.file])))
 /** The answers to the questions of the form, when there is something to show. */
 const answers = computed(() => {
   const p = person.value
@@ -408,7 +420,7 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
               Esito comunicato il {{ formatDateTime(person.outcome.sentAt) }}
             </p>
 
-            <div class="flex flex-wrap gap-2">
+            <div v-if="statusActions" class="flex flex-wrap gap-2">
               <template v-if="person.status === 'applied'">
                 <UButton
                   class="pointer-coarse:min-h-11"
@@ -429,11 +441,9 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
               </template>
               <UButton
                 class="pointer-coarse:min-h-11"
-                v-if="person.outcome.template"
+                v-if="outcomePending"
                 icon="i-lucide-send"
                 label="Comunica l’esito"
-                :color="outcomePending ? 'primary' : 'neutral'"
-                :variant="outcomePending ? 'solid' : 'outline'"
                 :disabled="person.accountStatus === 'disabled'"
                 @click="outcomeOpen = true"
               />
@@ -512,6 +522,7 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
               :answers="answers.answers"
               :form="answers.form"
               :hidden="answers.hidden"
+              :files="documentFiles"
             />
             <div v-if="sheetNoMore.length">
               <h3 class="mb-4 font-bold text-highlighted">Dati che il modulo non chiede più</h3>

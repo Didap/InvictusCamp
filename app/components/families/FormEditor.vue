@@ -16,6 +16,7 @@ import {
   conditionProblems,
   conditionText,
   dependantsOf,
+  fileCategoryOf,
   firstRule,
   formQuestions,
   hasOptions,
@@ -489,6 +490,8 @@ function summary(question: FormQuestion): string {
     const labels = question.options!.map(option => option.label)
     parts.push([...labels, ...(question.other ? ['Altro'] : [])].join(', '))
   }
+  if (question.type === 'file')
+    parts.push(`tra i Documenti come «${enumLabel('personalDocumentCategory', fileCategoryOf(question))}»`)
   return parts.join(' · ')
 }
 const conditionalOptions = (question: FormQuestion) => question.options?.filter(option => option.showIf) ?? []

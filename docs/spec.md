@@ -118,6 +118,8 @@ sessione avviene al cambio di stato": the status change is the moment invitation
 - The administration can also record an answer received by phone (same effect, audit `participation.answer_by_admin`).
 - «Scarica le famiglie (CSV)» downloads the families of the session: referent, email, phone (the family's, else the
   account's), city, place, status, answer; no health details (audit `session.export`).
+- In the card of a session ahead, once the layout of the lodgings is shown to the families, **Il tuo alloggio**:
+  the lodging the family has, with its photos (3.11).
 - **Storico** on `/famiglia/sessioni`: the past sessions, the declined and the cancelled ones. For a session
   the family was confirmed in that is over (completed, or past its last day): its activity group and who led it
   (an accepted convocation), its lodging with its area, and the programme when there is one.
@@ -195,12 +197,18 @@ approved, is uploaded in its place on the page. An ID uploaded earlier as a phot
 there the home asks for them, and the person's admin page says which is missing. The other personal documents
 (titles, certificates) keep their categories and are taken in PDF only too (the docx of 26/11/2026); those
 uploaded earlier as photos stay.
-**Formazione**: the administration proposes trainings (`/admin/formazione`: title, optional description; add, edit,
-delete with its interests; audited `training.*`), and sees who is interested, with a link to each person. Staff and
-v-team in the staff area tick on `/staff/formazione` those that interest them, each tick saved at once
-(`training_interests`); the person's admin page lists them.
-The outcome email (`staff.approved` / `staff.rejected`) is **not automatic**: the administration sends it
-from the dashboard when it chooses, with a message it can edit. Until approved, a staff member cannot give
+**Formazione**: the administration proposes trainings (`/admin/formazione`: title, optional description, optional
+«Data indicativa», migration 0048; add, edit, delete with its interests; audited `training.*`), and sees who is
+interested, with a link to each person. Staff and v-team in the staff area tick on `/staff/formazione` those that
+interest them, each tick saved at once (`training_interests`); the person's admin page lists them. Both lists show the
+date when there is one («Data indicativa: 12 marzo 2027») and go by it, the trainings without one after, in the order
+they were added.
+The outcome email (`staff.approved` / `staff.rejected`, the texts of Comunicazioni › Automatiche) **leaves with the
+decision**: approving (one person or «Approva le selezionate», one email each) or «Non selezionare»; the confirmation
+says how many emails leave. Deactivating and reactivating send nothing. A disabled account receives nothing. One
+outcome per decision: «Comunica l’esito», with a message the administration can edit, is offered only while the
+outcome of the current status never left (a decision taken before the email went with it, or one not delivered),
+and the server refuses it once it has. Until approved, a staff member cannot give
 availability or receive convocations. The administration can move a person to the other team from their page
 (audited).
 
@@ -228,11 +236,12 @@ availability or receive convocations. The administration can move a person to th
   The Valutazione is the same for both lists. The Panoramica has a tile of applications to review for
   each list.
 - A person's page (`/admin/staff/:userId`): beside, «Stato» (status, what it means, roles, «Approva la
-  candidatura» / «Non selezionare» while the application waits: the admin decides, and approved the person
-  enters the staff area: sheet, availability, convocations), «Valutazione» (tags, internal notes), contacts. The
-  main column: personal sheet (the health data in its reserved section), availability, convocations (confirmed or
-  to confirm), personal documents (the CV sent with the application first), signatures, and the trainings the
-  person is interested in, closed until opened. Nothing else of the application: its older texts are not shown.
+  candidatura» / «Non selezionare» while the application waits: the admin decides, the outcome email leaves, and
+  approved the person enters the staff area: sheet, availability, convocations), «Valutazione» (tags, internal
+  notes), contacts. The main column: personal sheet (the health data in its reserved section), availability,
+  convocations (confirmed or to confirm), personal documents (the CV sent with the application first), signatures,
+  and the trainings the person is interested in, closed until opened. Nothing else of the application: its older
+  texts are not shown.
 - Each list shows name, roles, city, age and Valutazione; status, application date and availability are on
   each person's page. Filters, in the query string so the back button returns to the same list: search, role, age
   (ranges of years at today), availability (at least one session, none, or a session not started yet) and
@@ -386,7 +395,7 @@ availability or receive convocations. The administration can move a person to th
     outside the daily count, and so do the ones of its kind already waiting in the queue. The confirmation of
     a session move says which emails are off, and the toasts after an action count only the emails that left. Access emails
     (invitations, address confirmation, password reset), the signature code and the outcomes of a candidacy
-    (sent by hand from «Comunica l’esito», whose proposed text is the one saved here) cannot be switched off.
+    (they leave with the decision) cannot be switched off.
   - **Invia una prova a me**: the email as written, with example data, to the administrator's address; it asks
     first, as it counts in the daily limit.
   - **Invia a mano** (the session emails, to the families of a chosen session by kind and status, starting from
@@ -417,16 +426,17 @@ availability or receive convocations. The administration can move a person to th
   the families fill in, with one editor (`FamiliesFormEditor`) and one engine (`shared/utils/forms.ts`): `family`
   (the questions of the family data), three cards of the members, behind the consent, one per group of the
   composition (`adults`, `youngWithCondition`, `youngWithoutCondition`), each edited on its own, and
-  `feedback` (the end-of-session questionnaire, 3.13). A card starts from «Di chi è questa scheda?», which picks its
-  form (set already on the cards made from the composition; without the consent the young person with a condition
-  cannot be picked); the name and the help of each choice are among the fixed texts of its form. A card that changes
-  group is checked against the new group's form, and answers only that. Until 30/11/2026 the cards had one form: each
+  `feedback` (the end-of-session questionnaire, 3.13). A card added by hand starts from «Di chi è questa scheda?», which
+  picks its form (without the consent the young person with a condition cannot be picked); the cards made from the
+  composition have it already. No card changes it afterwards (Nicola, 04/12/2026): the screen of a card does not ask
+  it again and a save that changes it is refused (409); a wrong one goes by removing the card and adding the person
+  again. The name and the help of each choice are among the fixed texts of its form. Until 30/11/2026 the cards had one form: each
   of the three starts from it, with only what its group saw (`upgradeForm`, migration 0039). Sections and questions are added, removed, ordered,
   duplicated and edited; a question has its text, help, an optional short name for the administration, whether it
-  is required, and one of eleven kinds of answer: short or long text, single choice (all in view or as a menu),
+  is required, and one of twelve kinds of answer: short or long text, single choice (all in view or as a menu),
   multiple choice (all in view or as a menu: «Menu a tendina», «Più risposte», stored as a multiple choice with
   `menu`; with the least and the most options, and options that go alone), yes/no, scale (0 or 1 to 10,
-  with the words of its ends), number (with limits), date, time, or a text to read. A choice can have «Altro»
+  with the words of its ends), number (with limits), date, time, a file (below), or a text to read. A choice can have «Altro»
   with a text of one's own (stored as `other:` and the text), and an option what it means, under its label. A
   question can have a link («Per maggiori info, clicca qui») to a page of the gestionale or of the web, in a new tab. The
   help and the link come under the question, before the answers, and every text keeps its line breaks. The words of the fields the app needs (name, phone,
@@ -440,6 +450,19 @@ availability or receive convocations. The administration can move a person to th
   menu or in the question) is so when it shows. A condition reads only what comes before
   it: the editor and the save say what does not work, and taking out a question or an option takes out the rules
   that read it. «Aggiungi una domanda collegata» and «Se la scelgono, chiedi altro» start from the answer.
+- **A file** (point 4 of the docx of 04/12/2026): only in the cards of the members and in the sheets of staff and v-team
+  (3.4), never in the family data, in the questionnaire or among the health data of a sheet (the editor does not offer it,
+  the save refuses it). The question says what the file becomes among the person's documents (`document`: attestato o
+  titolo, documento d'identità, altro). The file chosen is uploaded at once (`POST /api/family/members/file`: PDF, JPG or
+  PNG; `POST /api/staff/sheet/file`: PDF only, like the other documents of the staff) and becomes a personal document of
+  the person, the question as its title and in `personal_documents.form_question` (migration 0048); the answer is the id
+  of that document, kept when the form is saved, which checks it is the person's own and of that question (on a card, of
+  that card or uploaded before the card was added, which then takes it). Conditions read whether it has a file
+  («Hai l'attestato?» Sì, then «Carica qui»). While it is the answer of a question of the form it is not deleted from
+  Documenti (409: it changes from the form); one uploaded and never saved, or replaced, stays among the documents. The
+  person's form and the admin record show it as its link, the PDF of the sheet as «File caricato: name». On the cards it
+  is health data like the rest of the card: uploaded only with the consent, its opening by the administration audited
+  (`document.health_view`), deleted with the consent. No file is an empty answer.
 - Stored in `questionnaires` (one row per form; no row: the form of the code, `shared/content/forms.ts`), saved
   whole with its revision (two people editing: the later save is refused, 409), audited `family_form.update` with
   the form before the save. A form saved when options were texts reads with each text as the option's id, so the
@@ -483,7 +506,12 @@ availability or receive convocations. The administration can move a person to th
   Without it, the save is refused.
 - **Member cards** (`/famiglia/membri`, "Componenti"): name, birth date, gender (Maschio, Femmina, Altro), relationship to the young person
   with a condition ("Legame di parentela rispetto a Matteo": genitore, fratello/sorella, nonno/nonna,
-  zio/zia, tutore, altro; that young person's own card has none), adult or young person, referent. With
+  zio/zia, tutore, altro; that young person's own card has none), adult or young person. **Referents** (the people
+  the camp talks to) are not the family's to say (04/12/2026): the account holder is one from the registration, a card
+  the family adds never is, and a referent sent by the family is ignored. The administration changes them from the
+  family's record («Rendi referente» on a filled card of an adult, «Togli referente»; audited `member.referent`),
+  and a family always keeps one (409); when the family removes the only one, the account holder is again (without a
+  holder's card the removal is refused). With
   the consent: for a young person the question "ha una patologia o disabilità?" (Sì/No, No by default), then
   the form of the cards (above). The starting one (`shared/content/member-form.ts`): on Sì, the details as
   multiple choices (tipologia, supporto, mobilità, comunicazione, terapie, at least one each) with two optional
@@ -491,7 +519,8 @@ availability or receive convocations. The administration can move a person to th
   intolerances (the 14 EU allergens), one food preference, other notes. The details are in
   `family_members.disability`, the useful info in `useful_info` (the canteen reads it), the answers to the
   administration's own questions in `form_answers`: all of it is health data, covered by the same consent;
-  withdrawing it deletes everything. An empty card reads "Adulto 2", "Ragazzo o ragazza 1" with "Da compilare"; filling it in
+  withdrawing it deletes everything. A card asks «Compila» (its screen «Compila la scheda») while it is to complete
+  or has questions to answer, the holder's too, and «Modifica» only when nothing is missing. An empty card reads "Adulto 2", "Ragazzo o ragazza 1" with "Da compilare"; filling it in
   requires name, surname, relationship (but for the young person with a condition) and everyone's birth date and
   gender. The gender was asked later than the rest (30/11/2026): a card filled in without it stays complete, and the
   family is told it has a question to answer.
@@ -536,10 +565,13 @@ availability or receive convocations. The administration can move a person to th
   the account holder's card and points to the family data, and adding a card is refused (409); afterwards
   cards can also be added by hand, at most 12 per number of the composition (the most the form takes).
 - The health data consent (`healthDataConsentAt`) can be given or withdrawn in Componenti; withdrawing
-  deletes the details and the condition of every card (the card stays, as a young person without).
-- Personal documents (certificates, diagnoses, ID, health card): PDF, JPG or PNG up to 15 MB, with a
-  category, a title and optionally the member they refer to. Medical certificates and diagnoses are health
-  data: uploaded only with the consent, deleted with their files when it is withdrawn.
+  deletes the details and the condition of every card (the card stays, as a young person without). A card never
+  changes its kind: with the consent given again, the young person with a condition is added again (by hand or from
+  the family data) and the old card removed.
+- Personal documents: since 04/12/2026 (Nicola) a family uploads only the identity document of a member,
+  identity card or driving licence, PDF, JPG or PNG up to 15 MB; the title says which one and whose. Those
+  uploaded before (certificates, diagnoses, health card, documents of the whole family) stay. Medical
+  certificates and diagnoses are health data: deleted with their files when the consent is withdrawn.
 
 ### 3.9 Panoramica (administration home)
 
@@ -599,13 +631,26 @@ Where each family, and each member of the staff and v-team, sleeps during a sess
   architectural barriers, microwave: the three needs the family data asks about) and notes. Editing a lodging leaves the families where they
   are and changes it everywhere, completed sessions included. Deleting one says in how many sessions it
   hosts a family: in open sessions those families are left without one (audited); a lodging in the
-  layout of a completed session cannot be deleted.
+  layout of a completed session cannot be deleted. Its photos go with it.
+- **Photos** («Aggiungi le foto», «3 foto» on each lodging): up to 20 per lodging (`lodging_photos`), JPG or PNG,
+  several at once, made smaller in the browser before the upload (1600 pixels a side, JPEG). The administration
+  puts them in order («Sposta prima», «Sposta dopo»), gives each an optional caption (also the text of the image;
+  without one «Foto 2 di Camera 3 (B&B Melina)») and removes one after a confirmation, its file too. Adding and
+  removing are audited (`lodging.photo_add`, `lodging.photo_remove`). A photo opens through `GET /api/files/:id`:
+  the administration, and a family for the lodging it sees (below).
 - **The Alloggi tab** of a session lists the families holding a place (titolari selected, invited or
   confirmed, by name) with how many people they are (their cards) and their needs ("Esigenze per
   l'alloggio"), never the health details. Each family gets one lodging, and a lodging hosts one family
   per session: a lodging of another family is shown with its name and cannot be chosen. The tab flags a
   family with more people than beds, or placed where something it needs is missing; it does not refuse
   the choice. A reserve gets a lodging once called. Saving a choice sends no email and is audited.
+- **«Mostra l’alloggio alle famiglie»**, a switch of the tab, off for a new session
+  (`camp_sessions.lodgingsSharedAt`): while it is off the administration moves families freely and they see
+  nothing. Once on, each family invited or confirmed in the session with a lodging sees «Il tuo alloggio» in its
+  card on `/famiglia/sessioni`: the location, the beds and how they are made, accessibility, what it offers, the
+  notes and the photos, which open over the whole page (buttons and arrow keys). A change of lodging shows at
+  once; turning it off hides it again. No email; audited (`session.lodgings_shared`). It changes only while the
+  session is open.
 - **Staff** and **V-team**, two lists: the people convoked to the session (a convocation not declined nor withdrawn) get a
   lodging each (`session_staff.lodgingId`, audited `convocation.lodging`). Several can share one, never
   with a family: a lodging of a family cannot be chosen for the staff and the other way round. More people
@@ -617,8 +662,8 @@ Where each family, and each member of the staff and v-team, sleeps during a sess
   without a lodging. «Scarica CSV» downloads the same as a table. Both are audited
   (`session.lodgings_export`, with `format: 'pdf'` for the PDF).
 - A family that declines or is removed frees its lodging, and so does cancelling the session. A
-  completed session keeps its layout, read-only. Families and staff do not see the lodgings, but a family sees its own in the history of a completed
-  session (3.3).
+  completed session keeps its layout, read-only. The staff does not see the lodgings; a family sees its own once
+  the layout is shown to the families (above), and in the history of a completed session (3.3).
 
 ### 3.12 Activity groups
 
@@ -837,7 +882,7 @@ today's count, the expected departures and the queue in Comunicazioni, and the q
 | `staff.convocation_cancelled` | sent convocation cancelled | staff member |
 | `staff.session_cancelled` | session cancelled with sent convocations | staff member |
 | `staff.availability_reopened` | «Riapri la disponibilità» from the person's page | staff member |
-| `staff.approved` / `staff.rejected` | sent by the administration from the review | candidate |
+| `staff.approved` / `staff.rejected` | application approved (one or in bulk) / not selected | candidate |
 | `signature.request` / `signature.reminder` | document to sign assigned / reminder | assignee |
 | `document.read` / `document.read_reminder` | document to read assigned / reminder | assignee |
 | `signature.otp` | code requested | signer |
@@ -859,7 +904,8 @@ Emails never contain health details. Without `NUXT_RESEND_API_KEY` every email i
   rule of the age notice) and the type of
   condition («Tipologia»), which is never shown and whose use is audited (`family.health_filter`, and in
   `family.export`). The other filters: questionnaire status, region then province (the provinces of the
-  region chosen), number of members. The certificates and the diagnoses people upload are health data too: every time
+  region chosen), number of members. The certificates and the diagnoses people upload, and the files answering the
+  questions of the cards of the members, are health data too: every time
   the administration opens or downloads one it is audited (`document.health_view`, with the document, its kind and the
   account it belongs to), before the file leaves.
 - Files are never public: downloads go through an authorised endpoint (`/api/files/:id` or an area endpoint), and so

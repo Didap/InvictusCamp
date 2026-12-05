@@ -24,6 +24,7 @@ import {
   requiredResidence,
   zBirthDate,
   zFiscalCode,
+  zOptionalDay,
   zOptionalText,
   zProvince,
   zRequiredText,
@@ -146,8 +147,8 @@ export function countsTowardNeeded(person: { team: StaffTeam; role: StaffRole | 
 
 /**
  * The moves of the administration on a profile. A decision on an application (applied → approved or
- * rejected, rejected → approved) is a review; approved ⇄ inactive stops or resumes the convocations.
- * None of them sends an email: the outcome leaves only from "Comunica l’esito".
+ * rejected, rejected → approved) is a review, and sends its outcome email (`staff.approved` / `staff.rejected`);
+ * approved ⇄ inactive stops or resumes the convocations, without emails.
  */
 export const STAFF_STATUS_MOVES: Record<StaffStatus, readonly StaffStatus[]> = {
   registered: [],
@@ -190,8 +191,12 @@ export type StaffRoleInput = z.infer<typeof staffRoleInputSchema>
 export const staffRoleCreateSchema = staffRoleInputSchema.extend({ team: zStaffTeam })
 export type StaffRoleCreateInput = z.infer<typeof staffRoleCreateSchema>
 
-/** POST /api/admin/training, PUT /api/admin/training/:id: a training proposed in «Formazione». */
-export const trainingOptionSchema = z.object({ title: zRequiredText(120), description: zOptionalText(500) })
+/** POST /api/admin/training, PUT /api/admin/training/:id: a training proposed in «Formazione», its date optional. */
+export const trainingOptionSchema = z.object({
+  title: zRequiredText(120),
+  description: zOptionalText(500),
+  date: zOptionalDay,
+})
 export type TrainingOptionInput = z.infer<typeof trainingOptionSchema>
 
 /** PUT /api/staff/training/:id: interested or not. */

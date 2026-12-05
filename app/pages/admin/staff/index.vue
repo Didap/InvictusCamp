@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ButtonProps, TableColumn } from '@nuxt/ui'
+import type { DeliveryReport } from '#shared/types/communications'
 import type { SessionListItem } from '#shared/types/sessions'
 import { STAFF_AGE_FILTERS, sheetAnswerChoices, sheetFilterQuestions } from '#shared/schemas/staff'
 import type { FormDto } from '#shared/types/forms'
@@ -203,11 +204,10 @@ const rows = computed(() => {
 const rolesOf = (person: StaffListItem) => roleList(person.roles, 'Non indicati')
 const labelsOpen = ref(false)
 
-// Bulk approval (Da valutare): no email leaves, the outcome is communicated person by person.
+// Bulk approval (Da valutare): each person approved receives the outcome email, a disabled account nothing.
 const selection = ref<Record<string, boolean>>({})
-const selectedIds = computed(() =>
-  Object.keys(selection.value).filter(id => selection.value[id] && rows.value.some(row => row.userId === id)),
-)
+const selectedRows = computed(() => rows.value.filter(row => selection.value[row.userId]))
+const selectedIds = computed(() => selectedRows.value.map(row => row.userId))
 watch(tab, () => {
   selection.value = {}
 })
@@ -223,22 +223,31 @@ function toggleAll(value: boolean) {
 const approving = ref(false)
 async function approveSelected() {
   const count = selectedIds.value.length
+  const emails = selectedRows.value.filter(row => row.accountStatus !== 'disabled').length
+  const who =
+    count === 1
+      ? 'La persona potrà indicare la disponibilità ed essere convocata'
+      : 'Le persone potranno indicare la disponibilità ed essere convocate'
+  const told =
+    emails === count
+      ? `${count === 1 ? 'Riceve' : 'Ognuna riceve'} l’email con l’esito`
+      : 'L’email con l’esito arriva solo a chi ha l’account attivo'
+  const leave = emails === 0 ? 'nessuna email parte' : emails === 1 ? 'parte 1 email' : `partono ${emails} email`
   const ok = await confirm({
     title: count === 1 ? 'Approvi la candidatura selezionata?' : `Approvi ${count} candidature?`,
-    description:
-      'Le persone potranno indicare la disponibilità ed essere convocate. Nessuna email parte adesso: comunichi l’esito dalla scheda di ciascuno, quando vuoi.',
-    confirmLabel: count === 1 ? 'Approva' : `Approva ${count} candidature`,
+    description: `${who}. ${told}: ${leave}.`,
+    confirmLabel: emails ? `Approva e invia ${emails} email` : count === 1 ? 'Approva' : `Approva ${count} candidature`,
   })
   if (!ok) return
   approving.value = true
   try {
-    const result = await api<{ approved: number; skipped: number }>('/api/admin/staff/approve', {
+    const result = await api<{ approved: number; skipped: number } & DeliveryReport>('/api/admin/staff/approve', {
       method: 'POST',
       body: { userIds: selectedIds.value },
     })
     notifySuccess(
       result.approved === 1 ? 'Candidatura approvata' : `${result.approved} candidature approvate`,
-      'Ricordati di comunicare l’esito dalla scheda di ogni persona.',
+      deliveryOutcome(result),
     )
     selection.value = {}
     await refresh()
@@ -386,7 +395,7 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
         v-else-if="!rows.length && tab === 'review'"
         icon="i-lucide-inbox"
         title="Nessuna candidatura da valutare"
-        description="Quando qualcuno completa e invia la candidatura dalla sua area, la trovi qui. L’esito parte solo quando lo comunichi tu."
+        description="Quando qualcuno completa e invia la candidatura dalla sua area, la trovi qui. Quando la decidi, riceve l’email con l’esito."
       />
       <UEmpty
         v-else-if="!rows.length"

@@ -11,14 +11,25 @@ import type { DbOrTx } from './db'
 import { httpError, type Actor } from './users'
 
 const NOT_FOUND = 'Proposta di formazione non trovata'
-/** In the order they were added; the seed adds several at once. */
-const ORDER = [asc(trainingOptions.createdAt), asc(trainingOptions.title)]
+/**
+ * By their indicative date, the ones without one after (ascending, Postgres puts nulls last), then in the order they
+ * were added; the seed adds several at once.
+ */
+const ORDER = [asc(trainingOptions.date), asc(trainingOptions.createdAt), asc(trainingOptions.title)]
+
+/** A proposal as the pages read it. */
+const OPTION = {
+  id: trainingOptions.id,
+  title: trainingOptions.title,
+  description: trainingOptions.description,
+  date: trainingOptions.date,
+}
 
 /** The proposals with who is interested, for the administration. */
 export async function trainingOptionsWithPeople(db: DbOrTx): Promise<TrainingOptionDto[]> {
   const [options, interests] = await Promise.all([
     db
-      .select()
+      .select(OPTION)
       .from(trainingOptions)
       .orderBy(...ORDER),
     db
@@ -36,9 +47,7 @@ export async function trainingOptionsWithPeople(db: DbOrTx): Promise<TrainingOpt
   ])
   const byOption = Map.groupBy(interests, interest => interest.optionId)
   return options.map(option => ({
-    id: option.id,
-    title: option.title,
-    description: option.description,
+    ...option,
     people: (byOption.get(option.id) ?? []).map(i => ({ userId: i.userId, name: fullName(i), team: i.team })),
   }))
 }
@@ -46,7 +55,7 @@ export async function trainingOptionsWithPeople(db: DbOrTx): Promise<TrainingOpt
 export async function createTrainingOption(db: DbOrTx, input: TrainingOptionInput, actor: Actor): Promise<string> {
   const [row] = await db
     .insert(trainingOptions)
-    .values({ title: input.title, description: input.description })
+    .values({ title: input.title, description: input.description, date: input.date })
     .returning({ id: trainingOptions.id })
   await audit(db, 'create', row!.id, { title: input.title }, actor)
   return row!.id
@@ -60,12 +69,17 @@ export async function updateTrainingOption(
 ): Promise<void> {
   const [before] = await db.select().from(trainingOptions).where(eq(trainingOptions.id, id)).for('update')
   if (!before) throw httpError(404, NOT_FOUND)
-  if (before.title === input.title && before.description === input.description) return
+  const data = {
+    from: before.title,
+    to: input.title,
+    description: before.description !== input.description,
+    date: before.date !== input.date,
+  }
+  if (data.from === data.to && !data.description && !data.date) return
   await db
     .update(trainingOptions)
-    .set({ title: input.title, description: input.description })
+    .set({ title: input.title, description: input.description, date: input.date })
     .where(eq(trainingOptions.id, id))
-  const data = { from: before.title, to: input.title, description: before.description !== input.description }
   await audit(db, 'update', id, data, actor)
 }
 
@@ -93,19 +107,14 @@ export async function deleteTrainingOption(db: DbOrTx, id: string, actor: Actor)
 /** The proposals for the signed-in person, each with whether they are interested. */
 export async function myTraining(db: DbOrTx, userId: string): Promise<MyTrainingOption[]> {
   const rows = await db
-    .select({ option: trainingOptions, interest: trainingInterests.id })
+    .select({ option: OPTION, interest: trainingInterests.id })
     .from(trainingOptions)
     .leftJoin(
       trainingInterests,
       and(eq(trainingInterests.optionId, trainingOptions.id), eq(trainingInterests.userId, userId)),
     )
     .orderBy(...ORDER)
-  return rows.map(({ option, interest }) => ({
-    id: option.id,
-    title: option.title,
-    description: option.description,
-    interested: interest !== null,
-  }))
+  return rows.map(({ option, interest }) => ({ ...option, interested: interest !== null }))
 }
 
 /** Interested in a proposal, or not any more; the proposal held until the commit, so a delete waits. */
