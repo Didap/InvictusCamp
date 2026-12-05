@@ -1,75 +1,113 @@
-// The text of the release (docs/spec.md 3.8): the camp's text filled with the family, paragraph by paragraph.
+// The texts of the releases (shared/content/release.ts): the fields each kind needs, and the blocks a text becomes
+// for one person, which the PDF draws.
 import { describe, expect, it } from 'vitest'
-import type { PhotoUse } from '../../shared/content/family-form'
 import {
-  DEFAULT_RELEASE_TEXT,
-  photoUseWords,
+  releaseBlocks,
   releaseFieldIssue,
-  releaseText,
-  SAMPLE_RELEASE_INPUT,
-  type PhotoUseWords,
-  type ReleaseInput,
-  type ReleasePhotos,
+  SAMPLE_RELEASE_INPUTS,
+  type ReleaseBlock,
 } from '../../shared/content/release'
-import { releaseTextSaveSchema } from '../../shared/schemas/releases'
+import { DEFAULT_RELEASE_TEXTS } from '../../shared/content/release-texts'
+
+const ADULT_FIELDS =
+  '<p>{firmatario}</p><p>{contatti}</p><p>{consenso_salute} s</p><p>{uso_esterno} a</p><p>{uso_interno} b</p><p>{nessun_uso} c</p>'
+const ofType = <Type extends ReleaseBlock['type']>(blocks: ReleaseBlock[], type: Type) =>
+  blocks.filter((block): block is Extract<ReleaseBlock, { type: Type }> => block.type === type)
+const words = (block: { runs: { text: string }[] }) => block.runs.map(run => run.text).join('')
 
 describe('release text', () => {
-  it('fills the draft with the family', () => {
-    const { title, paragraphs } = releaseText(DEFAULT_RELEASE_TEXT, SAMPLE_RELEASE_INPUT)
-    expect(title).toBe('Liberatoria · Famiglia Rossi')
-    expect(paragraphs[0]).toMatch(/^Anna Rossi, referente della Famiglia Rossi, chiede/)
-    // {componenti} alone: one line per member, in one paragraph.
-    expect(paragraphs[2]).toBe(
-      'Anna Rossi, data di nascita 12 apr 1985, genitore\nMarco Rossi, data di nascita 3 set 1983, genitore\nLuca Rossi, data di nascita 21 giu 2015',
+  it('accepts the texts of the Fondazione and asks each kind its fields', () => {
+    expect(releaseFieldIssue(DEFAULT_RELEASE_TEXTS.adult, 'adult')).toBeNull()
+    expect(releaseFieldIssue(DEFAULT_RELEASE_TEXTS.guardian, 'guardian')).toBeNull()
+    expect(releaseFieldIssue(ADULT_FIELDS, 'adult')).toBeNull()
+    expect(releaseFieldIssue(ADULT_FIELDS, 'guardian')).toBe(
+      'Manca {partecipante}: la liberatoria li compila per ogni persona.',
     )
-    // The option the family chose, with the words of the question.
-    expect(paragraphs[3]).toBe(
-      'Per le foto e i video realizzati durante le sessioni, Anna Rossi ha scelto «Uso privato»: vi inviamo tutte le foto condividendole anche con le altre famiglie presenti nella stessa sessione. Non le utilizziamo per fini promozionali.',
+    expect(releaseFieldIssue(`${ADULT_FIELDS}<p>{partecipante}</p>`, 'adult')).toMatch(/^\{partecipante\} c’è solo/)
+    expect(releaseFieldIssue('<p>{firmatario}</p>', 'adult')).toBe(
+      'Mancano {contatti}, {consenso_salute}, {uso_esterno}, {uso_interno} e {nessun_uso}: la liberatoria li compila per ogni persona.',
     )
-    expect(paragraphs.join(' ')).not.toMatch(/[{}]/)
   })
 
-  it('fills the fields on photos from the option, or from the two answers of before', () => {
-    const body = '{componenti} {autorizzazione} | {foto} | {pubblicazione}'
-    const { photoUse: _, ...family } = SAMPLE_RELEASE_INPUT as Extract<ReleaseInput, { photoUse: PhotoUse }>
-    const fill = (photos: ReleasePhotos, words?: PhotoUseWords) =>
-      releaseText(body.replace('{componenti} ', ''), { ...family, ...photos }, words).paragraphs[0]
-    expect(fill({ photoUse: 'none' })).toMatch(/^«Nessuna foto»: eliminiamo .* \| non autorizza \| non autorizza$/)
-    expect(fill({ photoUse: 'private' })).toMatch(/^«Uso privato»: .* \| autorizza \| non autorizza$/)
-    expect(fill({ photoUse: 'promotional' })).toMatch(/^«Uso promozionale»: .* \| autorizza \| autorizza$/)
-    expect(fill({ photoConsent: true, publicationConsent: false })).toBe(
-      'di autorizzare foto e riprese video durante il soggiorno e di non autorizzare la loro pubblicazione sui canali del camp. | autorizza | non autorizza',
+  it('refuses a field it cannot fill or out of its place', () => {
+    expect(releaseFieldIssue(`${ADULT_FIELDS}<p>{cognome}</p>`, 'adult')).toMatch(/^\{cognome\} non si compila da solo/)
+    expect(releaseFieldIssue(`${ADULT_FIELDS}<p>Firma {ente</p>`, 'adult')).toMatch(/parentesi graffa/)
+    expect(releaseFieldIssue(`${ADULT_FIELDS}<p>Ente: {ente}</p>`, 'adult')).toBe(
+      '{ente} va da solo in un paragrafo: diventa una tabella.',
     )
-    // The words are those of the question as the administration has it.
-    const words = photoUseWords([{ id: 'private', label: 'Solo per noi', description: 'Restano tra le famiglie.' }])
-    expect(fill({ photoUse: 'private' }, words)).toMatch(/^«Solo per noi»: restano tra le famiglie\. /)
-    expect(photoUseWords([{ id: 'none', label: 'Niente foto' }]).none).toBe('«Niente foto».')
+    expect(releaseFieldIssue(`${ADULT_FIELDS}<p>Sì {casella}</p>`, 'adult')).toBe(
+      '{casella} va all’inizio di un paragrafo.',
+    )
+    expect(releaseFieldIssue(`${ADULT_FIELDS}<h2>{ente}</h2>`, 'adult')).toBe(
+      '{ente} va da solo in un paragrafo: diventa una tabella.',
+    )
+    expect(releaseFieldIssue(`${ADULT_FIELDS}<p>{ente}<br>Dati</p>`, 'adult')).toBe(
+      '{ente} va da solo in un paragrafo: diventa una tabella.',
+    )
+    expect(releaseFieldIssue(`${ADULT_FIELDS}<p>{casella} uno<br>{casella} due</p>`, 'adult')).toBe(
+      '{casella} va all’inizio di un paragrafo.',
+    )
+    // A box in an item of a list is at the start of its line.
+    expect(
+      releaseFieldIssue(`${ADULT_FIELDS}<ul><li><p>{casella} <strong>DICHIARA</strong></p></li></ul>`, 'adult'),
+    ).toBeNull()
   })
+})
 
-  it('writes the names inside a sentence, keeps line breaks and drops empty paragraphs', () => {
-    const body = 'Per {componenti}:\r\nprima riga\r\nseconda riga\r\n\r\n  \r\n\r\n{foto}'
-    expect(releaseText(body, SAMPLE_RELEASE_INPUT).paragraphs).toEqual([
-      'Per Anna Rossi, Marco Rossi e Luca Rossi:\nprima riga\nseconda riga',
-      'autorizza',
+describe('release blocks', () => {
+  it('fill the tables, tick the boxes by the choice on photos, pair the lines to sign', () => {
+    const input = SAMPLE_RELEASE_INPUTS.guardian
+    const blocks = releaseBlocks(DEFAULT_RELEASE_TEXTS.guardian, input)
+    const [signer, participant] = ofType(blocks, 'table')
+    expect(signer!.rows).toContainEqual({ label: 'Codice fiscale', value: input.signer.fiscalCode })
+    expect(signer!.rows).toContainEqual({ label: 'Data di nascita', value: '12 aprile 1985' })
+    expect(participant!.rows.map(row => row.value)).toEqual([
+      'Luca Rossi',
+      '21 giugno 2015',
+      'Taranto',
+      'RSSLCU15H21L049Y',
     ])
+    const contacts = ofType(blocks, 'table').find(table => table.rows[0]?.label === 'Contatto di emergenza 1')
+    expect(contacts!.rows).toEqual([{ label: 'Contatto di emergenza 1', value: 'Marco Rossi, tel. +39 333 765 4321' }])
+
+    // Every declaration ticked; of the three options on photos, only the family's («promotional»); the consent on
+    // health data as the family gave it.
+    const boxes = ofType(blocks, 'box')
+    const photos = boxes.filter(box => /UTILIZZO|NON AUTORIZZO/.test(words(box)))
+    expect(photos.map(box => box.checked)).toEqual([true, false, false])
+    const health = boxes.find(box => words(box).startsWith('ACCONSENTO ESPLICITAMENTE'))!
+    expect(health.checked).toBe(true)
+    expect(boxes.filter(box => !photos.includes(box)).every(box => box.checked)).toBe(true)
+    const withoutConsent = releaseBlocks(DEFAULT_RELEASE_TEXTS.guardian, { ...input, healthConsent: false })
+    expect(ofType(withoutConsent, 'box').find(box => words(box).startsWith('ACCONSENTO ESPLICITAMENTE'))!.checked).toBe(
+      false,
+    )
+    expect(words(photos[0]!)).toMatch(/^AUTORIZZO UTILIZZO ESTERNO/)
+
+    const signs = ofType(blocks, 'sign').map(sign => sign.label)
+    expect(signs.at(-2)).toBe('Luogo e data')
+    expect(signs.at(-1)).toBe('Seconda firma del genitore/tutore/esercente la responsabilità genitoriale')
+    expect(JSON.stringify(blocks)).not.toMatch(/\{[a-z_]+\}/)
   })
 
-  it('refuses a field it cannot fill, a lone brace, a text without what the family signs for', () => {
-    const fields = '{componenti}: foto {foto}, pubblicazione {pubblicazione}.'
-    expect(releaseFieldIssue(DEFAULT_RELEASE_TEXT)).toBeNull()
-    expect(releaseFieldIssue(`Il {referente} della {famiglia}. ${fields}`)).toBeNull()
-    expect(releaseFieldIssue(`Codice fiscale: {codice_fiscale}. ${fields}`)).toMatch(
-      /^\{codice_fiscale\} non si compila da solo/,
+  it('keep titles, bold words and the markers of lists', () => {
+    const blocks = releaseBlocks(
+      '<h2>1. Ente</h2><p>Il <strong>sottoscritto</strong> dichiara:</p><ol><li><p>primo</p></li><li><p>secondo</p></li></ol><ul><li>voce</li></ul>',
+      SAMPLE_RELEASE_INPUTS.adult,
     )
-    expect(releaseFieldIssue(`Foto: { foto }. ${fields}`)).toMatch(/^\{ foto \} non si compila da solo/)
-    expect(releaseFieldIssue(`Firma {referente. ${fields}`)).toMatch(/parentesi graffa/)
-    expect(releaseFieldIssue('Per {componenti}.')).toBe('Manca {autorizzazione}: la famiglia firma anche per questo.')
-    expect(releaseFieldIssue('{componenti}: {autorizzazione}')).toBeNull()
-    // A text written before the options keeps its two fields, both.
-    expect(releaseFieldIssue('{componenti}: {foto}')).toBe('Manca {pubblicazione}: la famiglia firma anche per questo.')
-    expect(releaseFieldIssue('{autorizzazione}')).toBe('Manca {componenti}: la famiglia firma anche per questo.')
-    expect(releaseTextSaveSchema.safeParse({ revision: 0, body: `Nato a {luogo}. ${fields}` }).success).toBe(false)
-    expect(releaseTextSaveSchema.safeParse({ revision: 0, body: '   ' }).success).toBe(false)
-    expect(releaseTextSaveSchema.safeParse({ revision: 0, body: fields }).success).toBe(true)
+    expect(blocks[0]).toEqual({ type: 'heading', level: 2, runs: [{ text: '1. Ente', bold: false }] })
+    expect(blocks[1]).toMatchObject({
+      type: 'paragraph',
+      runs: [
+        { text: 'Il ', bold: false },
+        { text: 'sottoscritto', bold: true },
+        { text: ' dichiara:', bold: false },
+      ],
+    })
+    expect(blocks.slice(2).map(block => (block.type === 'paragraph' ? [block.marker, block.depth] : null))).toEqual([
+      ['1.', 1],
+      ['2.', 1],
+      ['•', 1],
+    ])
   })
 })

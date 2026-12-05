@@ -3,8 +3,8 @@ import type { FormError } from '@nuxt/ui'
 import { documentFieldsSchema, type DocumentFieldsInput } from '#shared/schemas/documents'
 import { zWebAddress } from '#shared/schemas/common'
 import type { DocumentDetail, DocumentOptions } from '#shared/types/documents'
-import type { DocumentFormat, ResourceVisibility } from '#shared/utils/constants'
-import { formatDayRange } from '#shared/utils/format'
+import { MAX_UPLOAD_BYTES, type DocumentFormat, type ResourceVisibility } from '#shared/utils/constants'
+import { fileTooBig, formatDayRange } from '#shared/utils/format'
 import { VISIBILITY_TEXT } from '#shared/utils/resources'
 import { focusFirstError } from '~/utils/errors'
 
@@ -120,6 +120,8 @@ function validate(): FormError[] {
     if (!address.success) errors.push({ name: 'url', message: address.error.issues[0]!.message })
   } else if (!props.document && !file.value) {
     errors.push({ name: 'file', message: 'Scegli il file PDF da caricare' })
+  } else if (file.value && file.value.size > MAX_UPLOAD_BYTES) {
+    errors.push({ name: 'file', message: fileTooBig(MAX_UPLOAD_BYTES) })
   }
   if (!props.document && !visibility.value) errors.push({ name: 'visibility', message: 'Scegli chi la vede' })
   return errors
@@ -156,7 +158,8 @@ async function submit() {
             body: { ...fields, url: state.url, visibility: seenBy },
           })
         : await api<{ id: string }>('/api/admin/documents', { method: 'POST', body: upload(fields, seenBy) })
-      notifySuccess('Risorsa aggiunta', next())
+      if (isLink.value) notifySuccess('Risorsa aggiunta', next())
+      else notifyUploaded(next())
       emit('saved', id)
     }
     open.value = false
@@ -211,14 +214,7 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
             />
           </UFormField>
           <UFormField v-if="!isLink" label="File PDF" name="file" required>
-            <UFileUpload
-              v-model="file"
-              accept="application/pdf"
-              label="Trascina qui il PDF o sceglilo dal dispositivo"
-              description="Solo PDF, fino a 15 MB"
-              icon="i-lucide-file-up"
-              class="min-h-32 w-full"
-            />
+            <IcFilePicker v-model="file" accept="application/pdf" description="Solo PDF, fino a 15 MB" />
           </UFormField>
         </template>
         <UFormField

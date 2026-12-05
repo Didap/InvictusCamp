@@ -16,7 +16,7 @@ const { options } = useEnums()
 const kindItems = options('contactKind')
 
 /** A CSV bigger than this is not a list of a few thousand contacts. */
-const MAX_FILE_BYTES = 2_000_000
+const MAX_FILE_BYTES = 2 * 1024 * 1024
 const PREVIEW_ROWS = 5
 const SHOWN_PROBLEMS = 20
 
@@ -119,7 +119,12 @@ async function onImport() {
           />
         </UFormField>
         <UFormField label="Oppure un file" :error="fileError || undefined">
-          <IcFilePicker v-model="file" accept=".csv,.txt,text/csv,text/plain" description="CSV o testo, fino a 2 MB" />
+          <IcFilePicker
+            v-model="file"
+            accept=".csv,.txt,text/csv,text/plain"
+            description="CSV o testo, fino a 2 MB"
+            :max-bytes="MAX_FILE_BYTES"
+          />
         </UFormField>
 
         <template v-if="text.trim()">

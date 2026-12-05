@@ -2,8 +2,10 @@ import { Resend } from 'resend'
 import type { DeliveryReport } from '#shared/types/communications'
 import { unsubscribeMailPath } from '#shared/utils/routes'
 import {
+  canSendAccessEmail,
   claimEmailSlots,
   claimQueuedEmails,
+  emailQuotaResetTime,
   hasQueueWork,
   providerRefusal,
   recordDisabled,
@@ -25,17 +27,33 @@ let resend: Resend | null = null
 let queuePausedUntil = 0
 
 /**
- * What templates need: the app's address, and the texts and switches of Comunicazioni › Automatiche read
- * through `db` (the open transaction, when there is one). Never throws: when they cannot be read the emails
- * leave with their starting texts, as an access email must.
+ * What templates need: the app's address, the key of the links of who signs without an account, and the texts and
+ * switches of Comunicazioni › Automatiche read through `db` (the open transaction, when there is one). Never throws:
+ * when they cannot be read the emails leave with their starting texts, as an access email must.
  */
 export async function emailContext(db: DbOrTx = useDb()): Promise<EmailContext> {
+  const key = await signatureLinkKey().catch((error: unknown) =>
+    logEmailError('chiave dei link di firma non disponibile', error),
+  )
+  const app = { ...appEmailContext(), ...(key ? { signatureLinkKey: key } : {}) }
   try {
-    return { ...appEmailContext(), ...(await loadEmailSettings(db)) }
+    return { ...app, ...(await loadEmailSettings(db)) }
   } catch (error) {
     logEmailError('email automatiche non lette, testi iniziali', error)
-    return appEmailContext()
+    return app
   }
+}
+
+/**
+ * Before an access email the person asks for (a code, a link): access emails never wait in the queue, so with the day's
+ * limit reached it answers 503 and says when `then` (what they can do, «chiedere il codice») works again.
+ */
+export async function requireAccessEmailRoom(then: string): Promise<void> {
+  if (await canSendAccessEmail(useDb())) return
+  throw createError({
+    statusCode: 503,
+    message: `Abbiamo raggiunto il limite giornaliero di email. Puoi ${then} dopo le ${emailQuotaResetTime()}.`,
+  })
 }
 
 /** The app's address and whether replies are read: for the written messages and the examples, which read no saved texts. */

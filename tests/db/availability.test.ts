@@ -99,11 +99,11 @@ describe('staff availability', () => {
     const june = await makeSession(db, { title: 'Giugno' })
     await confirmAvailability(db, { userId: user.id, sessionIds: [june.id], actor }, TODAY)
     await requestAvailabilityReset(db, { userId: user.id, actor }, TODAY)
-    await changeStaffStatus(db, { userId: user.id, status: 'inactive', actor: { userId: admin.id, ip: null } })
+    await changeStaffStatus(db, ctx, { userId: user.id, status: 'inactive', actor: { userId: admin.id, ip: null } })
     await expect(
       reopenAvailability(db, { userId: user.id, ctx, actor: { userId: admin.id, ip: null } }, TODAY),
     ).rejects.toMatchObject({ statusCode: 409 })
-    await changeStaffStatus(db, { userId: user.id, status: 'approved', actor: { userId: admin.id, ip: null } })
+    await changeStaffStatus(db, ctx, { userId: user.id, status: 'approved', actor: { userId: admin.id, ip: null } })
     const back = await myAvailability(db, await profileOf(user.id), TODAY)
     expect(back).toMatchObject({ confirmedAt: null, resetRequestedAt: null })
     expect(back.sessions.every(s => !s.locked)).toBe(true)

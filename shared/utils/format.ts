@@ -199,7 +199,7 @@ export function releaseDataMissing(
 }
 
 /** A card without what everyone's says: empty, without the birth date or without a relationship. */
-export function isCardUnfilled(member: {
+function isCardUnfilled(member: {
   firstName: string | null
   filledAt: Date | string | null
   kind: MemberKind
@@ -226,6 +226,19 @@ export function isCardToComplete(member: {
   underGuardianship: boolean
 }) {
   return isCardUnfilled(member) || releaseDataMissing({ ...member, holder: member.userId !== null }).length > 0
+}
+
+/**
+ * A card the family is asked to fill in, «Compila» rather than «Modifica»: still to complete, or with questions to
+ * answer (the account holder's too, born filled at the registration). FamilyMemberCard says both.
+ */
+export function isCardToFill(card: { toComplete: boolean; questionsToAnswer: number }): boolean {
+  return card.toComplete || card.questionsToAnswer > 0
+}
+
+/** Who the administration can make a referent of the family: an adult whose card the family filled in. */
+export function canBeReferent(card: { kind: MemberKind; filledAt: Date | string | null }): boolean {
+  return card.kind === 'adult' && !isEmptyCard(card)
 }
 
 /**
@@ -309,6 +322,11 @@ const numberFormatter = new Intl.NumberFormat(LOCALE)
 
 export function formatNumber(value: number): string {
   return numberFormatter.format(value)
+}
+
+/** What every upload says of a file over its limit: «Il file supera 15 MB». */
+export function fileTooBig(maxBytes: number): string {
+  return `Il file supera ${formatBytes(maxBytes)}`
 }
 
 /** "1,2 MB". */

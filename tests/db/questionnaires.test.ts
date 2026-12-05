@@ -636,33 +636,20 @@ describe('member cards form', () => {
     }
   })
 
-  it('checks a card against the form of the group it goes to, and the canteen reads each form with its words', async () => {
+  it('checks a card against the form of its group, and the canteen reads each form with its words', async () => {
     const { family, actor } = await familyWithConsent()
     const siblings = sections('youngWithoutCondition')
     question(siblings, 'allergies').options!.find(option => option.id === 'gluten')!.canteen = 'celiaco'
     siblings[0]!.questions.push({ id: 'school', label: 'Che scuola fa?', type: 'text', required: true })
     const { revision } = await save(siblings, 0, 'youngWithoutCondition')
 
-    const member = await addFamilyMember(db, {
-      familyId: family.id,
-      member: child({ disability: DETAILS, info: { allergies: ['gluten'] } }, { formRevision: 0 }),
-      actor,
-    })
     const asSibling = (answers: object, formRevision = revision) =>
-      updateFamilyMember(db, {
+      addFamilyMember(db, {
         familyId: family.id,
-        memberId: member.id,
-        member: memberSchema.parse({
-          firstName: 'Matteo',
-          lastName: 'Prova',
-          birthDate: '2016-04-01',
-          gender: 'male',
-          kind: 'young',
-          relationship: 'sibling',
-          ...RELEASE_DATA,
-          health: { hasDisability: false, disability: DETAILS, info: { allergies: ['gluten'] }, answers },
-          formRevision,
-        }),
+        member: child(
+          { hasDisability: false, info: { allergies: ['gluten'] }, answers },
+          { relationship: 'sibling', birthDate: '2016-04-01', formRevision },
+        ),
         actor,
       })
     await expect(asSibling({})).rejects.toMatchObject({ statusCode: 400, data: { missing: ['school'] } })

@@ -20,12 +20,11 @@ import { inviteEmail, resetPasswordEmail, verifyEmailEmail } from '../emails/aut
 import { signatureSignedEmail } from '../emails/documents'
 import { guestAgeEmail } from '../emails/families'
 import { familySessionEmail, type SessionEmailFacts, type SessionEmailKey } from '../emails/sessions'
-import { documentRequestEmail, signatureOtpEmail } from '../emails/signatures'
+import { documentRequestEmail, selfReleaseEmail, signatureOtpEmail } from '../emails/signatures'
 import {
   availabilityReopenedEmail,
   convocationCancelledEmail,
   convocationEmail,
-  outcomeProposal,
   staffOutcomeEmail,
 } from '../emails/staff'
 import type { EmailContext, EmailMessage } from '../emails/types'
@@ -134,7 +133,7 @@ export async function saveEmailTexts(
 
 /**
  * Switches an email on or off. Off, the ones of its kind still waiting in the queue stay there as disabled too:
- * returns how many. Access links, codes and the outcomes sent by hand cannot be switched off.
+ * returns how many. Access links, codes and the outcomes of a candidacy cannot be switched off.
  */
 export async function setEmailActive(
   db: DbOrTx,
@@ -188,8 +187,19 @@ const session = (key: SessionEmailKey) => (ctx: EmailContext, r: EmailRecipient)
   familySessionEmail(ctx, key, r, EXAMPLE_SESSION)
 const document = (requiresSignature: boolean, reminder: boolean) => (ctx: EmailContext, r: EmailRecipient) =>
   documentRequestEmail(ctx, { ...r, ...EXAMPLE_DOCUMENT, requiresSignature, reminder })
+const selfRelease = (reminder: boolean) => (ctx: EmailContext, r: EmailRecipient) =>
+  selfReleaseEmail(
+    { ...ctx, signatureLinkKey: EXAMPLE_TOKEN },
+    {
+      ...r,
+      ...EXAMPLE_DOCUMENT,
+      documentTitle: `Liberatoria · ${r.firstName}`,
+      familyName: 'Famiglia Rossi',
+      reminder,
+    },
+  )
 const outcome = (template: 'staff.approved' | 'staff.rejected') => (ctx: EmailContext, r: EmailRecipient) =>
-  staffOutcomeEmail(ctx, { ...r, template, message: outcomeProposal(ctx.texts, template, r.firstName).message })
+  staffOutcomeEmail(ctx, { ...r, template })
 
 /** Every email built by its real template, with example data. */
 const EXAMPLES: Record<AutomaticEmailKey, (ctx: EmailContext, recipient: EmailRecipient) => EmailMessage> = {
@@ -215,6 +225,8 @@ const EXAMPLES: Record<AutomaticEmailKey, (ctx: EmailContext, recipient: EmailRe
   'document.read': document(false, false),
   'document.read_reminder': document(false, true),
   'signature.signed': (ctx, r) => signatureSignedEmail(ctx, { ...r, ...EXAMPLE_DOCUMENT, signedAt: new Date() }),
+  'release.self': selfRelease(false),
+  'release.self_reminder': selfRelease(true),
   'signature.otp': (ctx, r) => signatureOtpEmail(ctx, { ...r, ...EXAMPLE_DOCUMENT, code: '482915' }),
   'auth.invite_family': (ctx, r) => inviteEmail(ctx, { ...r, role: 'family', token: EXAMPLE_TOKEN }),
   'auth.invite_staff': (ctx, r) => inviteEmail(ctx, { ...r, role: 'staff', token: EXAMPLE_TOKEN }),

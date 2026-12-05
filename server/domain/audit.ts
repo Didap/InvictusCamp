@@ -12,13 +12,18 @@ export interface AuditEntry {
   ip?: string | null
 }
 
-export async function writeAudit(db: DbOrTx, entry: AuditEntry): Promise<void> {
-  await db.insert(auditLog).values({
-    actorUserId: entry.actorUserId ?? null,
-    action: entry.action,
-    entityType: entry.entityType,
-    entityId: entry.entityId ?? null,
-    data: entry.data ?? null,
-    ip: entry.ip ?? null,
-  })
+/** Writes one entry, or the entries of a bulk action in one insert. */
+export async function writeAudit(db: DbOrTx, entry: AuditEntry | AuditEntry[]): Promise<void> {
+  const entries = Array.isArray(entry) ? entry : [entry]
+  if (!entries.length) return
+  await db.insert(auditLog).values(
+    entries.map(item => ({
+      actorUserId: item.actorUserId ?? null,
+      action: item.action,
+      entityType: item.entityType,
+      entityId: item.entityId ?? null,
+      data: item.data ?? null,
+      ip: item.ip ?? null,
+    })),
+  )
 }

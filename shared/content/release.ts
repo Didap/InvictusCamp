@@ -1,146 +1,272 @@
-// The release (liberatoria) of a family (docs/spec.md 3.8): the camp's text, edited from
-// /admin/famiglie/liberatoria (table release_texts; until the first save the draft below), filled with the
-// family's cards and its answers in «Dati della famiglia», signed in Documenti. No health data: no field
-// carries any.
-import type { FormOption } from '../types/forms'
-import { enumLabel, type MemberRelationship } from '../utils/constants'
+// The release (liberatoria) of a person (docs/spec.md 3.8), as the Fondazione wrote it: one text per kind
+// (RELEASE_KINDS), edited from /admin/famiglie/liberatoria (table release_texts; until the first save the texts of
+// release-texts.ts), formatted (titles, bold, lists) and filled with who signs, who takes part, the emergency
+// contacts, the family's choice on photos and its consent on health data. Signed in Documenti, its PDF drawn by
+// releaseFile (server/domain/releases.ts) from the blocks below. No health data: no field carries any.
+import type { ReleaseKind } from '../utils/constants'
 import { andList, formatDay } from '../utils/format'
-import { textFields, textParagraphs } from '../utils/plain-text'
-import { PHOTO_USE, type PhotoUse } from './family-form'
+import { FIELD, textFields } from '../utils/plain-text'
+import { isInline, isRichParent, parseRichText, richTextContent, type RichNode } from '../utils/rich-text'
+import type { PhotoUse } from './family-form'
+import { FOUNDATION } from './foundation'
 
-/** What the family allows of its photos: the option it chose, or its answers to the two questions of before. */
-export type ReleasePhotos = { photoUse: PhotoUse } | { photoConsent: boolean; publicationConsent: boolean }
+interface ReleasePerson {
+  name: string
+  birthDate: string | null
+  birthPlace: string
+  fiscalCode: string
+}
 
-export type ReleaseInput = {
-  familyName: string
-  /** Who signs: the holder of the family's account. */
-  referent: string
-  members: { name: string; birthDate: string | null; relationship: MemberRelationship | null }[]
-} & ReleasePhotos
+/** What the release of one person is written from: its digest says when to make it again. */
+export interface ReleaseInput {
+  kind: ReleaseKind
+  /** Who signs, «il sottoscritto»: the holder of the family's account. */
+  signer: ReleasePerson & { residence: string; phone: string; email: string }
+  /** Who takes part, when someone else signs for them: a minor, or an adult the holder represents as guardian. */
+  participant: ReleasePerson | null
+  /** The emergency contacts of the family's data, one or two. */
+  contacts: { name: string; phone: string }[]
+  photoUse: PhotoUse
+  /** The family's explicit consent to the processing of health data (`families.healthDataConsentAt`). */
+  healthConsent: boolean
+}
 
-/** The words of each option, as the question has them now: part of the text of the release, not of the family's data. */
-export type PhotoUseWords = Record<PhotoUse, string>
+/** Alone in a paragraph, each becomes a table. */
+const TABLES = ['firmatario', 'partecipante', 'ente', 'contatti'] as const
+/** At the start of a paragraph: a ticked box, the box of the consent on health data, of an option on photos, a line to sign. */
+const MARKS = ['casella', 'consenso_salute', 'uso_esterno', 'uso_interno', 'nessun_uso', 'firma'] as const
+type TableField = (typeof TABLES)[number]
+export const RELEASE_FIELDS = [...TABLES, ...MARKS] as const
+const fields = textFields(RELEASE_FIELDS)
+const isTable = textFields(TABLES).isField
+const isMark = textFields(MARKS).isField
 
-const RELEASE_FIELDS = ['famiglia', 'referente', 'componenti', 'autorizzazione', 'foto', 'pubblicazione'] as const
-type ReleaseField = (typeof RELEASE_FIELDS)[number]
+/** The box of each option of the question on photos: the family's choice is the one ticked. */
+const PHOTO_MARKS = { uso_esterno: 'promotional', uso_interno: 'private', nessun_uso: 'none' } as const
 
-export const RELEASE_TEXT_MAX = 20_000
+export const RELEASE_TEXT_MAX = 100_000
 
 /** The help under the text in the editor. */
 export const RELEASE_FIELDS_HELP =
-  'Si compilano da soli per ogni famiglia: {famiglia}, {referente} (chi firma: chi ha l’account della famiglia) e {autorizzazione} (l’opzione scelta su foto e video, con le sue parole: «Uso privato»: …). {componenti} da solo in un paragrafo diventa l’elenco dei componenti con data di nascita e parentela; dentro una frase, i loro nomi. {componenti} e {autorizzazione} devono esserci; al posto di {autorizzazione} valgono ancora {foto} e {pubblicazione} («autorizza» o «non autorizza»). Una riga vuota separa i paragrafi.'
+  'Si compilano da soli per ogni persona. Da soli in un paragrafo diventano una tabella: {firmatario} (chi firma), {partecipante} (il minore o la persona con tutore: solo nel testo per loro), {ente} (i dati della Fondazione), {contatti} (i contatti di emergenza). All’inizio di un paragrafo: {casella} diventa una casella spuntata; {consenso_salute} la casella del consenso ai dati sulla salute, spuntata se la famiglia l’ha dato; {uso_esterno}, {uso_interno} e {nessun_uso} le caselle della scelta su foto e video, spuntata quella della famiglia; {firma} una riga da firmare, con le parole del paragrafo sotto (due di seguito stanno affiancate).'
 
-/** The draft the families sign until the camp saves its own text. */
-export const DEFAULT_RELEASE_TEXT = `{referente}, referente della {famiglia}, chiede la partecipazione alle attività di Invictus Camp per sé e per le persone indicate di seguito, e dichiara di aver letto il regolamento del camp.
+export const releaseTitle = (name: string) => `Liberatoria · ${name}`
 
-Componenti del nucleo familiare:
-
-{componenti}
-
-Per le foto e i video realizzati durante le sessioni, {referente} ha scelto {autorizzazione}
-
-Dichiara di aver ricevuto l’informativa sul trattamento dei dati personali ai sensi del Regolamento UE 2016/679.`
-
-/** The family the editor's preview fills the text with. */
-export const SAMPLE_RELEASE_INPUT: ReleaseInput = {
-  familyName: 'Famiglia Rossi',
-  referent: 'Anna Rossi',
-  members: [
-    { name: 'Anna Rossi', birthDate: '1985-04-12', relationship: 'parent' },
-    { name: 'Marco Rossi', birthDate: '1983-09-03', relationship: 'parent' },
-    { name: 'Luca Rossi', birthDate: '2015-06-21', relationship: null },
-  ],
-  photoUse: 'private',
+/** The people the editor's preview fills the texts with. */
+const SAMPLE_SIGNER: ReleaseInput['signer'] = {
+  name: 'Anna Rossi',
+  birthDate: '1985-04-12',
+  birthPlace: 'Taranto',
+  fiscalCode: 'RSSNNA85D52L049X',
+  residence: 'Via Roma 10, 74024 Manduria (TA)',
+  phone: '+39 333 123 4567',
+  email: 'anna.rossi@example.com',
+}
+export const SAMPLE_RELEASE_INPUTS: Record<ReleaseKind, ReleaseInput> = {
+  adult: {
+    kind: 'adult',
+    signer: SAMPLE_SIGNER,
+    participant: null,
+    contacts: [
+      { name: 'Marco Rossi', phone: '+39 333 765 4321' },
+      { name: 'Lucia Bianchi', phone: '+39 099 123 456' },
+    ],
+    photoUse: 'private',
+    healthConsent: true,
+  },
+  guardian: {
+    kind: 'guardian',
+    signer: SAMPLE_SIGNER,
+    participant: { name: 'Luca Rossi', birthDate: '2015-06-21', birthPlace: 'Taranto', fiscalCode: 'RSSLCU15H21L049Y' },
+    contacts: [{ name: 'Marco Rossi', phone: '+39 333 765 4321' }],
+    photoUse: 'promotional',
+    healthConsent: true,
+  },
 }
 
-/** The words of the options of the question on photos: its label, then what it means. */
-export function photoUseWords(options: readonly FormOption[] | undefined): PhotoUseWords {
-  return Object.fromEntries(
-    PHOTO_USE.options!.map(({ id, ...code }) => {
-      const { label, description } = options?.find(option => option.id === id) ?? code
-      return [id, `«${label}»${description ? `: ${description.charAt(0).toLowerCase()}${description.slice(1)}` : '.'}`]
-    }),
-  ) as PhotoUseWords
-}
+// ─── The text, checked ─────────────────────────────────────────────────────────────────────────────
 
-const fields = textFields(RELEASE_FIELDS)
-/** Anything in braces on one line, written well or not: "{ foto }", "{data-nascita}", "{}". */
+/** Anything in braces on one line, written well or not: "{ ente }", "{data-nascita}", "{}". */
 const BRACED = /\{[^{}\n]*\}/g
+const fieldAt = (line: string) => /^\{([\p{L}\d_]+)\}/u.exec(line)?.[1]
+const has = (lines: string[], name: string) => lines.some(line => line.includes(`{${name}}`))
 
 /**
- * What stops the text from being a release, or null: a field in braces it cannot fill ("{cognome}",
- * "{ foto }"), a brace left alone, a required field missing.
+ * What stops the text from being a release of this kind, or null: a field it cannot fill, a brace left alone, a
+ * table or a box out of its place (what the PDF would leave in braces), a field missing.
  */
-export function releaseFieldIssue(body: string): string | null {
-  for (const [field] of body.matchAll(BRACED)) {
-    if (!fields.isField(field.slice(1, -1))) return fields.unknown(field)
-  }
-  if (/[{}]/.test(body.replace(BRACED, ''))) {
-    return 'C’è una parentesi graffa aperta o chiusa da sola: le graffe servono solo per i campi, come {famiglia}.'
-  }
-  // What the family signs for: who comes and what they allowed, with the new field or with the two of before.
-  const has = (name: ReleaseField) => body.includes(`{${name}}`)
-  const photos: ReleaseField[] = has('foto') || has('pubblicazione') ? ['foto', 'pubblicazione'] : ['autorizzazione']
-  const missing = (['componenti', ...(has('autorizzazione') ? [] : photos)] as ReleaseField[]).filter(
-    name => !has(name),
-  )
-  if (!missing.length) return null
-  return `${missing.length === 1 ? 'Manca' : 'Mancano'} ${andList(missing.map(name => `{${name}}`))}: la famiglia firma anche per questo.`
-}
-
-const consent = (given: boolean) => (given ? 'autorizza' : 'non autorizza')
-
-/** The three fields on photos: the words of the option, and the two of the texts written before it. */
-function photoFields(input: ReleaseInput, words: PhotoUseWords): Pick<Record<ReleaseField, string>, PhotoField> {
-  if ('photoUse' in input) {
-    return {
-      autorizzazione: words[input.photoUse],
-      foto: consent(input.photoUse !== 'none'),
-      pubblicazione: consent(input.photoUse === 'promotional'),
+export function releaseFieldIssue(body: string, kind: ReleaseKind): string | null {
+  const lines = richTextContent(body).split('\n')
+  for (const line of lines) {
+    for (const [field] of line.matchAll(BRACED)) {
+      if (!fields.isField(field.slice(1, -1))) return fields.unknown(field)
+    }
+    if (/[{}]/.test(line.replace(BRACED, ''))) {
+      return 'C’è una parentesi graffa aperta o chiusa da sola: le graffe servono solo per i campi, come {ente}.'
     }
   }
-  // Answered before the options: what they said then, in a sentence.
-  const { photoConsent, publicationConsent } = input
-  const infinitive = (given: boolean) => (given ? 'autorizzare' : 'non autorizzare')
-  return {
-    autorizzazione: `di ${infinitive(photoConsent)} foto e riprese video durante il soggiorno e di ${infinitive(publicationConsent)} la loro pubblicazione sui canali del camp.`,
-    foto: consent(photoConsent),
-    pubblicazione: consent(publicationConsent),
+  for (const block of releaseBlocks(body, SAMPLE_RELEASE_INPUTS[kind])) {
+    const [field] = 'runs' in block ? (plain(block.runs).match(FIELD) ?? []) : []
+    if (!field) continue
+    return isTable(field.slice(1, -1))
+      ? `${field} va da solo in un paragrafo: diventa una tabella.`
+      : `${field} va all’inizio di un paragrafo.`
+  }
+  if (kind === 'adult' && has(lines, 'partecipante')) {
+    return '{partecipante} c’è solo nella liberatoria per minori e persone con tutore: qui firma chi partecipa.'
+  }
+  const required = [
+    'firmatario',
+    ...(kind === 'guardian' ? ['partecipante'] : []),
+    'contatti',
+    'consenso_salute',
+    ...Object.keys(PHOTO_MARKS),
+  ]
+  const missing = required.filter(name => !has(lines, name))
+  if (!missing.length) return null
+  return `${missing.length === 1 ? 'Manca' : 'Mancano'} ${andList(missing.map(name => `{${name}}`))}: la liberatoria li compila per ogni persona.`
+}
+
+// ─── The text, filled: blocks for the PDF ──────────────────────────────────────────────────────────
+
+export interface ReleaseRun {
+  text: string
+  bold: boolean
+}
+interface ReleaseRow {
+  label: string
+  value: string
+}
+export type ReleaseBlock =
+  | { type: 'heading'; level: 2 | 3; runs: ReleaseRun[] }
+  /** `marker` before the words: a bullet or a number; `depth` the level of the list, `quote` inside a quote. */
+  | { type: 'paragraph'; runs: ReleaseRun[]; marker?: string; depth: number; quote: boolean }
+  | { type: 'box'; checked: boolean; runs: ReleaseRun[]; depth: number }
+  | { type: 'sign'; label: string }
+  | { type: 'table'; rows: ReleaseRow[] }
+  | { type: 'rule' }
+
+function personRows(person: ReleasePerson): ReleaseRow[] {
+  return [
+    { label: 'Nome e cognome', value: person.name },
+    { label: 'Data di nascita', value: formatDay(person.birthDate, 'long') },
+    { label: 'Luogo di nascita', value: person.birthPlace },
+    { label: 'Codice fiscale', value: person.fiscalCode },
+  ]
+}
+
+function tableRows(field: TableField, input: ReleaseInput): ReleaseRow[] {
+  switch (field) {
+    case 'firmatario': {
+      const { signer } = input
+      return [
+        ...personRows(signer),
+        { label: 'Residenza', value: signer.residence },
+        { label: 'Telefono', value: signer.phone },
+        { label: 'Email', value: signer.email },
+      ]
+    }
+    case 'partecipante':
+      return input.participant ? personRows(input.participant) : []
+    case 'ente':
+      return [
+        { label: 'Denominazione', value: FOUNDATION.name },
+        { label: 'Sede legale', value: FOUNDATION.address },
+        { label: 'Codice fiscale', value: FOUNDATION.fiscalCode },
+        { label: 'Email', value: FOUNDATION.email },
+        { label: 'PEC', value: FOUNDATION.certifiedEmail },
+      ]
+    case 'contatti':
+      return input.contacts.map((contact, at) => ({
+        label: `Contatto di emergenza ${at + 1}`,
+        value: `${contact.name}, tel. ${contact.phone}`,
+      }))
   }
 }
-type PhotoField = 'autorizzazione' | 'foto' | 'pubblicazione'
 
-function memberLine(member: ReleaseInput['members'][number]): string {
-  return [
-    member.name,
-    member.birthDate ? `data di nascita ${formatDay(member.birthDate)}` : null,
-    member.relationship ? enumLabel('memberRelationship', member.relationship).toLowerCase() : null,
-  ]
-    .filter(Boolean)
-    .join(', ')
+/** The words of some inline nodes, bold where they are. A line break stays a "\n". */
+function runsOf(nodes: RichNode[], bold = false): ReleaseRun[] {
+  return nodes.flatMap((node): ReleaseRun[] => {
+    if ('text' in node) return [{ text: node.text, bold }]
+    if (!isRichParent(node)) return node.tag === 'br' ? [{ text: '\n', bold }] : []
+    return runsOf(node.children, bold || node.tag === 'strong')
+  })
+}
+
+/** The runs without their first `count` letters and the spaces after them. */
+function dropStart(runs: ReleaseRun[], count: number): ReleaseRun[] {
+  const rest: ReleaseRun[] = []
+  let left = count
+  for (const run of runs) {
+    let text = run.text.slice(Math.min(left, run.text.length))
+    left = Math.max(0, left - run.text.length)
+    if (!rest.length) text = text.trimStart()
+    if (text) rest.push({ ...run, text })
+  }
+  return rest
+}
+
+const plain = (runs: ReleaseRun[]) => runs.map(run => run.text).join('')
+
+/** A line of words as its block: a table, a box, a line to sign, or the words as they are. */
+function lineBlock(
+  runs: ReleaseRun[],
+  input: ReleaseInput,
+  place: { marker?: string; depth: number; quote: boolean },
+): ReleaseBlock | null {
+  const words = plain(runs).trim()
+  if (!words) return null
+  const field = fieldAt(words) ?? ''
+  if (isTable(field) && words === `{${field}}`) return { type: 'table', rows: tableRows(field, input) }
+  if (!isMark(field)) return { type: 'paragraph', runs, ...place }
+  const rest = dropStart(runs, plain(runs).indexOf('{') + field.length + 2)
+  if (field === 'firma') return { type: 'sign', label: plain(rest).trim() || 'Firma' }
+  const checked =
+    field === 'casella' || (field === 'consenso_salute' ? input.healthConsent : PHOTO_MARKS[field] === input.photoUse)
+  return { type: 'box', checked, runs: rest, depth: place.depth }
 }
 
 /**
- * Title and paragraphs of the release: blank lines separate the paragraphs, a line break stays one. The same
- * text and input give the same result (its digest says when to redo the release).
+ * The text of a release filled for one person, as blocks: headings, paragraphs and items of lists with their words
+ * and bold, the tables, the boxes and the lines to sign of the fields. The same text and input give the same blocks.
  */
-export function releaseText(
-  body: string,
-  input: ReleaseInput,
-  words: PhotoUseWords = photoUseWords(PHOTO_USE.options),
-): { title: string; paragraphs: string[] } {
-  const values: Record<ReleaseField, string> = {
-    famiglia: input.familyName,
-    referente: input.referent,
-    componenti: andList(input.members.map(member => member.name)),
-    ...photoFields(input, words),
+export function releaseBlocks(body: string, input: ReleaseInput): ReleaseBlock[] {
+  const blocks: ReleaseBlock[] = []
+  const walk = (nodes: RichNode[], depth: number, quote: boolean) => {
+    let inline: RichNode[] = []
+    const flush = () => {
+      const block = lineBlock(runsOf(inline), input, { depth, quote })
+      if (block) blocks.push(block)
+      inline = []
+    }
+    for (const node of nodes) {
+      if (isInline(node)) {
+        inline.push(node)
+        continue
+      }
+      flush()
+      if (!isRichParent(node)) blocks.push({ type: 'rule' })
+      else if (node.tag === 'h2' || node.tag === 'h3') {
+        const runs = runsOf(node.children)
+        if (plain(runs).trim()) blocks.push({ type: 'heading', level: node.tag === 'h2' ? 2 : 3, runs })
+      } else if (node.tag === 'p') {
+        inline = node.children
+        flush()
+      } else if (node.tag === 'blockquote') walk(node.children, depth, true)
+      else if (node.tag === 'ul' || node.tag === 'ol') {
+        let number = node.start ?? 1
+        for (const item of node.children.filter(isRichParent)) {
+          // The first line of an item carries its marker; what follows in it (more lines, a list) stays indented.
+          const first = blocks.length
+          walk(item.children, depth + 1, quote)
+          const block = blocks[first]
+          const marker = node.tag === 'ol' ? `${number++}.` : '•'
+          if (block?.type === 'paragraph' && block.depth === depth + 1) blocks[first] = { ...block, marker }
+        }
+      }
+    }
+    flush()
   }
-  return {
-    title: `Liberatoria · ${input.familyName}`,
-    paragraphs: textParagraphs(body)
-      .map(paragraph =>
-        paragraph === '{componenti}' ? input.members.map(memberLine).join('\n') : fields.fill(paragraph, values),
-      )
-      .filter(Boolean),
-  }
+  walk(parseRichText(body), 0, false)
+  return blocks
 }

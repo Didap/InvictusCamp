@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ID_DOCUMENT_KINDS, familyDocumentSchema, type IdDocumentKind } from '#shared/schemas/families'
 import type { FamilyMemberDto } from '#shared/types/families'
 import { MAX_UPLOAD_BYTES } from '#shared/utils/constants'
-import { fullName, isEmptyCard } from '#shared/utils/format'
+import { fileTooBig, fullName, isEmptyCard } from '#shared/utils/format'
 
 // Upload of a member's identity document, the only document the camp asks a family for (Nicola, 04/12/2026):
 // which one, whose, the file (PDF, JPG or PNG up to 15 MB). The server checks them again and writes the title.
@@ -18,7 +18,7 @@ const kindItems = [...ID_DOCUMENT_KINDS]
 const schema = familyDocumentSchema.extend({
   file: z
     .instanceof(File, { error: 'Scegli il file da caricare' })
-    .refine(file => file.size <= MAX_UPLOAD_BYTES, { error: 'Il file supera 15 MB' }),
+    .refine(file => file.size <= MAX_UPLOAD_BYTES, { error: fileTooBig(MAX_UPLOAD_BYTES) }),
 })
 
 const blank = () => ({ kind: ID_DOCUMENT_KINDS[0], familyMemberId: props.member ?? '', file: null })
@@ -43,7 +43,7 @@ async function upload() {
   uploading.value = true
   try {
     await api('/api/family/documents', { method: 'POST', body: form })
-    notifySuccess('Documento caricato', `${state.kind} di ${whose}`)
+    notifyUploaded(`${state.kind} di ${whose}`)
     Object.assign(state, blank())
     emit('uploaded')
   } catch (error) {

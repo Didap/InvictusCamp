@@ -66,7 +66,8 @@ export interface ViewSummary {
 
 /** Someone in the log of a resource. */
 export interface ResourcePerson {
-  userId: string
+  /** Their account, their card (signing their release without one) or, the card removed, the request. */
+  id: string
   name: string
   email: string
   role: Extract<UserRole, 'family' | 'staff'>
@@ -124,12 +125,17 @@ export interface DocumentOptions {
 
 /** The person of a request, as the administration sees it. */
 export interface SignaturePerson {
+  /** Their account, their card or (the card removed) the request. */
   id: string
   name: string
   email: string
   role: UserRole
   team: StaffTeam | null
   familyName: string | null
+  /** An adult of the family who signs their own release by the link of their email (name and email of the card). */
+  withoutAccount: boolean
+  /** Their card was removed after the request: the name is the one typed in the signature, no email. */
+  cardRemoved: boolean
 }
 
 /** One request in the tables of the administration (document page, account page). */
@@ -258,10 +264,12 @@ export interface SignaturePage {
   signedName: string | null
   /** Where the code is sent. */
   email: string
-  /** The full name of the account, as a hint for the typed name. */
+  /** The full name of the account (signing without one, of the card), as a hint for the typed name. */
   accountName: string
   /** The last code sent, while it can still be used. */
   code: SignatureCodeState | null
+  /** A release of a person: signed after ticking the boxes of RELEASE_APPROVALS, not the one of the reading. */
+  release: boolean
 }
 
 export interface SignatureCodeState {

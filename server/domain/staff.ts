@@ -1,8 +1,8 @@
 // The staff area (docs/spec.md 3.4, 3.5): the application and its review, availability, convocations to
 // sessions and the contract that follows an accepted convocation. Explicit imports only, so the database
 // tests load this module directly. Functions take the client or a transaction; those that produce emails
-// return them, and the handler delivers them after the commit. A review never sends anything by itself:
-// the outcome leaves only from staffOutcomeEmails ("Comunica l’esito").
+// return them, and the handler delivers them after the commit. A decision on an application sends its outcome
+// with it; "Comunica l’esito" (staffOutcomeEmails) is left for the outcomes that never left.
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, max, ne, not, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { ConvocationSendInput } from '../../shared/schemas/convocations'
@@ -45,6 +45,7 @@ import {
   type StaffRole,
   type StaffStatus,
   type StaffTeam,
+  type UserStatus,
 } from '../../shared/utils/constants'
 import { todayIso } from '../../shared/utils/dates'
 import {
@@ -81,8 +82,10 @@ import { writeAudit } from './audit'
 import { enterRegistry, moveContactKind } from './contacts'
 import type { DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
+import { toFileDto } from './storage'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { cancelRequests } from './signatures'
+import { answerFiles, removeOwnDocument } from './form-files'
 import { getForm, formView } from './questionnaires'
 import { profileOf, readSheet, sheetMissingOf, sheetVersion } from './staff-form'
 import { checkLabels, checkRoles } from './staff-labels'
@@ -113,7 +116,6 @@ export async function leaveOpenSessions(db: DbOrTx, userId: string): Promise<voi
 }
 
 type ProfileRow = typeof staffProfiles.$inferSelect
-type FileRow = typeof files.$inferSelect
 
 /** Who acts, for the audit log. */
 export interface Actor {
@@ -151,18 +153,6 @@ export async function reopenSessionAvailability(db: DbOrTx, sessionId: string): 
 const SESSION_CLOSED = 'La sessione è conclusa o annullata: le convocazioni non si possono più cambiare'
 
 const iso = (value: Date | null | undefined) => value?.toISOString() ?? null
-
-export function toFileDto(
-  file: Pick<FileRow, 'id' | 'originalName' | 'mimeType' | 'sizeBytes' | 'createdAt'>,
-): FileDto {
-  return {
-    id: file.id,
-    originalName: file.originalName,
-    mimeType: file.mimeType,
-    sizeBytes: file.sizeBytes,
-    createdAt: file.createdAt.toISOString(),
-  }
-}
 
 /** The fields of a session the availability pages show. */
 const availabilitySession = {
@@ -259,14 +249,80 @@ export function outcomeTemplate(status: StaffStatus): StaffOutcomeTemplate | nul
   return null
 }
 
+interface OutcomeRecipient {
+  userId: string
+  email: string
+  firstName: string
+  accountStatus: UserStatus
+}
+
+const outcomeRecipient = {
+  userId: users.id,
+  email: users.email,
+  firstName: users.firstName,
+  accountStatus: users.status,
+}
+
+/**
+ * The outcome emails of a decision, recorded in the audit in one insert: with the texts of Comunicazioni ›
+ * Automatiche, or the message kept in "Comunica l’esito". None for a disabled account, which receives nothing.
+ */
+async function outcomeEmails(
+  db: DbOrTx,
+  ctx: EmailContext,
+  input: { to: OutcomeRecipient[]; template: StaffOutcomeTemplate; message?: string; actor: Actor },
+): Promise<EmailMessage[]> {
+  const { template, message, actor } = input
+  const to = input.to.filter(person => person.accountStatus !== 'disabled')
+  await writeAudit(
+    db,
+    to.map(person => ({
+      actorUserId: actor.userId,
+      action: 'staff.outcome_sent',
+      entityType: 'user',
+      entityId: person.userId,
+      data: { template },
+      ip: actor.ip ?? null,
+    })),
+  )
+  return to.map(person =>
+    staffOutcomeEmail(ctx, {
+      to: person.email,
+      toUserId: person.userId,
+      firstName: person.firstName,
+      template,
+      message,
+    }),
+  )
+}
+
+/** The last outcome email of this kind that left for the person, or is still waiting in the queue. */
+async function lastOutcomeEmail(db: DbOrTx, userId: string, template: StaffOutcomeTemplate) {
+  const [row] = await db
+    .select({ createdAt: emailLog.createdAt, status: emailLog.status })
+    .from(emailLog)
+    .where(
+      and(
+        eq(emailLog.toUserId, userId),
+        eq(emailLog.template, template),
+        inArray(emailLog.status, ['sent', 'simulated', 'queued', 'sending']),
+      ),
+    )
+    .orderBy(desc(emailLog.createdAt))
+    .limit(1)
+  return row
+}
+
 /**
  * A move of the administration (STAFF_STATUS_MOVES): approve or reject an application, deactivate or
- * reactivate approved staff. Notes, when given, are saved with it. No email: see staffOutcomeEmails.
+ * reactivate approved staff. Notes, when given, are saved with it. A decision on the application returns its
+ * outcome email (`staff.approved` / `staff.rejected`); deactivating and reactivating send nothing.
  */
 export async function changeStaffStatus(
   db: DbOrTx,
+  ctx: EmailContext,
   input: { userId: string; status: StaffStatus; notes?: string | null; actor: Actor },
-): Promise<ProfileRow> {
+): Promise<EmailMessage[]> {
   const profile = await profileOf(db, input.userId, { lock: true })
   if (!canMoveStaff(profile.status, input.status)) {
     throw createError({
@@ -281,7 +337,7 @@ export async function changeStaffStatus(
   // Out of the approved staff the availability starts over: back in, nothing of it is fixed.
   const leaving = profile.status === 'approved'
   if (leaving) await db.delete(availabilityConfirmations).where(eq(availabilityConfirmations.userId, input.userId))
-  const [updated] = await db
+  await db
     .update(staffProfiles)
     .set({
       status: input.status,
@@ -290,7 +346,6 @@ export async function changeStaffStatus(
       ...(review ? { reviewedAt: new Date(), reviewedBy: input.actor.userId } : {}),
     })
     .where(eq(staffProfiles.id, profile.id))
-    .returning()
   await writeAudit(db, {
     actorUserId: input.actor.userId,
     action: review ? 'staff.review' : 'staff.status',
@@ -300,46 +355,56 @@ export async function changeStaffStatus(
     ip: input.actor.ip ?? null,
   })
   if (input.status === 'approved') await enterRegistry(db, [input.userId])
-  return updated!
+  const template = review ? outcomeTemplate(input.status) : null
+  if (!template) return []
+  const to = await db.select(outcomeRecipient).from(users).where(eq(users.id, input.userId))
+  return outcomeEmails(db, ctx, { to, template, actor: input.actor })
 }
 
-/** Approves several applications at once; the ones no longer waiting are left as they are. */
+/**
+ * Approves several applications at once, each with its outcome email (`staff.approved`); the ones no longer
+ * waiting are left as they are.
+ */
 export async function approveApplications(
   db: DbOrTx,
+  ctx: EmailContext,
   input: { userIds: string[]; actor: Actor },
-): Promise<{ approved: number; skipped: number }> {
+): Promise<{ approved: number; skipped: number; emails: EmailMessage[] }> {
   const userIds = [...new Set(input.userIds)]
   const waiting = await db
-    .select({ id: staffProfiles.id, userId: staffProfiles.userId })
+    .select({ id: staffProfiles.id, ...outcomeRecipient })
     .from(staffProfiles)
+    .innerJoin(users, eq(users.id, staffProfiles.userId))
     .where(and(inArray(staffProfiles.userId, userIds), eq(staffProfiles.status, 'applied')))
-    .for('update')
-  if (waiting.length) {
-    await db
-      .update(staffProfiles)
-      .set({ status: 'approved', reviewedAt: new Date(), reviewedBy: input.actor.userId })
-      .where(
-        inArray(
-          staffProfiles.id,
-          waiting.map(row => row.id),
-        ),
-      )
-    for (const row of waiting) {
-      await writeAudit(db, {
-        actorUserId: input.actor.userId,
-        action: 'staff.review',
-        entityType: 'user',
-        entityId: row.userId,
-        data: { from: 'applied', to: 'approved', bulk: true },
-        ip: input.actor.ip ?? null,
-      })
-    }
-    await enterRegistry(
-      db,
-      waiting.map(row => row.userId),
+    .for('update', { of: staffProfiles })
+  const skipped = userIds.length - waiting.length
+  if (!waiting.length) return { approved: 0, skipped, emails: [] }
+  await db
+    .update(staffProfiles)
+    .set({ status: 'approved', reviewedAt: new Date(), reviewedBy: input.actor.userId })
+    .where(
+      inArray(
+        staffProfiles.id,
+        waiting.map(row => row.id),
+      ),
     )
-  }
-  return { approved: waiting.length, skipped: userIds.length - waiting.length }
+  await writeAudit(
+    db,
+    waiting.map(row => ({
+      actorUserId: input.actor.userId,
+      action: 'staff.review',
+      entityType: 'user',
+      entityId: row.userId,
+      data: { from: 'applied', to: 'approved', bulk: true },
+      ip: input.actor.ip ?? null,
+    })),
+  )
+  await enterRegistry(
+    db,
+    waiting.map(row => row.userId),
+  )
+  const emails = await outcomeEmails(db, ctx, { to: waiting, template: 'staff.approved', actor: input.actor })
+  return { approved: waiting.length, skipped, emails }
 }
 
 /**
@@ -476,19 +541,17 @@ export async function saveReviewNotes(db: DbOrTx, userId: string, notes: string)
     .where(eq(staffProfiles.id, profile.id))
 }
 
-/** "Comunica l’esito": the outcome email of the current status, with the message the administration kept. */
+/**
+ * "Comunica l’esito": the outcome email of the current status, with the message the administration kept, for a
+ * decision whose email never left (taken before the outcome went with it, or not delivered). Never twice.
+ */
 export async function staffOutcomeEmails(
   db: DbOrTx,
   ctx: EmailContext,
   input: { userId: string; message: string; actor: Actor },
 ): Promise<EmailMessage[]> {
   const [row] = await db
-    .select({
-      status: staffProfiles.status,
-      email: users.email,
-      firstName: users.firstName,
-      accountStatus: users.status,
-    })
+    .select({ status: staffProfiles.status, ...outcomeRecipient })
     .from(staffProfiles)
     .innerJoin(users, eq(users.id, staffProfiles.userId))
     .where(eq(staffProfiles.userId, input.userId))
@@ -504,23 +567,10 @@ export async function staffOutcomeEmails(
   if (row.accountStatus === 'disabled') {
     throw createError({ statusCode: 409, message: 'L’account è disattivato: non riceve email' })
   }
-  await writeAudit(db, {
-    actorUserId: input.actor.userId,
-    action: 'staff.outcome_sent',
-    entityType: 'user',
-    entityId: input.userId,
-    data: { template },
-    ip: input.actor.ip ?? null,
-  })
-  return [
-    staffOutcomeEmail(ctx, {
-      to: row.email,
-      toUserId: input.userId,
-      firstName: row.firstName,
-      template,
-      message: input.message,
-    }),
-  ]
+  if (await lastOutcomeEmail(db, input.userId, template)) {
+    throw createError({ statusCode: 409, message: 'L’esito è già stato comunicato: ricarica la pagina' })
+  }
+  return outcomeEmails(db, ctx, { to: [row], template, message: input.message, actor: input.actor })
 }
 
 // ─── Availability ──────────────────────────────────────────────────────────────────────────────────
@@ -1176,6 +1226,23 @@ export async function myStaffDocuments(
   return { cv, documents, documentsMissing: requiredDocumentsMissing(profile, documents) }
 }
 
+/**
+ * Deletes one of the person's own personal documents with its file record, and returns the storage key of the file,
+ * whose bytes go after the commit: 404 for anyone else's, 409 while it is the answer of a question of the sheet, which
+ * is where it changes (form-files.ts).
+ */
+export function removeStaffDocument(db: DbOrTx, input: { userId: string; documentId: string }): Promise<string[]> {
+  return removeOwnDocument(db, input, async () => {
+    const profile = await profileOf(db, input.userId)
+    return {
+      answers: profile.formAnswers,
+      form: await getForm(db, profile.team),
+      refusal: label =>
+        `È il file della domanda «${label}» della tua scheda: per cambiarlo o toglierlo vai alla Scheda personale.`,
+    }
+  })
+}
+
 /** Personal documents of an account, newest first. */
 export async function staffDocuments(db: DbOrTx, userId: string): Promise<StaffDocumentDto[]> {
   const rows = await db
@@ -1267,21 +1334,10 @@ export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDeta
   })
 
   const template = outcomeTemplate(profile.status)
-  const proposal = template ? outcomeProposal((await loadEmailSettings(db)).texts, template, user.firstName) : null
-  const [lastOutcome] = template
-    ? await db
-        .select({ createdAt: emailLog.createdAt, status: emailLog.status })
-        .from(emailLog)
-        .where(
-          and(
-            eq(emailLog.toUserId, userId),
-            eq(emailLog.template, template),
-            inArray(emailLog.status, ['sent', 'simulated', 'queued', 'sending']),
-          ),
-        )
-        .orderBy(desc(emailLog.createdAt))
-        .limit(1)
-    : []
+  const lastOutcome = template ? await lastOutcomeEmail(db, userId, template) : undefined
+  // Proposed in «Comunica l’esito», only while the outcome never left.
+  const proposal =
+    template && !lastOutcome ? outcomeProposal((await loadEmailSettings(db)).texts, template, user.firstName) : null
 
   const { firstName, lastName, email, phone } = user
   const [documents, training, sheet] = await Promise.all([
@@ -1468,12 +1524,17 @@ export async function savedSheet(db: DbOrTx, profile: ProfileRow): Promise<Staff
 
 async function sheetDto(db: DbOrTx, profile: ProfileRow, form: FormDto): Promise<StaffSheetSaved> {
   const { sheet, answers, health, missing } = readSheet(form, profile)
+  const [files, signature] = await Promise.all([
+    answerFiles(db, profile.userId, [answers]),
+    sheetSignature(db, profile.userId),
+  ])
   return {
     sheet,
     answers,
+    files,
     health: { answers: health, consentAt: iso(profile.usefulInfoConsentAt) },
     missing,
-    signature: await sheetSignature(db, profile.userId),
+    signature,
     version: sheetVersion(profile),
   }
 }

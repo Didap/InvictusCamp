@@ -199,13 +199,14 @@ export const questionnaires = pgTable('questionnaires', {
 })
 
 /**
- * The text of a release the administration edits, one row per key: 'family' is the release every family
- * signs (server/domain/releases.ts). No row: the draft of the code (shared/content/release.ts). `revision`
- * grows at every save, as for the questionnaires.
+ * The text of a release the administration edits, one row per kind (RELEASE_KINDS, server/domain/releases.ts):
+ * 'adult' and 'guardian'; 'family', the release of before, one per family, is no longer read. No row: the text
+ * of the Fondazione in the code (shared/content/release-texts.ts). `revision` grows at every save, as for the
+ * questionnaires.
  */
 export const releaseTexts = pgTable('release_texts', {
   key: text().primaryKey(),
-  /** Plain text with the fields in braces; blank lines separate paragraphs. */
+  /** Formatted text (shared/utils/rich-text.ts) with the fields in braces (shared/content/release.ts). */
   body: text().notNull(),
   revision: integer().notNull().default(1),
   updatedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
@@ -384,12 +385,14 @@ export const staffProfiles = pgTable(
 
 /**
  * «Formazione»: the trainings the administration proposes (docs/spec.md 3.4), for staff and v-team to say they are
- * interested; in the order they were added.
+ * interested; by their indicative date, the ones without one after, in the order they were added.
  */
 export const trainingOptions = pgTable('training_options', {
   id: pk(),
   title: text().notNull(),
   description: text(),
+  /** «Data indicativa», optional: when the training might take place. */
+  date: day(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -435,6 +438,11 @@ export const campSessions = pgTable(
     contractDocumentId: uuid().references((): AnyPgColumn => documents.id, { onDelete: 'set null' }),
     /** Internal notes. */
     notes: text(),
+    /**
+     * Since when the families see the lodging they have in the session, with its photos (docs/spec.md 3.11). Null
+     * while the layout is still being made: the families see nothing.
+     */
+    lodgingsSharedAt: timestamp(tz),
     statusChangedAt: timestamp(tz),
     createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
@@ -480,6 +488,33 @@ export const lodgings = pgTable(
     check('lodgings_location', sql`${t.location} in (${sqlList(LODGING_LOCATIONS)})`),
   ],
 )
+
+/**
+ * A photo of a lodging (docs/spec.md 3.11), shown to the families placed in it once the layout is shown to them.
+ * The file is the photo's own: deleting the lodging or the file deletes the photo. The app owns the table, so its
+ * row level security only closes it to the other roles of the database.
+ */
+export const lodgingPhotos = pgTable(
+  'lodging_photos',
+  {
+    id: pk(),
+    lodgingId: uuid()
+      .notNull()
+      .references(() => lodgings.id, { onDelete: 'cascade' }),
+    fileId: uuid()
+      .notNull()
+      .references(() => files.id, { onDelete: 'cascade' }),
+    /** The order of the photos, the lowest first. */
+    position: integer().notNull(),
+    /** Optional; also what the photo shows to who cannot see it. */
+    caption: text(),
+    createdAt: createdAt(),
+  },
+  t => [
+    index('lodging_photos_lodging_idx').on(t.lodgingId, t.position),
+    uniqueIndex('lodging_photos_file_key').on(t.fileId),
+  ],
+).enableRLS()
 
 /**
  * A titolare holding a place (shared/utils/slots.ts, holdsSlot): only it has a lodging and a group. Used by
@@ -689,11 +724,16 @@ export const documents = pgTable(
     url: text(),
     requiresSignature: boolean().notNull().default(true),
     /**
-     * A document the gestionale prepares for one family, its release (server/domain/releases.ts), with the
-     * digest of the data it was made from, a dot, the digest of its text: never edited, assigned or restored
-     * by hand.
+     * A document the gestionale prepares for one family, the release of one of its people (server/domain/releases.ts),
+     * with the digest of the data it was made from, a dot, the digest of its text: never edited, assigned or
+     * restored by hand.
      */
     familyId: uuid().references(() => families.id, { onDelete: 'cascade' }),
+    /**
+     * The person of the family the release is for (02/12/2026): null on the release of before, one per family.
+     * Set null when the card goes, and the release archived with it.
+     */
+    memberId: uuid().references((): AnyPgColumn => familyMembers.id, { onDelete: 'set null' }),
     /**
      * Or for one staff or v-team member, the PDF of their personal sheet (server/domain/staff-sheets.ts), with
      * the digest of the sheet in `sourceDigest`: the same rules.
@@ -717,6 +757,11 @@ export const documents = pgTable(
     uniqueIndex('documents_staff_sheet_key')
       .on(t.staffUserId)
       .where(sql`${t.archivedAt} is null`),
+    // One release in force per person, as for the sheets.
+    uniqueIndex('documents_member_release_key')
+      .on(t.memberId)
+      .where(sql`${t.archivedAt} is null`),
+    check('documents_member', sql`${t.memberId} is null or ${t.familyId} is not null`),
     check('documents_source', sql`(${t.fileId} is null) <> (${t.url} is null)`),
     check('documents_link', sql`${t.url} is null or (${t.url} ~ '^https?://' and not ${t.requiresSignature})`),
     // A document the gestionale prepares for one person is in nobody's «Risorse».
@@ -761,9 +806,14 @@ export const signatureRequests = pgTable(
     documentId: uuid()
       .notNull()
       .references(() => documents.id, { onDelete: 'cascade' }),
-    userId: uuid()
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The account asked to sign or read; null when `memberId` signs. */
+    userId: uuid().references(() => users.id, { onDelete: 'cascade' }),
+    /**
+     * Or who signs without an account (04/12/2026): an adult of a family who signs their own release (cardSigner
+     * `self`), by the link of their email (server/domain/signature-links.ts) and a code sent to the email of their card.
+     * Emptied when the card is removed: what was signed stays, with the typed name (what was not is cancelled first).
+     */
+    memberId: uuid().references(() => familyMembers.id, { onDelete: 'set null' }),
     sessionId: uuid().references(() => campSessions.id, { onDelete: 'set null' }),
     status: text().$type<SignatureStatus>().notNull().default('pending'),
     dueDate: day(),
@@ -787,8 +837,14 @@ export const signatureRequests = pgTable(
   },
   t => [
     uniqueIndex('signature_requests_document_user_key').on(t.documentId, t.userId),
+    // One request per person and document, and the requests of a card found by it (the family's Documenti).
+    uniqueIndex('signature_requests_member_document_key')
+      .on(t.memberId, t.documentId)
+      .where(sql`${t.memberId} is not null`),
     index('signature_requests_user_idx').on(t.userId),
     index('signature_requests_status_idx').on(t.status),
+    // An account or a card, never both; neither once the card of who signed is removed.
+    check('signature_requests_signer', sql`${t.userId} is null or ${t.memberId} is null`),
   ],
 )
 
@@ -807,6 +863,12 @@ export const personalDocuments = pgTable(
     fileId: uuid()
       .notNull()
       .references(() => files.id, { onDelete: 'cascade' }),
+    /**
+     * The question of the person's form the file was uploaded for (a question of kind `file`: the card of a member, or
+     * the sheet of staff and v-team), whose answer is the id of this document (server/domain/form-files.ts). Null for
+     * the documents uploaded from Documenti.
+     */
+    formQuestion: text(),
     notes: text(),
     uploadedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),

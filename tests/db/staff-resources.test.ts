@@ -180,7 +180,7 @@ describe('to accept', () => {
     expect(await statusOf(rules.id, volunteer.id)).toBeUndefined()
 
     // Approved later: no request until they open it, then one (no email from here).
-    await changeStaffStatus(db, { userId: later.id, status: 'approved', actor })
+    await changeStaffStatus(db, ctx, { userId: later.id, status: 'approved', actor })
     expect((await myResources(db, later))[0]!.request).toBeNull()
     const requestId = await openResource(db, { viewer: later, documentId: rules.id })
     expect((await myResources(db, later))[0]!.request).toMatchObject({ id: requestId, status: 'pending' })
@@ -504,8 +504,8 @@ describe('the families', () => {
 
     const log = await documentViewLog(db, document.id)
     expect(log).toMatchObject({ seen: 1, audience: 2, logged: 2 })
-    expect(log.missing.map(p => p.userId)).toEqual([bruno.id])
-    const viewer = (userId: string) => log.viewers.find(v => v.person.userId === userId)
+    expect(log.missing.map(p => p.id)).toEqual([bruno.id])
+    const viewer = (userId: string) => log.viewers.find(v => v.person.id === userId)
     expect(viewer(anna.id)).toMatchObject({
       expected: true,
       sees: true,
@@ -636,7 +636,7 @@ describe('links', () => {
     await set(id, 'both', 'accept')
     const [mine] = await mySignatures(db, staff.id)
     expect(mine).toMatchObject({ document: { format: 'link', requiresSignature: false } })
-    const page = await signaturePage(db, mine!.id, staff.id)
+    const page = await signaturePage(db, mine!.id, { userId: staff.id })
     expect(page.document).toMatchObject({ id, format: 'link', file: null, linkHost: 'example.com' })
     // The address itself never travels: it comes from the endpoint that records the opening.
     expect(JSON.stringify([page, await myResources(db, staff)])).not.toContain('/video')
@@ -687,12 +687,12 @@ describe('the log', () => {
     const log = await documentViewLog(db, document.id)
     expect(log).toMatchObject({ seen: 1, audience: 2, logged: 3 })
     // Minutes 0, 3 and 9 are one opening; carla's is on record, but she is not among those it is for.
-    expect(log.viewers.map(v => [v.person.userId, v.times, v.expected])).toEqual([
+    expect(log.viewers.map(v => [v.person.id, v.times, v.expected])).toEqual([
       [carla.id, 1, false],
       [anna.id, 2, true],
     ])
     expect(log.viewers[1]).toMatchObject({ firstAt: at(0).toISOString(), lastAt: at(25).toISOString() })
-    expect(log.missing.map(p => p.userId)).toEqual([bruno.id])
+    expect(log.missing.map(p => p.id)).toEqual([bruno.id])
     expect(log.log.map(entry => entry.userId)).toEqual([carla.id, anna.id, anna.id])
     expect(log.viewers[1]!.person).toMatchObject({ role: 'staff', team: 'staff', family: null })
 
@@ -724,7 +724,7 @@ describe('the log', () => {
     await recordView(db, { documentId: document.id, userId: other.id, now: at(0) })
     const log = await documentViewLog(db, document.id)
     expect(log).toMatchObject({ seen: 0, audience: 0 })
-    expect(log.viewers.map(v => [v.person.userId, v.expected, v.sees])).toEqual([
+    expect(log.viewers.map(v => [v.person.id, v.expected, v.sees])).toEqual([
       [inactive.id, false, true],
       [other.id, false, false],
     ])
@@ -747,13 +747,13 @@ describe('the log', () => {
     const log = await documentViewLog(db, id)
     expect(log).toMatchObject({ seen: 1, audience: 2, logged: 0 })
     expect(log.viewers[0]).toMatchObject({ firstAt: null, lastAt: null, times: 0, signedAt: at(5).toISOString() })
-    expect(log.missing).toMatchObject([{ userId: parent.id, role: 'family', family: { id: family.id } }])
+    expect(log.missing).toMatchObject([{ id: parent.id, role: 'family', family: { id: family.id } }])
 
     // A disabled account, an archived resource: nobody is waited for who could not open it.
     await db.update(t.users).set({ status: 'disabled' }).where(eq(t.users.id, parent.id))
     expect(await documentViewLog(db, id)).toMatchObject({ seen: 1, audience: 1, missing: [] })
     const unseen = await person('volunteer')
-    expect((await documentViewLog(db, id)).missing.map(p => p.userId)).toEqual([unseen.id])
+    expect((await documentViewLog(db, id)).missing.map(p => p.id)).toEqual([unseen.id])
     await setDocumentArchived(db, { documentId: id, archived: true, actor })
     expect(await documentViewLog(db, id)).toMatchObject({ seen: 1, audience: 1, missing: [] })
     expect((await listDocuments(db)).find(item => item.id === id)!.views).toEqual({ seen: 1, audience: 1 })

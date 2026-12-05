@@ -38,6 +38,7 @@ import { writeAudit } from './audit'
 import { sha256 } from './crypto'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
+import { checkFileAnswers } from './form-files'
 import { checkedAnswers, getForm, requireRevision } from './questionnaires'
 import type { Actor } from './users'
 
@@ -150,6 +151,7 @@ export async function saveStaffSheet(
   const sections = shownSections(form, sheet, values.answers)
   const questions = formQuestions(sections)
   const answers = checkedAnswers(values.answers, questions)
+  await checkFileAnswers(db, { userId, answers, questions })
   const reserved = reservedIds(form.key, form.content.sections)
   const stored = joinSheetAnswers(before)
   const own = untouched(
