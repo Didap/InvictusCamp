@@ -1,7 +1,6 @@
-// Emails of the staff area: the outcome of a review (written or kept by the administration and sent
-// only from "Comunica l’esito"), a convocation to a session and its cancellation, the availability
-// reopened. No health details, no access links: they are kept in email_log. Their texts live in
-// shared/utils/automatic-emails.ts.
+// Emails of the staff area: the outcome of a review (sent with the decision, or from "Comunica l’esito" with the
+// message the administration kept), a convocation to a session and its cancellation, the availability reopened. No
+// health details, no access links: they are kept in email_log. Their texts live in shared/utils/automatic-emails.ts.
 import type { StaffOutcomeTemplate } from '../../shared/types/staff'
 import { fillEmailFields, fillEmailNodes, type EmailTextsByKey } from '../../shared/utils/automatic-emails'
 import { parseRichText, richTextHtml } from '../../shared/utils/rich-text'
@@ -38,10 +37,13 @@ export function outcomeProposal(
   }
 }
 
-/** "Esito della candidatura": the message the administration kept or wrote, sent when it chose to. */
+/**
+ * "Esito della candidatura": the texts of Comunicazioni › Automatiche, or the message the administration kept or
+ * wrote in "Comunica l’esito".
+ */
 export function staffOutcomeEmail(
   ctx: EmailContext,
-  input: Recipient & { template: StaffOutcomeTemplate; message: string },
+  input: Recipient & { template: StaffOutcomeTemplate; message?: string },
 ): EmailMessage {
   return automaticEmail(ctx, input.template, {
     to: input.to,

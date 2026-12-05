@@ -1,12 +1,6 @@
 import { z } from 'zod'
 import { PARTICIPATION_KINDS, SESSION_STATUSES } from '../utils/constants'
-import { zIsoDay, zOptionalText, zRequiredText, zUuid } from './common'
-
-/** Optional day: an empty date field becomes null. */
-const zOptionalDay = z
-  .union([zIsoDay, z.literal('')])
-  .nullish()
-  .transform(value => value || null)
+import { zIsoDay, zOptionalDay, zOptionalText, zRequiredText, zUuid } from './common'
 
 /** A required day: an empty date field says what is missing. */
 const zRequiredDay = (what: string) =>
