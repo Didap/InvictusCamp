@@ -457,6 +457,11 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Sì: spunta «Risposta obbligatoria quando compare» nella domanda, oppure apri il suo menu e premi «Rendi obbligatoria». Vale solo per chi la vede: se la risposta da cui dipende è un’altra, non si chiede. Nell’anteprima, «Prova a salvare» ti mostra cosa manca.',
       },
       {
+        question: 'Come chiedo un documento, per esempio un attestato?',
+        answer:
+          'Nelle schede dei componenti, dello staff o del v-team aggiungi una domanda con il tipo di risposta «Caricamento di un file» e scegli il tipo di documento: attestato o titolo, documento d’identità, altro. Per chiederlo solo a chi ce l’ha, crea prima «Hai l’attestato HACCP?» (Sì o no) e dal suo menu premi «Aggiungi una domanda collegata». Il file finisce tra i Documenti della persona con la domanda come titolo, e lo apri dalla sua scheda; nel PDF della scheda di staff e v-team c’è il nome del file. Nelle schede dei componenti serve il consenso ai dati sulla salute, come per le altre risposte, e ogni apertura resta registrata. Non si chiede nei dati della famiglia, nel questionario né tra i dati sulla salute dello staff.',
+      },
+      {
         question: 'Come cambio il testo della liberatoria?',
         answer:
           'Da «Famiglie» apri «Liberatoria». Il nuovo testo vale per le liberatorie che si rifanno da lì in poi; per farle firmare tutte di nuovo usa «Chiedi la firma sul nuovo testo».',

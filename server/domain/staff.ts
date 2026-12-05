@@ -82,8 +82,10 @@ import { writeAudit } from './audit'
 import { enterRegistry, moveContactKind } from './contacts'
 import type { DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
+import { toFileDto } from './storage'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
 import { cancelRequests } from './signatures'
+import { answerFiles, removeOwnDocument } from './form-files'
 import { getForm, formView } from './questionnaires'
 import { profileOf, readSheet, sheetMissingOf, sheetVersion } from './staff-form'
 import { checkLabels, checkRoles } from './staff-labels'
@@ -114,7 +116,6 @@ export async function leaveOpenSessions(db: DbOrTx, userId: string): Promise<voi
 }
 
 type ProfileRow = typeof staffProfiles.$inferSelect
-type FileRow = typeof files.$inferSelect
 
 /** Who acts, for the audit log. */
 export interface Actor {
@@ -152,18 +153,6 @@ export async function reopenSessionAvailability(db: DbOrTx, sessionId: string): 
 const SESSION_CLOSED = 'La sessione è conclusa o annullata: le convocazioni non si possono più cambiare'
 
 const iso = (value: Date | null | undefined) => value?.toISOString() ?? null
-
-export function toFileDto(
-  file: Pick<FileRow, 'id' | 'originalName' | 'mimeType' | 'sizeBytes' | 'createdAt'>,
-): FileDto {
-  return {
-    id: file.id,
-    originalName: file.originalName,
-    mimeType: file.mimeType,
-    sizeBytes: file.sizeBytes,
-    createdAt: file.createdAt.toISOString(),
-  }
-}
 
 /** The fields of a session the availability pages show. */
 const availabilitySession = {
@@ -1237,6 +1226,23 @@ export async function myStaffDocuments(
   return { cv, documents, documentsMissing: requiredDocumentsMissing(profile, documents) }
 }
 
+/**
+ * Deletes one of the person's own personal documents with its file record, and returns the storage key of the file,
+ * whose bytes go after the commit: 404 for anyone else's, 409 while it is the answer of a question of the sheet, which
+ * is where it changes (form-files.ts).
+ */
+export function removeStaffDocument(db: DbOrTx, input: { userId: string; documentId: string }): Promise<string[]> {
+  return removeOwnDocument(db, input, async () => {
+    const profile = await profileOf(db, input.userId)
+    return {
+      answers: profile.formAnswers,
+      form: await getForm(db, profile.team),
+      refusal: label =>
+        `È il file della domanda «${label}» della tua scheda: per cambiarlo o toglierlo vai alla Scheda personale.`,
+    }
+  })
+}
+
 /** Personal documents of an account, newest first. */
 export async function staffDocuments(db: DbOrTx, userId: string): Promise<StaffDocumentDto[]> {
   const rows = await db
@@ -1518,12 +1524,17 @@ export async function savedSheet(db: DbOrTx, profile: ProfileRow): Promise<Staff
 
 async function sheetDto(db: DbOrTx, profile: ProfileRow, form: FormDto): Promise<StaffSheetSaved> {
   const { sheet, answers, health, missing } = readSheet(form, profile)
+  const [files, signature] = await Promise.all([
+    answerFiles(db, profile.userId, [answers]),
+    sheetSignature(db, profile.userId),
+  ])
   return {
     sheet,
     answers,
+    files,
     health: { answers: health, consentAt: iso(profile.usefulInfoConsentAt) },
     missing,
-    signature: await sheetSignature(db, profile.userId),
+    signature,
     version: sheetVersion(profile),
   }
 }

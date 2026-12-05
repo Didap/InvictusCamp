@@ -427,10 +427,10 @@ availability or receive convocations. The administration can move a person to th
   again. The name and the help of each choice are among the fixed texts of its form. Until 30/11/2026 the cards had one form: each
   of the three starts from it, with only what its group saw (`upgradeForm`, migration 0039). Sections and questions are added, removed, ordered,
   duplicated and edited; a question has its text, help, an optional short name for the administration, whether it
-  is required, and one of eleven kinds of answer: short or long text, single choice (all in view or as a menu),
+  is required, and one of twelve kinds of answer: short or long text, single choice (all in view or as a menu),
   multiple choice (all in view or as a menu: «Menu a tendina», «Più risposte», stored as a multiple choice with
   `menu`; with the least and the most options, and options that go alone), yes/no, scale (0 or 1 to 10,
-  with the words of its ends), number (with limits), date, time, or a text to read. A choice can have «Altro»
+  with the words of its ends), number (with limits), date, time, a file (below), or a text to read. A choice can have «Altro»
   with a text of one's own (stored as `other:` and the text), and an option what it means, under its label. A
   question can have a link («Per maggiori info, clicca qui») to a page of the gestionale or of the web, in a new tab. The
   help and the link come under the question, before the answers, and every text keeps its line breaks. The words of the fields the app needs (name, phone,
@@ -444,6 +444,19 @@ availability or receive convocations. The administration can move a person to th
   menu or in the question) is so when it shows. A condition reads only what comes before
   it: the editor and the save say what does not work, and taking out a question or an option takes out the rules
   that read it. «Aggiungi una domanda collegata» and «Se la scelgono, chiedi altro» start from the answer.
+- **A file** (point 4 of the docx of 04/12/2026): only in the cards of the members and in the sheets of staff and v-team
+  (3.4), never in the family data, in the questionnaire or among the health data of a sheet (the editor does not offer it,
+  the save refuses it). The question says what the file becomes among the person's documents (`document`: attestato o
+  titolo, documento d'identità, altro). The file chosen is uploaded at once (`POST /api/family/members/file`: PDF, JPG or
+  PNG; `POST /api/staff/sheet/file`: PDF only, like the other documents of the staff) and becomes a personal document of
+  the person, the question as its title and in `personal_documents.form_question` (migration 0048); the answer is the id
+  of that document, kept when the form is saved, which checks it is the person's own and of that question (on a card, of
+  that card or uploaded before the card was added, which then takes it). Conditions read whether it has a file
+  («Hai l'attestato?» Sì, then «Carica qui»). While it is the answer of a question of the form it is not deleted from
+  Documenti (409: it changes from the form); one uploaded and never saved, or replaced, stays among the documents. The
+  person's form and the admin record show it as its link, the PDF of the sheet as «File caricato: name». On the cards it
+  is health data like the rest of the card: uploaded only with the consent, its opening by the administration audited
+  (`document.health_view`), deleted with the consent. No file is an empty answer.
 - Stored in `questionnaires` (one row per form; no row: the form of the code, `shared/content/forms.ts`), saved
   whole with its revision (two people editing: the later save is refused, 409), audited `family_form.update` with
   the form before the save. A form saved when options were texts reads with each text as the option's id, so the
@@ -885,7 +898,8 @@ Emails never contain health details. Without `NUXT_RESEND_API_KEY` every email i
   rule of the age notice) and the type of
   condition («Tipologia»), which is never shown and whose use is audited (`family.health_filter`, and in
   `family.export`). The other filters: questionnaire status, region then province (the provinces of the
-  region chosen), number of members. The certificates and the diagnoses people upload are health data too: every time
+  region chosen), number of members. The certificates and the diagnoses people upload, and the files answering the
+  questions of the cards of the members, are health data too: every time
   the administration opens or downloads one it is audited (`document.health_view`, with the document, its kind and the
   account it belongs to), before the file leaves.
 - Files are never public: downloads go through an authorised endpoint (`/api/files/:id` or an area endpoint), and so

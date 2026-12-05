@@ -1,29 +1,32 @@
 <script setup lang="ts">
-import type { FormAnswers, FormContent, FormQuestion } from '#shared/types/forms'
-import { displayAnswer, hasOptions, isAnswered, takesAnswer } from '#shared/utils/forms'
+import type { AnswerFiles, FormAnswers, FormContent, FormQuestion } from '#shared/types/forms'
+import { answerFile, displayAnswer, hasOptions, isAnswered, takesAnswer } from '#shared/utils/forms'
 
 // The answers to a form, section by section as the form is now (admin record). Asked and unanswered: "Non
-// indicato"; not asked (`hidden`, its conditions say no): left out. The answers to questions taken out of the
-// form follow under a heading of their own; the family no longer sees them.
+// indicato"; not asked (`hidden`, its conditions say no): left out. A file reads as its link (`files`, those of the
+// answers). The answers to questions taken out of the form follow under a heading of their own; the family no longer
+// sees them.
 const props = withDefaults(
   defineProps<{
     answers: FormAnswers
     form: Pick<FormContent, 'sections' | 'retired'>
     hidden?: readonly string[]
     text?: (value: string) => string
+    files?: AnswerFiles
   }>(),
-  { hidden: () => [], text: (value: string) => value },
+  { hidden: () => [], text: (value: string) => value, files: () => ({}) },
 )
 
 /** A text someone wrote reads as they wrote it: only the options are the form's words. */
 function answer(question: FormQuestion): string | null {
-  const value = displayAnswer(question, props.answers[question.id])
+  const value = displayAnswer(question, props.answers[question.id], props.files)
   return value && hasOptions(question.type) ? props.text(value) : value
 }
 const items = (questions: FormQuestion[]) =>
   questions.map(question => ({
     label: question.short ?? props.text(question.label),
     value: answer(question),
+    file: answerFile(question, props.answers[question.id], props.files),
   }))
 const answered = (question: FormQuestion) => isAnswered(props.answers[question.id])
 

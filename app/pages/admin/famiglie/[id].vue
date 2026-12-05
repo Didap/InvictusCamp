@@ -270,7 +270,7 @@ async function saveNotes() {
 
       <IcSection
         title="Documenti personali"
-        description="Caricati dalla famiglia: certificati, diagnosi, documenti. Aprire un certificato o una diagnosi resta registrato."
+        description="Caricati dalla famiglia: certificati, diagnosi, documenti. Aprire un certificato, una diagnosi o il file di una scheda resta registrato."
       >
         <FamiliesDocumentsList v-if="family.documents.length" :documents="family.documents" />
         <p v-else class="text-muted">La famiglia non ha ancora caricato documenti.</p>

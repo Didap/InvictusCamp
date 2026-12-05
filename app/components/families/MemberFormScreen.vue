@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import type { RadioGroupItem } from '@nuxt/ui'
 import { formText, memberContext } from '#shared/content/forms'
-import { joinMemberAnswers, splitMemberAnswers } from '#shared/content/member-form'
+import { joinMemberAnswers, splitMemberAnswers, withName } from '#shared/content/member-form'
 import { COMPOSITION_GROUPS, compositionGroupOf, memberSchemaFor } from '#shared/schemas/families'
 import type { FamilyMemberCard } from '#shared/types/families'
-import { MEMBER_FORMS, type FormAnswers, type FormView, type MemberFormKey } from '#shared/types/forms'
+import {
+  MEMBER_FORMS,
+  type AnswerFiles,
+  type FormAnswers,
+  type FormView,
+  type MemberFormKey,
+} from '#shared/types/forms'
 import type { MemberGender, MemberKind, MemberRelationship } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { asksGuardianship, cardSigner, fullName, isCardToFill } from '#shared/utils/format'
 import { focusFirstError } from '~/utils/errors'
+import type { FormFiles } from '~/utils/form-answers'
 
 // Adds or edits a member of the signed-in family. A new card starts from who it is about, which picks one of the
 // three forms the administration built (docs/spec.md, 3.8); a card already there keeps it, without asking again, and
@@ -21,6 +28,8 @@ const props = defineProps<{
   reference: string
   /** The forms of the cards, each with its revision. */
   forms: Record<MemberFormKey, FormView>
+  /** The files of the answers of the cards. */
+  files: AnswerFiles
 }>()
 const open = defineModel<boolean>('open', { default: false })
 /** `stale`: a form changed meanwhile, the page loads the new ones. */
@@ -97,11 +106,18 @@ function choose(key: MemberFormKey) {
   state.health.hasDisability = hasDisability
   load(written)
 }
+/** The file questions: a file goes to the documents of the family, of this card (or of the one being added). */
+const files = reactive<FormFiles>({
+  endpoint: '/api/family/members/file',
+  fields: () => ({ form: group.value, memberId: props.member?.id, name: state.firstName }),
+  known: {},
+})
 watch(open, value => {
   if (!value) return
   Object.assign(state, initialState(props.member))
   written = joinMemberAnswers(props.member?.health ?? {})
   load(written)
+  Object.assign(files.known, props.files)
 })
 
 const { options } = useEnums()
@@ -130,7 +146,7 @@ const relationshipLabel = computed(() => {
         .replaceAll('{nome}', 'il ragazzo o la ragazza con patologia o disabilità')
 })
 /** {nome} in the questions is who the card is about. */
-const personal = (value: string) => value.replaceAll('{nome}', state.firstName.trim() || 'questa persona')
+const personal = (value: string) => withName(value, state.firstName)
 const api = useApi()
 const saving = ref(false)
 
@@ -274,7 +290,14 @@ async function save() {
             </UFormField>
           </div>
 
-          <FamiliesFormQuestions v-if="consent" layout="groups" :sections="visible" :fields="fields" :text="personal" />
+          <FamiliesFormQuestions
+            v-if="consent"
+            layout="groups"
+            :sections="visible"
+            :fields="fields"
+            :text="personal"
+            :files="files"
+          />
           <UAlert
             v-else
             color="neutral"

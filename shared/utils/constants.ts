@@ -217,9 +217,21 @@ export const FORM_QUESTION_TYPES = [
   'number',
   'date',
   'time',
+  'file',
   'info',
 ] as const
 export type FormQuestionType = (typeof FORM_QUESTION_TYPES)[number]
+
+/**
+ * What a file uploaded as an answer becomes among the person's documents (a question of kind `file`): the
+ * administration picks it in the question.
+ */
+export const FORM_FILE_CATEGORIES = [
+  'certification',
+  'id_document',
+  'other',
+] as const satisfies readonly PersonalDocumentCategory[]
+export type FormFileCategory = (typeof FORM_FILE_CATEGORIES)[number]
 
 /** How a condition of a form compares an answer (shared/utils/forms.ts). */
 export const FORM_RULE_OPS = ['is', 'not', 'atLeast', 'atMost', 'answered', 'empty'] as const
@@ -583,6 +595,12 @@ const formQuestionType: Record<FormQuestionType, EnumMeta> = {
   number: { label: 'Numero', icon: 'i-lucide-hash', color: 'neutral', description: 'Solo un numero.' },
   date: { label: 'Data', icon: 'i-lucide-calendar', color: 'neutral', description: 'Un giorno dal calendario.' },
   time: { label: 'Orario', icon: 'i-lucide-clock', color: 'neutral', description: 'Un’ora del giorno.' },
+  file: {
+    label: 'Caricamento di un file',
+    icon: 'i-lucide-file-up',
+    color: 'neutral',
+    description: 'Un documento da caricare, per esempio un attestato.',
+  },
   info: {
     label: 'Testo da leggere',
     icon: 'i-lucide-info',

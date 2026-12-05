@@ -290,6 +290,8 @@ const sheet = computed(() => {
 const sheetAsked = computed(() => sheet.value.filter(({ asked, value }) => (withSheet.value ? asked : value)))
 /** Written when the form still asked it: it stays stored, out of the sheet. */
 const sheetNoMore = computed(() => (withSheet.value ? sheet.value.filter(({ asked, value }) => !asked && value) : []))
+/** The files of the answers to file questions, among the person's documents. */
+const documentFiles = computed(() => Object.fromEntries((person.value?.documents ?? []).map(doc => [doc.id, doc.file])))
 /** The answers to the questions of the form, when there is something to show. */
 const answers = computed(() => {
   const p = person.value
@@ -520,6 +522,7 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
               :answers="answers.answers"
               :form="answers.form"
               :hidden="answers.hidden"
+              :files="documentFiles"
             />
             <div v-if="sheetNoMore.length">
               <h3 class="mb-4 font-bold text-highlighted">Dati che il modulo non chiede più</h3>
