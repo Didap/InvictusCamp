@@ -47,8 +47,8 @@ const question = computed({
   get: () => queryValue('question') ?? 'all',
   // A question starts from its first answer (Sì, its first option, «Ha risposto»): never half a filter.
   set: (value: string) => {
-    const chosen = sheetQuestions.value.find(item => item.id === value)
-    setQuery({ question: chosen?.id, answer: chosen && sheetAnswerChoices(chosen)[0]!.value })
+    const first = answersOf.value.get(value)?.[0]
+    setQuery({ question: first && value, answer: first?.value })
   },
 })
 const answer = filterModel('answer')
@@ -127,10 +127,9 @@ const questionItems = computed(() => [
   { label: 'Tutte le risposte', value: 'all' },
   ...sheetQuestions.value.map(item => ({ label: item.short ?? item.label, value: item.id })),
 ])
-const answerItems = computed(() => {
-  const chosen = sheetQuestions.value.find(item => item.id === question.value)
-  return chosen ? sheetAnswerChoices(chosen) : []
-})
+/** The answers to choose of each question. */
+const answersOf = computed(() => new Map(sheetQuestions.value.map(item => [item.id, sheetAnswerChoices(item)])))
+const answerItems = computed(() => answersOf.value.get(question.value) ?? [])
 // What an old link names and the menus no longer have (a session closed since, a question taken out of the form, an
 // answer it no longer has): the list without those filters, in one replace.
 watchEffect(() => {
