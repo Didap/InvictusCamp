@@ -18,7 +18,7 @@ export const AUTOMATIC_EMAIL_AREA_LABELS: Record<AutomaticEmailArea, string> = {
 }
 
 /** The fields an email fills by itself for each recipient. */
-export const EMAIL_FIELDS = ['nome', 'sessione', 'date', 'luogo', 'documento'] as const
+export const EMAIL_FIELDS = ['nome', 'sessione', 'date', 'luogo', 'documento', 'famiglia'] as const
 export type EmailField = (typeof EMAIL_FIELDS)[number]
 export type EmailFieldValues = Partial<Record<EmailField, string>>
 
@@ -72,6 +72,8 @@ export interface AutomaticEmailDefinition {
 
 const SESSION_FIELDS = ['nome', 'sessione', 'date', 'luogo'] as const
 const DOCUMENT_FIELDS = ['nome', 'documento'] as const
+/** The release of who signs without an account: also the surname of the family that takes part. */
+const SELF_RELEASE_FIELDS = ['nome', 'documento', 'famiglia'] as const
 const NAME_ONLY = ['nome'] as const
 // Who an email sent by hand starts from: the families the event would have reached.
 const TOLD = { kinds: ['slot'], statuses: ['invited'] } satisfies AutomaticEmailDefinition['manual']
@@ -116,6 +118,14 @@ const SIGN_BODY = paragraphs(
   'La firma si fa nel gestionale: ti invieremo via email un codice per confermarla.',
 )
 // A PDF or a link: the words fit both.
+const SELF_RELEASE_BODY = paragraphs(
+  'la famiglia {famiglia} partecipa a Invictus Camp, il camp della Fondazione Vanni Longo, e tu sei tra le persone che vengono al camp con lei: ti chiediamo di leggere e firmare la tua liberatoria, «{documento}».',
+  'Non ti serve un account: il pulsante qui sotto apre la liberatoria. Per firmarla ti invieremo a questo indirizzo un codice di conferma.',
+)
+const SELF_RELEASE_NOTE =
+  'Il link è solo per te: non inoltrare questa email. Se non conosci la famiglia {famiglia}, ignorala e scrivici.'
+const SELF_RELEASE_ON =
+  'Contiene il link con cui la persona apre la sua liberatoria: non ha un account, e senza non potrebbe firmarla.'
 const READ_BODY = paragraphs(
   'ti chiediamo di leggere «{documento}».',
   'Quando hai finito, conferma la lettura nel gestionale: basta un clic.',
@@ -475,6 +485,40 @@ export const AUTOMATIC_EMAILS = {
       ),
       actionLabel: 'Scarica la copia firmata',
       footnote: 'Se non hai firmato tu questo documento, avvisaci subito.',
+    }),
+  },
+  'release.self': {
+    area: 'documents',
+    label: 'Liberatoria da firmare senza account',
+    recipient: 'Chi firma da sé la sua liberatoria: un adulto della famiglia che non ha l’account',
+    trigger:
+      'Quando il gestionale prepara la liberatoria di un adulto della famiglia che la firma da sé, all’email della sua scheda.',
+    fields: SELF_RELEASE_FIELDS,
+    alwaysOn: SELF_RELEASE_ON,
+    defaults: texts({
+      subject: 'La tua liberatoria per Invictus Camp',
+      preheader: 'La famiglia {famiglia} partecipa a Invictus Camp: leggi e firma la tua liberatoria.',
+      title: 'Hai una liberatoria da firmare',
+      body: SELF_RELEASE_BODY,
+      actionLabel: 'Leggi e firma',
+      footnote: SELF_RELEASE_NOTE,
+    }),
+  },
+  'release.self_reminder': {
+    area: 'documents',
+    label: 'Promemoria della liberatoria senza account',
+    recipient: 'Chi firma da sé la sua liberatoria e non l’ha ancora firmata',
+    trigger:
+      'Quando invii un promemoria per la liberatoria di chi la firma da sé, o il titolare dell’account gli manda di nuovo il link.',
+    fields: SELF_RELEASE_FIELDS,
+    alwaysOn: SELF_RELEASE_ON,
+    defaults: texts({
+      subject: 'Promemoria: la tua liberatoria per Invictus Camp',
+      preheader: 'La famiglia {famiglia} partecipa a Invictus Camp: leggi e firma la tua liberatoria.',
+      title: 'Promemoria: la tua liberatoria da firmare',
+      body: SELF_RELEASE_BODY,
+      actionLabel: 'Leggi e firma',
+      footnote: SELF_RELEASE_NOTE,
     }),
   },
   'signature.otp': {

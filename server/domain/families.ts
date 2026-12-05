@@ -109,7 +109,8 @@ import { FEEDBACK_REMINDER_DAYS, ownResponse, questionnaireOpen } from './feedba
 import { answerFiles, checkFileAnswers, fileQuestion, linkFileAnswers, removeOwnDocument } from './form-files'
 import { healthDocument } from './health-documents'
 import { checkedAnswers, formView, getForm, getForms, getMemberForms, requireRevision } from './questionnaires'
-import { toFileDto } from './storage'
+import { setDocumentArchived } from './signatures'
+import { deleteStoredFile, toFileDto } from './storage'
 import { createError } from './errors'
 
 type FamilyRow = typeof families.$inferSelect
@@ -378,6 +379,11 @@ export async function saveFamilyData(
     .returning()
 
   if (removed.length) {
+    await archiveReleasesOf(
+      db,
+      removed.map(card => card.id),
+      input.actor,
+    )
     await db.delete(familyMembers).where(
       inArray(
         familyMembers.id,
@@ -894,8 +900,24 @@ export async function removeFamilyMember(
     }
     await auditReferent(db, input.actor, holder, true)
   }
+  await archiveReleasesOf(db, [row.id], input.actor)
   await db.delete(familyMembers).where(eq(familyMembers.id, row.id))
   await auditMemberRemoved(db, input.actor, row)
+}
+
+/**
+ * The releases in force of cards that go (server/domain/releases.ts): archived first, their pending signature
+ * cancelled. The documents stay, with the signatures already given, no longer tied to a card: also that of who signed
+ * their own without an account, whose request loses the card (`memberId`) and keeps the typed name, IP and digest.
+ */
+async function archiveReleasesOf(db: DbOrTx, memberIds: string[], actor: Actor): Promise<void> {
+  const releases = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(and(inArray(documents.memberId, memberIds), isNull(documents.archivedAt)))
+  for (const release of releases) {
+    await setDocumentArchived(db, { documentId: release.id, archived: true, actor })
+  }
 }
 
 /**
@@ -1098,6 +1120,7 @@ const sessionRefColumns = {
 
 /** What the card rules read (isCardToComplete, guestAgeStatus) and the release lists: no health details. */
 const CARD_CHECK_COLUMNS = {
+  id: familyMembers.id,
   filledAt: familyMembers.filledAt,
   firstName: familyMembers.firstName,
   lastName: familyMembers.lastName,

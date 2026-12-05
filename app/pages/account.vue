@@ -9,7 +9,7 @@ const api = useApi()
 const { fetch: refreshSession, user } = useUserSession()
 const SIGNED_WITH: Partial<Record<UserRole, string>> = {
   staff: 'Nome, cognome e telefono sono nella tua scheda personale: se li cambi, ti chiediamo di firmarla di nuovo.',
-  family: 'Il tuo nome è nella liberatoria della famiglia: se lo cambi, ti chiediamo di firmarla di nuovo.',
+  family: 'Le liberatorie che firmi riportano i dati della tua scheda in «Componenti», non il nome dell’account.',
 }
 const signedWith = computed(() => (user.value ? SIGNED_WITH[user.value.role] : undefined))
 const { data: account, refresh } = await useApiFetch<AccountDto>('/api/account')

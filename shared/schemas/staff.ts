@@ -23,7 +23,9 @@ import { changedKeys } from '../utils/plain'
 import {
   requiredResidence,
   zBirthDate,
+  zExportFormat,
   zFiscalCode,
+  zListQuery,
   zOptionalDay,
   zOptionalText,
   zProvince,
@@ -292,6 +294,24 @@ export function sheetAnswerChoices(question: FormQuestion): SheetAnswerChoice[] 
     { value: 'empty', label: 'Non ha risposto', rule: { question: id, op: 'empty' } },
   ]
 }
+
+/** The tabs of the list of a team: applications to review, approved people, everyone. */
+export const STAFF_LIST_TABS = ['review', 'approved', 'all'] as const
+export type StaffListTab = (typeof STAFF_LIST_TABS)[number]
+
+/** How the list of a team is narrowed (shared/utils/staff-list.ts): the same on the page and in its export. */
+export const staffListFiltersSchema = z.object({
+  tab: z.enum(STAFF_LIST_TABS).default('all'),
+  q: zListQuery.shape.q,
+  role: zStaffRole.optional(),
+  age: z.enum(STAFF_AGE_FILTERS.map(filter => filter.value)).optional(),
+  /** Who can come to at least one session not started yet (`any`), to none, or to the session with this id. */
+  availability: z.union([z.enum(['any', 'none']), zUuid]).optional(),
+})
+export type StaffListFilters = z.output<typeof staffListFiltersSchema>
+
+/** GET /api/admin/staff/export: the list of a team as the page shows it, as Excel or PDF. */
+export const staffExportQuerySchema = staffListFiltersSchema.extend({ team: zStaffTeam, format: zExportFormat })
 
 /** GET /api/admin/convocations?sessionId= */
 export const sessionStaffQuerySchema = z.object({ sessionId: zUuid })

@@ -113,7 +113,7 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Premi «Conferma i dati». Il gestionale prepara una scheda per ogni persona che hai indicato.',
           'Apri «Componenti» e completa ogni scheda con «Compila»: nome, cognome, data di nascita, genere, parentela, luogo di nascita e codice fiscale. «Compila» resta finché una scheda ha domande a cui rispondere, anche la tua.',
           'In ogni scheda carica il documento di identità con «Carica il documento di identità».',
-          'Quando le schede sono complete, in «Documenti» trovi la liberatoria: firmala (vedi «Firmare un documento»).',
+          'Quando le schede sono complete, in «Documenti» trovi le liberatorie: firma la tua e quelle di chi firmi tu (vedi «Firmare un documento»). Gli altri adulti firmano la loro con il link che arriva all’email della loro scheda.',
         ],
       },
       {
@@ -153,6 +153,11 @@ export const GUIDES: Record<UserRole, Guide> = {
         question: 'Posso cambiare i dati della famiglia dopo averli confermati?',
         answer:
           'Sì, quando vuoi: apri «Dati della famiglia», correggi e premi «Salva le modifiche». Se cambiano le persone della famiglia, la liberatoria si rifà e va firmata di nuovo.',
+      },
+      {
+        question: 'Chi firma la liberatoria degli altri adulti della famiglia?',
+        answer:
+          'La firmano loro, senza account: nella loro scheda scrivi email e telefono e, quando la scheda è completa, ricevono un’email con il link per leggerla e firmarla. In «Documenti», sotto «Chi firma da sé», vedi a che punto sono e puoi mandare di nuovo il link. Tu firmi la liberatoria dei minori e di chi segui come tutore o amministratore di sostegno.',
       },
       {
         question: 'Come cambio la persona di riferimento o il tipo di una scheda?',
@@ -390,6 +395,14 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Premi «Importa»: un’email già in anagrafica non entra due volte. Non parte nessuna email.',
         ],
       },
+      {
+        title: 'Mandare un elenco di famiglie, staff o v-team',
+        steps: [
+          'In «Famiglie», «Staff» o «V-team» scegli i filtri: per esempio la regione Toscana.',
+          'Premi «Esporta» e scegli «Excel», per lavorarci in un foglio di calcolo, o «PDF», da stampare o inviare.',
+          'Il file ha le persone dell’elenco con i contatti, mai i dati sanitari, la valutazione o le note interne. Ogni esportazione resta registrata.',
+        ],
+      },
     ],
     faqs: [
       {
@@ -409,7 +422,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Chi vede i dati sulla salute?',
         answer:
-          'Nel gestionale solo gli admin, oltre alla famiglia o alla persona interessata. Le risposte sulla salute si leggono nella pagina della famiglia, in quella di ogni persona dello staff e nella scheda «Mensa» della sessione, e ogni volta la lettura resta registrata, come quando apri un certificato o una diagnosi. L’elenco delle famiglie mostra solo le età dei ragazzi con patologia o disabilità, il CSV nemmeno quelle. Il PDF e il CSV della mensa riportano le esigenze alimentari con i nomi: mandali solo a chi deve averli, e così i certificati caricati dalle famiglie.',
+          'Nel gestionale solo gli admin, oltre alla famiglia o alla persona interessata. Le risposte sulla salute si leggono nella pagina della famiglia, in quella di ogni persona dello staff e nella scheda «Mensa» della sessione, e ogni volta la lettura resta registrata, come quando apri un certificato o una diagnosi. L’elenco delle famiglie mostra solo le età dei ragazzi con patologia o disabilità, l’Excel e il PDF dell’elenco nemmeno quelle. Il PDF e il CSV della mensa riportano le esigenze alimentari con i nomi: mandali solo a chi deve averli, e così i certificati caricati dalle famiglie.',
       },
       {
         question: 'Come vedo chi ha aperto una risorsa?',

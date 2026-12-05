@@ -18,7 +18,7 @@ import { NO_CARDS, fullName } from '../../shared/utils/format'
 import { familyMembers, families, sessionFamilies, sessionStaff, staffProfiles, users } from '../db/schema'
 import { sessionCsv } from './csv'
 import type { DbOrTx } from './db'
-import { sessionPdf, type PdfBlock } from './pdf'
+import { sessionPdf, type PdfBlock } from './document-pdf'
 import { getForms } from './questionnaires'
 import { activeStaff, findSession, holdingPlace } from './sessions'
 

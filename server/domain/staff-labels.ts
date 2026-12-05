@@ -33,7 +33,7 @@ type Kind = keyof typeof KINDS
 const holds = (kind: Kind, id: string) => sql`${staffProfiles[KINDS[kind].field]} @> jsonb_build_array(${id}::text)`
 
 /** The roles of both teams in their order: the choices of the admin pages. */
-function staffRoleOptions(db: DbOrTx) {
+export function staffRoleOptions(db: DbOrTx) {
   return db
     .select({ id: staffRoles.id, name: staffRoles.name, team: staffRoles.team })
     .from(staffRoles)

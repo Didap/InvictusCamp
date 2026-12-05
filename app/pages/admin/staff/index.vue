@@ -2,17 +2,27 @@
 import type { ButtonProps, TableColumn } from '@nuxt/ui'
 import type { DeliveryReport } from '#shared/types/communications'
 import type { SessionListItem } from '#shared/types/sessions'
-import { STAFF_AGE_FILTERS, sheetAnswerChoices, sheetFilterQuestions } from '#shared/schemas/staff'
+import { SEARCH_MAX } from '#shared/schemas/common'
+import {
+  STAFF_AGE_FILTERS,
+  STAFF_LIST_TABS,
+  sheetAnswerChoices,
+  sheetFilterQuestions,
+  type StaffListFilters,
+  type StaffListTab,
+} from '#shared/schemas/staff'
 import type { FormDto } from '#shared/types/forms'
 import type { StaffListItem } from '#shared/types/staff'
-import { ageOn, todayIso } from '#shared/utils/dates'
+import { todayIso } from '#shared/utils/dates'
 import { formatAge, formatDayRange, fullName, plural } from '#shared/utils/format'
 import { teamOfSlug, teamPath } from '#shared/utils/routes'
+import { appliedAvailability, availabilitySessionId, staffAge, staffListRows } from '#shared/utils/staff-list'
 
 // The staff, or the v-team (/admin/v-team): two separate lists of the same page (spec 3.4). Applications to
 // review, approved people, everyone; tab and filters in the query string, so the back button returns to the same
 // list. The table shows who people are (roles, city, age) and the «Valutazione»; status, application date and
-// availability are on the page of each person.
+// availability are on the page of each person. «Esporta» gives the people shown as Excel or PDF, without the
+// «Valutazione».
 definePageMeta({ path: '/admin/:team(staff|v-team)' })
 const route = useRoute()
 const team = computed(() => teamOfSlug(route.params.team))
@@ -40,8 +50,8 @@ const filterModel = (key: string) =>
 
 // Availability (P1): anyone, at least one session not started yet, none, or a session (who can come to it).
 const availability = filterModel('availability')
-const SESSION_FREE = ['all', 'any', 'none']
-const sessionId = computed(() => (SESSION_FREE.includes(availability.value) ? null : availability.value))
+const availabilityFilter = computed(() => (availability.value === 'all' ? undefined : availability.value))
+const sessionId = computed(() => availabilitySessionId(availabilityFilter.value))
 // «Risposta della scheda»: a question of the team's sheet, never of the health data, and what its answer is. The
 // server filters: the answers never reach this page.
 const question = computed({
@@ -58,7 +68,7 @@ const [{ data, error, refresh }, { data: sessions }, { data: sheetForm }] = awai
   useApiFetch<StaffListItem[]>('/api/admin/staff', {
     query: computed(() => ({
       team: team.value,
-      sessionId: sessionId.value ?? undefined,
+      sessionId: sessionId.value,
       ...(bySheet.value && { question: question.value, answer: answer.value }),
     })),
   }),
@@ -75,20 +85,16 @@ const availabilityItems = computed(() => [
     value: session.id,
   })),
 ])
-// Applications to review have no availability yet: the filter applies to the other tabs.
-const byAvailability = computed(() => availability.value !== 'all' && tab.value !== 'review')
 
-const TABS = ['review', 'approved', 'all'] as const
-type Tab = (typeof TABS)[number]
 const counts = computed(() => ({
   review: staff.value.filter(person => person.status === 'applied').length,
   approved: staff.value.filter(person => person.status === 'approved').length,
   all: staff.value.length,
 }))
-const tab = computed<Tab>({
+const tab = computed<StaffListTab>({
   get: () => {
-    const value = route.query.tab as Tab
-    if (TABS.includes(value)) return value
+    const value = route.query.tab as StaffListTab
+    if (STAFF_LIST_TABS.includes(value)) return value
     return counts.value.review ? 'review' : 'approved'
   },
   set: value => {
@@ -146,16 +152,6 @@ watchEffect(() => {
 /** The menus as wide as their longest choice, within the screen. */
 const SELECT_UI = { content: 'min-w-fit max-w-[90vw]' }
 
-const filtered = computed(
-  () => Boolean(q.value.trim()) || role.value !== 'all' || age.value !== 'all' || byAvailability.value || bySheet.value,
-)
-/** A list that does not load: again, or without the filters (an old link can name what is no longer there). */
-const errorActions = computed<ButtonProps[]>(() => [
-  { label: 'Riprova', color: 'error', variant: 'outline', onClick: () => refresh() },
-  ...(filtered.value
-    ? [{ label: 'Azzera i filtri', color: 'neutral', variant: 'ghost', onClick: resetFilters } as const]
-    : []),
-])
 function resetFilters() {
   q.value = ''
   setQuery({
@@ -169,37 +165,30 @@ function resetFilters() {
 }
 
 const today = todayIso()
-const ageOf = (person: StaffListItem) => (person.birthDate ? ageOn(person.birthDate, today) : null)
-function inAgeRange(person: StaffListItem): boolean {
-  const range = STAFF_AGE_FILTERS.find(filter => filter.value === age.value)
-  const years = ageOf(person)
-  return !range || (years !== null && years >= range.min && years <= range.max)
-}
-function hasAvailability(person: StaffListItem): boolean {
-  if (!byAvailability.value) return true
-  if (availability.value === 'any') return person.availableSessions > 0
-  if (availability.value === 'none') return person.availableSessions === 0
-  return Boolean(person.available)
-}
+const ageOf = (person: StaffListItem) => staffAge(person, today)
 
-const plain = (value: string) =>
-  value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-const rows = computed(() => {
-  const term = plain(q.value.trim())
-  const list = staff.value.filter(person => {
-    if (tab.value === 'review' && person.status !== 'applied') return false
-    if (tab.value === 'approved' && person.status !== 'approved') return false
-    if (role.value !== 'all' && !person.roles.includes(role.value)) return false
-    if (!inAgeRange(person) || !hasAvailability(person)) return false
-    return !term || plain(`${person.firstName} ${person.lastName} ${person.email} ${person.city ?? ''}`).includes(term)
-  })
-  // Applications wait in the order they arrived.
-  if (tab.value === 'review') return [...list].sort((a, b) => (a.appliedAt ?? '').localeCompare(b.appliedAt ?? ''))
-  return list
+// The tab and the filters, as the export gets them too: the file holds the people the page shows.
+const filters = computed<StaffListFilters>(() => ({
+  tab: tab.value,
+  q: q.value.trim() || undefined,
+  role: role.value === 'all' ? undefined : role.value,
+  age: age.value === 'all' ? undefined : (age.value as StaffListFilters['age']),
+  availability: availabilityFilter.value,
+}))
+const rows = computed(() => staffListRows(staff.value, filters.value, today))
+const exportQuery = computed(() => ({ team: team.value, ...filters.value }))
+/** A search or a filter narrows the list (the tab does not). */
+const filtered = computed(() => {
+  const { q: term, role: chosen, age: range } = filters.value
+  return Boolean(term || chosen || range || appliedAvailability(filters.value) || bySheet.value)
 })
+/** A list that does not load: again, or without the filters (an old link can name what is no longer there). */
+const errorActions = computed<ButtonProps[]>(() => [
+  { label: 'Riprova', color: 'error', variant: 'outline', onClick: () => refresh() },
+  ...(filtered.value
+    ? [{ label: 'Azzera i filtri', color: 'neutral', variant: 'ghost', onClick: resetFilters } as const]
+    : []),
+])
 
 const rolesOf = (person: StaffListItem) => roleList(person.roles, 'Non indicati')
 const labelsOpen = ref(false)
@@ -314,6 +303,7 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
         class="pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center"
         @click="labelsOpen = true"
       />
+      <IcExportMenu to="/api/admin/staff/export" :query="exportQuery" :disabled="!rows.length" />
     </template>
     <StaffLabelsScreen v-model:open="labelsOpen" :team="team" @deleted="refresh" />
 
@@ -322,7 +312,13 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
 
       <div class="flex flex-wrap items-end gap-3">
         <UFormField label="Cerca" class="w-full sm:w-72">
-          <UInput v-model="q" icon="i-lucide-search" placeholder="Nome, email o città" class="w-full" />
+          <UInput
+            v-model="q"
+            icon="i-lucide-search"
+            placeholder="Nome, email o città"
+            :maxlength="SEARCH_MAX"
+            class="w-full"
+          />
         </UFormField>
         <UFormField label="Ruolo" class="w-full sm:w-60">
           <USelect v-model="role" :items="roleFilterItems" class="w-full" />
