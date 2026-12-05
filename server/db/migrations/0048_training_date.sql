@@ -1,0 +1,1 @@
+ALTER TABLE "training_options" ADD COLUMN "date" date;

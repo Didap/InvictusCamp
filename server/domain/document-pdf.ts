@@ -1,7 +1,7 @@
 // Every document the gestionale makes as a PDF, in the look of the personal sheet (staff-sheet-pdf.ts, docs/spec.md
 // 3.8): the stripe, a kicker over the name beside the logo, then blocks flowing over as many A4 pages as they need,
 // titles in blue, tables, boxes and lines to sign (the blocks of shared/content/release.ts), the Fondazione's
-// disclaimer at the foot of each page. The releases (release-pdf.ts) and the documents of a session (mensa,
+// disclaimer at the foot of each page. The releases (releaseFile in releases.ts) and the documents of a session (mensa,
 // alloggi, programma, gruppi) are made here. Measures in millimetres from the top left corner, type in points.
 // Explicit imports only.
 import type { PDFPage } from 'pdf-lib'

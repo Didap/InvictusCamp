@@ -11,7 +11,14 @@ import {
 } from '#shared/schemas/families'
 import type { FormAnswers } from '#shared/types/forms'
 import { fitAnswers, formProblems, formQuestions, visibleSections } from '#shared/utils/forms'
-import { cardSigner, familyNameOf, guestAgeStatus, isCardToComplete, surnameOf } from '#shared/utils/format'
+import {
+  cardSigner,
+  familyNameOf,
+  guestAgeStatus,
+  isCardToComplete,
+  isCardToFill,
+  surnameOf,
+} from '#shared/utils/format'
 
 /** The names of the fields a parse refuses, as the form shows them. */
 function refused(result: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }): string[] {
@@ -165,6 +172,12 @@ describe('family member', () => {
     expect(isCardToComplete({ ...card, hasDisability: false, userId: 'u1' })).toBe(false)
     expect(isCardToComplete({ ...card, hasDisability: false, email: 'a@b.it', phone: '1' })).toBe(false)
     expect(isCardToComplete({ ...card, hasDisability: false, userId: 'u1', fiscalCode: null })).toBe(true)
+  })
+
+  it('asks to fill in a card with questions to answer, the account holder’s too, and to edit it only when complete', () => {
+    expect(isCardToFill({ toComplete: true, questionsToAnswer: 0 })).toBe(true)
+    expect(isCardToFill({ toComplete: false, questionsToAnswer: 1 })).toBe(true)
+    expect(isCardToFill({ toComplete: false, questionsToAnswer: 0 })).toBe(false)
   })
 
   it('fits the camp when one young person with a condition is 5 to 21', () => {

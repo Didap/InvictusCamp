@@ -190,7 +190,7 @@ export const PERSONAL_DOCUMENT_CATEGORIES = [
 export type PersonalDocumentCategory = (typeof PERSONAL_DOCUMENT_CATEGORIES)[number]
 
 /** What a stored file is for; decides who may download it (server/utils/files.ts). */
-export const FILE_PURPOSES = ['personal_document', 'cv', 'document', 'signed_copy'] as const
+export const FILE_PURPOSES = ['personal_document', 'cv', 'document', 'signed_copy', 'lodging_photo'] as const
 export type FilePurpose = (typeof FILE_PURPOSES)[number]
 
 /** The longest body of an automatic email, and of the outcome of a candidacy proposed from one: of its HTML. */
@@ -240,9 +240,21 @@ export const FORM_QUESTION_TYPES = [
   'number',
   'date',
   'time',
+  'file',
   'info',
 ] as const
 export type FormQuestionType = (typeof FORM_QUESTION_TYPES)[number]
+
+/**
+ * What a file uploaded as an answer becomes among the person's documents (a question of kind `file`): the
+ * administration picks it in the question.
+ */
+export const FORM_FILE_CATEGORIES = [
+  'certification',
+  'id_document',
+  'other',
+] as const satisfies readonly PersonalDocumentCategory[]
+export type FormFileCategory = (typeof FORM_FILE_CATEGORIES)[number]
 
 /** How a condition of a form compares an answer (shared/utils/forms.ts). */
 export const FORM_RULE_OPS = ['is', 'not', 'atLeast', 'atMost', 'answered', 'empty'] as const
@@ -611,6 +623,12 @@ const formQuestionType: Record<FormQuestionType, EnumMeta> = {
   number: { label: 'Numero', icon: 'i-lucide-hash', color: 'neutral', description: 'Solo un numero.' },
   date: { label: 'Data', icon: 'i-lucide-calendar', color: 'neutral', description: 'Un giorno dal calendario.' },
   time: { label: 'Orario', icon: 'i-lucide-clock', color: 'neutral', description: 'Un’ora del giorno.' },
+  file: {
+    label: 'Caricamento di un file',
+    icon: 'i-lucide-file-up',
+    color: 'neutral',
+    description: 'Un documento da caricare, per esempio un attestato.',
+  },
   info: {
     label: 'Testo da leggere',
     icon: 'i-lucide-info',

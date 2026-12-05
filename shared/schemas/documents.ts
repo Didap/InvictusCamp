@@ -119,3 +119,6 @@ export const documentListQuerySchema = z.object({ sessionId: zUuid.optional() })
 
 /** GET /api/admin/signatures */
 export const userSignaturesQuerySchema = z.object({ userId: zUuid })
+
+/** The token of the link of who signs without an account (`/firma/:id?t=`), on the signing endpoints. */
+export const signatureLinkQuerySchema = z.object({ t: z.string().max(200).optional() })

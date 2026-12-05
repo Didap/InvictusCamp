@@ -31,6 +31,7 @@ import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { familyPhoneSql, memberCountSql } from './families'
 import { sessionPdf, type PdfBlock } from './document-pdf'
+import { deletePhotoFiles, lodgingColumns as columns } from './lodging-photos'
 import {
   activeStaff,
   findSession,
@@ -40,19 +41,6 @@ import {
   requireEditable,
   type Actor,
 } from './sessions'
-
-const columns = {
-  id: lodgings.id,
-  name: lodgings.name,
-  location: lodgings.location,
-  beds: lodgings.beds,
-  singleBeds: lodgings.singleBeds,
-  doubleBeds: lodgings.doubleBeds,
-  sofaBeds: lodgings.sofaBeds,
-  accessible: lodgings.accessible,
-  features: lodgings.features,
-  description: lodgings.description,
-}
 
 const notFound = () => new DomainError(404, 'Alloggio non trovato')
 
@@ -67,9 +55,12 @@ const sessionsUsing = sql<number>`(select count(*)::int from (
   union select session_id from session_staff where session_staff.lodging_id = lodgings.id
 ) as used)`
 
-/** Every lodging, in the order of the layout, with how many sessions place someone in it. */
+/** The photos of the lodging (lodging-photos.ts), written out like sessionsUsing. */
+const photoCount = sql<number>`(select count(*)::int from lodging_photos where lodging_photos.lodging_id = lodgings.id)`
+
+/** Every lodging, in the order of the layout, with how many sessions place someone in it and how many photos it has. */
 export async function listLodgings(db: DbOrTx): Promise<LodgingListItem[]> {
-  return sortLodgings(await db.select({ ...columns, sessions: sessionsUsing }).from(lodgings))
+  return sortLodgings(await db.select({ ...columns, sessions: sessionsUsing, photos: photoCount }).from(lodgings))
 }
 
 export async function createLodging(db: DbOrTx, input: LodgingValues): Promise<string> {
@@ -85,9 +76,10 @@ export async function updateLodging(db: DbOrTx, id: string, input: LodgingValues
 
 /**
  * Deletes a lodging. The families placed in it in an open session are left without one (audited); a
- * lodging in the layout of a completed session is kept, so that its layout stays as it was.
+ * lodging in the layout of a completed session is kept, so that its layout stays as it was. Its photos go with
+ * it: the bytes of their files after the commit (`storageKeys`).
  */
-export async function deleteLodging(db: DbOrTx, id: string, actor: Actor): Promise<void> {
+export async function deleteLodging(db: DbOrTx, id: string, actor: Actor): Promise<{ storageKeys: string[] }> {
   const [lodging] = await db.select(columns).from(lodgings).where(eq(lodgings.id, id)).for('update')
   if (!lodging) throw notFound()
   const [placed, staffPlaced] = await Promise.all([
@@ -112,6 +104,7 @@ export async function deleteLodging(db: DbOrTx, id: string, actor: Actor): Promi
       `«${lodgingName(lodging)}» è nello schema di ${closed === 1 ? 'una sessione conclusa' : `${closed} sessioni concluse`}: non si può eliminare`,
     )
   }
+  const storageKeys = await deletePhotoFiles(db, id)
   await db.delete(lodgings).where(eq(lodgings.id, id))
   await writeAudit(db, {
     actorUserId: actor.userId,
@@ -122,9 +115,11 @@ export async function deleteLodging(db: DbOrTx, id: string, actor: Actor): Promi
       name: lodging.name,
       freed: placed.map(row => ({ participationId: row.id, sessionId: row.sessionId })),
       freedStaff: staffPlaced.map(row => ({ convocationId: row.id, sessionId: row.sessionId })),
+      photos: storageKeys.length,
     },
     ip: actor.ip,
   })
+  return { storageKeys }
 }
 
 // ─── A session ─────────────────────────────────────────────────────────────────────────────────────
@@ -188,7 +183,36 @@ async function sessionLayout(db: DbOrTx, sessionId: string) {
 /** GET /api/admin/sessions/:id/lodgings: the layout and the families to place in it. */
 export async function sessionLodgingsOf(db: DbOrTx, sessionId: string): Promise<SessionLodgingsDto> {
   const { session, ...rest } = await sessionLayout(db, sessionId)
-  return { editable: isSessionEditable(session.status), ...rest }
+  return {
+    editable: isSessionEditable(session.status),
+    sharedAt: session.lodgingsSharedAt?.toISOString() ?? null,
+    ...rest,
+  }
+}
+
+/**
+ * Shows each family of the session the lodging it has, with its photos, or hides it again while the layout
+ * changes (docs/spec.md 3.11). No email. Audited.
+ */
+export async function shareLodgings(
+  db: DbOrTx,
+  input: { sessionId: string; shared: boolean; actor: Actor },
+): Promise<void> {
+  const session = await lockSession(db, input.sessionId)
+  requireEditable(session, 'gli alloggi non si cambiano più')
+  if (Boolean(session.lodgingsSharedAt) === input.shared) return
+  await db
+    .update(campSessions)
+    .set({ lodgingsSharedAt: input.shared ? new Date() : null })
+    .where(eq(campSessions.id, session.id))
+  await writeAudit(db, {
+    actorUserId: input.actor.userId,
+    action: 'session.lodgings_shared',
+    entityType: 'session',
+    entityId: session.id,
+    data: { shared: input.shared },
+    ip: input.actor.ip,
+  })
 }
 
 /** A family placed in the session with who to call: the person of the account and the family's phone. */

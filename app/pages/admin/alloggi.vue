@@ -16,6 +16,13 @@ function edit(lodging: LodgingListItem | null) {
   screenOpen.value = true
 }
 
+const photosOf = ref<LodgingListItem | null>(null)
+const photosOpen = ref(false)
+function showPhotos(lodging: LodgingListItem) {
+  photosOf.value = lodging
+  photosOpen.value = true
+}
+
 async function remove(lodging: LodgingListItem) {
   const ok = await confirm({
     title: `Elimini «${lodgingName(lodging)}»?`,
@@ -23,8 +30,15 @@ async function remove(lodging: LodgingListItem) {
       lodging.sessions
         ? `È assegnato a una famiglia in ${plural(lodging.sessions, 'sessione', 'sessioni')}: nelle sessioni aperte la famiglia resta senza alloggio; se una è conclusa, non si può eliminare.`
         : 'Non è assegnato a nessuna famiglia.',
+      lodging.photos === 1
+        ? 'Con l’alloggio va anche la sua foto.'
+        : lodging.photos
+          ? `Con l’alloggio vanno anche le sue ${lodging.photos} foto.`
+          : '',
       'Non parte nessuna email.',
-    ].join(' '),
+    ]
+      .filter(Boolean)
+      .join(' '),
     confirmLabel: 'Elimina l’alloggio',
     danger: true,
   })
@@ -39,6 +53,9 @@ async function remove(lodging: LodgingListItem) {
   }
 }
 
+/** «3 foto», or the invitation to add the first ones. */
+const photosLabel = (lodging: LodgingListItem) => (lodging.photos ? `${lodging.photos} foto` : 'Aggiungi le foto')
+
 const totals = computed(() => {
   const list = data.value ?? []
   const beds = list.reduce((sum, lodging) => sum + lodging.beds, 0)
@@ -51,7 +68,7 @@ const groups = computed(() => groupByLocation(data.value ?? []))
 <template>
   <IcPage
     title="Alloggi"
-    description="Lo schema dei posti letto del camp: lo inserisci una volta e in ogni sessione, nella scheda Alloggi, assegni un alloggio a ogni famiglia."
+    description="Lo schema dei posti letto del camp: lo inserisci una volta, con le foto di ogni alloggio, e in ogni sessione, nella scheda Alloggi, assegni un alloggio a ogni famiglia."
     width="wide"
   >
     <template #actions>
@@ -105,6 +122,14 @@ const groups = computed(() => groupByLocation(data.value ?? []))
                 @click="edit(lodging)"
               />
               <UButton
+                :label="photosLabel(lodging)"
+                :aria-label="`${photosLabel(lodging)} di «${lodgingName(lodging)}»`"
+                icon="i-lucide-image"
+                color="neutral"
+                variant="outline"
+                @click="showPhotos(lodging)"
+              />
+              <UButton
                 :aria-label="`Elimina «${lodgingName(lodging)}»`"
                 icon="i-lucide-trash-2"
                 color="error"
@@ -118,5 +143,6 @@ const groups = computed(() => groupByLocation(data.value ?? []))
     </template>
 
     <LodgingsScreen v-model:open="screenOpen" :lodging="editing" @saved="refresh" />
+    <LodgingsPhotosScreen v-model:open="photosOpen" :lodging="photosOf" @changed="refresh()" />
   </IcPage>
 </template>
