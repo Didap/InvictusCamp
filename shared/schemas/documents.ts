@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { DOCUMENT_CATEGORIES, RESOURCE_VISIBILITIES, STAFF_RESOURCE_MODES, STAFF_TEAMS } from '../utils/constants'
+import {
+  DOCUMENT_CATEGORIES,
+  RELEASE_APPROVAL_IDS,
+  RESOURCE_VISIBILITIES,
+  STAFF_RESOURCE_MODES,
+  STAFF_TEAMS,
+} from '../utils/constants'
 import { zIsoDay, zRequiredText, zText, zUuid, zWebAddress } from './common'
 
 /** Who sees a resource: the teams, or (null) only who it is assigned to. Chosen each time: it has no default. */
@@ -96,7 +102,13 @@ export const zSignatureCode = z
   .regex(/^\d{6}$/, { error: 'Il codice ha 6 cifre' })
 
 /** POST /api/signatures/:id/sign */
-export const signSchema = z.object({ consent: zReadConsent, name: zSignedName, code: zSignatureCode })
+export const signSchema = z.object({
+  consent: zReadConsent,
+  name: zSignedName,
+  code: zSignatureCode,
+  /** Of a release: the boxes ticked before the code, all of them (server/domain/signatures.ts). */
+  approvals: z.array(z.enum(RELEASE_APPROVAL_IDS)).max(RELEASE_APPROVAL_IDS.length).optional(),
+})
 export type SignInput = z.infer<typeof signSchema>
 
 /** POST /api/signatures/:id/read: a document to read, confirmed without a code. */
@@ -107,3 +119,6 @@ export const documentListQuerySchema = z.object({ sessionId: zUuid.optional() })
 
 /** GET /api/admin/signatures */
 export const userSignaturesQuerySchema = z.object({ userId: zUuid })
+
+/** The token of the link of who signs without an account (`/firma/:id?t=`), on the signing endpoints. */
+export const signatureLinkQuerySchema = z.object({ t: z.string().max(200).optional() })

@@ -300,7 +300,8 @@ availability or receive convocations. The administration can move a person to th
   the staff is the people of that team, and of one of the families there is no staff; chosen people are the
   administration's exception. Each assignment is a
   `signature_requests` row (idempotent); `signature.request` or `document.read` emails go out; an optional due date.
-- Signing (`/firma/:id`, only the assignee): read the document, tick "Ho letto il documento e lo accetto",
+- Signing (`/firma/:id`, only the assignee, or by the link of who signs their release without an account, 3.8): read
+  the document, tick "Ho letto il documento e lo accetto",
   type the full name, ask for the code (6 digits, 10 minutes, at most 5 attempts, a new code at most every
   60 seconds), enter it, sign. The server stores time, IP, user agent, typed name and the SHA-256 of the
   original, then produces the **signed copy**: the original PDF with a certificate page appended (who, email,
@@ -532,25 +533,58 @@ availability or receive convocations. The administration can move a person to th
   use or promotional use. It took the place of two yes/no questions (30/11/2026): a form saved before has it in
   their place at once (`upgradeForm`), their answers read as of questions taken out, and who had confirmed the data
   is asked it: none of the old answers allowed sharing the photos with the other families.
-- **Release** (liberatoria): when the family data is confirmed with the preference on photos and every card is complete, the camp prepares the
-  release with the members (name, birth date, relationship; never health data) as a PDF document of the family
-  (category consent, `documents.familyId`, `sourceDigest` = digest of its data, a dot, digest of its text) for the
-  account holder to sign in Documenti (audited `family.release`). When those data change (the family's or the
-  administration's edits, the holder's name from `/account`), a new release with the text in force replaces it: the old one is archived and its
-  pending signature cancelled; cards no longer complete archive it until they are. A release is never assigned
-  to anyone else nor restored once archived.
-- **The release text** (`/admin/famiglie/liberatoria`, from the Famiglie list; table `release_texts`, audited
-  `release_text.update` with the text before): the administration writes it, with the fields {famiglia},
-  {referente} (who signs: the account holder), {componenti} (alone in a paragraph, a line per member with birth
-  date and relationship; inside a sentence, the names) and {autorizzazione} (the option chosen on photos, with its
-  words: they are part of the text, so new words alone redo nothing). {componenti} and {autorizzazione} are required;
-  in place of the second a text of before may keep {foto} and {pubblicazione} («autorizza» / «non autorizza»). A field
-  it cannot fill or a lone brace is
-  refused; blank lines separate paragraphs; a preview fills it with an example family. Until the first save the
-  families sign the draft of the code (shared/content/release.ts), and the PDF says so. Two people editing: a
-  save carrying an older revision is refused. A new text alone redoes nothing: the releases written with another
-  one stay until the family's data changes, or until «Chiedi la firma sul nuovo testo» redoes them all (signed
-  ones too: the confirm says how many emails leave and how many were signed).
+- **Releases** (liberatorie, 02/12/2026): one per person, on the two forms of the Fondazione Vanni Longo, of the kind of
+  who signs it (`cardSigner`): `adult` («Modulo per maggiorenni»), the holder's own and that of an adult who signs
+  their own without an account (`self`); `guardian` («Modulo per minori»), signed by the holder for a minor or for an
+  adult they represent as guardian. When the family data is
+  confirmed with the emergency contacts and the choice on photos, and the cards of the holder and of the person are
+  complete, the camp prepares the release as a PDF document of the family and of the person (category consent,
+  `documents.familyId` and `memberId`, one in force per person, `sourceDigest` = digest of its data, a dot, digest of
+  its text), for the holder to sign in Documenti, or for who signs their own by the link of their email (below; audited
+  `family.release`, one email each). It carries who signs
+  (name, birth, codice fiscale, residence, phone, email: of who signs their own, the residence of the family and the
+  phone and email of their card), who takes part (name, birth, codice fiscale), the emergency
+  contacts and the choice on photos; never health data. When those data change (the family's or the
+  administration's edits, the holder's from `/account`), a new release with the text in force replaces it: the old
+  one is archived and its pending signature cancelled; a card no longer complete archives its release until it is,
+  a card removed archives it for good. A release is never assigned to anyone else nor restored once archived. The
+  release of before (one per family, no person) stays in force until each person has theirs, who signs alone too.
+- **Signing without an account** (04/12/2026): the request of who signs their own release is of their card
+  (`signature_requests.memberId`, the account empty: never both), and the email of their card gets
+  `release.self` («la famiglia Rossi partecipa a Invictus Camp: ti chiediamo di firmare la tua liberatoria»), with
+  the link `/firma/:id?t=<token>`. The token is the HMAC-SHA256 of the request id with a key derived from the app's
+  secret (`NUXT_APP_SECRET`), compared in constant time: nothing stored, the same link in every email of the request
+  (`release.self_reminder`, the confirmation), an access link (`sensitive`). It opens the request while it exists:
+  to sign, then the signed copy; cancelled, or its release no longer in force, it is a 404. The page opened by it
+  stands alone (no dashboard, the privacy notice at the foot) and signs as everyone does: the four boxes, the typed
+  name, the code to the email of the card (the same limits; per request, not per account), the certificate page with
+  the name and email of the card. The signed copy is a file of the family's account. In Documenti the holder sees
+  each of these releases («Da firmare da Marco Rossi», «Firmata da Marco Rossi il…») and can send the link again
+  («Manda di nuovo il link», one email, at most 3 an hour; when the last email with the link did not leave, over the
+  daily limit, the page says so), never sign it; the administration sees the person with
+  the name and email of the card, «senza account», among the requests of the release and on the page of the family.
+  A card removed archives its release and cancels what is still to sign; what was signed stays (the request loses
+  the card, at most one of account and card), and where the signer is shown it is the name typed in the signature,
+  «scheda tolta».
+- **Signing a release**: the Fondazione's form has four signatures (privacy and consents, image, final declaration,
+  approval of the clauses under artt. 1341-1342 c.c.): the signing page asks a box for each instead of the single
+  «Ho letto il documento», and the server refuses the code without all four. They are in the audit
+  (`signature.sign`) and in the certificate page of the signed copy.
+- **The release texts** (`/admin/famiglie/liberatoria`, from the Famiglie list, a tab per kind; table `release_texts`,
+  key = kind, audited `release_text.update` with the text before): formatted text (titles, bold, lists) the
+  administration edits, the Fondazione's until the first save (`shared/content/release-texts.ts`). Its fields: alone
+  in a paragraph {firmatario}, {partecipante} (only in `guardian`), {ente} (the Fondazione's data) and {contatti}
+  become tables; at the start of a paragraph {casella} is a ticked box, {consenso_salute} the box of the explicit
+  consent on health data (ticked when the family gave it in the app, `healthDataConsentAt`: withdrawing it redoes the
+  releases), {uso_esterno} / {uso_interno} / {nessun_uso} the boxes of the choice on photos (promotional / private /
+  none, the family's ticked), {firma} a line to sign with the words of the paragraph under it (two in a row side by
+  side). {firmatario}, {contatti}, {consenso_salute}, the three boxes on photos and, in `guardian`, {partecipante}
+  are required; a field it cannot fill, out of its place (what the PDF would leave in braces) or a lone brace is
+  refused. «Prepara l'anteprima» shows the PDF of the text in the editor, saved or not, filled with an
+  example person. The PDF has the look of the personal sheet (3.4): stripe, logo, the name of who takes part, blue
+  titles. Two people editing: a save carrying an older revision is refused. A new text alone redoes nothing: the
+  releases of that kind written with another one stay until their person's data changes, or until «Chiedi la firma
+  sul nuovo testo» redoes them all (signed ones too: the confirm says how many emails leave and how many were signed).
 - **Ages**: the camp takes young people with a condition from 5 to 21 (`GUEST_AGE`), counted today, as the
   admin list shows and filters them. One of them within the ages is enough. When
   every card is complete (after a save or a removal) and none is, the family gets one email (`family.age_notice`, never naming a
@@ -879,6 +913,7 @@ today's count, the expected departures and the queue in Comunicazioni, and the q
 | `staff.approved` / `staff.rejected` | application approved (one or in bulk) / not selected | candidate |
 | `signature.request` / `signature.reminder` | document to sign assigned / reminder | assignee |
 | `document.read` / `document.read_reminder` | document to read assigned / reminder | assignee |
+| `release.self` / `release.self_reminder` | release of who signs their own prepared / reminder or «Manda di nuovo il link» (3.8) | the email of their card |
 | `signature.otp` | code requested | signer |
 | `signature.signed` | signature completed | signer |
 | `communication` | message from the dashboard | audience (3.7) |
@@ -904,7 +939,10 @@ Emails never contain health details. Without `NUXT_RESEND_API_KEY` every email i
   account it belongs to), before the file leaves.
 - Files are never public: downloads go through an authorised endpoint (`/api/files/:id` or an area endpoint), and so
   do the links of the resources (`/api/documents/:id/open`). Who opened a resource is the administration's only.
-- Every list or detail endpoint checks the role and the ownership; ids from the client are never trusted.
+- Every list or detail endpoint checks the role and the ownership; ids from the client are never trusted. The one
+  door without an account: the signing endpoints (`/api/signatures/:id`, its code, signature, PDF and signed copy) also
+  open by the link of who signs their release without one (3.8, `requireSigner`), its token checked against that
+  request alone.
 - Sensitive actions are recorded in `audit_log` (status changes, reviews, signatures, account changes).
 - Rate limits on sign-in, registration, reset and signature codes.
 - Feedback (3.13): administration only. The comments are anonymous but may speak of the children; the staff

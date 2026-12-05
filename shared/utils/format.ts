@@ -199,7 +199,7 @@ export function releaseDataMissing(
 }
 
 /** A card without what everyone's says: empty, without the birth date or without a relationship. */
-export function isCardUnfilled(member: {
+function isCardUnfilled(member: {
   firstName: string | null
   filledAt: Date | string | null
   kind: MemberKind

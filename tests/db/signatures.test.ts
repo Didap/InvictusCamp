@@ -321,8 +321,8 @@ describe('signing', () => {
     })
     const { code } = await issueSignatureCode(db, ctx, { requestId: request.id, userId: user.id })
     await expect(sign(request.id, stranger.id, code)).rejects.toMatchObject({ statusCode: 404 })
-    await expect(signaturePage(db, request.id, stranger.id)).rejects.toMatchObject({ statusCode: 404 })
-    expect((await signaturePage(db, request.id, user.id)).code).not.toBeNull()
+    await expect(signaturePage(db, request.id, { userId: stranger.id })).rejects.toMatchObject({ statusCode: 404 })
+    expect((await signaturePage(db, request.id, { userId: user.id })).code).not.toBeNull()
   })
 
   it('is refused once the request is cancelled', async () => {
@@ -345,7 +345,7 @@ describe('signing', () => {
       archived,
     )
     await expect(sign(request.id, user.id, code)).rejects.toMatchObject(archived)
-    expect(await signaturePage(db, request.id, user.id)).toMatchObject({ status: 'cancelled', code: null })
+    expect(await signaturePage(db, request.id, { userId: user.id })).toMatchObject({ status: 'cancelled', code: null })
     expect(await mySignatures(db, user.id)).toEqual([])
     const [row] = await db.select().from(t.signatureRequests).where(eq(t.signatureRequests.id, request.id))
     expect(row).toMatchObject({ status: 'pending', otpAttempts: 0 })
@@ -357,7 +357,7 @@ describe('signing', () => {
       statusCode: 409,
     })
     await confirmReading(db, uploads, { requestId: request.id, userId: user.id, ip: null, userAgent: null })
-    const page = await signaturePage(db, request.id, user.id)
+    const page = await signaturePage(db, request.id, { userId: user.id })
     expect(page.status).toBe('signed')
     await expect(ensureSignedCopy(db, uploads, request.id)).rejects.toMatchObject({ statusCode: 404 })
   })
