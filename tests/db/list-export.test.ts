@@ -77,7 +77,7 @@ describe('export of the families list', () => {
     expect(JSON.stringify([rows, csv, rows.map(familyRows)])).not.toMatch(NEVER)
   })
 
-  it('names the list by its filters, never by those on health data', () => {
+  it('names the list by its filters, those on health data only as «Famiglie selezionate»', () => {
     expect(familyListName(familyQuery())).toBe('Tutte le famiglie')
     expect(familyListName(familyQuery({ region: 'Toscana' }))).toBe('Toscana')
     expect(
@@ -86,7 +86,10 @@ describe('export of the families list', () => {
       ),
     ).toBe('Toscana · Provincia FI · Dati confermati · 6 o più componenti · Ricerca «rossi»')
     expect(familyListName(familyQuery({ members: '1' }))).toBe('1 componente')
-    expect(familyListName(familyQuery({ region: 'Toscana', condition: 'autism', ageRange: 'teens' }))).toBe('Toscana')
+    // Narrower than all the families of Toscana: it says so, never on what.
+    expect(familyListName(familyQuery({ region: 'Toscana', condition: 'autism', ageRange: 'teens' }))).toBe(
+      'Toscana · Famiglie selezionate',
+    )
     expect(familyListName(familyQuery({ disability: 'many' }))).toBe('Famiglie selezionate')
   })
 

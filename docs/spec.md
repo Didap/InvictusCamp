@@ -241,8 +241,9 @@ availability or receive convocations. The administration can move a person to th
   famiglie» over the filters in words («Toscana», «Tutte le famiglie»), how many and the day, then a block for each
   person (email, phone, city, age, roles) or family (referent, phone, email, city and province, region, members), and
   on every page «Dati personali: usali solo per lo scopo per cui li hai ricevuti.». Never the Valutazione, notes or
-  health data; the filters on health data narrow the families but are never written in the file. Audited:
-  `staff.export` and `family.export`, with the format and how many.
+  health data; the filters on health data narrow the families but are never written in the file, where only
+  «Famiglie selezionate» says the list is narrower («Toscana · Famiglie selezionate»). Audited: `staff.export` and
+  `family.export`, with the format and how many.
 - A person's page (`/admin/staff/:userId`): beside, «Stato» (status, what it means, roles, «Approva la
   candidatura» / «Non selezionare» while the application waits: the admin decides, the outcome email leaves, and
   approved the person enters the staff area: sheet, availability, convocations), «Valutazione» (tags, internal
