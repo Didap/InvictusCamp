@@ -58,8 +58,8 @@ type Row = (typeof rows.value)[number]
 const tally = computed(() => {
   const toSign = shown.value.reduce((sum, d) => sum + d.progress.assigned - d.progress.signed, 0)
   const signed = shown.value.reduce((sum, d) => sum + d.progress.signed, 0)
-  const parts = [toSign ? `${toSign} da firmare` : '', signed ? plural(signed, 'firmata', 'firmate') : '']
-  return parts.some(Boolean) ? `${parts.filter(Boolean).join(', ')}.` : ''
+  const parts = [toSign && `${toSign} da firmare`, signed && plural(signed, 'firmata', 'firmate')].filter(Boolean)
+  return parts.length ? `${parts.join(', ')}.` : ''
 })
 
 /** The team of a sheet in force, from who it is asked to: of an archived one the request may be cancelled. */
@@ -68,6 +68,8 @@ const teamOf = (d: DocumentListItem) => {
   return team ? enumLabel('documentAudience', team) : ''
 }
 const preparedOn = (d: DocumentListItem) => formatDay(todayIso(new Date(d.createdAt)))
+/** Not asked yet: no request, so no status of its own. */
+const UNASKED = { color: 'neutral', variant: 'subtle', size: 'lg', label: 'Non ancora chiesta' } as const
 
 const empty = computed(() => {
   const releases = kind.value === 'family'
@@ -158,13 +160,7 @@ const columns: TableColumn<Row>[] = [
               <p v-if="teamOf(row.original.doc)" class="text-sm text-muted">{{ teamOf(row.original.doc) }}</p>
             </template>
             <template #status-cell="{ row }">
-              <UBadge
-                v-if="row.original.standing === 'unasked'"
-                color="neutral"
-                variant="subtle"
-                size="lg"
-                label="Non ancora chiesta"
-              />
+              <UBadge v-if="row.original.standing === 'unasked'" v-bind="UNASKED" />
               <DocumentsSignatureStatusBadge v-else :status="row.original.standing" requires-signature resource />
             </template>
             <template #createdAt-cell="{ row }">
@@ -181,13 +177,7 @@ const columns: TableColumn<Row>[] = [
                 <div class="min-w-0 flex-1 space-y-2">
                   <p class="font-semibold break-words text-primary">{{ doc.title }}</p>
                   <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <UBadge
-                      v-if="standing === 'unasked'"
-                      color="neutral"
-                      variant="subtle"
-                      size="lg"
-                      label="Non ancora chiesta"
-                    />
+                    <UBadge v-if="standing === 'unasked'" v-bind="UNASKED" />
                     <DocumentsSignatureStatusBadge v-else :status="standing" requires-signature resource />
                     <span class="text-sm text-muted">
                       <template v-if="teamOf(doc)">{{ teamOf(doc) }} · </template>Preparato il {{ preparedOn(doc) }}

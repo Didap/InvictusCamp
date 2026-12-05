@@ -100,9 +100,8 @@ async function onAssigned() {
           </p>
         </div>
         <!-- One to consult has nothing to confirm: «Da consultare» above says it. -->
-        <div v-if="askOf(doc) === 'consult'" class="max-sm:hidden" />
         <DocumentsSignatureProgress
-          v-else
+          v-if="askOf(doc) !== 'consult'"
           :signed="doc.progress.signed"
           :assigned="doc.progress.assigned"
           :requires-signature="doc.requiresSignature"
@@ -113,7 +112,7 @@ async function onAssigned() {
           variant="outline"
           icon="i-lucide-user-plus"
           label="Assegna"
-          class="justify-self-start"
+          class="justify-self-start sm:col-start-3"
           :aria-label="`Assegna «${doc.title}» alla sessione`"
           @click="assign(doc.id)"
         />

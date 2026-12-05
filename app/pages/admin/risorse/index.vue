@@ -189,14 +189,11 @@ function sortableHeader(label: string) {
     })
   }
 }
-// The newest first; «Risorsa» sorts by title. The date is only the key of that first order, not a column.
-const sorting = ref([{ id: 'createdAt', desc: true }])
-const hidden = ref({ createdAt: false })
+// The newest first, as the server sends them; «Risorsa» sorts by title.
 const columns: TableColumn<DocumentListItem>[] = [
   { accessorKey: 'title', header: sortableHeader('Risorsa') },
   { id: 'ask', header: 'Cosa chiede', meta: { class: { th: 'w-40', td: 'w-40 whitespace-nowrap' } } },
   { id: 'progress', header: 'Avanzamento', meta: { class: { th: 'w-56', td: 'w-56' } } },
-  { accessorKey: 'createdAt' },
 ]
 </script>
 
@@ -314,8 +311,6 @@ const columns: TableColumn<DocumentListItem>[] = [
 
         <template v-else>
           <UTable
-            v-model:sorting="sorting"
-            v-model:column-visibility="hidden"
             :data="rows"
             :columns="columns"
             class="hidden rounded-lg border border-default bg-elevated md:block"
