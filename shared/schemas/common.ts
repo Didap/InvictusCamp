@@ -94,6 +94,12 @@ export const zWebAddress = z
 /** A day that exists, YYYY-MM-DD: 2027-02-30 is refused here, not by the database. */
 export const zIsoDay = z.string().refine(isIsoDay, { error: 'Data non valida' })
 
+/** Optional day: an empty date field becomes null. */
+export const zOptionalDay = z
+  .union([zIsoDay, z.literal('')])
+  .nullish()
+  .transform(value => value || null)
+
 export const zUuid = z.uuid()
 
 /** A token from an email link. */

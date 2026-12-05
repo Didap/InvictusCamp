@@ -2,7 +2,7 @@
 // (RELEASE_KINDS), edited from /admin/famiglie/liberatoria (table release_texts; until the first save the texts of
 // release-texts.ts), formatted (titles, bold, lists) and filled with who signs, who takes part, the emergency
 // contacts, the family's choice on photos and its consent on health data. Signed in Documenti, its PDF drawn by
-// server/domain/release-pdf.ts from the blocks below. No health data: no field carries any.
+// releaseFile (server/domain/releases.ts) from the blocks below. No health data: no field carries any.
 import type { ReleaseKind } from '../utils/constants'
 import { andList, formatDay } from '../utils/format'
 import { FIELD, textFields } from '../utils/plain-text'

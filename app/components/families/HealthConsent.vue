@@ -5,7 +5,7 @@ import { formatDateTime, plural } from '#shared/utils/format'
 
 // The consent to the processing of health data (GDPR art. 9) on /famiglia/membri: given with an
 // explicit tick, withdrawn at any time; withdrawing deletes the details already entered and the
-// certificates and diagnoses uploaded among the documents.
+// certificates, diagnoses and files of the cards uploaded among the documents.
 const props = defineProps<{ consentAt: string | null; membersWithHealth: number; healthDocuments: number }>()
 const emit = defineEmits<{ changed: [] }>()
 
@@ -31,14 +31,14 @@ async function give() {
   }
 }
 
-/** What withdrawing deletes, for the confirmation: "i dati sulla salute di 2 componenti e i 3 certificati…". */
+/** What withdrawing deletes, for the confirmation: "i dati sulla salute di 2 componenti e 3 documenti…". */
 function toDelete(members: number, documents: number): string {
   return [
     members ? `i dati sulla salute di ${plural(members, 'componente', 'componenti')}` : '',
     documents === 1
-      ? 'il certificato medico o la diagnosi che hai caricato'
+      ? 'un documento che hai caricato (un certificato medico, una diagnosi o il file di una scheda)'
       : documents
-        ? `i ${documents} certificati medici e diagnosi che hai caricato`
+        ? `${documents} documenti che hai caricato (certificati medici, diagnosi e file delle schede)`
         : '',
   ]
     .filter(Boolean)

@@ -1,12 +1,18 @@
 // The forms the administration builds: those the families fill in (docs/spec.md 3.8: family data, the card of each kind
 // of member, end-of-session questionnaire) and the personal sheet of each team (3.4: staff, v-team). One shape for all
 // (shared/content/forms.ts has them).
-import type { FormQuestionType, FormRuleOp } from '../utils/constants'
+import type { FormFileCategory, FormQuestionType, FormRuleOp } from '../utils/constants'
+import type { FileDto } from './api'
 
-/** An answer to a question, whatever its kind: a choice is the id of its option (or OTHER + a text). */
+/**
+ * An answer to a question, whatever its kind: a choice is the id of its option (or OTHER + a text), a file the id of
+ * the personal document it became.
+ */
 export type FormAnswer = string | string[] | boolean | number | null
 /** Answers by question id. */
 export type FormAnswers = Record<string, FormAnswer>
+/** The files the answers to file questions point to, by the id of their document (server/domain/form-files.ts). */
+export type AnswerFiles = Record<string, FileDto>
 
 /** The cards of the members, one form per group of the composition (compositionGroupOf): the family picks it. */
 export const MEMBER_FORMS = ['adults', 'youngWithCondition', 'youngWithoutCondition'] as const
@@ -89,6 +95,8 @@ export interface FormQuestion {
   min?: number
   max?: number
   scale?: FormScale
+  /** Of a file question: what the file becomes among the person's documents, with the question as its title. */
+  document?: FormFileCategory
   showIf?: FormCondition
   /** Options taken out: the answers that chose them still read right (set by the server). */
   retiredOptions?: FormOption[]

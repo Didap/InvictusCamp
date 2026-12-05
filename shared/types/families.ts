@@ -2,7 +2,7 @@
 // endpoints and in the reserved endpoint of the administration, never in lists.
 import type { FileDto, Paginated } from './api'
 import type { DisabilityInfo, FormAnswers, UsefulInfo } from './domain'
-import type { FormContent, FormView, MemberFormKey } from './forms'
+import type { AnswerFiles, FormContent, FormView, MemberFormKey } from './forms'
 import type { FamilyComposition } from '../schemas/families'
 import type {
   FamilyFormStatus,
@@ -116,8 +116,10 @@ export interface FamilyMembersResponse {
   /** Until the family data is confirmed the cards do not exist yet: only the account holder's. */
   formStatus: FamilyFormStatus
   healthDataConsentAt: string | null
-  /** Certificates and diagnoses uploaded: withdrawing the consent deletes them. */
+  /** Certificates, diagnoses and files of the cards uploaded: withdrawing the consent deletes them. */
   healthDocuments: number
+  /** The files of the answers of the cards (with the consent). */
+  files: AnswerFiles
   members: FamilyMemberCard[]
   /** The questions of the cards, as the administration set them for each group. */
   forms: Record<MemberFormKey, FormView>
@@ -241,6 +243,8 @@ export interface AdminFamilyHealth {
     MemberHealth & { hiddenQuestions: string[] })[]
   /** The questions of the cards of each group as they are now, and those taken out. */
   forms: Record<MemberFormKey, FormContent>
+  /** The files of the answers of the cards. */
+  files: AnswerFiles
 }
 
 /** The text of the family release and the releases in force (GET /api/admin/release-text). */
@@ -256,6 +260,25 @@ export interface ReleaseTextDto {
   inForce: number
   outdated: number
   outdatedSigned: number
+}
+
+/**
+ * GET /api/family/releases: the release of an adult of the family who signs it alone, by the link the email of their
+ * card receives. The holder sees how it stands and can send the link again, never signs it.
+ */
+export interface SelfSignedReleaseDto {
+  /** The signature request. */
+  id: string
+  /** Who signs it, and where their link goes. */
+  name: string
+  email: string
+  title: string
+  status: 'pending' | 'signed'
+  /** When the link last left (the first email or a reminder): the request's dates while the log has none. */
+  linkSentAt: string
+  /** The last email with the link did not leave (the daily limit, a refusal): to send again. */
+  linkFailed: boolean
+  signedAt: string | null
 }
 
 export interface ReleaseRenewResult {

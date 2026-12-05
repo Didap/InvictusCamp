@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { MAX_UPLOAD_BYTES } from '#shared/utils/constants'
+import { fileTooBig } from '#shared/utils/format'
 
 // Picks one file and posts it (multipart, field `file`) to `endpoint` with the extra `fields`.
 // Emits `uploaded` with the server's answer. The server checks type and size again.
@@ -29,7 +30,7 @@ const api = useApi()
 async function upload() {
   if (!file.value) return
   if (file.value.size > MAX_UPLOAD_BYTES) {
-    notifyError({ data: { message: 'Il file supera 15 MB' } })
+    notifyError({ data: { message: fileTooBig(MAX_UPLOAD_BYTES) } })
     return
   }
   const form = new FormData()
@@ -41,7 +42,7 @@ async function upload() {
   try {
     const result = await api(props.endpoint, { method: 'POST', body: form })
     file.value = null
-    notifySuccess('File caricato')
+    notifyUploaded()
     emit('uploaded', result)
   } catch (error) {
     notifyError(error, 'Caricamento non riuscito')

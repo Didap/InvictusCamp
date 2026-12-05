@@ -3,6 +3,7 @@
 // answers are right, the form says (shared/utils/forms.ts).
 import { z } from 'zod'
 import type { MemberHealth } from '../types/families'
+import { MEMBER_FORMS } from '../types/forms'
 import {
   FAMILY_FORM_STATUSES,
   GUEST_AGE,
@@ -35,7 +36,7 @@ import {
   zText,
   zUuid,
 } from './common'
-import { zFormAnswers } from './questionnaires'
+import { formFileSchema, zFormAnswers } from './questionnaires'
 
 /** Family name, residence and phone, as the administration edits them on the family's behalf. */
 export const familyProfileSchema = z.object({
@@ -175,7 +176,8 @@ export const memberHealthSchema = z.object({
 
 /**
  * A member of the family; everyone's birth date and gender are required. `health` is accepted only with the consent;
- * when absent it stays as it is.
+ * when absent it stays as it is. Who the card is about (`kind` and the condition) is chosen when the card is added and
+ * never changes afterwards; whether the person is a referent is not the family's to say (setMemberReferent).
  */
 const memberFields = z.object({
   firstName: zPersonName,
@@ -185,7 +187,6 @@ const memberFields = z.object({
   /** Null for the young person with a condition: everyone else's relationship is to them. */
   relationship: z.enum(MEMBER_RELATIONSHIPS, { error: 'Scegli il legame di parentela' }).nullable().optional(),
   kind: z.enum(MEMBER_KINDS, { error: 'Scegli di chi è la scheda' }),
-  isReferent: z.boolean().default(false),
   /** What the release needs of everyone. */
   birthPlace: zRequiredText(100),
   fiscalCode: zFiscalCode,
@@ -296,6 +297,17 @@ export const familyDocumentSchema = z.object({
 })
 export type FamilyDocumentInput = z.output<typeof familyDocumentSchema>
 
+/**
+ * A file chosen for a question of the card of a member (POST /api/family/members/file): the form of the card, the
+ * member when the card is already there, and the first name typed, for the title of the document ({nome}).
+ */
+export const memberFileSchema = formFileSchema.extend({
+  form: z.enum(MEMBER_FORMS, { error: 'Modulo non trovato' }),
+  memberId: z.preprocess(blankAsMissing, zUuid.optional()),
+  name: zText(100).optional(),
+})
+export type MemberFileInput = z.output<typeof memberFileSchema>
+
 /** Documents that carry health data, uploaded before 04/12/2026 with the consent: withdrawing it deletes them. */
 export const HEALTH_DOCUMENT_CATEGORIES: readonly PersonalDocumentCategory[] = ['medical_certificate', 'diagnosis']
 
@@ -347,3 +359,6 @@ export const adminFamilyExportQuerySchema = adminFamilyListQuerySchema.extend({ 
 
 /** PUT /api/admin/families/:id/notes */
 export const adminNotesSchema = z.object({ adminNotes: zText(5000) })
+
+/** PUT /api/admin/families/:id/members/:memberId/referent: the camp says who the referents are, never the family. */
+export const memberReferentSchema = z.object({ isReferent: z.boolean() })

@@ -2,15 +2,25 @@
 // document_views each time someone who is not an admin opens the PDF of a resource (GET /api/files/:id) or its link
 // (GET /api/documents/:id/open); openings a few minutes apart are one, since a viewer may ask for the same file
 // twice. Whoever signed or confirmed the reading counts as having seen it, also without an opening on record (on a
-// phone the PDF opens by hand, and the log starts later than the signatures). Imports only the schema: the signing
-// and the resources read it. Explicit imports only, so the database tests can load it.
-import { and, desc, eq, gt, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm'
+// phone the PDF opens by hand, and the log starts later than the signatures). Imports only the schema and the account
+// behind a request (signature-requests.ts): the signing and the resources read it. Explicit imports only, so the
+// database tests can load it.
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import type { ResourcePerson, ResourceViews, ViewSummary } from '../../shared/types/documents'
 import { STAFF_STATUSES, VISIBLE_TEAMS, inStaffArea, type StaffTeam } from '../../shared/utils/constants'
 import { fullName } from '../../shared/utils/format'
-import { documentViews, documents, families, signatureRequests, staffProfiles, users } from '../db/schema'
+import {
+  documentViews,
+  documents,
+  families,
+  familyMembers,
+  signatureRequests,
+  staffProfiles,
+  users,
+} from '../db/schema'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
+import { requestAccountId } from './signature-requests'
 
 /** Openings of the same resource by the same person within this time are one. */
 export const VIEW_GAP_MS = 10 * 60_000
@@ -71,7 +81,8 @@ export const activeFamily = and(eq(users.status, 'active'), eq(users.role, 'fami
 
 /**
  * Seen by N of M, for each document: M is the approved people of the teams that see it, or every family, and whoever it
- * is assigned to, with an active account, each once; N those of them who opened it, signed it or confirmed the reading.
+ * is assigned to, with an active account or signing without one, each once; N those of them who opened it, signed it or
+ * confirmed the reading (who signs without an account opens it by the link, which records nothing).
  */
 export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<string, ViewSummary>> {
   if (!list.length) return new Map()
@@ -92,11 +103,13 @@ export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<strin
     db
       .select({
         documentId: signatureRequests.documentId,
-        userId: signatureRequests.userId,
+        // The account, the card of who signs without one or, the card removed, the request.
+        userId: sql<string>`coalesce(${signatureRequests.userId}, ${signatureRequests.memberId}, ${signatureRequests.id})`,
         status: signatureRequests.status,
       })
       .from(signatureRequests)
-      .innerJoin(users, eq(users.id, signatureRequests.userId))
+      // Their account active or, signing without one, the family's.
+      .innerJoin(users, eq(users.id, requestAccountId))
       .where(
         and(
           inArray(signatureRequests.documentId, ids),
@@ -158,7 +171,7 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
     .select({ userId: documentViews.userId })
     .from(documentViews)
     .where(eq(documentViews.documentId, document.id))
-  const [people, openings] = await Promise.all([
+  const [people, openings, withoutAccount] = await Promise.all([
     db
       .select({
         userId: users.id,
@@ -198,13 +211,40 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
       .from(documentViews)
       .where(eq(documentViews.documentId, document.id))
       .orderBy(desc(documentViews.viewedAt)),
+    // Who signs their own release without an account, by their card or, once it is removed, by the name they typed:
+    // asked, never on record as opening it (the link records nothing).
+    db
+      .select({
+        id: sql<string>`coalesce(${signatureRequests.memberId}, ${signatureRequests.id})`,
+        firstName: familyMembers.firstName,
+        lastName: familyMembers.lastName,
+        email: familyMembers.email,
+        signedName: signatureRequests.signedName,
+        familyId: families.id,
+        familyName: families.name,
+        request: signatureRequests.status,
+        signedAt: signatureRequests.signedAt,
+        familyActive: sql<boolean>`${users.status} = 'active'`,
+      })
+      .from(signatureRequests)
+      .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
+      .innerJoin(families, eq(families.id, documents.familyId))
+      .innerJoin(users, eq(users.id, families.userId))
+      .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
+      .where(
+        and(
+          eq(signatureRequests.documentId, document.id),
+          isNull(signatureRequests.userId),
+          ne(signatureRequests.status, 'cancelled'),
+        ),
+      ),
   ])
 
   const openingsOf = Map.groupBy(openings, row => row.userId)
   const rows = people.map(row => {
     const times = openingsOf.get(row.userId) ?? []
     const person: ResourcePerson = {
-      userId: row.userId,
+      id: row.userId,
       name: fullName(row),
       email: row.email,
       role: row.role === 'family' ? 'family' : 'staff',
@@ -222,9 +262,28 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
       sees: row.inArea || (row.request !== null && row.status === 'active'),
     }
   })
+  for (const row of withoutAccount) {
+    rows.push({
+      person: {
+        id: row.id,
+        name: fullName(row) || (row.signedName ?? ''),
+        email: row.email ?? '',
+        role: 'family',
+        team: null,
+        family: { id: row.familyId, name: row.familyName },
+      },
+      firstAt: null,
+      lastAt: null,
+      times: 0,
+      signedAt: row.request === 'signed' ? (row.signedAt?.toISOString() ?? null) : null,
+      // As an account's request: counted while the family's account is active.
+      expected: row.familyActive,
+      sees: row.familyActive,
+    })
+  }
   const seen = rows.filter(row => row.times > 0 || row.signedAt)
   const latest = (row: (typeof rows)[number]) => row.lastAt ?? row.signedAt ?? ''
-  const nameOf = new Map(rows.map(row => [row.person.userId, row.person]))
+  const nameOf = new Map(rows.map(row => [row.person.id, row.person]))
   return {
     seen: seen.filter(row => row.expected).length,
     audience: rows.filter(row => row.expected).length,

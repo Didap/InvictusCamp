@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { LODGING_FEATURES, LODGING_LOCATIONS } from '../utils/constants'
+import { LODGING_FEATURES, LODGING_LOCATIONS, type UploadMimeType } from '../utils/constants'
 import { zOptionalText, zRequiredText, zUuid } from './common'
 
 /** How many beds of a kind: none is fine. */
@@ -35,3 +35,23 @@ export type LodgingValues = z.output<typeof lodgingSchema>
 
 /** The lodging of a family in a session; null takes it away. */
 export const lodgingAssignmentSchema = z.object({ lodgingId: zUuid.nullable() })
+
+/** Shows the families of a session the lodging each one has, or hides it again while the layout changes. */
+export const lodgingsSharedSchema = z.object({ shared: z.boolean() })
+
+/** The most photos of a lodging. */
+export const LODGING_PHOTOS_MAX = 20
+/** The formats of a photo of a lodging, for the upload and for the file picker. */
+export const LODGING_PHOTO_TYPES = ['image/jpeg', 'image/png'] as const satisfies readonly UploadMimeType[]
+
+/** The caption of a photo of a lodging; empty takes it away. */
+export const lodgingPhotoSchema = z.object({ caption: zOptionalText(140) })
+
+/** The photos of a lodging in their new order: each of them once. */
+export const lodgingPhotoOrderSchema = z.object({
+  order: z
+    .array(zUuid)
+    .min(1)
+    .max(LODGING_PHOTOS_MAX)
+    .refine(ids => new Set(ids).size === ids.length, { error: 'Una foto compare due volte' }),
+})

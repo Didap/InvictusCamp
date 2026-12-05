@@ -9,7 +9,7 @@ export function emailsOffNote(count: number | undefined): string {
     : `${count} email sono spente in Comunicazioni › Automatiche e non partono.`
 }
 
-/** What happened to the emails of a send, in one or two sentences for the toast. */
+/** What happened to the emails of a send, in one or two sentences for the toast; '' when nothing was sent. */
 export function deliveryOutcome(report: DeliveryReport): string {
   const parts: string[] = []
   if (report.failed) {
@@ -21,7 +21,7 @@ export function deliveryOutcome(report: DeliveryReport): string {
     )
   }
   if (report.disabled) parts.push(emailsOffNote(report.disabled))
-  if (!parts.length) {
+  if (!parts.length && (report.sent || report.simulated)) {
     parts.push(
       report.simulated
         ? `${plural(report.simulated, 'email registrata come simulata', 'email registrate come simulate')}: in questo ambiente non partono davvero.`

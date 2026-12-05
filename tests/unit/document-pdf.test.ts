@@ -12,11 +12,11 @@ const line = (text: string): ReleaseBlock => ({
 
 describe('documents of the gestionale as PDF', () => {
   it('flow over as many pages as they need, a title never alone at the foot of one', async () => {
-    const blocks: ReleaseBlock[] = Array.from({ length: 40 }, (_, at) => [
+    const blocks = Array.from({ length: 40 }, (_, at): ReleaseBlock[] => [
       { type: 'heading', level: 2, runs: [{ text: `Giorno ${at + 1}`, bold: false }] },
       { type: 'heading', level: 3, runs: [{ text: 'Attività', bold: false }] },
       line('Una riga di programma che va a capo. '.repeat(4)),
-    ]).flat() as ReleaseBlock[]
+    ]).flat()
     const data = await documentPdf('Programma', {
       kicker: 'Programma',
       name: 'Sessione di prova',

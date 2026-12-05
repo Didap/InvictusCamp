@@ -9,13 +9,28 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { removeFamilyMember } from '../../server/domain/families'
 import { textPdf } from '../../server/domain/pdf'
-import { familyReleases, releaseTextDto, renewReleases, saveReleaseText } from '../../server/domain/releases'
+import { documentViewLog } from '../../server/domain/document-views'
 import {
+  familyReleases,
+  releaseTextDto,
+  renewReleases,
+  resendSelfSignedRelease,
+  saveReleaseText,
+  selfSignedReleases,
+} from '../../server/domain/releases'
+import { signatureLinkPath, signatureLinkToken } from '../../server/domain/signature-links'
+import {
+  accountSignatureRows,
   assignDocument,
   createGeneratedDocument,
   documentDetail,
+  ensureSignedCopy,
   issueSignatureCode,
+  listDocuments,
+  remindRequests,
+  requireSignerRequest,
   signRequest,
+  signaturePage,
 } from '../../server/domain/signatures'
 import { RELEASE_APPROVAL_IDS } from '../../shared/utils/constants'
 import { DEFAULT_RELEASE_TEXTS } from '../../shared/content/release-texts'
@@ -23,7 +38,8 @@ import { ADULT_RELEASE_DATA, RELEASE_DATA, holderCardOf, makeAdmin, makeFamily, 
 
 const db = useTestDb()
 const uploadsDir = mkdtempSync(join(tmpdir(), 'invictus-release-'))
-const ctx = { appUrl: 'http://localhost:3080' }
+const KEY = 'chiave-dei-link-di-prova'
+const ctx = { appUrl: 'http://localhost:3080', signatureLinkKey: KEY }
 const CONTACTS = { emergencyName1: 'Marco Rossi', emergencyPhone1: '333 1112223' }
 
 /** A family that confirmed its data, with the holder's card complete. */
@@ -67,6 +83,18 @@ async function addChild(familyId: string, values: Partial<typeof t.familyMembers
     .returning()
   return card!
 }
+
+/** An adult brother: he signs his own release, without an account, by the link of the email of his card. */
+const addMarco = (familyId: string) =>
+  addChild(familyId, {
+    firstName: 'Marco',
+    birthDate: '1990-01-01',
+    kind: 'adult',
+    hasDisability: false,
+    relationship: 'sibling',
+    position: 2,
+    ...ADULT_RELEASE_DATA,
+  })
 
 const inForce = (familyId: string) =>
   db
@@ -125,12 +153,12 @@ describe('releases', () => {
     expect(await titles(family.id)).toEqual(['Liberatoria · Anna Rossi'])
   })
 
-  it('keep the release of before until each person has theirs', async () => {
+  it('keep the release of before until each person has theirs, who signs alone too', async () => {
     const { user, family, anna, actor, input } = await makeRossi()
     // The release of before: one for the family, no person.
     const before = await createGeneratedDocument(db, uploadsDir, {
       owner: { familyId: family.id, memberId: anna.id },
-      signerId: user.id,
+      accountId: user.id,
       title: 'Liberatoria · Famiglia Rossi',
       description: 'Di prima',
       category: 'consent',
@@ -138,42 +166,39 @@ describe('releases', () => {
       sourceDigest: 'a.b',
     })
     await db.update(t.documents).set({ memberId: null }).where(eq(t.documents.id, before.documentId))
-    // An adult sibling signs their own (not yet: it needs the signature without an account); Luca is to complete.
-    const [marco] = await db
-      .insert(t.familyMembers)
-      .values({
-        familyId: family.id,
-        firstName: 'Marco',
-        lastName: 'Rossi',
-        birthDate: '1990-01-01',
-        relationship: 'sibling',
-        position: 2,
-        ...ADULT_RELEASE_DATA,
-      })
-      .returning()
+    // An adult sibling signs their own, without an account; Luca is to complete.
+    const marco = await addMarco(family.id)
     const luca = await addChild(family.id, { fiscalCode: null })
 
-    expect(await familyReleases(db, input)).toHaveLength(1)
-    expect(await titles(family.id)).toEqual(['Liberatoria · Anna Rossi', 'Liberatoria · Famiglia Rossi'])
+    // Anna's to the holder, Marco's to the email of his card.
+    const emails = await familyReleases(db, input)
+    expect(emails.map(email => email.to).sort()).toEqual([ADULT_RELEASE_DATA.email, user.email].sort())
+    expect(await titles(family.id)).toEqual([
+      'Liberatoria · Anna Rossi',
+      'Liberatoria · Famiglia Rossi',
+      'Liberatoria · Marco Rossi',
+    ])
 
-    // Luca has his: the release of before still covers Marco.
+    // Luca has his: everyone has theirs, Marco too, and the release of before goes.
     await db.update(t.familyMembers).set({ fiscalCode: 'RSSLCU15H21L049Y' }).where(eq(t.familyMembers.id, luca.id))
     expect(await familyReleases(db, input)).toHaveLength(1)
     expect(await titles(family.id)).toEqual([
       'Liberatoria · Anna Rossi',
-      'Liberatoria · Famiglia Rossi',
       'Liberatoria · Luca Rossi',
+      'Liberatoria · Marco Rossi',
     ])
-
-    // Without Marco everyone has theirs: the release of before goes.
-    await removeFamilyMember(db, { familyId: family.id, memberId: marco!.id, actor })
-    expect(await familyReleases(db, input)).toEqual([])
-    expect(await titles(family.id)).toEqual(['Liberatoria · Anna Rossi', 'Liberatoria · Luca Rossi'])
+    const [archived] = await db.select().from(t.documents).where(eq(t.documents.id, before.documentId))
+    expect(archived!.archivedAt).not.toBeNull()
 
     // A card removed takes its release out of force; the document stays, archived.
     await removeFamilyMember(db, { familyId: family.id, memberId: luca.id, actor })
-    expect(await titles(family.id)).toEqual(['Liberatoria · Anna Rossi'])
+    expect(await titles(family.id)).toEqual(['Liberatoria · Anna Rossi', 'Liberatoria · Marco Rossi'])
     expect(await familyReleases(db, input)).toEqual([])
+    // So is Marco's: his request still to sign is cancelled, and stays without the card.
+    await removeFamilyMember(db, { familyId: family.id, memberId: marco.id, actor })
+    expect(await titles(family.id)).toEqual(['Liberatoria · Anna Rossi'])
+    const left = await db.select().from(t.signatureRequests).where(isNull(t.signatureRequests.userId))
+    expect(left.map(request => [request.memberId, request.status])).toEqual([[null, 'cancelled']])
   })
 
   it('texts are saved and renewed one kind at a time', async () => {
@@ -224,5 +249,257 @@ describe('releases', () => {
     expect(await sign(RELEASE_APPROVAL_IDS)).toMatchObject({ ok: true })
     const [audit] = await db.select().from(t.auditLog).where(eq(t.auditLog.action, 'signature.sign'))
     expect(audit!.data).toMatchObject({ approvals: RELEASE_APPROVAL_IDS })
+  })
+})
+
+describe('who signs their own release without an account', () => {
+  /** The Rossi family with Marco, an adult brother; his release and request once prepared. */
+  async function withMarco() {
+    const rossi = await makeRossi()
+    const marco = await addMarco(rossi.family.id)
+    const emails = await familyReleases(db, rossi.input)
+    const [request] = await db.select().from(t.signatureRequests).where(eq(t.signatureRequests.memberId, marco.id))
+    const [holderRequest] = await db
+      .select()
+      .from(t.signatureRequests)
+      .where(eq(t.signatureRequests.userId, rossi.user.id))
+    return { ...rossi, marco, emails, request: request!, holderRequest: holderRequest! }
+  }
+  const link = (requestId: string, token = signatureLinkToken(KEY, requestId)) => ({ linkToken: token, linkKey: KEY })
+
+  it('gets the release of an adult, asked to the email of the card with the link, made again when the data changes', async () => {
+    const { user, family, marco, emails, request } = await withMarco()
+    // His request has no account: it is his card's.
+    expect(request).toMatchObject({ userId: null, memberId: marco.id, status: 'pending' })
+    const [release] = await db.select().from(t.documents).where(eq(t.documents.id, request.documentId))
+    expect(release).toMatchObject({ familyId: family.id, memberId: marco.id, title: 'Liberatoria · Marco Rossi' })
+    const audits = await db.select().from(t.auditLog).where(eq(t.auditLog.action, 'family.release'))
+    expect(audits.map(row => row.data)).toContainEqual(
+      expect.objectContaining({ memberId: marco.id, kind: 'adult', selfSigned: true }),
+    )
+
+    // The holder's email asks her to sign hers; Marco's carries his link, never stored, and names the family.
+    const holders = emails.filter(email => email.to === user.email)
+    expect(holders.map(email => email.template)).toEqual(['signature.request'])
+    const [his] = emails.filter(email => email.to === ADULT_RELEASE_DATA.email)
+    expect(his).toMatchObject({ template: 'release.self', toUserId: null, sensitive: true })
+    expect(his!.html).toContain(signatureLinkPath(KEY, request.id))
+    expect(his!.text).toContain('la famiglia Rossi partecipa a Invictus Camp')
+
+    // His email changes: his release is made again, the old request cancelled and its link no longer opens anything.
+    await db.update(t.familyMembers).set({ email: 'marco@example.com' }).where(eq(t.familyMembers.id, marco.id))
+    const again = await familyReleases(db, {
+      familyId: family.id,
+      ctx,
+      uploadsDir,
+      actor: { userId: user.id, ip: null },
+    })
+    expect(again.map(email => [email.to, email.template])).toEqual([['marco@example.com', 'release.self']])
+    const [old] = await db.select().from(t.signatureRequests).where(eq(t.signatureRequests.id, request.id))
+    expect(old!.status).toBe('cancelled')
+    await expect(signaturePage(db, request.id, link(request.id))).rejects.toMatchObject({ statusCode: 404 })
+    const [fresh] = await db
+      .select()
+      .from(t.signatureRequests)
+      .where(and(eq(t.signatureRequests.memberId, marco.id), eq(t.signatureRequests.status, 'pending')))
+    expect((await signaturePage(db, fresh!.id, link(fresh!.id))).email).toBe('marco@example.com')
+  })
+
+  it('opens only with the token of its own request, and signs with the code sent to the email of the card', async () => {
+    const { user, request, holderRequest } = await withMarco()
+    const page = await signaturePage(db, request.id, link(request.id))
+    expect(page).toMatchObject({
+      status: 'pending',
+      release: true,
+      email: ADULT_RELEASE_DATA.email,
+      accountName: 'Marco Rossi',
+    })
+
+    // A wrong token, the token of another request, the holder's account: 404.
+    await expect(signaturePage(db, request.id, link(request.id, 'x'.repeat(43)))).rejects.toMatchObject({
+      statusCode: 404,
+    })
+    await expect(
+      signaturePage(db, request.id, link(request.id, signatureLinkToken(KEY, holderRequest.id))),
+    ).rejects.toMatchObject({ statusCode: 404 })
+    await expect(signaturePage(db, request.id, { userId: user.id })).rejects.toMatchObject({ statusCode: 404 })
+    // Nor does a link open a request of an account.
+    await expect(signaturePage(db, holderRequest.id, link(holderRequest.id))).rejects.toMatchObject({
+      statusCode: 404,
+    })
+    await expect(requireSignerRequest(db, request.id, link(request.id, 'sbagliato'))).rejects.toMatchObject({
+      statusCode: 404,
+    })
+
+    const { code, message } = await issueSignatureCode(db, ctx, { requestId: request.id, ...link(request.id) })
+    expect(message).toMatchObject({ to: ADULT_RELEASE_DATA.email, toUserId: null, template: 'signature.otp' })
+    const outcome = await signRequest(db, ctx, uploadsDir, {
+      requestId: request.id,
+      ...link(request.id),
+      code,
+      name: 'Marco Rossi',
+      approvals: RELEASE_APPROVAL_IDS,
+      ip: '127.0.0.1',
+      userAgent: 'Vitest',
+    })
+    expect(outcome).toMatchObject({ ok: true })
+    if (!outcome.ok) return
+    // The confirmation goes back to his email, with his link: an access link.
+    expect(outcome.message).toMatchObject({ to: ADULT_RELEASE_DATA.email, toUserId: null, sensitive: true })
+    expect(outcome.message.html).toContain(`?t=${signatureLinkToken(KEY, request.id)}`)
+    const [audit] = await db.select().from(t.auditLog).where(eq(t.auditLog.action, 'signature.sign'))
+    expect(audit).toMatchObject({ actorUserId: null })
+    expect(audit!.data).toMatchObject({ memberId: request.memberId, email: ADULT_RELEASE_DATA.email })
+
+    // Signed: the link shows it and gives the signed copy, a file of the family's account.
+    expect(await signaturePage(db, request.id, link(request.id))).toMatchObject({ status: 'signed' })
+    const copy = await ensureSignedCopy(db, uploadsDir, request.id)
+    expect(copy).toMatchObject({ id: outcome.signedFileId, ownerUserId: user.id, purpose: 'signed_copy' })
+  })
+
+  it('keeps the signature when the card goes: the typed name stands for the person', async () => {
+    const { user, family, actor, marco, request } = await withMarco()
+    const { code } = await issueSignatureCode(db, ctx, { requestId: request.id, ...link(request.id) })
+    await signRequest(db, ctx, uploadsDir, {
+      requestId: request.id,
+      ...link(request.id),
+      code,
+      name: 'Marco A. Rossi',
+      approvals: RELEASE_APPROVAL_IDS,
+      ip: '127.0.0.1',
+      userAgent: 'Vitest',
+    })
+    await removeFamilyMember(db, { familyId: family.id, memberId: marco.id, actor })
+
+    // The release is archived; the signature stays with what proves it, no longer tied to a card.
+    const [kept] = await db.select().from(t.signatureRequests).where(eq(t.signatureRequests.id, request.id))
+    expect(kept).toMatchObject({ userId: null, memberId: null, status: 'signed', signedName: 'Marco A. Rossi' })
+    expect(kept!.documentSha256).not.toBeNull()
+    const [release] = await db.select().from(t.documents).where(eq(t.documents.id, request.documentId))
+    expect(release!.archivedAt).not.toBeNull()
+
+    // Where the signer is shown: the name typed in the signature, «scheda tolta», on the release and on the family.
+    const person = {
+      id: request.id,
+      name: 'Marco A. Rossi',
+      email: '',
+      role: 'family',
+      team: null,
+      familyName: 'Famiglia Rossi',
+      withoutAccount: true,
+      cardRemoved: true,
+    }
+    expect((await documentDetail(db, request.documentId)).requests.map(row => row.person)).toEqual([person])
+    const onFamily = (await accountSignatureRows(db, user.id)).find(row => row.id === request.id)
+    expect(onFamily).toMatchObject({ status: 'signed', person })
+    expect((await documentViewLog(db, request.documentId)).viewers.map(viewer => viewer.person.name)).toEqual([
+      'Marco A. Rossi',
+    ])
+    // Nobody opens it by the link any more; the administration still gets the signed copy.
+    await expect(signaturePage(db, request.id, link(request.id))).rejects.toMatchObject({ statusCode: 404 })
+    expect(await ensureSignedCopy(db, uploadsDir, request.id)).toMatchObject({ ownerUserId: user.id })
+  })
+
+  it('is listed for the holder and the administration with the name and email of the card', async () => {
+    const admin = await makeAdmin(db)
+    const { user, family, marco, request } = await withMarco()
+
+    expect(await selfSignedReleases(db, family.id)).toEqual([
+      expect.objectContaining({
+        id: request.id,
+        name: 'Marco Rossi',
+        email: ADULT_RELEASE_DATA.email,
+        title: 'Liberatoria · Marco Rossi',
+        status: 'pending',
+        linkSentAt: request.requestedAt.toISOString(),
+        linkFailed: false,
+        signedAt: null,
+      }),
+    ])
+    // The email with the link was refused (the daily limit): the holder is told, until one leaves.
+    const logged = (status: 'failed' | 'simulated', minutes: number) =>
+      db.insert(t.emailLog).values({
+        template: 'release.self',
+        toEmail: ADULT_RELEASE_DATA.email,
+        subject: 'La tua liberatoria per Invictus Camp',
+        status,
+        createdAt: new Date(request.requestedAt.getTime() + minutes * 60_000),
+      })
+    await logged('failed', 1)
+    expect((await selfSignedReleases(db, family.id))[0]).toMatchObject({ linkFailed: true })
+    await logged('simulated', 2)
+    expect((await selfSignedReleases(db, family.id))[0]).toMatchObject({
+      linkFailed: false,
+      linkSentAt: new Date(request.requestedAt.getTime() + 2 * 60_000).toISOString(),
+    })
+    // The account page of the family lists his request too, with his name and email.
+    const rows = await accountSignatureRows(db, user.id)
+    expect(rows.map(row => [row.person.email, row.person.withoutAccount])).toEqual(
+      expect.arrayContaining([
+        [user.email, false],
+        [ADULT_RELEASE_DATA.email, true],
+      ]),
+    )
+    expect(rows.find(row => row.id === request.id)!.person).toEqual({
+      id: marco.id,
+      name: 'Marco Rossi',
+      email: ADULT_RELEASE_DATA.email,
+      role: 'family',
+      team: null,
+      familyName: 'Famiglia Rossi',
+      withoutAccount: true,
+      cardRemoved: false,
+    })
+    expect((await documentDetail(db, request.documentId)).requests[0]!.person.withoutAccount).toBe(true)
+    const listed = (await listDocuments(db)).find(item => item.id === request.documentId)!
+    expect(listed).toMatchObject({ audiences: ['family'], views: { seen: 0, audience: 1 }, generated: true })
+    expect((await documentViewLog(db, request.documentId)).missing).toEqual([
+      expect.objectContaining({ id: marco.id, name: 'Marco Rossi', family: { id: family.id, name: 'Famiglia Rossi' } }),
+    ])
+
+    // The holder sends the link again: the reminder, to his email, with the same link. Not for another family.
+    const holder = { userId: user.id, ip: null }
+    const [reminder] = await resendSelfSignedRelease(db, ctx, {
+      familyId: family.id,
+      requestId: request.id,
+      actor: holder,
+    })
+    expect(reminder).toMatchObject({ to: ADULT_RELEASE_DATA.email, template: 'release.self_reminder', sensitive: true })
+    expect(reminder!.html).toContain(signatureLinkPath(KEY, request.id))
+    const [reminded] = await db.select().from(t.signatureRequests).where(eq(t.signatureRequests.id, request.id))
+    expect(reminded!.remindedAt).not.toBeNull()
+    const other = await makeFamily(db)
+    await expect(
+      resendSelfSignedRelease(db, ctx, { familyId: other.family.id, requestId: request.id, actor: holder }),
+    ).rejects.toMatchObject({ statusCode: 404 })
+    // The administration's reminder is the same email.
+    const [adminReminder] = await remindRequests(db, ctx, { requestId: request.id, actor: { userId: admin.id } })
+    expect(adminReminder).toMatchObject({ to: ADULT_RELEASE_DATA.email, template: 'release.self_reminder' })
+
+    // Signed: so it reads, and there is no link to send any more.
+    const { code } = await issueSignatureCode(db, ctx, { requestId: request.id, ...link(request.id) })
+    await signRequest(db, ctx, uploadsDir, {
+      requestId: request.id,
+      ...link(request.id),
+      code,
+      name: 'Marco Rossi',
+      approvals: RELEASE_APPROVAL_IDS,
+      ip: null,
+      userAgent: null,
+    })
+    expect((await selfSignedReleases(db, family.id))[0]).toMatchObject({ status: 'signed' })
+    await expect(
+      resendSelfSignedRelease(db, ctx, { familyId: family.id, requestId: request.id, actor: holder }),
+    ).rejects.toMatchObject({ statusCode: 409 })
+    expect((await listDocuments(db)).find(item => item.id === request.documentId)!.views).toEqual({
+      seen: 1,
+      audience: 1,
+    })
+    // As for an account's request, a disabled family is no longer counted.
+    await db.update(t.users).set({ status: 'disabled' }).where(eq(t.users.id, user.id))
+    expect((await listDocuments(db)).find(item => item.id === request.documentId)!.views).toEqual({
+      seen: 0,
+      audience: 0,
+    })
   })
 })
