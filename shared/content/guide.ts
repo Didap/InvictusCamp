@@ -111,7 +111,7 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Apri «Dati della famiglia» e compila tutto: cognome, telefono, residenza, quante persone siete e le domande del camp.',
           'Per i ragazzi e le ragazze con patologie o disabilità scrivi il nome e spunta «Acconsento al trattamento dei dati sulla salute dei componenti della mia famiglia»: senza il consenso i dati non si possono confermare.',
           'Premi «Conferma i dati». Il gestionale prepara una scheda per ogni persona che hai indicato.',
-          'Apri «Componenti» e completa ogni scheda con «Compila»: controlla in cima di chi è la scheda (adulto, ragazzo o ragazza con patologie o senza), poi scrivi nome, cognome, data di nascita e parentela.',
+          'Apri «Componenti» e completa ogni scheda con «Compila»: nome, cognome, data di nascita, genere, parentela, luogo di nascita e codice fiscale. «Compila» resta finché una scheda ha domande a cui rispondere, anche la tua.',
           'In ogni scheda carica il documento di identità con «Carica il documento di identità».',
           'Quando le schede sono complete, in «Documenti» trovi la liberatoria: firmala (vedi «Firmare un documento»).',
         ],
@@ -153,6 +153,11 @@ export const GUIDES: Record<UserRole, Guide> = {
         question: 'Posso cambiare i dati della famiglia dopo averli confermati?',
         answer:
           'Sì, quando vuoi: apri «Dati della famiglia», correggi e premi «Salva le modifiche». Se cambiano le persone della famiglia, la liberatoria si rifà e va firmata di nuovo.',
+      },
+      {
+        question: 'Come cambio la persona di riferimento o il tipo di una scheda?',
+        answer:
+          'La persona di riferimento la indichiamo noi, di solito è chi ha creato l’account: per cambiarla scrivici. Il tipo di scheda (adulto, ragazzo o ragazza con patologie o senza) si sceglie quando aggiungi una persona e poi non cambia: se è sbagliato, rimuovi la scheda in «Componenti» e aggiungi di nuovo la persona.',
       },
       {
         question: 'Chi vede le informazioni sulla salute?',

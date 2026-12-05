@@ -411,10 +411,11 @@ availability or receive convocations. The administration can move a person to th
   the families fill in, with one editor (`FamiliesFormEditor`) and one engine (`shared/utils/forms.ts`): `family`
   (the questions of the family data), three cards of the members, behind the consent, one per group of the
   composition (`adults`, `youngWithCondition`, `youngWithoutCondition`), each edited on its own, and
-  `feedback` (the end-of-session questionnaire, 3.13). A card starts from «Di chi è questa scheda?», which picks its
-  form (set already on the cards made from the composition; without the consent the young person with a condition
-  cannot be picked); the name and the help of each choice are among the fixed texts of its form. A card that changes
-  group is checked against the new group's form, and answers only that. Until 30/11/2026 the cards had one form: each
+  `feedback` (the end-of-session questionnaire, 3.13). A card added by hand starts from «Di chi è questa scheda?», which
+  picks its form (without the consent the young person with a condition cannot be picked); the cards made from the
+  composition have it already. No card changes it afterwards (Nicola, 04/12/2026): the screen of a card does not ask
+  it again and a save that changes it is refused (409); a wrong one goes by removing the card and adding the person
+  again. The name and the help of each choice are among the fixed texts of its form. Until 30/11/2026 the cards had one form: each
   of the three starts from it, with only what its group saw (`upgradeForm`, migration 0039). Sections and questions are added, removed, ordered,
   duplicated and edited; a question has its text, help, an optional short name for the administration, whether it
   is required, and one of eleven kinds of answer: short or long text, single choice (all in view or as a menu),
@@ -477,7 +478,12 @@ availability or receive convocations. The administration can move a person to th
   Without it, the save is refused.
 - **Member cards** (`/famiglia/membri`, "Componenti"): name, birth date, gender (Maschio, Femmina, Altro), relationship to the young person
   with a condition ("Legame di parentela rispetto a Matteo": genitore, fratello/sorella, nonno/nonna,
-  zio/zia, tutore, altro; that young person's own card has none), adult or young person, referent. With
+  zio/zia, tutore, altro; that young person's own card has none), adult or young person. **Referents** (the people
+  the camp talks to) are not the family's to say (04/12/2026): the account holder is one from the registration, a card
+  the family adds never is, and a referent sent by the family is ignored. The administration changes them from the
+  family's record («Rendi referente» on a filled card of an adult, «Togli referente»; audited `member.referent`),
+  and a family always keeps one (409); when the family removes the only one, the account holder is again (without a
+  holder's card the removal is refused). With
   the consent: for a young person the question "ha una patologia o disabilità?" (Sì/No, No by default), then
   the form of the cards (above). The starting one (`shared/content/member-form.ts`): on Sì, the details as
   multiple choices (tipologia, supporto, mobilità, comunicazione, terapie, at least one each) with two optional
@@ -485,7 +491,8 @@ availability or receive convocations. The administration can move a person to th
   intolerances (the 14 EU allergens), one food preference, other notes. The details are in
   `family_members.disability`, the useful info in `useful_info` (the canteen reads it), the answers to the
   administration's own questions in `form_answers`: all of it is health data, covered by the same consent;
-  withdrawing it deletes everything. An empty card reads "Adulto 2", "Ragazzo o ragazza 1" with "Da compilare"; filling it in
+  withdrawing it deletes everything. A card asks «Compila» (its screen «Compila la scheda») while it is to complete
+  or has questions to answer, the holder's too, and «Modifica» only when nothing is missing. An empty card reads "Adulto 2", "Ragazzo o ragazza 1" with "Da compilare"; filling it in
   requires name, surname, relationship (but for the young person with a condition) and everyone's birth date and
   gender. The gender was asked later than the rest (30/11/2026): a card filled in without it stays complete, and the
   family is told it has a question to answer.
@@ -530,7 +537,9 @@ availability or receive convocations. The administration can move a person to th
   the account holder's card and points to the family data, and adding a card is refused (409); afterwards
   cards can also be added by hand, at most 12 per number of the composition (the most the form takes).
 - The health data consent (`healthDataConsentAt`) can be given or withdrawn in Componenti; withdrawing
-  deletes the details and the condition of every card (the card stays, as a young person without).
+  deletes the details and the condition of every card (the card stays, as a young person without). A card never
+  changes its kind: with the consent given again, the young person with a condition is added again (by hand or from
+  the family data) and the old card removed.
 - Personal documents: since 04/12/2026 (Nicola) a family uploads only the identity document of a member,
   identity card or driving licence, PDF, JPG or PNG up to 15 MB; the title says which one and whose. Those
   uploaded before (certificates, diagnoses, health card, documents of the whole family) stay. Medical
