@@ -19,7 +19,7 @@ import type {
   ContactListItem,
   ContactSubscription,
 } from '../../shared/types/contacts'
-import type { ContactKind } from '../../shared/utils/constants'
+import { STAFF_TEAMS, type ContactKind } from '../../shared/utils/constants'
 import { maskEmail } from '../../shared/utils/format'
 import { contactGroupMembers, contactGroups, contacts, mailingOptOuts, staffProfiles, users } from '../db/schema'
 import { writeAudit } from './audit'
@@ -346,8 +346,8 @@ export async function enterRegistry(db: DbOrTx, userIds: string[]): Promise<void
     .onConflictDoNothing({ target: contacts.email })
 }
 
-/** The types an account enters the registry with (enterRegistry). */
-const ACCOUNT_KINDS: ContactKind[] = ['family', 'staff', 'volunteer']
+/** The types an account enters the registry with (enterRegistry): a family, or the team of staff and v-team. */
+const ACCOUNT_KINDS: ContactKind[] = ['family', ...STAFF_TEAMS]
 
 /**
  * A deleted account leaves the registry, with the messages waiting for it; restored, it enters again. A contact the
