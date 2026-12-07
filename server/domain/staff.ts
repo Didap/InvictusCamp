@@ -279,41 +279,48 @@ async function outcomeEmails(
   )
 }
 
-/** The last outcome email of this kind that left for the person, or is still waiting in the queue. */
-async function lastOutcomeEmail(db: DbOrTx, userId: string, template: StaffOutcomeTemplate) {
-  const [row] = await db
-    .select({ createdAt: emailLog.createdAt, status: emailLog.status })
+/**
+ * The outcome of the decision on an application. None for a person invited as already approved, who never applied:
+ * nothing to tell them, and «Comunica l’esito» is not offered.
+ */
+function applicationOutcome(profile: { status: StaffStatus; appliedAt: Date | null }): StaffOutcomeTemplate | null {
+  return profile.appliedAt ? outcomeTemplate(profile.status) : null
+}
+
+/**
+ * Whether the outcome of this kind left for the person, and when; undefined while it never did. It left with a line of
+ * the log that was sent, waits in the queue, or failed after it may have left (`sent_at` kept: no answer from the
+ * provider, a send interrupted). It is leaving when the audit has more outcomes than the log has lines, one of them in
+ * the last ten minutes: a request committed a moment ago, whose line deliver() writes after the commit (one audit row
+ * per email, outcomeEmails). Older than that, a send that never reached the log. All on the database clock.
+ */
+async function outcomeSent(
+  db: DbOrTx,
+  userId: string,
+  template: StaffOutcomeTemplate,
+): Promise<{ at: Date; queued: boolean } | undefined> {
+  const ofOutcome = and(eq(emailLog.toUserId, userId), eq(emailLog.template, template))
+  const [line] = await db
+    .select({ at: emailLog.createdAt, status: emailLog.status })
     .from(emailLog)
     .where(
       and(
-        eq(emailLog.toUserId, userId),
-        eq(emailLog.template, template),
-        inArray(emailLog.status, ['sent', 'simulated', 'queued', 'sending']),
+        ofOutcome,
+        or(
+          inArray(emailLog.status, ['sent', 'simulated', 'queued', 'sending']),
+          and(eq(emailLog.status, 'failed'), isNotNull(emailLog.sentAt)),
+        ),
       ),
     )
     .orderBy(desc(emailLog.createdAt))
     .limit(1)
-  return row
-}
-
-/** How long an outcome in the audit counts as leaving while its email is not in the log yet. */
-const OUTCOME_IN_FLIGHT_MS = 10 * 60_000
-
-/**
- * Whether the outcome left or is leaving, read under the lock of the profile: an email of it in the log
- * (lastOutcomeEmail), or one in the audit of a request committed a moment ago, whose line deliver() writes only after
- * the commit. A send that failed or was switched off has its line after the audit, so it never left; so does an audit
- * with no line for ten minutes (a send that never reached the log).
- */
-async function outcomeLeaving(db: DbOrTx, userId: string, template: StaffOutcomeTemplate): Promise<boolean> {
-  if (await lastOutcomeEmail(db, userId, template)) return true
-  const [log] = await db
-    .select({ last: max(emailLog.createdAt) })
-    .from(emailLog)
-    .where(and(eq(emailLog.toUserId, userId), eq(emailLog.template, template)))
-  const since = Math.max(log?.last?.getTime() ?? 0, Date.now() - OUTCOME_IN_FLIGHT_MS)
-  const [recorded] = await db
-    .select({ id: auditLog.id })
+  if (line) return { at: line.at, queued: line.status === 'queued' }
+  const [audit] = await db
+    .select({
+      at: max(auditLog.createdAt),
+      leaving: sql<boolean>`max(${auditLog.createdAt}) > now() - interval '10 minutes'
+        and count(*) > (select count(*) from ${emailLog} where ${ofOutcome})`,
+    })
     .from(auditLog)
     .where(
       and(
@@ -321,11 +328,9 @@ async function outcomeLeaving(db: DbOrTx, userId: string, template: StaffOutcome
         eq(auditLog.entityId, userId),
         eq(auditLog.action, 'staff.outcome_sent'),
         sql`${auditLog.data}->>'template' = ${template}`,
-        gt(auditLog.createdAt, new Date(since)),
       ),
     )
-    .limit(1)
-  return Boolean(recorded)
+  return audit?.leaving && audit.at ? { at: audit.at, queued: true } : undefined
 }
 
 /**
@@ -558,9 +563,9 @@ export async function saveReviewNotes(db: DbOrTx, userId: string, notes: string)
 
 /**
  * "Comunica l’esito": the outcome email of the current status, with the message the administration kept, for a
- * decision whose email never left (taken before the outcome went with it, or not delivered). Only after an
- * application: who was invited as already approved never applied. Never twice, also with two requests at once (the
- * profile is locked, outcomeLeaving).
+ * decision whose email never left (taken before the outcome went with it, or not delivered); never to a person invited
+ * as already approved (applicationOutcome). Never twice, also with two requests at once: the profile is locked, and
+ * outcomeSent sees the outcome a request committed before deliver() logs it.
  */
 export async function staffOutcomeEmails(
   db: DbOrTx,
@@ -574,19 +579,19 @@ export async function staffOutcomeEmails(
     .where(eq(staffProfiles.userId, input.userId))
     .for('update', { of: staffProfiles })
   if (!row) throw createError({ statusCode: 404, message: 'Persona dello staff non trovata' })
-  const template = row.appliedAt ? outcomeTemplate(row.status) : null
+  const template = applicationOutcome(row)
   if (!template) {
     throw createError({
       statusCode: 409,
-      message: row.appliedAt
-        ? 'L’esito si comunica dopo aver approvato o non selezionato la candidatura'
-        : 'Questa persona è stata invitata già approvata: non c’è una candidatura di cui comunicare l’esito',
+      message: outcomeTemplate(row.status)
+        ? 'Questa persona è stata invitata già approvata: non c’è una candidatura di cui comunicare l’esito'
+        : 'L’esito si comunica dopo aver approvato o non selezionato la candidatura',
     })
   }
   if (row.accountStatus === 'disabled') {
     throw createError({ statusCode: 409, message: 'L’account è eliminato: non riceve email' })
   }
-  if (await outcomeLeaving(db, input.userId, template)) {
+  if (await outcomeSent(db, input.userId, template)) {
     throw createError({ statusCode: 409, message: 'L’esito è già stato comunicato: ricarica la pagina' })
   }
   return outcomeEmails(db, ctx, { to: [row], template, message: input.message, actor: input.actor })
@@ -1349,12 +1354,11 @@ export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDeta
     }
   })
 
-  // Only an application has an outcome: who was invited as already approved never applied.
-  const template = profile.appliedAt ? outcomeTemplate(profile.status) : null
-  const lastOutcome = template ? await lastOutcomeEmail(db, userId, template) : undefined
-  // Proposed in «Comunica l’esito», only while the outcome never left.
+  const template = applicationOutcome(profile)
+  const sent = template ? await outcomeSent(db, userId, template) : undefined
+  // Proposed in «Comunica l’esito», only while the outcome never left: the server refuses it otherwise.
   const proposal =
-    template && !lastOutcome ? outcomeProposal((await loadEmailSettings(db)).texts, template, user.firstName) : null
+    template && !sent ? outcomeProposal((await loadEmailSettings(db)).texts, template, user.firstName) : null
 
   const { firstName, lastName, email, phone } = user
   const [documents, training, sheet] = await Promise.all([
@@ -1392,8 +1396,8 @@ export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDeta
       template,
       subject: proposal?.subject ?? '',
       defaultMessage: proposal?.message ?? '',
-      sentAt: iso(lastOutcome?.createdAt),
-      queued: lastOutcome?.status === 'queued',
+      sentAt: iso(sent?.at),
+      queued: sent?.queued ?? false,
     },
   }
 }

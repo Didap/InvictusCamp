@@ -66,8 +66,11 @@ async function logOutcome(
   user: { id: string; email: string },
   template: 'staff.approved' | 'staff.rejected',
   status: 'simulated' | 'failed',
+  sentAt: Date | null = null,
 ) {
-  await db.insert(t.emailLog).values({ template, toEmail: user.email, toUserId: user.id, subject: 'Esito', status })
+  await db
+    .insert(t.emailLog)
+    .values({ template, toEmail: user.email, toUserId: user.id, subject: 'Esito', status, sentAt })
 }
 
 async function convocation(id: string) {
@@ -317,9 +320,42 @@ describe('review', () => {
       statusCode: 409,
       message: expect.stringContaining('già stato comunicato'),
     })
-    // Then it fails: it can be sent again.
+    // Then it fails for good: it can be sent again.
     await logOutcome(user, 'staff.approved', 'failed')
     expect(await staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })).toHaveLength(1)
+    // No answer from the provider: it may have left, so not again.
+    await logOutcome(user, 'staff.approved', 'failed', new Date())
+    await expect(staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })).rejects.toMatchObject({
+      statusCode: 409,
+    })
+  })
+
+  it('«Comunica l’esito» leaves once with two requests at once', async () => {
+    const actor = { userId: (await makeAdmin(db)).id }
+    const { user } = await makeStaff(db, 'rejected', { appliedAt: new Date() })
+    const input = { userId: user.id, message: 'Grazie.', actor }
+    // The first holds its transaction open once the outcome is in it: the second waits for the profile, then sees it.
+    let sent!: () => void
+    let commit!: () => void
+    const firstSent = new Promise<void>(resolve => (sent = resolve))
+    const firstCommit = new Promise<void>(resolve => (commit = resolve))
+    const first = db.transaction(async tx => {
+      const emails = await staffOutcomeEmails(tx, ctx, input)
+      sent()
+      await firstCommit
+      return emails
+    })
+    await firstSent
+    const second = db
+      .transaction(tx => staffOutcomeEmails(tx, ctx, input))
+      .then(
+        emails => emails,
+        (error: unknown) => error,
+      )
+    await new Promise(resolve => setTimeout(resolve, 200))
+    commit()
+    expect(await first).toHaveLength(1)
+    expect(await second).toMatchObject({ statusCode: 409, message: expect.stringContaining('già stato comunicato') })
   })
 
   it('no outcome for a person invited as already approved, who never applied', async () => {
@@ -344,8 +380,13 @@ describe('review', () => {
     let detail = await staffDetail(db, user.id)
     expect(detail.reviewNotes).toBe('Nota interna')
     expect(detail.reviewedByName).toBe('Giulia Conte')
-    // Until the handler delivers it, the outcome has not left.
-    expect(detail.outcome).toMatchObject({ template: 'staff.approved', sentAt: null })
+    // Committed, not in the log yet: it is leaving, nothing to propose (the server would refuse it).
+    expect(detail.outcome).toMatchObject({ template: 'staff.approved', queued: true, defaultMessage: '' })
+    expect(detail.outcome.sentAt).not.toBeNull()
+    // It fails for good: «Comunica l’esito» proposes it.
+    await logOutcome(user, 'staff.approved', 'failed')
+    detail = await staffDetail(db, user.id)
+    expect(detail.outcome).toMatchObject({ sentAt: null, queued: false })
     expect(detail.outcome.defaultMessage.length).toBeGreaterThan(20)
 
     await logOutcome(user, 'staff.approved', 'simulated')
