@@ -15,8 +15,8 @@ import {
 
 // The record of one family for the administration: data and contacts, members (health details only
 // in the reserved section, loaded on demand), sessions (A1), questionnaire, personal documents,
-// signatures (A4), internal notes; "Aggiungi a una sessione" (A1's endpoint) and "Scrivi alla
-// famiglia" (A5's composer).
+// signatures (A4), internal notes; "Aggiungi a una sessione" (A1's endpoint), "Scrivi alla
+// famiglia" (A5's composer) and, in the menu, "Elimina l’account".
 const route = useRoute()
 const familyId = computed(() => String(route.params.id))
 const api = useApi()
@@ -107,6 +107,16 @@ const writeTo = computed(() =>
   family.value ? `/admin/comunicazioni/nuova?userIds=${family.value.referent.userId}` : '/admin/comunicazioni/nuova',
 )
 
+// ─── Elimina l’account ───
+const deleteAccount = useDeleteAccount()
+const moreItems = computed(() => [
+  [{ label: 'Elimina l’account', icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: removeAccount }],
+])
+async function removeAccount() {
+  const referent = family.value?.referent
+  if (referent && (await deleteAccount(referent.userId, fullName(referent)))) await navigateTo('/admin/famiglie')
+}
+
 // ─── Aggiungi a una sessione ───
 const addOpen = ref(false)
 const historyKey = ref(0)
@@ -154,13 +164,23 @@ async function saveNotes() {
 
 <template>
   <IcPage :title="family?.name ?? 'Famiglia'" back="/admin/famiglie">
-    <template v-if="family" #actions>
+    <!-- A deleted account receives nothing and joins no session: its page is only to read. -->
+    <template v-if="family && family.referent.status !== 'disabled'" #actions>
       <UButton :to="writeTo" icon="i-lucide-mail" color="neutral" variant="outline" aria-label="Scrivi alla famiglia">
         <span class="hidden md:inline">Scrivi alla famiglia</span>
       </UButton>
       <UButton icon="i-lucide-calendar-plus" aria-label="Aggiungi a una sessione" @click="addOpen = true">
         <span class="hidden md:inline">Aggiungi a una sessione</span>
       </UButton>
+      <UDropdownMenu :items="moreItems" :content="{ align: 'end' }">
+        <UButton
+          class="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          icon="i-lucide-ellipsis-vertical"
+          color="neutral"
+          variant="ghost"
+          aria-label="Altre azioni"
+        />
+      </UDropdownMenu>
     </template>
 
     <UEmpty

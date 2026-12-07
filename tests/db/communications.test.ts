@@ -17,7 +17,7 @@ import {
   listMessageTemplates,
   updateMessageTemplate,
 } from '../../server/domain/message-templates'
-import { inviteUser, listUsers, resendInvite, sendPasswordReset, setUserEnabled } from '../../server/domain/users'
+import { inviteUser, listUsers, resendInvite, sendPasswordReset } from '../../server/domain/users'
 import { issueToken } from '../../server/domain/tokens'
 import { describeAudience, draftFromAudience } from '../../shared/schemas/communications'
 import type { Audience } from '../../shared/types/domain'
@@ -453,30 +453,7 @@ describe('accounts', () => {
     await expect(resendInvite(db, ctx, active.id, { userId: admin.id })).rejects.toMatchObject({ statusCode: 409 })
   })
 
-  it('disable and enable: never yourself, links retired, back to the right status, audited', async () => {
-    const admin = await makeAdmin(db)
-    await expect(setUserEnabled(db, admin.id, false, { userId: admin.id })).rejects.toMatchObject({ statusCode: 400 })
-
-    const active = await makeUser(db, { passwordHash: 'hash' })
-    await issueToken(db, active.id, 'reset_password')
-    const disabled = await setUserEnabled(db, active.id, false, { userId: admin.id })
-    expect(disabled.status).toBe('disabled')
-    const open = await db
-      .select()
-      .from(t.authTokens)
-      .where(and(eq(t.authTokens.userId, active.id), isNull(t.authTokens.usedAt)))
-    expect(open).toHaveLength(0)
-    expect((await setUserEnabled(db, active.id, true, { userId: admin.id })).status).toBe('active')
-
-    const invited = await makeUser(db, { status: 'invited', emailVerifiedAt: null })
-    await setUserEnabled(db, invited.id, false, { userId: admin.id })
-    expect((await setUserEnabled(db, invited.id, true, { userId: admin.id })).status).toBe('invited')
-
-    const actions = (await db.select().from(t.auditLog).where(eq(t.auditLog.entityId, active.id))).map(e => e.action)
-    expect(actions.sort()).toEqual(['user.disable', 'user.enable'])
-  })
-
-  it('password reset: a reset link to active accounts, an invitation to invited ones, nothing to disabled ones', async () => {
+  it('password reset: a reset link to active accounts, an invitation to invited ones, nothing to deleted ones', async () => {
     const admin = await makeAdmin(db)
     const active = await makeUser(db, { passwordHash: 'hash' })
     expect((await sendPasswordReset(db, ctx, active.id, { userId: admin.id })).messages).toMatchObject([

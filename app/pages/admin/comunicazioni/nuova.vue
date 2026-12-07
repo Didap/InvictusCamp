@@ -307,7 +307,7 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
           title="Destinatari"
           :description="
             mailing
-              ? 'Ricevono l’email i contatti dell’anagrafica, anche senza account. Chi si è disiscritto o ha l’account disattivato non riceve niente.'
+              ? 'Ricevono l’email i contatti dell’anagrafica, anche senza account. Chi si è disiscritto o ha l’account eliminato non riceve niente.'
               : 'Ricevono l’email solo gli account attivi con l’indirizzo confermato, una volta sola anche se compaiono più volte.'
           "
         >
@@ -337,9 +337,7 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
               <p v-if="summary.excluded" class="mt-1 text-sm text-muted">
                 {{ plural(summary.excluded, 'account escluso', 'account esclusi') }}:
                 {{
-                  mailing
-                    ? 'account disattivato.'
-                    : 'account disattivato, invito non accettato o indirizzo non confermato.'
+                  mailing ? 'account eliminato.' : 'account eliminato, invito non accettato o indirizzo non confermato.'
                 }}
               </p>
               <p v-if="summary.unsubscribed" class="mt-1 text-sm text-muted">

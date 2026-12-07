@@ -258,7 +258,7 @@ P0:
 - `SessionCommunicationsPanel`: the emails of the session (`email_log.sessionId`) and its
   communications; buttons to write to its families or staff.
 - `/admin/utenti`: every account (search, role, status); invite (role, names, email; for a family also
-  its name, for staff the starting status), resend the invitation, disable and enable (never yourself),
-  send a password reset; audit `user.invite`, `user.disable`, `user.enable`.
+  its name, for staff the starting status), resend the invitation, delete and restore (never yourself),
+  send a password reset; audit `user.invite`, `user.delete`, `user.erase`, `user.restore`.
 
 P1: save a communication as draft; filter the log by session.

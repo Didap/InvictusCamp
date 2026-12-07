@@ -20,10 +20,10 @@ import { TEAM_SLUG, teamOfSlug, teamPath } from '#shared/utils/routes'
 
 // One member of the staff or of the v-team (spec 3.4), under the list of their team. Beside: status and roles, the
 // review with internal notes, the outcome email that leaves with the decision («Comunica l’esito» only when it never
-// left), contacts; the team, from the link
-// the person applied with, moves only from the menu. Main column: personal sheet with the health data behind the
-// reserved section, availability, convocations, personal documents (the CV of the application among them),
-// signatures, and the training they are interested in, closed.
+// left), contacts; the team, from the link the person applied with, moves only from the menu, where the account is
+// also deleted. Main column: personal sheet with the health data behind the reserved section, availability,
+// convocations, personal documents (the CV of the application among them), signatures, and the training they are
+// interested in, closed.
 // Keyed by the person: moving to the list of the other team keeps the page, and what is typed in it.
 definePageMeta({ path: '/admin/:team(staff|v-team)/:userId', key: route => String(route.params.userId) })
 const route = useRoute()
@@ -244,8 +244,23 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
     color: 'error' as const,
     onSelect: () => move('inactive'),
   }
-  return [[teamMove], ...(p.status === 'approved' ? [[disable]] : [])]
+  const remove = {
+    label: 'Elimina l’account',
+    icon: 'i-lucide-trash-2',
+    color: 'error' as const,
+    onSelect: removeAccount,
+  }
+  return [
+    [teamMove],
+    ...(p.status === 'approved' ? [[disable]] : []),
+    ...(p.accountStatus === 'disabled' ? [] : [[remove]]),
+  ]
 })
+
+const deleteAccount = useDeleteAccount()
+async function removeAccount() {
+  if (await deleteAccount(userId.value, name.value)) await navigateTo(list.value)
+}
 
 const contacts = computed(() => {
   const p = person.value
@@ -323,7 +338,7 @@ async function reopenAvailability() {
   const ok = await confirm({
     title: 'Riapri la disponibilità?',
     description: `${name.value} potrà cambiare le sessioni per cui è disponibile e confermarle di nuovo. Le risposte date restano. ${
-      emailed ? 'Parte 1 email.' : 'L’account è disattivato: non parte nessuna email.'
+      emailed ? 'Parte 1 email.' : 'L’account è eliminato: non parte nessuna email.'
     }`,
     confirmLabel: emailed ? 'Riapri e invia 1 email' : 'Riapri',
   })
@@ -354,6 +369,7 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
   <IcPage :title="person ? name : label('staffTeam', team)" :back="list" width="wide">
     <template #actions>
       <UButton
+        v-if="person?.accountStatus !== 'disabled'"
         class="pointer-coarse:min-h-11"
         :to="`/admin/comunicazioni/nuova?userIds=${userId}`"
         icon="i-lucide-mail"

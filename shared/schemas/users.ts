@@ -31,6 +31,12 @@ export const userListQuery = zListQuery.extend({
   order: zOptional(z.enum(['asc', 'desc'])),
   /** Comma-separated ids: the composer asks for the names of the people it was opened with. */
   ids: zOptional(zIdList),
+  /** «Mostra gli eliminati»: the deleted accounts too, which no other list shows. */
+  deleted: zOptional(z.literal('1')),
   pageSize: z.coerce.number().int().min(1).max(200).default(25),
 })
 export type UserListQuery = z.infer<typeof userListQuery>
+
+/** «Elimina l’account»: `erase` is what the confirmation said (the account goes with its data, or they stay). */
+export const deleteUserSchema = z.object({ erase: z.boolean() })
+export type DeleteUserInput = z.infer<typeof deleteUserSchema>
