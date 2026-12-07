@@ -41,7 +41,7 @@ Administration: `/admin` (Panoramica), `/admin/sessioni`, `/admin/sessioni/nuova
 (tabs Panoramica, Famiglie, Alloggi, Gruppi, Mensa, Staff, V-team, Programma, Risorse, Comunicazioni), `/admin/famiglie`,
 `/admin/famiglie/:id`, `/admin/staff`, `/admin/staff/:userId`, `/admin/v-team`, `/admin/v-team/:userId`,
 `/admin/moduli`, `/admin/moduli/:key` (3.8; the old `/admin/famiglie/moduli` addresses redirect), `/admin/formazione` (3.4),
-`/admin/risorse`, `/admin/risorse/:id` (the old `/admin/documenti` addresses redirect),
+`/admin/risorse`, `/admin/risorse/personali`, `/admin/risorse/:id` (the old `/admin/documenti` addresses redirect),
 `/admin/comunicazioni`, `/admin/comunicazioni/nuova`, `/admin/comunicazioni/:id`, `/admin/programma`,
 `/admin/programma/:year` (3.10), `/admin/alloggi` (3.11), `/admin/feedback` (3.13), `/admin/anagrafica` (3.16),
 `/admin/utenti`.
@@ -297,8 +297,8 @@ availability or receive convocations. The administration can move a person to th
   http or https, stored as `new URL()` writes it), exactly one of the two, with title, category, description, an
   optional session, for a PDF "da firmare" or "da leggere", and **who sees it** (`documents.visibility`): only the
   staff, only the v-team, both, only the families, or nobody («Solo a chi la assegno»). It has no default: a contract
-  must not reach every volunteer by a choice nobody made. A PDF stays a PDF and a link a link. The releases and the staff sheets the
-  gestionale prepares are in the same list, with a format of their own in the filter.
+  must not reach every volunteer by a choice nobody made. A PDF stays a PDF and a link a link. The releases and the
+  personal sheets the gestionale prepares are not in that list: they have a page of their own (below).
 - A **link** is always to read, never to sign, and never the contract of a session. Families and staff get its address
   only from `GET /api/documents/:id/open`, which records the opening and redirects (302, kept by nobody), by the same
   rules as a file; their DTOs carry only the site it is on. Confirming it needs neither code nor SHA-256: the audit
@@ -317,8 +317,18 @@ availability or receive convocations. The administration can move a person to th
   when in Italian time, IP, SHA-256, request id, method "Firma elettronica semplice con codice OTP inviato
   via email"). Confirmation email `signature.signed`.
 - Reminders (`signature.reminder`) one by one or for all pending; cancelling a request.
-- `/admin/risorse` filters by format, by what a resource asks (to sign, to read, only to consult) and by who it is
-  for: the live requests and the teams, or the families, that see it.
+- `/admin/risorse` lists the resources added by hand, a tab for each group they are for («Tutte», «Famiglie»,
+  «Staff», «V-team»: the live requests and the teams, or the families, that see it; «Tutte» has those for nobody yet
+  too). What a resource asks (to sign, to read, only to consult), its format and its category sit behind «Filtri»;
+  tab, search and filters live in the address. A row says what the resource is, who it is for (and its session) and
+  one measure: signatures of one to sign, readings of one to read, openings of one only to consult. The archived ones
+  are a view of their own (`?vista=archiviati`). On the page of a resource a summary comes first (who sees it, what it
+  asks, the same measure); who sees it changes behind «Cambia»; of one to sign or to read the log of the openings
+  opens with «Mostra chi l’ha aperta».
+- `/admin/risorse/personali`: the families' releases and the personal sheets of staff and v-team, a tab each (from
+  the document: `familyId` or `staffUserId`), who still has to sign first, then those not yet asked, then the signed
+  ones, each group by name; those replaced or archived are a view of their own. They are on the page of the family or
+  of the person too.
 - Requests signed in the demo data have no signed copy: the copy is generated at the first download.
 - Legal note: an FES is valid but freely assessed by a judge (eIDAS art. 25, CAD art. 20). A qualified
   provider (FEA/FEQ) can be added later behind the same flow if the contracts require it.
@@ -326,9 +336,9 @@ availability or receive convocations. The administration can move a person to th
   team, or the families, see, «da consultare» or «da leggere e accettare» (`documents.staffResource`, always with a
   visibility; audited `document.staff_resource`; never a release or a staff sheet, never archived). A resource is of
   the staff side or of the families, never of both. A new one starts «da consultare»: nobody is asked anything. On its
-  page the administration changes who sees it and how, saved together; a confirmation says first how many emails leave
-  and how many requests are cancelled. Asking a team and moving a person to the other one never cross (a lock): nobody
-  is left with a request of what they do not see.
+  page («Cambia») the administration changes who sees it and how, saved together; a confirmation says first how many
+  emails leave and how many requests are cancelled. Asking a team and moving a person to the other one never cross (a
+  lock): nobody is left with a request of what they do not see.
   - To accept: the approved people of the visible teams, or every active family account, are asked as with «Assegna»
     (the request to read or to sign, as the resource says, and its email); whoever has no request yet (approved or
     registered later, re-enabled, moved to the team, after a restore) gets it, without an email, when they press
@@ -346,7 +356,7 @@ availability or receive convocations. The administration can move a person to th
   `/firma` the PDF loads by itself only where there is room for it, never on a phone, and not again after the reading
   is confirmed. The page of the resource shows who opened it
   (first and last time, how many times), one opening after the other, and who of the people it is for has not yet;
-  the list shows «Vista da N su M». M is the approved people of the visible teams, or the families, and whoever it is
+  the list shows «Vista da N su M» of one only to consult. M is the approved people of the visible teams, or the families, and whoever it is
   assigned to, with an active account; N also counts who signed or confirmed without an opening on record. Staff,
   v-team and families read on their page that openings are recorded. The rows go with the resource and with the
   account.

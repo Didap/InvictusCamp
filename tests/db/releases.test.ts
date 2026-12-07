@@ -126,7 +126,7 @@ describe('releases', () => {
     await expect(
       assignDocument(db, ctx, { documentId: lucas.id, target: { type: 'all_families' }, actor }),
     ).rejects.toMatchObject({ statusCode: 409 })
-    expect(await documentDetail(db, lucas.id)).toMatchObject({ generated: true })
+    expect(await documentDetail(db, lucas.id)).toMatchObject({ generated: true, owner: 'family', familyId: family.id })
 
     // Nothing changed: nothing new.
     expect(await familyReleases(db, input)).toEqual([])
@@ -138,6 +138,11 @@ describe('releases', () => {
     expect(old!.archivedAt).not.toBeNull()
     const [cancelled] = await db.select().from(t.signatureRequests).where(eq(t.signatureRequests.documentId, lucas.id))
     expect(cancelled!.status).toBe('cancelled')
+    // Still the family's in «Liberatorie e schede personali»: from the document, since nobody is asked any more.
+    expect((await listDocuments(db)).find(item => item.id === lucas.id)).toMatchObject({
+      owner: 'family',
+      audiences: [],
+    })
 
     // The choice on photos is in every release: all of them are made again.
     await db

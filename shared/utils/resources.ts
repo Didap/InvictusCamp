@@ -1,5 +1,13 @@
 // How a resource of the administration reads (docs/spec.md 3.6). Pure functions, shared by its pages.
-import { VISIBLE_TO, enumLabel, type DocumentAudience, type DocumentFormat, type ResourceVisibility } from './constants'
+import {
+  DOCUMENT_AUDIENCES,
+  LOCALE,
+  enumLabel,
+  type DocumentAudience,
+  type DocumentFormat,
+  type ResourceVisibility,
+} from './constants'
+import { andList } from './format'
 
 /** What it asks of the people it is for: to sign, to read and confirm, or (only in «Risorse») nothing. */
 export type ResourceAsk = 'sign' | 'read' | 'consult'
@@ -27,16 +35,16 @@ export function answerLabel(document: { format: DocumentFormat; requiresSignatur
 }
 
 /**
- * Who sees a resource, one line each: its teams, then who else it is assigned to. None: nobody yet.
+ * Who a resource is for, in a few words: «Famiglie», «Staff e v-team», «Famiglie, staff e v-team». Empty when it is
+ * for nobody yet.
  */
-export function whoSees(resource: { visibility: ResourceVisibility | null; audiences: DocumentAudience[] }): string[] {
-  const { visibility, audiences } = resource
-  if (!visibility) return audiences.map(audience => enumLabel('documentAudience', audience))
-  const others = audiences.filter(audience => !VISIBLE_TO[visibility].includes(audience))
-  return [
-    enumLabel('resourceVisibility', visibility),
-    ...others.map(audience => enumLabel('documentAudience', audience)),
-  ]
+export function forWhom(audiences: readonly DocumentAudience[]): string {
+  return andList(
+    DOCUMENT_AUDIENCES.filter(audience => audiences.includes(audience)).map((audience, index) => {
+      const label = enumLabel('documentAudience', audience)
+      return index ? label.toLocaleLowerCase(LOCALE) : label
+    }),
+  )
 }
 
 /** The sentences about who sees a resource: one team is singular, both and the families are plural. */

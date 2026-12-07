@@ -9,7 +9,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { canteenOf } from '../../server/domain/canteen'
 import { getForm, saveForm } from '../../server/domain/questionnaires'
-import { assignDocument, documentDetail, setDocumentArchived } from '../../server/domain/signatures'
+import { assignDocument, documentDetail, listDocuments, setDocumentArchived } from '../../server/domain/signatures'
 import { myStaffSheet, savedSheet, setStaffTeam, sheetSignature, staffHome } from '../../server/domain/staff'
 import { saveStaffSheet, sheetVersion, staffHealthDetail, withdrawHealth } from '../../server/domain/staff-form'
 import { staffSheetPdf } from '../../server/domain/staff-sheet-pdf'
@@ -356,6 +356,8 @@ describe('staff personal sheet', () => {
     ).rejects.toMatchObject({ statusCode: 409 })
     expect(await documentDetail(db, document!.id)).toMatchObject({
       generated: true,
+      owner: 'staff',
+      familyId: null,
       requests: [{ document: { generated: true } }],
     })
 
@@ -389,6 +391,11 @@ describe('staff personal sheet', () => {
       const [old] = await db.select().from(t.signatureRequests).where(eq(t.signatureRequests.id, id))
       expect(old!.status).toBe('cancelled')
     }
+    // Still the person's in «Liberatorie e schede personali»: from the document, since nobody is asked any more.
+    expect((await listDocuments(db)).find(item => item.id === document!.id)).toMatchObject({
+      owner: 'staff',
+      audiences: [],
+    })
     await expect(setDocumentArchived(db, { documentId: document!.id, archived: false, actor })).rejects.toMatchObject({
       statusCode: 409,
     })
