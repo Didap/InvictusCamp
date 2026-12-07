@@ -225,6 +225,9 @@ export async function applyWithCv(
 
 // ─── Review ────────────────────────────────────────────────────────────────────────────────────────
 
+/** The audit of each outcome email, written with it in the transaction (outcomeEmails, outcomeSent). */
+const OUTCOME_SENT = 'staff.outcome_sent'
+
 /** The outcome email the status calls for. */
 export function outcomeTemplate(status: StaffStatus): StaffOutcomeTemplate | null {
   if (status === 'approved') return 'staff.approved'
@@ -261,7 +264,7 @@ async function outcomeEmails(
     db,
     to.map(person => ({
       actorUserId: actor.userId,
-      action: 'staff.outcome_sent',
+      action: OUTCOME_SENT,
       entityType: 'user',
       entityId: person.userId,
       data: { template },
@@ -289,8 +292,8 @@ function applicationOutcome(profile: { status: StaffStatus; appliedAt: Date | nu
 
 /**
  * Whether the outcome of this kind left for the person, and when; undefined while it never did. It left with a line of
- * the log that was sent, waits in the queue, or failed after it may have left (`sent_at` kept: no answer from the
- * provider, a send interrupted). It is leaving when the audit has more outcomes than the log has lines, one of them in
+ * the log that waits in the queue, was simulated, or has a `sent_at` (it left or may have left: sending, sent, or failed
+ * with no answer from the provider or interrupted). It is leaving when the audit has more outcomes than the log has lines, one of them in
  * the last ten minutes: a request committed a moment ago, whose line deliver() writes after the commit (one audit row
  * per email, outcomeEmails). Older than that, a send that never reached the log. All on the database clock.
  */
@@ -303,15 +306,7 @@ async function outcomeSent(
   const [line] = await db
     .select({ at: emailLog.createdAt, status: emailLog.status })
     .from(emailLog)
-    .where(
-      and(
-        ofOutcome,
-        or(
-          inArray(emailLog.status, ['sent', 'simulated', 'queued', 'sending']),
-          and(eq(emailLog.status, 'failed'), isNotNull(emailLog.sentAt)),
-        ),
-      ),
-    )
+    .where(and(ofOutcome, or(inArray(emailLog.status, ['simulated', 'queued']), isNotNull(emailLog.sentAt))))
     .orderBy(desc(emailLog.createdAt))
     .limit(1)
   if (line) return { at: line.at, queued: line.status === 'queued' }
@@ -326,7 +321,7 @@ async function outcomeSent(
       and(
         eq(auditLog.entityType, 'user'),
         eq(auditLog.entityId, userId),
-        eq(auditLog.action, 'staff.outcome_sent'),
+        eq(auditLog.action, OUTCOME_SENT),
         sql`${auditLog.data}->>'template' = ${template}`,
       ),
     )
@@ -564,8 +559,8 @@ export async function saveReviewNotes(db: DbOrTx, userId: string, notes: string)
 /**
  * "Comunica l’esito": the outcome email of the current status, with the message the administration kept, for a
  * decision whose email never left (taken before the outcome went with it, or not delivered); never to a person invited
- * as already approved (applicationOutcome). Never twice, also with two requests at once: the profile is locked, and
- * outcomeSent sees the outcome a request committed before deliver() logs it.
+ * as already approved (applicationOutcome). Never twice, also with two requests at once: the profile is locked
+ * (outcomeSent).
  */
 export async function staffOutcomeEmails(
   db: DbOrTx,
@@ -1355,16 +1350,20 @@ export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDeta
   })
 
   const template = applicationOutcome(profile)
-  const sent = template ? await outcomeSent(db, userId, template) : undefined
   // Proposed in «Comunica l’esito», only while the outcome never left: the server refuses it otherwise.
-  const proposal =
-    template && !sent ? outcomeProposal((await loadEmailSettings(db)).texts, template, user.firstName) : null
+  const outcome = async () => {
+    const sent = template ? await outcomeSent(db, userId, template) : undefined
+    const proposal =
+      template && !sent ? outcomeProposal((await loadEmailSettings(db)).texts, template, user.firstName) : null
+    return { sent, proposal }
+  }
 
   const { firstName, lastName, email, phone } = user
-  const [documents, training, sheet] = await Promise.all([
+  const [documents, training, sheet, { sent, proposal }] = await Promise.all([
     staffDocuments(db, userId),
     trainingInterestsOf(db, userId),
     staffSheetDetail(db, { profile, account: { firstName, lastName, email, phone }, accountStatus: user.status }),
+    outcome(),
   ])
   return {
     userId: user.id,

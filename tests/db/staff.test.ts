@@ -25,7 +25,7 @@ import {
 } from '../../server/domain/staff'
 import type { Db } from '../../server/domain/db'
 import { automaticEmailDefinition } from '../../shared/utils/automatic-emails'
-import { makeAdmin, makeDocument, makeSession, makeStaff, t, useTestDb } from './helpers'
+import { makeAdmin, makeDocument, makeSession, makeStaff, overlapping, t, useTestDb } from './helpers'
 
 const db = useTestDb()
 /** A profile that never asked to reopen its availability. */
@@ -281,7 +281,7 @@ describe('review', () => {
     ).rejects.toMatchObject({ statusCode: 409 })
 
     // Approved before the outcome went with the decision: nothing left yet.
-    const appliedAt = new Date('2026-10-05T09:00:00Z')
+    const appliedAt = new Date()
     const { user } = await makeStaff(db, 'approved', { appliedAt })
     const [approved] = await staffOutcomeEmails(db, ctx, {
       userId: user.id,
@@ -334,28 +334,15 @@ describe('review', () => {
     const actor = { userId: (await makeAdmin(db)).id }
     const { user } = await makeStaff(db, 'rejected', { appliedAt: new Date() })
     const input = { userId: user.id, message: 'Grazie.', actor }
-    // The first holds its transaction open once the outcome is in it: the second waits for the profile, then sees it.
-    let sent!: () => void
-    let commit!: () => void
-    const firstSent = new Promise<void>(resolve => (sent = resolve))
-    const firstCommit = new Promise<void>(resolve => (commit = resolve))
-    const first = db.transaction(async tx => {
-      const emails = await staffOutcomeEmails(tx, ctx, input)
-      sent()
-      await firstCommit
-      return emails
-    })
-    await firstSent
-    const second = db
-      .transaction(tx => staffOutcomeEmails(tx, ctx, input))
-      .then(
-        emails => emails,
-        (error: unknown) => error,
-      )
-    await new Promise(resolve => setTimeout(resolve, 200))
-    commit()
-    expect(await first).toHaveLength(1)
-    expect(await second).toMatchObject({ statusCode: 409, message: expect.stringContaining('già stato comunicato') })
+    // The second waits for the lock on the profile, then sees the outcome the first committed.
+    let refused: unknown
+    await overlapping(
+      db,
+      tx => staffOutcomeEmails(tx, ctx, input),
+      () => db.transaction(tx => staffOutcomeEmails(tx, ctx, input)).catch((error: unknown) => (refused = error)),
+    )
+    expect(refused).toMatchObject({ statusCode: 409, message: expect.stringContaining('già stato comunicato') })
+    expect(await auditActions(user.id)).toEqual(['staff.outcome_sent'])
   })
 
   it('no outcome for a person invited as already approved, who never applied', async () => {
@@ -381,8 +368,12 @@ describe('review', () => {
     expect(detail.reviewNotes).toBe('Nota interna')
     expect(detail.reviewedByName).toBe('Giulia Conte')
     // Committed, not in the log yet: it is leaving, nothing to propose (the server would refuse it).
-    expect(detail.outcome).toMatchObject({ template: 'staff.approved', queued: true, defaultMessage: '' })
-    expect(detail.outcome.sentAt).not.toBeNull()
+    expect(detail.outcome).toMatchObject({
+      template: 'staff.approved',
+      sentAt: expect.any(String),
+      queued: true,
+      defaultMessage: '',
+    })
     // It fails for good: «Comunica l’esito» proposes it.
     await logOutcome(user, 'staff.approved', 'failed')
     detail = await staffDetail(db, user.id)

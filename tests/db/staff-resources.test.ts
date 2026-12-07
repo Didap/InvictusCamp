@@ -29,7 +29,7 @@ import {
 } from '../../server/domain/staff-resources'
 import { documentLinkSchema, staffResourceSchema } from '../../shared/schemas/documents'
 import type { ResourceVisibility, StaffResourceMode, StaffTeam } from '../../shared/utils/constants'
-import { makeAdmin, makeDocument, makeFamily, makeSession, makeStaff, t, useTestDb } from './helpers'
+import { makeAdmin, makeDocument, makeFamily, makeSession, makeStaff, overlapping, t, useTestDb } from './helpers'
 
 const db = useTestDb()
 const ctx = { appUrl: 'http://localhost:3080' }
@@ -68,22 +68,6 @@ async function setup() {
 }
 
 const titles = async (viewer: { id: string; role: string }) => (await myResources(db, viewer)).map(r => r.title)
-
-const moment = () => new Promise(resolve => setTimeout(resolve, 80))
-/** `second` starts when `first` has done its work but not committed it yet. */
-async function overlapping(first: (tx: Tx) => Promise<unknown>, second: () => Promise<unknown>) {
-  let commit!: () => void
-  const held = new Promise<void>(resolve => (commit = resolve))
-  const one = db.transaction(async tx => {
-    await first(tx)
-    await held
-  })
-  await moment()
-  const two = second()
-  await moment()
-  commit()
-  await Promise.all([one, two])
-}
 
 describe('who sees a resource', () => {
   it('shows it to one team, to both, or to nobody', async () => {
@@ -306,7 +290,7 @@ describe('to accept', () => {
       if (name === 'assignment') await set(document.id, 'staff', 'accept')
       await db.update(t.signatureRequests).set({ status: 'cancelled' }).where(eq(t.signatureRequests.userId, mover.id))
       // Asked, not yet committed, while the person is being moved.
-      await overlapping(ask(document.id), () =>
+      await overlapping(db, ask(document.id), () =>
         db.transaction(tx => setStaffTeam(tx, { userId: mover.id, team: 'volunteer', actor })),
       )
       expect(await statusOf(document.id, mover.id), name).toBe('cancelled')
@@ -708,6 +692,7 @@ describe('the log', () => {
     const opening = { documentId: id, userId: anna.id }
     // The first is written, not yet committed, when the second comes.
     await overlapping(
+      db,
       tx => recordView(tx, opening),
       () => recordView(db, opening),
     )
