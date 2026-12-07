@@ -16,14 +16,18 @@ import {
 import {
   HEALTH_CONSENT_NEEDED,
   needsHealthConsent,
+  sheetAnswerChoices,
   sheetFieldsMissing,
+  sheetFilterQuestions,
   sheetModes,
+  type SheetAnswerFilter,
   type StaffSheetValues,
 } from '../../shared/schemas/staff'
-import type { FormAnswers, FormDto, FormQuestion, FormSection } from '../../shared/types/forms'
+import type { FormAnswers, FormCondition, FormDto, FormQuestion, FormSection } from '../../shared/types/forms'
 import type { StaffHealthDetail, StaffSheet } from '../../shared/types/staff'
-import type { StaffTeam } from '../../shared/utils/constants'
+import { inStaffArea, type StaffTeam } from '../../shared/utils/constants'
 import {
+  conditionMet,
   fitAnswers,
   formQuestions,
   hiddenQuestionIds,
@@ -244,6 +248,59 @@ export async function withdrawHealth(db: DbOrTx, input: { userId: string; actor:
     await writeHealth(db, before, null)
     await auditHealth(db, before, { fields, withdrawn: true }, input.actor)
   }
+}
+
+// ─── «Risposta della scheda» ───────────────────────────────────────────────────────────────────────
+
+/** The question of the team's sheet a filter of the lists names, and the answer it asks of it; or 400. */
+function sheetFilterOf(form: FormDto, filter: SheetAnswerFilter) {
+  const question = sheetFilterQuestions(form.content.sections).find(item => item.id === filter.question)
+  if (!question) throw new DomainError(400, 'Scegli una domanda della scheda, fuori dai dati sulla salute')
+  const choice = sheetAnswerChoices(question).find(item => item.value === filter.answer)
+  if (!choice) throw new DomainError(400, `Scegli una delle risposte di «${question.short ?? question.label}»`)
+  return { question, choice }
+}
+
+/**
+ * The people of a team whose sheet answers as the filter of the lists asks: a question of the team's form outside the
+ * health data, or 400, with the rule of the form's conditions. It reads the answers as stored, as the person's page
+ * shows them: one to an option taken out since, or to a question a condition hides now, is still an answer. «Non ha
+ * risposto» is only who is asked the question: the sheet is filled in once approved (inStaffArea), and a condition can
+ * leave the question out, by an answer before it, the age or the region. The health columns are never read here: their
+ * section is the last one, and no question before it can depend on them.
+ */
+export async function peopleAnswering(db: DbOrTx, team: StaffTeam, filter: SheetAnswerFilter): Promise<Set<string>> {
+  const form = await getForm(db, team)
+  const { question, choice } = sheetFilterOf(form, filter)
+  const condition: FormCondition = { match: 'all', rules: [choice.rule] }
+  const rows = await db
+    .select({
+      userId: staffProfiles.userId,
+      status: staffProfiles.status,
+      birthDate: staffProfiles.birthDate,
+      region: staffProfiles.region,
+      shirtSize: staffProfiles.shirtSize,
+      contractType: staffProfiles.contractType,
+      formAnswers: staffProfiles.formAnswers,
+    })
+    .from(staffProfiles)
+    .where(eq(staffProfiles.team, team))
+  const asked = (row: (typeof rows)[number], answers: FormAnswers) =>
+    inStaffArea(row.status) && questionIds(shownSections(form, row, answers)).has(question.id)
+  return new Set(
+    rows
+      .filter(row => {
+        const answers = joinSheetAnswers(row)
+        return conditionMet(condition, answers) && (choice.rule.op !== 'empty' || asked(row, answers))
+      })
+      .map(row => row.userId),
+  )
+}
+
+/** A filter of the lists in words, as the export names it: «Attestato HACCP»: Sì. */
+export async function sheetFilterName(db: DbOrTx, team: StaffTeam, filter: SheetAnswerFilter): Promise<string> {
+  const { question, choice } = sheetFilterOf(await getForm(db, team), filter)
+  return `«${question.short ?? question.label}»: ${choice.label}`
 }
 
 // ─── Reading the health data ───────────────────────────────────────────────────────────────────────

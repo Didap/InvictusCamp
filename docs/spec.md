@@ -266,8 +266,19 @@ availability or receive convocations. The administration can move a person to th
   and the trainings the person is interested in, closed until opened. Nothing else of the application: its older
   texts are not shown.
 - Each list shows name, roles, city, age and Valutazione; status, application date and availability are on
-  each person's page. Filters: search, role, age (ranges of years at today), availability (at least one
-  session, none, or a session not started yet).
+  each person's page. Filters, in the query string so the back button returns to the same list: search, role, age
+  (ranges of years at today), availability (at least one session, none, or a session not started yet) and
+  **«Risposta della scheda»** (point 3 of 04/12/2026): a question of the team's sheet outside the health section, then
+  one of its answers for a yes/no or a choice (Sì, No, an option, «Altro»), for a choice an answer without one of its
+  options («Senza «BLSD»»: who answered without it), or for every kind «Ha risposto» / «Non ha risposto» (for a file
+  question: whether the file was uploaded). «Non ha risposto» is said only of who is asked the question, as the
+  person's page shows it: approved or inactive (the sheet is filled in once approved), and its conditions (the answers
+  before it, age, region) say yes; so a file asked only after «Sì» finds who said Sì and has not uploaded it. Choosing
+  a question picks its first answer; chosen in «Da valutare», where nobody has a sheet yet, the list moves to the
+  approved people. The server filters (`GET /api/admin/staff?question=&answer=`, the rules of the form's conditions on
+  the stored answers, size and contract formula included; a health question, one taken out or one the form does not
+  ask is a 400) and the answers never reach the page; the tabs and the line under the filters count who matches, and
+  «Esporta» holds the same people, with the filter in words («Attestato HACCP»: Sì).
 
 ### 3.5 Availability, convocations, contract
 

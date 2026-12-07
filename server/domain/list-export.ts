@@ -16,6 +16,7 @@ import { documentPdf, paragraph, plain } from './document-pdf'
 import { familiesForExport } from './families'
 import { findSession } from './sessions'
 import { staffList } from './staff'
+import { sheetFilterName } from './staff-form'
 import { staffRoleOptions } from './staff-labels'
 
 /** Over the footer of every page of the PDF: whoever receives the list reads it. */
@@ -158,7 +159,10 @@ export interface StaffExport {
   people: StaffExportRow[]
 }
 
-/** The people of a team the tab and the filters of the page leave (staffListRows), in its order. */
+/**
+ * The people of a team the tab and the filters of the page leave (staffListRows; the «Risposta della scheda»
+ * peopleAnswering), in its order.
+ */
 export async function staffForExport(
   db: DbOrTx,
   query: StaffListFilters & { team: StaffTeam },
@@ -166,10 +170,13 @@ export async function staffForExport(
 ): Promise<StaffExport> {
   const availability = appliedAvailability(query)
   const sessionId = availabilitySessionId(availability)
-  const [list, roles, session] = await Promise.all([
-    staffList(db, { team: query.team, sessionId, today }),
+  const { team, question, answer } = query
+  const sheet = question && answer ? { question, answer } : undefined
+  const [list, roles, session, sheetName] = await Promise.all([
+    staffList(db, { team, sessionId, today, sheet }),
     staffRoleOptions(db),
     sessionId ? findSession(db, sessionId) : null,
+    sheet ? sheetFilterName(db, team, sheet) : null,
   ])
   const roleName = new Map(roles.map(role => [role.id, role.name]))
   const tab = {
@@ -186,6 +193,7 @@ export async function staffForExport(
       : availability === 'none'
         ? 'Senza disponibilità'
         : session && `Disponibili per ${session.title} (${formatDayRange(session.startDate, session.endDate)})`,
+    sheetName,
     query.q && `Ricerca «${query.q}»`,
   ]
     .filter(Boolean)
