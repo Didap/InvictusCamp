@@ -378,11 +378,11 @@ export const AUTOMATIC_EMAILS = {
     fields: NAME_ONLY,
     alwaysOn: OUTCOME,
     defaults: texts({
-      subject: 'La tua candidatura per lo staff è stata accettata',
+      subject: 'La tua candidatura per Invictus Camp è stata accettata',
       preheader: 'La tua candidatura è stata accettata.',
       title: 'La tua candidatura è stata accettata',
       body: paragraphs(
-        'la tua candidatura per lo staff di Invictus Camp è stata accettata: ti diamo il benvenuto nella squadra.',
+        'la tua candidatura per Invictus Camp è stata accettata: ti diamo il benvenuto nella squadra.',
         'Ora puoi indicare nel gestionale a quali sessioni puoi venire. Ti convocheremo per quelle, e potrai accettare o rifiutare ogni convocazione.',
         'Grazie per aver scelto di esserci.',
       ),
@@ -402,7 +402,7 @@ export const AUTOMATIC_EMAILS = {
       preheader: 'L’esito della tua candidatura.',
       title: 'L’esito della tua candidatura',
       body: paragraphs(
-        'grazie per l’interesse e per il tempo che hai dedicato alla candidatura per lo staff di Invictus Camp.',
+        'grazie per l’interesse e per il tempo che hai dedicato alla candidatura per Invictus Camp.',
         'Abbiamo letto con attenzione quello che ci hai scritto. Per questa stagione non possiamo inserirti nella squadra.',
         'Ti ringraziamo ancora e ti auguriamo il meglio.',
       ),
