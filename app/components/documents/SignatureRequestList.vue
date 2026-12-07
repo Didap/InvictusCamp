@@ -78,12 +78,15 @@ function copyUrl(row: SignatureRequestRow, download = false): string {
   return `/api/signatures/${row.id}/copy${download ? '?download' : ''}`
 }
 
+const { has } = useAdminAreas()
+
 function actions(row: SignatureRequestRow): DropdownMenuItem[] {
   if (row.status === 'pending') {
     const items: DropdownMenuItem[] = [
       { label: 'Invia un promemoria', icon: 'i-lucide-bell-ring', onSelect: () => remind(row) },
     ]
-    if (!row.document.generated) {
+    // Cancelling is of the area of the resource; who only has their people in it reminds them (docs/spec.md 3.18).
+    if (!row.document.generated && has(row.document.area)) {
       items.push({ label: 'Annulla la richiesta', icon: 'i-lucide-ban', color: 'error', onSelect: () => cancel(row) })
     }
     return items

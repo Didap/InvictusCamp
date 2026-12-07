@@ -2,7 +2,8 @@
 // Opens every page of every role, desktop and phone, in one headless Chromium. One line per page with
 // problems, then a summary; screenshots in .checks/pages/. Exit 1 when any page has errors.
 //
-//   node scripts/check-pages.mjs [--only admin|famiglia|staff|candidato|guest] [--desktop|--mobile]
+//   node scripts/check-pages.mjs [--only admin|admin-famiglie|admin-vteam|admin-formazione|famiglia|staff|candidato|guest]
+//     [--desktop|--mobile]
 import { BASE, LOCAL, launch, newContext, resolvePath, signIn, slugOf, visit } from './lib/browser.mjs'
 
 export const PAGES = {
@@ -81,6 +82,61 @@ export const PAGES = {
   ],
   // Before the approval the area is the home alone: the other pages lead back there.
   candidato: ['/staff', '/guida', '/privacy', '/scrivici'],
+  // Each area its pages (docs/spec.md 3.18): none may answer 403 nor lead out of the area.
+  'admin-famiglie': [
+    '/admin',
+    '/admin/sessioni',
+    '/admin/sessioni/{session}',
+    '/admin/sessioni/{session}?tab=famiglie',
+    '/admin/sessioni/{session}?tab=alloggi',
+    '/admin/sessioni/{session}?tab=gruppi',
+    '/admin/sessioni/{session}?tab=mensa',
+    '/admin/sessioni/{session}?tab=programma',
+    '/admin/sessioni/{session}?tab=risorse',
+    '/admin/sessioni/{session}?tab=comunicazioni',
+    '/admin/famiglie',
+    '/admin/famiglie/{family}',
+    '/admin/famiglie/liberatoria',
+    '/admin/moduli',
+    '/admin/moduli/family',
+    '/admin/feedback',
+    '/admin/feedback?vista=commenti',
+    '/admin/risorse',
+    '/admin/comunicazioni',
+    '/admin/comunicazioni/nuova',
+    '/account',
+    '/guida',
+  ],
+  'admin-vteam': [
+    '/admin',
+    '/admin/sessioni',
+    '/admin/sessioni/{session}',
+    '/admin/sessioni/{session}?tab=alloggi',
+    '/admin/sessioni/{session}?tab=v-team',
+    '/admin/sessioni/{session}?tab=programma',
+    '/admin/sessioni/{session}?tab=risorse',
+    '/admin/sessioni/{session}?tab=comunicazioni',
+    '/admin/v-team',
+    '/admin/v-team/{volunteer}',
+    '/admin/v-team/modulo',
+    '/admin/moduli',
+    '/admin/moduli/volunteer',
+    '/admin/risorse',
+    '/admin/comunicazioni',
+    '/admin/comunicazioni/nuova',
+    '/account',
+    '/guida',
+  ],
+  'admin-formazione': [
+    '/admin/formazione',
+    '/admin/staff',
+    '/admin/staff/{staff}',
+    '/admin/v-team',
+    '/admin/v-team/{volunteer}',
+    '/admin/comunicazioni',
+    '/account',
+    '/guida',
+  ],
 }
 
 if (!LOCAL) {

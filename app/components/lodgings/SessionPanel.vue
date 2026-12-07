@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import type { SelectMenuItem } from '@nuxt/ui'
-import type { SessionLodgingFamily, SessionLodgingStaff, SessionLodgingsDto } from '#shared/types/lodgings'
+import type {
+  SessionLodgingFamily,
+  SessionLodgingFamilyName,
+  SessionLodgingStaff,
+  SessionLodgingsDto,
+  SessionLodgingsNamesDto,
+} from '#shared/types/lodgings'
 import { enumLabel, enumMeta, OF_TEAM, STAFF_TEAMS, type StaffTeam } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { andList, formatDay, NO_CARDS, plural } from '#shared/utils/format'
@@ -10,29 +16,38 @@ import { featureLabels, groupByLocation, lodgingLine, lodgingName, placeGuests }
 // layout, chosen by its size and needs, and so does each member of the staff and v-team (several in one
 // lodging, never with a family); below, the layout of the session lodging by lodging. Saving a choice sends
 // no email. Once the layout is final, «Mostra l’alloggio alle famiglie» lets each family see its own, with the
-// photos, in its sessions.
+// photos, in its sessions. V-team (docs/spec.md 3.18) places its v-team and reads the families by name only.
 const props = defineProps<{ sessionId: string }>()
 
 const api = useApi()
-const { data, status, refresh } = useApiFetch<SessionLodgingsDto>(
+const { has, general, worksOn } = useAdminAreas()
+const forFamilies = computed(() => has('family'))
+const { data, status, refresh } = useApiFetch<SessionLodgingsDto | SessionLodgingsNamesDto>(
   () => `/api/admin/sessions/${props.sessionId}/lodgings`,
 )
+/** The families of the tab; by name only for V-team, completed so the layout still places them. */
+const families = computed<SessionLodgingFamily[]>(() =>
+  (data.value?.families ?? []).map((family: SessionLodgingFamily | SessionLodgingFamilyName) =>
+    'needs' in family ? family : { ...family, familyId: '', status: 'confirmed', people: 0, needs: [] },
+  ),
+)
+
+/** What does not fit a lodging: said to who places the families (it reads their people and needs). */
+const warningsShown = (item: { warnings: string[] }) => (forFamilies.value ? item.warnings : [])
 
 /** Each lodging with its family and what does not fit. */
-const placed = computed(() =>
-  data.value ? placeGuests(data.value.lodgings, data.value.families, data.value.staff) : [],
-)
+const placed = computed(() => (data.value ? placeGuests(data.value.lodgings, families.value, data.value.staff) : []))
 /** The layout of the session, by location. */
 const layout = computed(() => groupByLocation(placed.value))
 const warningsOf = computed(
-  () => new Map(placed.value.flatMap(item => (item.family ? [[item.family.id, item.warnings] as const] : []))),
+  () => new Map(placed.value.flatMap(item => (item.family ? [[item.family.id, warningsShown(item)] as const] : []))),
 )
 
 const summary = computed(() => {
-  const families = data.value?.families.length ?? 0
+  const count = families.value.length
   const taken = placed.value.filter(item => item.family).length
   return [
-    families && `${taken} su ${plural(families, 'famiglia', 'famiglie')} con un alloggio`,
+    count && `${taken} su ${plural(count, 'famiglia', 'famiglie')} con un alloggio`,
     plural(placed.value.filter(item => !item.family && !item.staff.length).length, 'alloggio libero', 'alloggi liberi'),
   ]
     .filter(Boolean)
@@ -69,7 +84,7 @@ function menu(choice: (item: Placed) => { taken?: string; line?: string }): Sele
 const choices = computed(
   () =>
     new Map<string, SelectMenuItem[][]>(
-      (data.value?.families ?? []).map(family => [
+      families.value.map(family => [
         family.id,
         menu(item => {
           if (item.family && item.family.id !== family.id) return { taken: `Assegnato a ${item.family.familyName}` }
@@ -171,6 +186,7 @@ const sharedDescription = computed(() => {
       <IcSection title="Famiglie e alloggi" :description="summary">
         <template #actions>
           <UButton
+            v-if="general"
             class="pointer-coarse:min-h-11"
             to="/admin/alloggi"
             icon="i-lucide-bed-double"
@@ -179,6 +195,7 @@ const sharedDescription = computed(() => {
             variant="ghost"
           />
           <UButton
+            v-if="forFamilies"
             class="pointer-coarse:min-h-11"
             :to="`/api/admin/sessions/${sessionId}/lodgings/export`"
             external
@@ -189,6 +206,7 @@ const sharedDescription = computed(() => {
             variant="outline"
           />
           <UButton
+            v-if="forFamilies"
             class="pointer-coarse:min-h-11"
             :to="`/api/admin/sessions/${sessionId}/lodgings/pdf`"
             external
@@ -208,7 +226,7 @@ const sharedDescription = computed(() => {
           class="mb-6"
         />
 
-        <div class="mb-6 rounded-lg border border-default bg-elevated p-4">
+        <div v-if="forFamilies" class="mb-6 rounded-lg border border-default bg-elevated p-4">
           <USwitch
             :model-value="!!data.sharedAt"
             label="Mostra l’alloggio alle famiglie"
@@ -220,7 +238,7 @@ const sharedDescription = computed(() => {
         </div>
 
         <UEmpty
-          v-if="!data.families.length"
+          v-if="!families.length"
           icon="i-lucide-heart-handshake"
           title="Nessuna famiglia con un posto"
           description="Qui compaiono le famiglie titolari della sessione, finché non rinunciano: le riserve ricevono un alloggio quando vengono chiamate."
@@ -228,21 +246,23 @@ const sharedDescription = computed(() => {
 
         <ul v-else class="divide-y divide-default rounded-lg border border-default bg-elevated">
           <li
-            v-for="family in data.families"
+            v-for="family in families"
             :key="family.id"
             class="flex flex-col gap-3 p-4 md:flex-row md:items-start md:justify-between"
           >
             <div class="min-w-0 space-y-1">
               <div class="flex flex-wrap items-center gap-2">
                 <ULink
+                  v-if="forFamilies"
                   :to="`/admin/famiglie/${family.familyId}`"
                   class="font-semibold text-highlighted hover:underline"
                 >
                   {{ family.familyName }}
                 </ULink>
-                <IcStatusBadge kind="participationStatus" :value="family.status" />
+                <span v-else class="font-semibold text-highlighted">{{ family.familyName }}</span>
+                <IcStatusBadge v-if="forFamilies" kind="participationStatus" :value="family.status" />
               </div>
-              <p class="text-sm text-muted">
+              <p v-if="forFamilies" class="text-sm text-muted">
                 {{ people(family) }}
                 <template v-if="family.needs.length"> · Esigenze: {{ featureLabels(family.needs) }}</template>
               </p>
@@ -262,7 +282,7 @@ const sharedDescription = computed(() => {
                 value-key="value"
                 placeholder="Nessun alloggio"
                 :search-input="data.lodgings.length > 8 ? { placeholder: 'Cerca un alloggio' } : false"
-                :disabled="!data.editable || saving !== null"
+                :disabled="!data.editable || saving !== null || !forFamilies"
                 :loading="saving === family.id"
                 :aria-label="`Alloggio di ${family.familyName}`"
                 clear
@@ -303,7 +323,7 @@ const sharedDescription = computed(() => {
                 value-key="value"
                 placeholder="Nessun alloggio"
                 :search-input="data.lodgings.length > 8 ? { placeholder: 'Cerca un alloggio' } : false"
-                :disabled="!data.editable || saving !== null"
+                :disabled="!data.editable || saving !== null || !worksOn(team)"
                 :loading="saving === person.id"
                 :aria-label="`Alloggio di ${person.name}`"
                 clear
@@ -334,7 +354,7 @@ const sharedDescription = computed(() => {
               <p v-if="item.family" class="mt-2 flex items-center gap-1.5 text-sm">
                 <UIcon name="i-lucide-heart-handshake" class="size-4 shrink-0 text-muted" aria-hidden="true" />
                 <span class="font-medium text-default">{{ item.family.familyName }}</span>
-                <span class="text-muted">· {{ people(item.family) }}</span>
+                <span v-if="forFamilies" class="text-muted">· {{ people(item.family) }}</span>
               </p>
               <p v-else-if="item.staff.length" class="mt-2 flex items-start gap-1.5 text-sm">
                 <UIcon name="i-lucide-id-card" class="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
@@ -342,7 +362,7 @@ const sharedDescription = computed(() => {
               </p>
               <p v-else class="mt-2 text-sm text-muted">Libero</p>
               <p
-                v-for="warning in item.warnings"
+                v-for="warning in warningsShown(item)"
                 :key="warning"
                 class="mt-1 flex items-start gap-1.5 text-sm text-warning"
               >

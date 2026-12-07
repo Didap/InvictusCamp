@@ -158,6 +158,8 @@ export interface SignatureRequestRow {
     requiresSignature: boolean
     /** A family's release or a staff sheet: no request cancelled one by one (archiving withdraws the document). */
     generated: boolean
+    /** Its area (docs/spec.md 3.18, R4): only its area cancels a request, the others read and remind. */
+    area: DocumentArea
   }
   sessionId: string | null
   requestedAt: string

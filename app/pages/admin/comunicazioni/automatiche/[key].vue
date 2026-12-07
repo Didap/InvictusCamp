@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { automaticEmailArea } from '#shared/utils/admin-areas'
 import { emailTextsSchema } from '#shared/schemas/automatic-emails'
 import type { AutomaticEmailDetail } from '#shared/types/automatic-emails'
 import type { DeliveryReport, EmailPreview } from '#shared/types/communications'
@@ -11,7 +12,8 @@ import {
   type AutomaticEmailKey,
   type EmailTexts,
 } from '#shared/utils/automatic-emails'
-import { formatDateTime } from '#shared/utils/format'
+import { enumLabel } from '#shared/utils/constants'
+import { formatDateTime, orList } from '#shared/utils/format'
 import { sameContent } from '#shared/utils/plain'
 
 // One automatic email (Comunicazioni › Automatiche): what makes it leave, its switch, its texts with the
@@ -23,6 +25,16 @@ const confirm = useConfirm()
 
 // The server answers 404 for a key that is not an email: everything below the error runs with a real one.
 const emailKey = computed(() => String(route.params.key) as AutomaticEmailKey)
+/**
+ * Every area with the page reads every email; its texts, the switch, a test and «Invia a mano» are of the area of the
+ * email (automaticEmailArea: sessions and families Famiglie too, the others the general area; docs/spec.md 3.18).
+ */
+const { has } = useAdminAreas()
+const editable = computed(() => has(automaticEmailArea(emailKey.value)))
+/** Who changes it, in words: the general area, and Famiglie for the emails of sessions and families. */
+const editors = computed(() =>
+  orList([...new Set(['general', automaticEmailArea(emailKey.value)] as const)].map(a => enumLabel('adminArea', a))),
+)
 const { data, error } = await useApiFetch<AutomaticEmailDetail>(() => `/api/admin/automatic-emails/${emailKey.value}`)
 
 const email = computed(() => (isAutomaticEmailKey(emailKey.value) ? automaticEmailDefinition(emailKey.value) : null))
@@ -163,6 +175,7 @@ const updated = computed(() =>
       v-else-if="data"
       :schema="schema"
       :state="state"
+      :disabled="!editable"
       class="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]"
       @submit="save"
     >
@@ -186,6 +199,7 @@ const updated = computed(() =>
             <template v-else>
               <USwitch
                 :model-value="data.active"
+                :disabled="!editable"
                 label="Attiva"
                 :description="
                   data.active
@@ -199,7 +213,9 @@ const updated = computed(() =>
           </div>
         </IcSection>
 
+        <!-- Read only: the preview shows the text as it leaves (the rich editors have no read-only mode). -->
         <IcSection
+          v-if="editable"
           title="Testo"
           description="I dati della sessione o del documento e l’indirizzo del pulsante li aggiunge il gestionale. Non scrivere dettagli sulla salute delle persone."
         >
@@ -257,7 +273,10 @@ const updated = computed(() =>
         </IcSection>
       </aside>
 
-      <div class="flex flex-col gap-3 border-t border-default pt-6 lg:col-start-1">
+      <p v-if="!editable" class="text-sm text-muted lg:col-start-1">
+        Il testo di questa email lo cambia chi ha l’area {{ editors }}: qui ne vedi l’anteprima.
+      </p>
+      <div v-else class="flex flex-col gap-3 border-t border-default pt-6 lg:col-start-1">
         <p v-if="updated" class="text-sm text-muted">{{ updated }}</p>
         <div class="flex flex-wrap items-center justify-end gap-2">
           <UButton
@@ -293,6 +312,6 @@ const updated = computed(() =>
       </div>
     </UForm>
 
-    <CommunicationsManualSendScreen v-if="email?.manual" v-model:open="sendOpen" :email-key="emailKey" />
+    <CommunicationsManualSendScreen v-if="email?.manual && editable" v-model:open="sendOpen" :email-key="emailKey" />
   </IcPage>
 </template>

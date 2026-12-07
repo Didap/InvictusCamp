@@ -12,6 +12,8 @@ import type { DragListOptions } from '~/utils/drag-list'
 const props = defineProps<{ sessionId: string }>()
 
 const api = useApi()
+/** Who leads a group is of the staff: the general area chooses, Famiglie reads it (docs/spec.md 3.18). */
+const { general } = useAdminAreas()
 const base = computed(() => `/api/admin/sessions/${props.sessionId}/groups`)
 const { data, status, refresh } = useApiFetch<SessionGroupsDto>(() => base.value)
 
@@ -259,7 +261,7 @@ const dragList: DragListOptions = {
                   value-key="value"
                   placeholder="Nessun responsabile"
                   :search-input="data.staff.length > 8 ? { placeholder: 'Cerca nello staff' } : false"
-                  :disabled="locked || !data.staff.length"
+                  :disabled="locked || !data.staff.length || !general"
                   :loading="saving === `leader:${column.group}`"
                   :aria-label="`Responsabile del gruppo ${column.label}`"
                   clear

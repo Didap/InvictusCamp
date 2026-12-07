@@ -53,7 +53,7 @@ const filterQuery = computed(() => ({
   sort: sort.value,
   order: order.value,
 }))
-const { data, status } = await useApiFetch<FamilyListResponse>('/api/admin/families', {
+const { data, status, refresh } = await useApiFetch<FamilyListResponse>('/api/admin/families', {
   query: computed(() => ({ ...filterQuery.value, page: page.value, pageSize: PAGE_SIZE })),
 })
 const items = computed(() => data.value?.items ?? [])
@@ -155,6 +155,13 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
   if ((event.target as HTMLElement | null)?.closest('a, button')) return
   navigateTo(`/admin/famiglie/${row.original.id}`)
 }
+
+/** Famiglie invites the families itself; the general area from Utenti (docs/spec.md 3.18). */
+const { general } = useAdminAreas()
+const inviteOpen = ref(false)
+const inviteAction = computed(() =>
+  general.value ? { to: '/admin/utenti' } : { onClick: () => (inviteOpen.value = true) },
+)
 </script>
 
 <template>
@@ -170,6 +177,7 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
         <span class="hidden sm:inline">Liberatoria</span>
       </UButton>
       <IcExportMenu to="/api/admin/families/export" :query="filterQuery" :disabled="!total" />
+      <UButton v-if="!general" icon="i-lucide-user-plus" label="Invita una famiglia" @click="inviteOpen = true" />
     </template>
 
     <div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -226,12 +234,12 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
       :description="
         filtersActive
           ? 'Prova a cambiare la ricerca o i filtri.'
-          : 'Le famiglie si registrano da sole dalla pagina di registrazione, oppure puoi invitarle da Utenti.'
+          : `Le famiglie si registrano da sole dalla pagina di registrazione, oppure puoi invitarle ${general ? 'da Utenti' : 'tu'}.`
       "
       :actions="
         filtersActive
           ? [{ label: 'Azzera i filtri', icon: 'i-lucide-x', onClick: resetFilters }]
-          : [{ label: 'Invita una famiglia', icon: 'i-lucide-user-plus', to: '/admin/utenti' }]
+          : [{ label: 'Invita una famiglia', icon: 'i-lucide-user-plus', ...inviteAction }]
       "
     />
 
@@ -318,5 +326,6 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
         />
       </div>
     </template>
+    <UsersInviteScreen v-if="!general" v-model:open="inviteOpen" :roles="['family']" @invited="refresh" />
   </IcPage>
 </template>

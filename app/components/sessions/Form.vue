@@ -17,6 +17,11 @@ const props = withDefaults(
     /** Families were already invited: changes reach them only if you write to them. */
     invitationsSent?: boolean
     cancellable?: boolean
+    /**
+     * The fields the area changes (FAMILY_SESSION_FIELDS for Famiglie, docs/spec.md 3.18); every field when missing.
+     * The others are sent as they are, and the contracts, the general area's, are not asked for when not shown.
+     */
+    fields?: readonly (keyof SessionInput)[]
   }>(),
   { minSlots: 0 },
 )
@@ -44,7 +49,10 @@ watch(
   },
 )
 
-const { data: contracts } = await useApiFetch<ContractOption[]>('/api/admin/sessions/contract-options', {})
+const shows = (field: keyof SessionInput) => !props.fields || props.fields.includes(field)
+const { data: contracts } = await useApiFetch<ContractOption[]>('/api/admin/sessions/contract-options', {
+  immediate: shows('contractDocumentId'),
+})
 const contractItems = computed(() =>
   (contracts.value ?? [])
     .filter(contract => !contract.archived || contract.id === state.contractDocumentId)
@@ -67,33 +75,36 @@ function onSubmit(event: FormSubmitEvent<SessionInput>) {
 
 <template>
   <UForm :schema="sessionSchema" :state="state" class="max-w-2xl space-y-6" @submit="onSubmit">
-    <UFormField
-      label="Titolo"
-      name="title"
-      required
-      help="Lo leggono famiglie e staff, per esempio «Sessione 19 · Weekend d’autunno»."
-    >
-      <UInput v-model="state.title" class="w-full" />
-    </UFormField>
-
-    <div class="grid gap-6 sm:grid-cols-2">
-      <UFormField label="Primo giorno" name="startDate" required>
-        <UInput v-model="state.startDate" type="date" class="w-full" />
+    <template v-if="shows('title')">
+      <UFormField
+        label="Titolo"
+        name="title"
+        required
+        help="Lo leggono famiglie e staff, per esempio «Sessione 19 · Weekend d’autunno»."
+      >
+        <UInput v-model="state.title" class="w-full" />
       </UFormField>
-      <UFormField label="Ultimo giorno" name="endDate" required>
-        <UInput v-model="state.endDate" type="date" :min="state.startDate || undefined" class="w-full" />
-      </UFormField>
-    </div>
 
-    <UFormField label="Luogo" name="location" required>
-      <UInput v-model="state.location" class="w-full" />
-    </UFormField>
+      <div class="grid gap-6 sm:grid-cols-2">
+        <UFormField label="Primo giorno" name="startDate" required>
+          <UInput v-model="state.startDate" type="date" class="w-full" />
+        </UFormField>
+        <UFormField label="Ultimo giorno" name="endDate" required>
+          <UInput v-model="state.endDate" type="date" :min="state.startDate || undefined" class="w-full" />
+        </UFormField>
+      </div>
+
+      <UFormField label="Luogo" name="location" required>
+        <UInput v-model="state.location" class="w-full" />
+      </UFormField>
+    </template>
 
     <div class="grid gap-6 sm:grid-cols-2">
       <UFormField label="Posti per le famiglie" name="familySlots" required :help="slotsHelp">
         <UInputNumber v-model="state.familySlots" :min="minSlots" :max="500" class="w-full" />
       </UFormField>
       <UFormField
+        v-if="shows('staffNeeded')"
         label="Persone di staff necessarie"
         name="staffNeeded"
         help="Senza contare il coordinatore e il v-team."
@@ -118,6 +129,7 @@ function onSubmit(event: FormSubmitEvent<SessionInput>) {
     </UFormField>
 
     <UFormField
+      v-if="shows('contractDocumentId')"
       label="Contratto per lo staff"
       name="contractDocumentId"
       hint="Facoltativo"
@@ -134,7 +146,13 @@ function onSubmit(event: FormSubmitEvent<SessionInput>) {
       />
     </UFormField>
 
-    <UFormField label="Descrizione" name="description" hint="Facoltativo" help="La leggono le famiglie invitate.">
+    <UFormField
+      v-if="shows('description')"
+      label="Descrizione"
+      name="description"
+      hint="Facoltativo"
+      help="La leggono le famiglie invitate."
+    >
       <UTextarea v-model="state.description" :rows="3" autoresize class="w-full" />
     </UFormField>
 

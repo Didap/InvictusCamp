@@ -6,6 +6,8 @@ import { richTextContent } from '#shared/utils/rich-text'
 const api = useApi()
 const confirm = useConfirm()
 const { data, refresh } = useApiFetch<MessageTemplate[]>('/api/admin/message-templates')
+/** Everyone uses every template; its area and the general one change it (docs/spec.md 3.18, §9.3). */
+const { has } = useAdminAreas()
 
 const editing = ref<MessageTemplate | null>(null)
 const screenOpen = ref(false)
@@ -64,6 +66,7 @@ async function remove(template: MessageTemplate) {
             variant="outline"
           />
           <UButton
+            v-if="has(template.area)"
             label="Modifica"
             :aria-label="`Modifica «${template.name}»`"
             icon="i-lucide-pencil"
@@ -72,6 +75,7 @@ async function remove(template: MessageTemplate) {
             @click="edit(template)"
           />
           <UButton
+            v-if="has(template.area)"
             :aria-label="`Elimina «${template.name}»`"
             icon="i-lucide-trash-2"
             color="error"

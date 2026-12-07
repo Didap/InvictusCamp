@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { hasArea, savedAdminAreas } from '#shared/utils/admin-areas'
+import { adminHome, adminPageAllowed, hasArea, savedAdminAreas } from '#shared/utils/admin-areas'
+import { navFor } from '#shared/utils/nav'
 import type { AdminArea } from '#shared/utils/constants'
 
 // Every handler of /api/admin names the areas it serves (docs/spec.md 3.18, R9): this table is the matrix of §6.1,
@@ -212,5 +213,54 @@ describe('areas', () => {
     expect(savedAdminAreas(['training', 'family', 'general'])).toEqual(['general'])
     expect(savedAdminAreas(['training', 'family', 'training'])).toEqual(['family', 'training'])
     expect(savedAdminAreas([])).toEqual([])
+  })
+})
+
+describe('pages and menu of each area (docs/spec.md 3.18, §2 and §3)', () => {
+  const menu = (areas: AdminArea[]) =>
+    navFor('admin', true, areas)
+      .flat()
+      .map(item => item.label)
+
+  it('shows each area its pages only', () => {
+    expect(menu(['training'])).toEqual(['Staff', 'V-team', 'Formazione', 'Comunicazioni', 'Guida', 'Privacy'])
+    expect(menu(['family'])).toEqual([
+      'Panoramica',
+      'Sessioni',
+      'Famiglie',
+      'Moduli',
+      'Risorse',
+      'Comunicazioni',
+      'Feedback',
+      'Guida',
+      'Privacy',
+    ])
+    expect(menu(['volunteer'])).toEqual([
+      'Panoramica',
+      'Sessioni',
+      'V-team',
+      'Moduli',
+      'Risorse',
+      'Comunicazioni',
+      'Guida',
+      'Privacy',
+    ])
+    expect(menu(['general'])).toContain('Utenti')
+    expect(menu(['family', 'volunteer', 'training'])).not.toContain('Anagrafica')
+  })
+
+  it('opens a page to the areas it is for, and starts Formazione on its page', () => {
+    expect(adminPageAllowed(['volunteer'], '/admin/v-team/modulo')).toBe(true)
+    expect(adminPageAllowed(['volunteer'], '/admin/staff/modulo')).toBe(false)
+    expect(adminPageAllowed(['training'], '/admin/staff/123')).toBe(true)
+    expect(adminPageAllowed(['volunteer'], '/admin/moduli/volunteer')).toBe(true)
+    expect(adminPageAllowed(['volunteer'], '/admin/moduli/family')).toBe(false)
+    expect(adminPageAllowed(['family'], '/admin/sessioni/nuova')).toBe(false)
+    expect(adminPageAllowed(['family'], '/admin/comunicazioni/automatiche/session.invite')).toBe(true)
+    expect(adminPageAllowed(['training'], '/admin/comunicazioni/automatiche/session.invite')).toBe(false)
+    expect(adminPageAllowed(['training'], '/guida')).toBe(true)
+    expect(adminPageAllowed(['general'], '/admin/utenti')).toBe(true)
+    expect(adminHome(['training'])).toBe('/admin/formazione')
+    expect(adminHome(['training', 'volunteer'])).toBe('/admin')
   })
 })

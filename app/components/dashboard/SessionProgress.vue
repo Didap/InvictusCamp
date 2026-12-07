@@ -33,6 +33,22 @@ const places = computed(() => {
   }
 })
 
+/** Famiglie sees the families' side, V-team its v-team; the general area both and the staff (docs/spec.md 3.18). */
+const { has, general, canOpen } = useAdminAreas()
+const familiesLink = computed(() => `/admin/sessioni/${props.session.id}?tab=famiglie`)
+/** The v-team of the session, for V-team: the server counts its convocations alone. */
+const volunteers = computed(() => {
+  const s = props.session.staff
+  const accepted = plural(s.accepted, 'ha accettato', 'hanno accettato')
+  return {
+    total: s.accepted + s.waiting + s.toSend,
+    summary: accepted,
+    confirmed: { value: s.accepted, label: accepted },
+    pending: { value: s.waiting, label: `${s.waiting} in attesa di risposta` },
+    rest: s.toSend ? plural(s.toSend, 'convocazione da inviare', 'convocazioni da inviare') : undefined,
+  }
+})
+
 // The same words as the sessions list and the session page: "da inviare" for convocations not sent yet,
 // "da trovare" for the people nobody has been convoked for yet.
 const staff = computed(() => {
@@ -72,7 +88,7 @@ const staff = computed(() => {
     <div class="mt-4 grid gap-x-10 gap-y-5 md:grid-cols-2">
       <DashboardMeter
         label="Famiglie"
-        :to="`/admin/sessioni/${session.id}?tab=famiglie`"
+        :to="canOpen(familiesLink) ? familiesLink : `/admin/sessioni/${session.id}`"
         :summary="places.summary"
         :max="session.places.total"
         :confirmed="places.confirmed"
@@ -82,6 +98,7 @@ const staff = computed(() => {
         <li v-if="places.reserves">{{ places.reserves }}</li>
       </DashboardMeter>
       <DashboardMeter
+        v-if="general"
         label="Staff"
         :to="`/admin/sessioni/${session.id}?tab=staff`"
         :summary="staff.summary"
@@ -92,6 +109,16 @@ const staff = computed(() => {
       >
         <li v-if="staff.toSend">{{ staff.toSend }}</li>
       </DashboardMeter>
+      <DashboardMeter
+        v-else-if="has('volunteer')"
+        label="V-team"
+        :to="`/admin/sessioni/${session.id}?tab=v-team`"
+        :summary="volunteers.summary"
+        :max="volunteers.total"
+        :confirmed="volunteers.confirmed"
+        :pending="volunteers.pending"
+        :rest="volunteers.rest"
+      />
     </div>
   </article>
 </template>

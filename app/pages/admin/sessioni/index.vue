@@ -36,12 +36,19 @@ const {
 const today = todayIso()
 const upcoming = computed(() => (sessions.value ?? []).filter(session => session.endDate >= today))
 const past = computed(() => (sessions.value ?? []).filter(session => session.endDate < today))
+/** Creating a session is the general area's (docs/spec.md 3.18). */
+const { canOpen } = useAdminAreas()
 </script>
 
 <template>
   <IcPage title="Sessioni" width="wide">
     <template #actions>
-      <UButton to="/admin/sessioni/nuova" icon="i-lucide-plus" label="Nuova sessione" />
+      <UButton
+        v-if="canOpen('/admin/sessioni/nuova')"
+        to="/admin/sessioni/nuova"
+        icon="i-lucide-plus"
+        label="Nuova sessione"
+      />
     </template>
 
     <template #toolbar>
@@ -82,7 +89,11 @@ const past = computed(() => (sessions.value ?? []).filter(session => session.end
           icon="i-lucide-calendar-plus"
           title="Nessuna sessione in programma"
           description="Crea una sessione con le date, i posti per le famiglie e lo staff che serve. Le famiglie non ricevono nulla finché non apri gli inviti."
-          :actions="[{ label: 'Nuova sessione', icon: 'i-lucide-plus', to: '/admin/sessioni/nuova' }]"
+          :actions="
+            canOpen('/admin/sessioni/nuova')
+              ? [{ label: 'Nuova sessione', icon: 'i-lucide-plus', to: '/admin/sessioni/nuova' }]
+              : []
+          "
         />
         <UEmpty
           v-else

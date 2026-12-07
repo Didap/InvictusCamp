@@ -118,26 +118,38 @@ async function remove(option: TrainingOptionDto) {
             </div>
           </div>
           <p v-if="!option.people.length" class="text-sm text-muted">Ancora nessun interessato.</p>
-          <UCollapsible v-else>
+          <div v-else class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <UCollapsible>
+              <UButton
+                :label="plural(option.people.length, 'persona interessata', 'persone interessate')"
+                color="neutral"
+                variant="link"
+                trailing-icon="i-lucide-chevron-down"
+                class="px-0"
+                :ui="{ trailingIcon: 'group-data-[state=open]:rotate-180 transition-transform' }"
+              />
+              <template #content>
+                <ul class="mt-2 space-y-1">
+                  <li v-for="person in option.people" :key="person.userId" class="text-sm">
+                    <ULink :to="teamPath(person.team, person.userId)" class="text-primary hover:underline">
+                      {{ person.name }}
+                    </ULink>
+                    <span class="text-muted"> · {{ label('staffTeam', person.team) }}</span>
+                  </li>
+                </ul>
+              </template>
+            </UCollapsible>
+            <!-- To everyone interested, resolved when it leaves: who says so later receives it too (docs/spec.md 3.18). -->
             <UButton
-              :label="plural(option.people.length, 'persona interessata', 'persone interessate')"
+              :to="`/admin/comunicazioni/nuova?audience=training&optionId=${option.id}`"
+              icon="i-lucide-mail"
+              label="Scrivi agli interessati"
               color="neutral"
-              variant="link"
-              trailing-icon="i-lucide-chevron-down"
-              class="px-0"
-              :ui="{ trailingIcon: 'group-data-[state=open]:rotate-180 transition-transform' }"
+              variant="outline"
+              size="sm"
+              class="self-start pointer-coarse:min-h-11"
             />
-            <template #content>
-              <ul class="mt-2 space-y-1">
-                <li v-for="person in option.people" :key="person.userId" class="text-sm">
-                  <ULink :to="teamPath(person.team, person.userId)" class="text-primary hover:underline">
-                    {{ person.name }}
-                  </ULink>
-                  <span class="text-muted"> · {{ label('staffTeam', person.team) }}</span>
-                </li>
-              </ul>
-            </template>
-          </UCollapsible>
+          </div>
         </li>
       </ul>
     </IcSection>

@@ -1361,6 +1361,7 @@ export async function signatureRows(
         category: documents.category,
         requiresSignature: documents.requiresSignature,
         generated: GENERATED,
+        area: documents.area,
       },
     })
     .from(signatureRequests)

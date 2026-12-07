@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { automaticEmailArea } from '#shared/utils/admin-areas'
 import type { AutomaticEmailState } from '#shared/types/automatic-emails'
 import {
   AUTOMATIC_EMAIL_AREA_LABELS,
@@ -22,6 +23,9 @@ const groups = computed(() =>
 )
 
 const { switching, setActive } = useAutomaticEmailSwitch()
+
+/** The switch is of the area of the email (docs/spec.md 3.18, §9.4). */
+const { has } = useAdminAreas()
 
 /** The list takes the new state from the answer, with no new request. */
 async function toggle(key: AutomaticEmailKey, active: boolean) {
@@ -71,7 +75,7 @@ async function toggle(key: AutomaticEmailKey, active: boolean) {
               :model-value="email.active"
               label="Attiva"
               :loading="switching === email.key"
-              :disabled="switching !== null"
+              :disabled="switching !== null || !has(automaticEmailArea(email.key))"
               @update:model-value="value => toggle(email.key, value)"
             />
             <UButton

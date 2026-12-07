@@ -106,8 +106,9 @@ async function onAssigned() {
           :assigned="doc.progress.assigned"
           :requires-signature="doc.requiresSignature"
         />
+        <!-- Only who owns it assigns it; a resource with only their people in it they read (docs/spec.md 3.18). -->
         <UButton
-          v-if="!doc.archivedAt"
+          v-if="!doc.archivedAt && doc.owned"
           color="neutral"
           variant="outline"
           icon="i-lucide-user-plus"

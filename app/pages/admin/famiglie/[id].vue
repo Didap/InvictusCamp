@@ -109,9 +109,13 @@ const writeTo = computed(() =>
 
 // ─── Elimina l’account ───
 const deleteAccount = useDeleteAccount()
-const moreItems = computed(() => [
-  [{ label: 'Elimina l’account', icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: removeAccount }],
-])
+/** Deleting an account is the general area's (docs/spec.md 3.18). */
+const { general } = useAdminAreas()
+const moreItems = computed(() =>
+  general.value
+    ? [[{ label: 'Elimina l’account', icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: removeAccount }]]
+    : [],
+)
 async function removeAccount() {
   const referent = family.value?.referent
   if (referent && (await deleteAccount(referent.userId, fullName(referent)))) await navigateTo('/admin/famiglie')
@@ -172,7 +176,7 @@ async function saveNotes() {
       <UButton icon="i-lucide-calendar-plus" aria-label="Aggiungi a una sessione" @click="addOpen = true">
         <span class="hidden md:inline">Aggiungi a una sessione</span>
       </UButton>
-      <UDropdownMenu :items="moreItems" :content="{ align: 'end' }">
+      <UDropdownMenu v-if="moreItems.length" :items="moreItems" :content="{ align: 'end' }">
         <UButton
           class="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           icon="i-lucide-ellipsis-vertical"

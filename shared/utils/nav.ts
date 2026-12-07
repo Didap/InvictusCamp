@@ -1,4 +1,5 @@
-import type { UserRole } from './constants'
+import { adminPageAllowed } from './admin-areas'
+import type { AdminArea, UserRole } from './constants'
 
 /** An item of the sidebar menu (useNav) or of the account menu (layouts/default.vue). */
 export interface NavItem {
@@ -27,29 +28,17 @@ export function guidePages(nav: NavItem[][]): NavItem[] {
 
 /**
  * The sections of the sidebar for a role. Every area page is listed here. Staff not approved yet
- * (`staffInArea` false) have the home alone (spec 3.4), with the guide and the privacy notice.
+ * (`staffInArea` false) have the home alone (spec 3.4), with the guide and the privacy notice. An admin sees the pages
+ * of their areas (docs/spec.md 3.18), the general area when none is said.
  */
-export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
+export function navFor(
+  role: UserRole,
+  staffInArea: boolean,
+  adminAreas: readonly AdminArea[] = ['general'],
+): NavItem[][] {
   switch (role) {
     case 'admin':
-      return [
-        [
-          { label: 'Panoramica', icon: 'i-lucide-layout-dashboard', to: '/admin', exact: true },
-          { label: 'Sessioni', icon: 'i-lucide-calendar-range', to: '/admin/sessioni' },
-          { label: 'Programma', icon: 'i-lucide-calendar-clock', to: '/admin/programma' },
-          { label: 'Alloggi', icon: 'i-lucide-bed-double', to: '/admin/alloggi' },
-          { label: 'Famiglie', icon: 'i-lucide-heart-handshake', to: '/admin/famiglie' },
-          { label: 'Staff', icon: 'i-lucide-id-card', to: '/admin/staff' },
-          { label: 'V-team', icon: 'i-lucide-hand-heart', to: '/admin/v-team' },
-          { label: 'Moduli', icon: 'i-lucide-clipboard-pen', to: '/admin/moduli' },
-          { label: 'Formazione', icon: 'i-lucide-graduation-cap', to: '/admin/formazione' },
-          { label: 'Risorse', icon: 'i-lucide-library', to: '/admin/risorse' },
-          { label: 'Comunicazioni', icon: 'i-lucide-mail', to: '/admin/comunicazioni' },
-          { label: 'Anagrafica', icon: 'i-lucide-book-user', to: '/admin/anagrafica' },
-          { label: 'Feedback', icon: 'i-lucide-message-square-heart', to: '/admin/feedback' },
-        ],
-        [{ label: 'Utenti', icon: 'i-lucide-users-round', to: '/admin/utenti' }, ...COMMON_ITEMS],
-      ]
+      return adminNav().map(section => section.filter(item => adminPageAllowed(adminAreas, item.to)))
     case 'family':
       return [
         [
@@ -80,4 +69,26 @@ export function navFor(role: UserRole, staffInArea: boolean): NavItem[][] {
       ]
     }
   }
+}
+
+/** The whole menu of the administration, before the areas (navFor). */
+function adminNav(): NavItem[][] {
+  return [
+    [
+      { label: 'Panoramica', icon: 'i-lucide-layout-dashboard', to: '/admin', exact: true },
+      { label: 'Sessioni', icon: 'i-lucide-calendar-range', to: '/admin/sessioni' },
+      { label: 'Programma', icon: 'i-lucide-calendar-clock', to: '/admin/programma' },
+      { label: 'Alloggi', icon: 'i-lucide-bed-double', to: '/admin/alloggi' },
+      { label: 'Famiglie', icon: 'i-lucide-heart-handshake', to: '/admin/famiglie' },
+      { label: 'Staff', icon: 'i-lucide-id-card', to: '/admin/staff' },
+      { label: 'V-team', icon: 'i-lucide-hand-heart', to: '/admin/v-team' },
+      { label: 'Moduli', icon: 'i-lucide-clipboard-pen', to: '/admin/moduli' },
+      { label: 'Formazione', icon: 'i-lucide-graduation-cap', to: '/admin/formazione' },
+      { label: 'Risorse', icon: 'i-lucide-library', to: '/admin/risorse' },
+      { label: 'Comunicazioni', icon: 'i-lucide-mail', to: '/admin/comunicazioni' },
+      { label: 'Anagrafica', icon: 'i-lucide-book-user', to: '/admin/anagrafica' },
+      { label: 'Feedback', icon: 'i-lucide-message-square-heart', to: '/admin/feedback' },
+    ],
+    [{ label: 'Utenti', icon: 'i-lucide-users-round', to: '/admin/utenti' }, ...COMMON_ITEMS],
+  ]
 }

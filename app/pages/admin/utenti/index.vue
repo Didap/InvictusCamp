@@ -16,7 +16,7 @@ const route = useRoute()
 const router = useRouter()
 const api = useApi()
 const confirm = useConfirm()
-const { options } = useEnums()
+const { options, label } = useEnums()
 const { user: me } = useUserSession()
 
 const fromQuery = (value: unknown, fallback = 'all') => (typeof value === 'string' && value ? value : fallback)
@@ -107,27 +107,14 @@ async function remove(user: UserListItem) {
   if (await deleteAccount(user.id, fullName(user))) await refresh()
 }
 
-async function makeAdmin(user: UserListItem) {
-  const family = user.familyName ? `La scheda «${user.familyName}»` : 'La scheda della famiglia'
-  const copy =
-    user.status === 'invited'
-      ? {
-          keeps: 'la stessa email',
-          next: 'L’invito ricevuto come famiglia smette di funzionare: dopo, invia di nuovo l’invito da questo menu.',
-          done: `Invia di nuovo l’invito a ${fullName(user)}: ora vale per l’amministrazione.`,
-        }
-      : {
-          keeps: 'la stessa email e la stessa password',
-          next: 'Al prossimo accesso entra nell’area dell’amministrazione.',
-          done: `${fullName(user)} entra nell’amministrazione al prossimo accesso.`,
-        }
-  const ok = await confirm({
-    title: `Sposti ${fullName(user)} nell’amministrazione?`,
-    description: `L’account resta lo stesso, con ${copy.keeps}. ${family} si cancella con tutto quello che contiene: componenti, iscrizioni alle sessioni, questionari, documenti e firme. Non si può annullare. ${copy.next} Non parte nessuna email.`,
-    confirmLabel: 'Sposta nell’amministrazione',
-    danger: true,
-  })
-  if (ok) await run(`/api/admin/users/${user.id}/make-admin`, 'Account spostato nell’amministrazione', copy.done)
+/** «Sposta nell’amministrazione» and «Cambia le aree» (docs/spec.md 3.18, §12): one screen with the areas. */
+const areasOpen = ref(false)
+const areasMode = ref<'areas' | 'promote'>('areas')
+const areasUser = ref<UserListItem | null>(null)
+function editAreas(user: UserListItem, mode: 'areas' | 'promote') {
+  areasUser.value = user
+  areasMode.value = mode
+  areasOpen.value = true
 }
 
 async function restore(user: UserListItem) {
@@ -182,8 +169,11 @@ function actionsFor(user: UserListItem): DropdownMenuItem[][] {
       label: 'Sposta nell’amministrazione',
       icon: 'i-lucide-shield-check',
       color: 'error',
-      onSelect: () => makeAdmin(user),
+      onSelect: () => editAreas(user, 'promote'),
     })
+  }
+  if (user.role === 'admin') {
+    state.push({ label: 'Cambia le aree', icon: 'i-lucide-shield-check', onSelect: () => editAreas(user, 'areas') })
   }
   if (user.id !== me.value?.id) {
     state.push({ label: 'Elimina l’account', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => remove(user) })
@@ -291,6 +281,9 @@ const columns: TableColumn<UserListItem>[] = [
         </template>
         <template #role-cell="{ row }">
           <IcStatusBadge kind="userRole" :value="row.original.role" />
+          <p v-if="row.original.role === 'admin'" class="mt-1 text-sm text-muted">
+            {{ row.original.adminAreas.map(area => label('adminArea', area)).join(', ') }}
+          </p>
         </template>
         <template #status-cell="{ row }">
           <IcStatusBadge kind="userStatus" :value="row.original.status" />
@@ -360,5 +353,6 @@ const columns: TableColumn<UserListItem>[] = [
     </template>
 
     <UsersInviteScreen v-model:open="inviteOpen" @invited="refresh" />
+    <UsersAreasScreen v-model:open="areasOpen" :user="areasUser" :mode="areasMode" @saved="refresh" />
   </IcPage>
 </template>
