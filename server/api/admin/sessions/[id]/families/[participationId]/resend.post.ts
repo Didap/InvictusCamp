@@ -3,7 +3,7 @@ import type { ParticipationActionResult } from '#shared/types/sessions'
 
 /** Sends the invitation again to a family that has not answered yet. */
 export default defineEventHandler(async (event): Promise<ParticipationActionResult> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family')
   const sessionId = requireUuidParam(event, 'id')
   const participationId = requireUuidParam(event, 'participationId')
   const ctx = await emailContext()

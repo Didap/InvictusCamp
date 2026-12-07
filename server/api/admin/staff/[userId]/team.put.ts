@@ -6,7 +6,7 @@ import { setStaffTeam } from '../../../../domain/staff'
  * made again without it, or archived until the person chooses one.
  */
 export default defineEventHandler(async event => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general')
   const userId = requireUuidParam(event, 'userId')
   const { team } = await parseBody(event, staffTeamSchema)
   const actor = { userId: admin.id, ip: clientIp(event) }

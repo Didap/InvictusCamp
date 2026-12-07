@@ -1,10 +1,22 @@
 // Accounts managed by the administration (/admin/utenti, docs/spec.md 3.1).
 import { z } from 'zod'
-import { USER_ROLES, USER_STATUSES } from '../utils/constants'
+import { ADMIN_AREAS, USER_ROLES, USER_STATUSES } from '../utils/constants'
 import { zEmail, zIdList, zListQuery, zOptional, zPersonName, zPhone, zText } from './common'
 
 /** Who starts a staff account invited by the administration: to apply, or already approved. */
 export const INVITE_STAFF_STATUSES = ['registered', 'approved'] as const
+
+/** The areas of an admin (docs/spec.md 3.18): at least one; `general` holds the others (savedAdminAreas). */
+export const zAdminAreas = z
+  .array(z.enum(ADMIN_AREAS))
+  .min(1, { error: 'Scegli almeno un’area' })
+  .max(ADMIN_AREAS.length)
+
+/** PUT /api/admin/users/:id/areas */
+export const adminAreasSchema = z.object({ adminAreas: zAdminAreas })
+
+/** POST /api/admin/users/:id/make-admin: the areas, `general` when missing. */
+export const makeAdminSchema = z.object({ adminAreas: zAdminAreas.optional() })
 
 export const inviteUserSchema = z.object({
   role: z.enum(USER_ROLES, { error: 'Scegli il ruolo' }),
@@ -16,6 +28,8 @@ export const inviteUserSchema = z.object({
   familyName: zText(120).optional(),
   /** Staff only; `registered` when missing. */
   staffStatus: z.enum(INVITE_STAFF_STATUSES).optional(),
+  /** Admins only: their areas, `general` when missing. */
+  adminAreas: zAdminAreas.optional(),
 })
 export type InviteUserInput = z.infer<typeof inviteUserSchema>
 

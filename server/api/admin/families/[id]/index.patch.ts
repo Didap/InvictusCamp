@@ -3,7 +3,7 @@ import { familyFields, updateFamilyDataByAdmin } from '../../../../domain/famili
 
 /** The administration changes a family's name, residence and phone on its behalf; a new name redoes the release. */
 export default defineEventHandler(async event => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family')
   const familyId = requireUuidParam(event, 'id')
   const data = await parseBody(event, familyProfileSchema)
   const actor = { userId: admin.id, ip: clientIp(event) }

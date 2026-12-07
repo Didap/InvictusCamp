@@ -1,6 +1,7 @@
 // The personal sheet of staff and v-team against a real database (docs/spec.md 3.4): the form of each team, built by the
 // administration; saved and read back, audited by the names of what changed; asked for by the home until complete; the
 // health answers under the consent; once complete, its PDF to sign, made again when the data changes.
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -352,9 +353,9 @@ describe('staff personal sheet', () => {
     expect(signature).toMatchObject({ status: 'pending', signedAt: null })
     // The sheet is the person's own: never assigned to anyone else, never restored once replaced.
     await expect(
-      assignDocument(db, ctx, { documentId: document!.id, target: { type: 'all_staff' }, actor }),
+      assignDocument(db, ctx, { areas: SYSTEM, documentId: document!.id, target: { type: 'all_staff' }, actor }),
     ).rejects.toMatchObject({ statusCode: 409 })
-    expect(await documentDetail(db, document!.id)).toMatchObject({
+    expect(await documentDetail(db, document!.id, SYSTEM)).toMatchObject({
       generated: true,
       owner: 'staff',
       familyId: null,
@@ -392,11 +393,13 @@ describe('staff personal sheet', () => {
       expect(old!.status).toBe('cancelled')
     }
     // Still the person's in «Liberatorie e schede personali»: from the document, since nobody is asked any more.
-    expect((await listDocuments(db)).find(item => item.id === document!.id)).toMatchObject({
+    expect((await listDocuments(db, {}, SYSTEM)).find(item => item.id === document!.id)).toMatchObject({
       owner: 'staff',
       audiences: [],
     })
-    await expect(setDocumentArchived(db, { documentId: document!.id, archived: false, actor })).rejects.toMatchObject({
+    await expect(
+      setDocumentArchived(db, { areas: SYSTEM, documentId: document!.id, archived: false, actor }),
+    ).rejects.toMatchObject({
       statusCode: 409,
     })
     const inForce = await db

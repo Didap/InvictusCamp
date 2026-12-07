@@ -10,7 +10,9 @@ import type {
   SessionLodgingFamily,
   SessionLodgingStaff,
   SessionLodgingsDto,
+  SessionLodgingsNamesDto,
 } from '../../shared/types/lodgings'
+import { hasArea } from '../../shared/utils/admin-areas'
 import { enumLabel } from '../../shared/utils/constants'
 import { NO_CARDS, fullName, plural } from '../../shared/utils/format'
 import {
@@ -25,6 +27,7 @@ import {
 } from '../../shared/utils/lodgings'
 import { isSessionEditable } from '../../shared/utils/session-status'
 import { campSessions, families, lodgings, sessionFamilies, sessionStaff, staffProfiles, users } from '../db/schema'
+import type { Areas } from './admin-areas'
 import { writeAudit } from './audit'
 import { sessionCsv } from './csv'
 import type { DbOrTx } from './db'
@@ -180,13 +183,25 @@ async function sessionLayout(db: DbOrTx, sessionId: string) {
   return { session, lodgings: sortLodgings(layout), families: placed, staff }
 }
 
-/** GET /api/admin/sessions/:id/lodgings: the layout and the families to place in it. */
-export async function sessionLodgingsOf(db: DbOrTx, sessionId: string): Promise<SessionLodgingsDto> {
+/**
+ * GET /api/admin/sessions/:id/lodgings: the layout and the families to place in it. Without the Famiglie area (V-team
+ * places its people) the families come by name only (docs/spec.md 3.18, §8).
+ */
+export async function sessionLodgingsOf(
+  db: DbOrTx,
+  sessionId: string,
+  areas: Areas,
+): Promise<SessionLodgingsDto | SessionLodgingsNamesDto> {
   const { session, ...rest } = await sessionLayout(db, sessionId)
-  return {
+  const base = {
     editable: isSessionEditable(session.status),
     sharedAt: session.lodgingsSharedAt?.toISOString() ?? null,
+  }
+  if (hasArea(areas, 'family')) return { ...base, ...rest }
+  return {
+    ...base,
     ...rest,
+    families: rest.families.map(({ id, familyName, lodgingId }) => ({ id, familyName, lodgingId })),
   }
 }
 

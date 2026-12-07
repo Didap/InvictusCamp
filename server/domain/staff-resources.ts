@@ -17,6 +17,7 @@ import {
 } from '../../shared/utils/constants'
 import { documents, files, signatureRequests, staffProfiles, users } from '../db/schema'
 import type { EmailContext, EmailMessage } from '../emails/types'
+import { newDocumentArea, requireDocumentAccess, type Areas } from './admin-areas'
 import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
@@ -117,9 +118,14 @@ export async function setStaffResource(
     mode: StaffResourceMode | null
     dryRun?: boolean
     ctx: EmailContext
+    /** The areas of who changes it: they own it, and show it only to their people (R4). */
+    areas: Areas
     actor: Actor
   },
 ): Promise<{ result: VisibilityResult; messages: EmailMessage[] }> {
+  await requireDocumentAccess(db, input.areas, input.documentId, 'owner')
+  // Shown to other people, it becomes of their area (R4), which must be among the areas of who shows it.
+  const area = input.visibility ? newDocumentArea(input.areas, { visibility: input.visibility }) : null
   if (!input.dryRun) await lockTeams(db)
   const document = await requireDocument(db, input.documentId, 'update')
   assertNotGenerated(document)
@@ -138,10 +144,12 @@ export async function setStaffResource(
   const asked = gained.length
     ? await assignDocument(db, input.ctx, {
         documentId: document.id,
-        // Families and teams never see the same resource: one target says it all.
-        target: { type: teams.length ? 'all_staff' : 'all_families' },
+        // Families and teams never see the same resource: one target says it all. The teams travel in the target,
+        // where the check of the areas reads them, and as they are: the visibility changes only after this.
+        target: teams.length ? { type: 'all_staff', teams } : { type: 'all_families' },
         teams: teams.length ? teams : undefined,
         dryRun,
+        areas: input.areas,
         actor: input.actor,
       })
     : null
@@ -152,9 +160,14 @@ export async function setStaffResource(
   const result = { asked: asked?.result ?? null, cancelled, dryRun }
   if (dryRun) return { result, messages: [] }
 
+  // Shown to other people, it belongs to their area (R4); taken out of «Risorse», it stays where it is.
   await db
     .update(documents)
-    .set({ staffResource: input.mode, visibility: input.visibility })
+    .set({
+      staffResource: input.mode,
+      visibility: input.visibility,
+      ...(area ? { area } : {}),
+    })
     .where(eq(documents.id, document.id))
   await writeAudit(db, {
     actorUserId: input.actor.userId,

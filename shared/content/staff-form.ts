@@ -25,8 +25,10 @@ export const SHIRT_SIZE: FormQuestion = {
   required: true,
   options: SHIRT_SIZES.map(size => ({ id: size, label: size })),
 }
+/** The contract formula: the staff's alone, never read by the training area (docs/spec.md 3.18). */
+export const CONTRACT_QUESTION = 'contractType'
 const CONTRACT_TYPE: FormQuestion = {
-  id: 'contractType',
+  id: CONTRACT_QUESTION,
   label: 'Formula contrattuale',
   type: 'select',
   required: true,

@@ -27,12 +27,14 @@ import {
   TIME_ZONE,
   VISIBLE_TEAMS,
   VISIBLE_TO,
+  type DocumentArea,
   type DocumentAudience,
   type DocumentCategory,
   type DocumentFormat,
   type ResourceVisibility,
   type StaffTeam,
 } from '../../shared/utils/constants'
+import { hasArea, isGeneral } from '../../shared/utils/admin-areas'
 import { todayIso } from '../../shared/utils/dates'
 import { fullName } from '../../shared/utils/format'
 import {
@@ -50,6 +52,20 @@ import {
 import { signatureSignedEmail } from '../emails/documents'
 import { signatureOtpEmail } from '../emails/signatures'
 import type { EmailContext, EmailMessage } from '../emails/types'
+import {
+  accountOfAreas,
+  areaOfUser,
+  documentsSeenBy,
+  newDocumentArea,
+  outsideAreas,
+  ownedDocuments,
+  requestAccess,
+  requestsOfAreas,
+  requireAccountOfAreas,
+  requireDocumentAccess,
+  requireTargetOfAreas,
+  type Areas,
+} from './admin-areas'
 import { writeAudit } from './audit'
 import { otpCode, safeEqualHex, sha256 } from './crypto'
 import type { DbOrTx } from './db'
@@ -190,6 +206,8 @@ export interface DocumentFields {
   description?: string | null
   requiresSignature: boolean
   sessionId?: string | null
+  /** The area chosen for a resource only for who it is assigned to (newDocumentArea); changed only by the general area. */
+  area?: DocumentArea | null
 }
 
 /** A new resource goes in the «Risorse» of the teams that see it only to consult: nobody is asked anything. */
@@ -205,9 +223,12 @@ export async function createDocument(
     data: Uint8Array
     filename: string
     fields: DocumentFields & { visibility?: ResourceVisibility | null }
+    /** The areas of who makes it: the area of the resource, and who it may be shown to (R4). */
+    areas: Areas
     actor: Actor
   },
 ): Promise<string> {
+  const area = newDocumentArea(input.areas, input.fields)
   await assertReadablePdf(input.data)
   if (input.fields.sessionId) await requireSession(db, input.fields.sessionId)
   const file = await storeFile(db, uploadsDir, {
@@ -227,6 +248,7 @@ export async function createDocument(
       requiresSignature: input.fields.requiresSignature,
       sessionId: input.fields.sessionId ?? null,
       fileId: file.id,
+      area,
       createdBy: input.actor.userId,
       ...resourceColumns(input.fields.visibility),
     })
@@ -240,6 +262,7 @@ export async function createDocument(
       title: input.fields.title,
       requiresSignature: input.fields.requiresSignature,
       visibility: input.fields.visibility ?? null,
+      area,
     },
     ip: input.actor.ip,
   })
@@ -252,9 +275,11 @@ export async function createLink(
   input: {
     url: string
     fields: Omit<DocumentFields, 'requiresSignature'> & { visibility: ResourceVisibility | null }
+    areas: Areas
     actor: Actor
   },
 ): Promise<string> {
+  const area = newDocumentArea(input.areas, input.fields)
   if (input.fields.sessionId) await requireSession(db, input.fields.sessionId)
   const [row] = await db
     .insert(documents)
@@ -265,6 +290,7 @@ export async function createLink(
       requiresSignature: false,
       sessionId: input.fields.sessionId ?? null,
       url: input.url,
+      area,
       createdBy: input.actor.userId,
       ...resourceColumns(input.fields.visibility),
     })
@@ -274,7 +300,7 @@ export async function createLink(
     action: 'document.create',
     entityType: 'document',
     entityId: row!.id,
-    data: { title: input.fields.title, url: input.url, visibility: input.fields.visibility },
+    data: { title: input.fields.title, url: input.url, visibility: input.fields.visibility, area },
     ip: input.actor.ip,
   })
   return row!.id
@@ -318,6 +344,7 @@ export async function createGeneratedDocument(
       fileId: file.id,
       requiresSignature: true,
       sourceDigest: input.sourceDigest,
+      area: 'familyId' in input.owner ? 'family' : await sheetArea(db, input.owner.staffUserId),
     })
     .returning({ id: documents.id })
   if (input.selfSigned && 'memberId' in input.owner) {
@@ -329,6 +356,12 @@ export async function createGeneratedDocument(
   }
   const requests = await requestSignatures(db, { documentId: document!.id, userIds: [input.accountId] })
   return { documentId: document!.id, requestIds: requests.map(request => request.id) }
+}
+
+/** The area of the personal sheet of a person: the one of their team (R4); setStaffTeam moves it with them. */
+export async function sheetArea(db: DbOrTx, staffUserId: string): Promise<DocumentArea> {
+  // A person of staff or v-team is of the general area or of the v-team's (R3), never of the families'.
+  return (await areaOfUser(db, staffUserId)) ?? 'general'
 }
 
 async function signedCount(db: DbOrTx, documentId: string): Promise<number> {
@@ -345,10 +378,15 @@ async function signedCount(db: DbOrTx, documentId: string): Promise<number> {
  */
 export async function updateDocument(
   db: DbOrTx,
-  input: { documentId: string; fields: DocumentFields & { url?: string }; actor: Actor },
+  input: { documentId: string; fields: DocumentFields & { url?: string }; areas: Areas; actor: Actor },
 ): Promise<void> {
+  await requireDocumentAccess(db, input.areas, input.documentId, 'owner')
   const document = await requireDocument(db, input.documentId, 'update')
   assertNotGenerated(document)
+  const area = input.fields.area ?? document.area
+  if (area !== document.area && !isGeneral(input.areas)) {
+    throw outsideAreas('L’area di una risorsa la cambia solo chi ha l’area Generale')
+  }
   const isLink = formatOf(document) === 'link'
   if (isLink && input.fields.requiresSignature) throw fail(400, 'Un link si legge soltanto: non si firma')
   if (!isLink && input.fields.url) throw fail(400, 'È un PDF: non ha un indirizzo')
@@ -375,6 +413,7 @@ export async function updateDocument(
       requiresSignature: input.fields.requiresSignature,
       sessionId: input.fields.sessionId ?? null,
       url,
+      area,
     })
     .where(eq(documents.id, document.id))
   await writeAudit(db, {
@@ -382,7 +421,11 @@ export async function updateDocument(
     action: 'document.update',
     entityType: 'document',
     entityId: document.id,
-    data: { title: input.fields.title, ...(changed ? { url, previousUrl: document.url } : {}) },
+    data: {
+      title: input.fields.title,
+      ...(changed ? { url, previousUrl: document.url } : {}),
+      ...(area !== document.area ? { area, previousArea: document.area } : {}),
+    },
     ip: input.actor.ip,
   })
 }
@@ -391,8 +434,9 @@ export async function updateDocument(
 export async function replaceDocumentFile(
   db: DbOrTx,
   uploadsDir: string,
-  input: { documentId: string; data: Uint8Array; filename: string; actor: Actor },
+  input: { documentId: string; data: Uint8Array; filename: string; areas: Areas; actor: Actor },
 ): Promise<{ oldFileId: string }> {
+  await requireDocumentAccess(db, input.areas, input.documentId, 'owner')
   const document = await requireDocument(db, input.documentId, 'update')
   assertNotGenerated(document)
   const oldFileId = document.fileId
@@ -436,8 +480,9 @@ export async function removeReplacedFile(db: DbOrTx, uploadsDir: string, fileId:
  */
 export async function setDocumentArchived(
   db: DbOrTx,
-  input: { documentId: string; archived: boolean; actor: Actor },
+  input: { documentId: string; archived: boolean; areas: Areas; actor: Actor },
 ): Promise<{ cancelled: number }> {
+  await requireDocumentAccess(db, input.areas, input.documentId, 'owner')
   const document = await requireDocument(db, input.documentId, 'update')
   if (Boolean(document.archivedAt) === input.archived) return { cancelled: 0 }
   // A release replaced or withdrawn stays so: the gestionale prepares the one in force.
@@ -530,7 +575,7 @@ export async function resolveAssignees(
 /** The teams a staff target is kept to: the ones it names, if any, among those that see the resource. */
 function teamsOf(target: AssignTarget, visibility: ResourceVisibility | null): readonly StaffTeam[] | undefined {
   if (target.type !== 'all_staff' && target.type !== 'session_staff') return undefined
-  const named = target.type === 'all_staff' ? target.teams : undefined
+  const named = target.teams
   const visible = visibility ? VISIBLE_TEAMS[visibility] : undefined
   return named && visible ? named.filter(team => visible.includes(team)) : (named ?? visible)
 }
@@ -550,9 +595,13 @@ export async function assignDocument(
     teams?: readonly StaffTeam[]
     dueDate?: string | null
     dryRun?: boolean
+    /** The areas of who assigns: they own the resource, and the people are theirs (R4). */
+    areas: Areas
     actor: Actor
   },
 ): Promise<{ result: AssignResult; messages: EmailMessage[] }> {
+  await requireDocumentAccess(db, input.areas, input.documentId, 'owner')
+  await requireTargetOfAreas(db, input.areas, input.target)
   if (input.target.type === 'all_staff' && !input.dryRun) await lockTeams(db)
   const document = await requireDocument(db, input.documentId, 'share')
   if (document.archivedAt) throw fail(409, 'La risorsa è archiviata: ripristinala prima di assegnarla')
@@ -606,10 +655,12 @@ export async function assignDocument(
 export async function remindRequests(
   db: DbOrTx,
   ctx: EmailContext,
-  input: { requestId?: string; documentId?: string; actor: Actor },
+  input: { requestId?: string; documentId?: string; areas: Areas; actor: Actor },
 ): Promise<EmailMessage[]> {
   let ids: string[]
   if (input.requestId) {
+    // Of a resource of theirs, or of one of their people.
+    await requestAccess(db, input.areas, input.requestId)
     const [row] = await db
       .select({ status: signatureRequests.status })
       .from(signatureRequests)
@@ -619,11 +670,18 @@ export async function remindRequests(
     if (row.status !== 'pending') throw fail(409, 'Si può sollecitare solo chi deve ancora firmare')
     ids = [input.requestId]
   } else if (input.documentId) {
-    await requireDocument(db, input.documentId)
+    // Who does not own the resource reminds only their people.
+    const access = await requireDocumentAccess(db, input.areas, input.documentId, 'people')
     const rows = await db
       .select({ id: signatureRequests.id })
       .from(signatureRequests)
-      .where(and(eq(signatureRequests.documentId, input.documentId), eq(signatureRequests.status, 'pending')))
+      .where(
+        and(
+          eq(signatureRequests.documentId, input.documentId),
+          eq(signatureRequests.status, 'pending'),
+          access === 'people' ? requestsOfAreas(input.areas) : undefined,
+        ),
+      )
     ids = rows.map(row => row.id)
   } else return []
   if (!ids.length) return []
@@ -641,7 +699,13 @@ export async function remindRequests(
 }
 
 /** Cancels a request still to sign: the person can no longer sign it. No email. */
-export async function cancelRequest(db: DbOrTx, input: { requestId: string; actor: Actor }): Promise<void> {
+export async function cancelRequest(
+  db: DbOrTx,
+  input: { requestId: string; areas: Areas; actor: Actor },
+): Promise<void> {
+  if (!(await requestAccess(db, input.areas, input.requestId))) {
+    throw outsideAreas('La risorsa è di un’altra area: la richiesta la annulla chi la gestisce')
+  }
   const [target] = await db
     .select({ familyId: documents.familyId, staffUserId: documents.staffUserId })
     .from(signatureRequests)
@@ -1341,7 +1405,8 @@ export async function signatureRows(
  * GET /api/admin/signatures: the requests of one account, most recent first and, of a family's, all those of its
  * releases: the adults who sign their own without an account too, also once their card is removed.
  */
-export async function accountSignatureRows(db: DbOrTx, userId: string): Promise<SignatureRequestRow[]> {
+export async function accountSignatureRows(db: DbOrTx, userId: string, areas: Areas): Promise<SignatureRequestRow[]> {
+  await requireAccountOfAreas(db, areas, userId)
   // The releases first, written in: an OR with a subquery would read every request.
   const releases = await db
     .select({ id: documents.id })
@@ -1362,12 +1427,20 @@ export async function accountSignatureRows(db: DbOrTx, userId: string): Promise<
 }
 
 /**
- * Every resource, newest first, with its progress and who opened it. With `sessionId`: those of that session
- * (its own, or assigned to people for that session), counting only the requests of the session.
+ * Every resource the areas see (R4), newest first, with its progress and who opened it: of one they do not own, only
+ * the requests and the openings of their people. With `sessionId`: those of that session (its own, or assigned to
+ * people for that session), counting only the requests of the session.
  */
-export async function listDocuments(db: DbOrTx, options: { sessionId?: string } = {}): Promise<DocumentListItem[]> {
+export async function listDocuments(
+  db: DbOrTx,
+  options: { sessionId?: string },
+  areas: Areas,
+): Promise<DocumentListItem[]> {
   const { sessionId } = options
-  const inSession = sessionId ? sql` and ${signatureRequests.sessionId} = ${sessionId}` : sql``
+  const owned = ownedDocuments(areas)
+  const inSession = sql`${sessionId ? sql` and ${signatureRequests.sessionId} = ${sessionId}` : sql``}${
+    owned ? sql` and (${owned} or ${requestsOfAreas(areas)})` : sql``
+  }`
   const rows = await db
     .select({
       id: documents.id,
@@ -1381,6 +1454,7 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
       staffResource: documents.staffResource,
       createdAt: documents.createdAt,
       archivedAt: documents.archivedAt,
+      area: documents.area,
       sessionId: campSessions.id,
       sessionTitle: campSessions.title,
       assigned: sql<number>`(count(${signatureRequests.id}) filter (where ${signatureRequests.status} <> 'cancelled'${inSession}))::int`,
@@ -1396,22 +1470,29 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
     .leftJoin(users, eq(users.id, requestAccountId))
     .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
     .where(
-      sessionId
-        ? or(
-            eq(documents.sessionId, sessionId),
-            inArray(
-              documents.id,
-              db
-                .select({ id: signatureRequests.documentId })
-                .from(signatureRequests)
-                .where(eq(signatureRequests.sessionId, sessionId)),
-            ),
-          )
-        : undefined,
+      and(
+        sessionId
+          ? or(
+              eq(documents.sessionId, sessionId),
+              inArray(
+                documents.id,
+                db
+                  .select({ id: signatureRequests.documentId })
+                  .from(signatureRequests)
+                  .where(eq(signatureRequests.sessionId, sessionId)),
+              ),
+            )
+          : undefined,
+        documentsSeenBy(areas),
+      ),
     )
     .groupBy(documents.id, campSessions.id)
     .orderBy(desc(documents.createdAt))
-  const views = await viewSummaries(db, rows)
+  const isOwned = (row: { area: DocumentArea }) => hasArea(areas, row.area)
+  const views = await viewSummaries(db, rows, {
+    areas,
+    peopleOnly: rows.filter(row => !isOwned(row)).map(row => row.id),
+  })
   return rows.map(row => ({
     ...whoseIs(row),
     id: row.id,
@@ -1429,11 +1510,14 @@ export async function listDocuments(db: DbOrTx, options: { sessionId?: string } 
     views: views.get(row.id)!,
     createdAt: row.createdAt.toISOString(),
     archivedAt: row.archivedAt?.toISOString() ?? null,
+    area: row.area,
+    owned: isOwned(row),
   }))
 }
 
-/** GET /api/admin/documents/:id */
-export async function documentDetail(db: DbOrTx, documentId: string): Promise<DocumentDetail> {
+/** GET /api/admin/documents/:id: of a resource the areas do not own, only the requests of their people (R4). */
+export async function documentDetail(db: DbOrTx, documentId: string, areas: Areas): Promise<DocumentDetail> {
+  const access = await requireDocumentAccess(db, areas, documentId, 'people')
   const [row] = await db
     .select({
       document: documents,
@@ -1449,7 +1533,10 @@ export async function documentDetail(db: DbOrTx, documentId: string): Promise<Do
     .limit(1)
   if (!row) throw fail(404, 'Risorsa non trovata')
   const { document, file, session, author } = row
-  const requests = await signatureRows(db, eq(signatureRequests.documentId, document.id))
+  const requests = await signatureRows(
+    db,
+    and(eq(signatureRequests.documentId, document.id), access === 'people' ? requestsOfAreas(areas) : undefined),
+  )
   const live = requests.filter(r => r.status !== 'cancelled')
   return {
     id: document.id,
@@ -1478,11 +1565,13 @@ export async function documentDetail(db: DbOrTx, documentId: string): Promise<Do
     createdBy: author?.firstName ? fullName(author) : null,
     locked: live.some(r => r.status === 'signed'),
     requests,
+    area: document.area,
+    owned: access === 'owner',
   }
 }
 
-/** GET /api/admin/documents/options */
-export async function documentOptions(db: DbOrTx): Promise<DocumentOptions> {
+/** GET /api/admin/documents/options: the people of the areas, the resources they own. */
+export async function documentOptions(db: DbOrTx, areas: Areas): Promise<DocumentOptions> {
   const sessions = await db
     .select({
       id: campSessions.id,
@@ -1505,7 +1594,7 @@ export async function documentOptions(db: DbOrTx): Promise<DocumentOptions> {
     })
     .from(users)
     .leftJoin(families, eq(families.userId, users.id))
-    .where(and(eq(users.status, 'active'), inArray(users.role, ['family', 'staff'])))
+    .where(and(eq(users.status, 'active'), inArray(users.role, ['family', 'staff']), accountOfAreas(areas, users.id)))
     .orderBy(asc(users.lastName), asc(users.firstName))
   const docs = await db
     .select({
@@ -1517,7 +1606,7 @@ export async function documentOptions(db: DbOrTx): Promise<DocumentOptions> {
       visibility: documents.visibility,
     })
     .from(documents)
-    .where(and(isNull(documents.archivedAt), NOT_GENERATED))
+    .where(and(isNull(documents.archivedAt), NOT_GENERATED, ownedDocuments(areas)))
     .orderBy(desc(documents.createdAt))
   return {
     sessions,

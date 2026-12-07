@@ -5,6 +5,6 @@ import { listCommunications } from '../../../domain/audiences'
 
 /** Messages written in the dashboard (drafts first); `sessionId` for the ones of a session. */
 export default defineEventHandler(async (event): Promise<Paginated<CommunicationListItem>> => {
-  await requireAdmin(event)
-  return listCommunications(useDb(), parseQuery(event, communicationListQuery))
+  const admin = await requireAdmin(event, 'general', 'family', 'volunteer', 'training')
+  return listCommunications(useDb(), parseQuery(event, communicationListQuery), admin.adminAreas)
 })

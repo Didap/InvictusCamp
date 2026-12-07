@@ -3,6 +3,6 @@ import { automaticEmailDetail } from '../../../domain/automatic-emails'
 
 /** One automatic email: on or off, and the texts it leaves with now. */
 export default defineEventHandler(async (event): Promise<AutomaticEmailDetail> => {
-  await requireAdmin(event)
+  await requireAdmin(event, 'general', 'family', 'volunteer')
   return automaticEmailDetail(useDb(), requireAutomaticEmailKey(event))
 })

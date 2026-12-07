@@ -9,13 +9,19 @@ import { enumLabel, type StaffTeam } from '../../shared/utils/constants'
 import { todayIso, type IsoDay } from '../../shared/utils/dates'
 import { formatAge, formatDateTime, formatDay, formatDayRange, fullName, plural } from '../../shared/utils/format'
 import { TEAM_SLUG } from '../../shared/utils/routes'
-import { appliedAvailability, availabilitySessionId, staffAge, staffListRows } from '../../shared/utils/staff-list'
+import {
+  appliedAvailability,
+  availabilitySessionId,
+  staffAge,
+  staffListRows,
+  trainingListRows,
+} from '../../shared/utils/staff-list'
 import { toCsv } from './csv'
 import type { DbOrTx } from './db'
 import { documentPdf, paragraph, plain } from './document-pdf'
 import { familiesForExport } from './families'
 import { findSession } from './sessions'
-import { staffList } from './staff'
+import { staffList, staffTrainingList } from './staff'
 import { sheetFilterName } from './staff-form'
 import { staffRoleOptions } from './staff-labels'
 
@@ -154,6 +160,8 @@ export interface StaffExportRow {
 
 export interface StaffExport {
   team: StaffTeam
+  /** `training`: the training area's export, contacts only (docs/spec.md 3.18, §8). */
+  view: 'full' | 'training'
   /** The tab and the filters in words: «Staff approvato · Educatore». */
   name: string
   people: StaffExportRow[]
@@ -167,14 +175,17 @@ export async function staffForExport(
   db: DbOrTx,
   query: StaffListFilters & { team: StaffTeam },
   today: IsoDay = todayIso(),
+  view: StaffExport['view'] = 'full',
 ): Promise<StaffExport> {
   const availability = appliedAvailability(query)
   const sessionId = availabilitySessionId(availability)
   const { team, question, answer } = query
   const sheet = question && answer ? { question, answer } : undefined
-  const [list, roles, session, sheetName] = await Promise.all([
-    staffList(db, { team, sessionId, today, sheet }),
-    staffRoleOptions(db),
+  const training = view === 'training'
+  const [list, trainingList, roles, session, sheetName] = await Promise.all([
+    training ? [] : staffList(db, { team, sessionId, today, sheet }),
+    training ? staffTrainingList(db, { team, sheet }) : [],
+    training ? [] : staffRoleOptions(db),
     sessionId ? findSession(db, sessionId) : null,
     sheet ? sheetFilterName(db, team, sheet) : null,
   ])
@@ -198,8 +209,26 @@ export async function staffForExport(
   ]
     .filter(Boolean)
     .join(' · ')
+  if (training) {
+    // Approved and inactive only, searched by name, email and phone: never on what the training area does not see.
+    return {
+      team,
+      view,
+      name,
+      people: trainingListRows(trainingList, query).map(({ firstName, lastName, email, phone }) => ({
+        firstName,
+        lastName,
+        email,
+        phone,
+        city: null,
+        age: null,
+        roles: '',
+      })),
+    }
+  }
   return {
     team: query.team,
+    view,
     name,
     people: staffListRows(list, query, today).map(person => ({
       firstName: person.firstName,
@@ -214,24 +243,26 @@ export async function staffForExport(
 }
 
 export function staffCsv(list: StaffExport, today: IsoDay = todayIso()): { filename: string; csv: string } {
-  const header = ['Nome', 'Cognome', 'Email', 'Telefono', 'Città', 'Età', 'Ruoli']
-  const lines = list.people.map(person => [
-    person.firstName,
-    person.lastName,
-    person.email,
-    person.phone,
-    person.city,
-    person.age,
-    person.roles,
-  ])
+  const contacts = ['Nome', 'Cognome', 'Email', 'Telefono']
+  const header = list.view === 'training' ? contacts : [...contacts, 'Città', 'Età', 'Ruoli']
+  const lines = list.people.map(person =>
+    [person.firstName, person.lastName, person.email, person.phone, person.city, person.age, person.roles].slice(
+      0,
+      header.length,
+    ),
+  )
   return { filename: `${TEAM_SLUG[list.team]}-${today}.csv`, csv: toCsv([header, ...lines]) }
 }
 
 /** The table of a person in the PDF. */
-export function staffRows(person: StaffExportRow): ReleaseRow[] {
-  return [
+export function staffRows(person: StaffExportRow, view: StaffExport['view'] = 'full'): ReleaseRow[] {
+  const contacts = [
     { label: 'Email', value: person.email },
     { label: 'Telefono', value: person.phone || 'Non indicato' },
+  ]
+  if (view === 'training') return contacts
+  return [
+    ...contacts,
     { label: 'Città', value: person.city || 'Non indicata' },
     { label: 'Età', value: person.age === null ? 'Non indicata' : formatAge(person.age) },
     { label: 'Ruoli', value: person.roles || 'Non indicati' },
@@ -248,7 +279,7 @@ export async function staffPdf(
       kicker: `Elenco ${enumLabel('staffTeam', list.team).toLowerCase()}`,
       name: list.name,
       noun: ['persona', 'persone'],
-      items: list.people.map(person => ({ title: fullName(person), rows: staffRows(person) })),
+      items: list.people.map(person => ({ title: fullName(person), rows: staffRows(person, list.view) })),
       empty: 'Nessuna persona con questi filtri.',
       today,
     }),

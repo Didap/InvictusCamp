@@ -4,7 +4,7 @@ import type { ParticipationActionResult } from '#shared/types/sessions'
 
 /** Records an answer the family gave by phone (audit participation.answer_by_admin). No email leaves. */
 export default defineEventHandler(async (event): Promise<ParticipationActionResult> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family')
   const sessionId = requireUuidParam(event, 'id')
   const participationId = requireUuidParam(event, 'participationId')
   const { answer, reason } = await parseBody(event, answerSchema)

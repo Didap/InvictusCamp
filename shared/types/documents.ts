@@ -1,6 +1,7 @@
 // DTOs of the resources area (A4): documents and links of the administration, who opened them, signature requests,
 // the signing page.
 import type {
+  DocumentArea,
   DocumentAudience,
   DocumentCategory,
   DocumentFormat,
@@ -56,6 +57,13 @@ export interface DocumentListItem {
   views: ViewSummary
   createdAt: string
   archivedAt: string | null
+  /** The area of the administration it belongs to (docs/spec.md 3.18, R4). */
+  area: DocumentArea
+  /**
+   * The area of who asks owns it: they change, assign and archive it. Otherwise only their people are in it: they read
+   * it, with the progress and the openings of their people, and remind them.
+   */
+  owned: boolean
 }
 
 /** Of the people a resource is for (active accounts), how many opened it, signed it or confirmed the reading. */
@@ -206,7 +214,8 @@ export type AssignTarget =
   /** The approved people of both teams, or of the ones named. */
   | { type: 'all_staff'; teams?: StaffTeam[] }
   | { type: 'session_families'; sessionId: string }
-  | { type: 'session_staff'; sessionId: string }
+  /** The accepted people of the session, of both teams or of the ones named. */
+  | { type: 'session_staff'; sessionId: string; teams?: StaffTeam[] }
 
 export type AssignTargetType = AssignTarget['type']
 

@@ -51,6 +51,8 @@ export type Audience =
     }
   | { type: 'session_staff'; sessionId: string; teams?: StaffTeam[]; statuses?: ConvocationStatus[] }
   | { type: 'users'; userIds: string[] }
+  /** Who said they are interested in a training option (the training area, docs/spec.md 3.18). */
+  | { type: 'training'; optionId: string }
 
 export type AudienceType = Audience['type']
 

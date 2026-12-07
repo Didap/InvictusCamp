@@ -1,4 +1,5 @@
 import { and, eq, isNull } from 'drizzle-orm'
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { describe, expect, it } from 'vitest'
 import {
   deleteDraft,
@@ -23,7 +24,7 @@ import { describeAudience, draftFromAudience } from '../../shared/schemas/commun
 import type { Audience } from '../../shared/types/domain'
 import { CONTACT_KINDS } from '../../shared/utils/constants'
 import { cleanRichText } from '../../shared/utils/rich-text'
-import { makeAdmin, makeFamily, makeSession, makeStaff, makeUser, t, useTestDb } from './helpers'
+import { AS_GENERAL, makeAdmin, makeFamily, makeSession, makeStaff, makeUser, t, useTestDb } from './helpers'
 
 const db = useTestDb()
 const ctx = { appUrl: 'http://localhost:3080' }
@@ -240,7 +241,7 @@ describe('communications', () => {
       subject: 'Orari di arrivo',
       body: '<p>Care famiglie,</p><p>l’arrivo è alle &lt;10&gt;.<br>Portate il <strong>cappello</strong>.</p>',
       audience: { type: 'session_families', sessionId: session.id },
-      sentBy: admin.id,
+      sentBy: { userId: admin.id, areas: SYSTEM },
     })
     expect(result.messages).toHaveLength(2)
     const [row] = await db.select().from(t.communications).where(eq(t.communications.id, result.communicationId))
@@ -248,6 +249,7 @@ describe('communications', () => {
       recipientCount: 2,
       sessionId: session.id,
       sentBy: admin.id,
+      area: 'family',
       subject: 'Orari di arrivo',
     })
     expect(row!.sentAt).toBeInstanceOf(Date)
@@ -275,7 +277,7 @@ describe('communications', () => {
       subject: 'Ti aspettiamo a {sessione}',
       body: '<p>Ciao {nome},</p><p>ci vediamo {date}.</p>',
       audience: { type: 'session_families', sessionId: session.id },
-      sentBy: admin.id,
+      sentBy: { userId: admin.id, areas: SYSTEM },
     })
     const message = result.messages[0]!
     expect(message.subject).toBe('Ti aspettiamo a Sessione 6')
@@ -297,7 +299,7 @@ describe('communications', () => {
       subject: 'Novità',
       body: '<p>Ciao {nome},</p><p>{nome}, ti aspettiamo.</p>',
       audience: contactAudience({ groupIds: [group] }),
-      sentBy: admin.id,
+      sentBy: { userId: admin.id, areas: SYSTEM },
     })
     expect(messages.map(message => message.to)).toEqual(['teresa@example.it', 'senza.nome@example.it'])
     expect(messages[0]).toMatchObject({ contactId: teresa, toUserId: null })
@@ -307,7 +309,7 @@ describe('communications', () => {
     expect(messages[1]!.text).toContain('Ciao,\n\nTi aspettiamo.')
 
     await claimEmailSlots(db, messages)
-    const detail = await getCommunication(db, communicationId)
+    const detail = await getCommunication(db, communicationId, SYSTEM)
     expect(detail.audienceLabel).toBe('Anagrafica: gruppo «Donatori»')
     expect(detail.recipients.map(r => r.name)).toEqual(['Teresa Greco', null])
   })
@@ -319,7 +321,7 @@ describe('communications', () => {
         subject: 'Ciao',
         body: 'Testo',
         audience: contactAudience({ kinds: ['staff'] }),
-        sentBy: admin.id,
+        sentBy: { userId: admin.id, areas: SYSTEM },
       }),
     ).rejects.toMatchObject({ statusCode: 400 })
     expect(await db.select().from(t.communications)).toHaveLength(0)
@@ -332,7 +334,7 @@ describe('communications', () => {
       subject: 'Bozza',
       body: '',
       audience: contactAudience({}),
-      authorId: admin.id,
+      author: { userId: admin.id, areas: SYSTEM },
     })
     const [draft] = await db.select().from(t.communications).where(eq(t.communications.id, id))
     expect(draft!.sentAt).toBeNull()
@@ -341,33 +343,42 @@ describe('communications', () => {
       subject: 'Bozza aggiornata',
       body: 'Testo',
       audience: { type: 'users', userIds: [anna.user.id] },
-      authorId: admin.id,
+      author: { userId: admin.id, areas: SYSTEM },
     })
     const sent = await sendCommunication(db, ctx, {
       subject: 'Pronta',
       body: 'Testo finale',
       audience: { type: 'users', userIds: [anna.user.id] },
-      sentBy: admin.id,
+      sentBy: { userId: admin.id, areas: SYSTEM },
       draftId: id,
     })
     expect(sent.communicationId).toBe(id)
     expect(sent.messages.map(m => m.to)).toEqual([anna.user.email])
 
     const again = { subject: 'Di nuovo', body: 'Testo', audience: { type: 'users' as const, userIds: [anna.user.id] } }
-    await expect(sendCommunication(db, ctx, { ...again, sentBy: admin.id, draftId: id })).rejects.toMatchObject({
+    await expect(
+      sendCommunication(db, ctx, { ...again, sentBy: { userId: admin.id, areas: SYSTEM }, draftId: id }),
+    ).rejects.toMatchObject({
       statusCode: 409,
     })
-    await expect(updateDraft(db, id, { ...again, authorId: admin.id })).rejects.toMatchObject({ statusCode: 409 })
-    await expect(deleteDraft(db, id)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(updateDraft(db, id, { ...again, author: { userId: admin.id, areas: SYSTEM } })).rejects.toMatchObject({
+      statusCode: 409,
+    })
+    await expect(deleteDraft(db, id, AS_GENERAL)).rejects.toMatchObject({ statusCode: 409 })
     expect(await db.select().from(t.communications)).toHaveLength(1)
   })
 
   it('a draft can be deleted', async () => {
     const admin = await makeAdmin(db)
-    const id = await saveDraft(db, { subject: 'Bozza', body: '', audience: contactAudience({}), authorId: admin.id })
-    await deleteDraft(db, id)
+    const id = await saveDraft(db, {
+      subject: 'Bozza',
+      body: '',
+      audience: contactAudience({}),
+      author: { userId: admin.id, areas: SYSTEM },
+    })
+    await deleteDraft(db, id, AS_GENERAL)
     expect(await db.select().from(t.communications)).toHaveLength(0)
-    await expect(deleteDraft(db, id)).rejects.toMatchObject({ statusCode: 404 })
+    await expect(deleteDraft(db, id, AS_GENERAL)).rejects.toMatchObject({ statusCode: 404 })
   })
 })
 
@@ -383,16 +394,16 @@ describe('email templates', () => {
 
   it('are added, edited and deleted; an unknown id is a 404', async () => {
     const input = { name: 'Zaini', subject: 'Cosa mettere nello zaino', body: 'Ciao {nome},\n\nporta [cosa].' }
-    const id = await createMessageTemplate(db, input)
+    const id = await createMessageTemplate(db, input, SYSTEM)
     expect((await listMessageTemplates(db)).find(template => template.id === id)).toMatchObject(input)
 
-    await updateMessageTemplate(db, id, { ...input, subject: 'Lo zaino' })
+    await updateMessageTemplate(db, id, { ...input, subject: 'Lo zaino' }, SYSTEM)
     expect((await listMessageTemplates(db)).find(template => template.id === id)?.subject).toBe('Lo zaino')
 
-    await deleteMessageTemplate(db, id)
+    await deleteMessageTemplate(db, id, SYSTEM)
     expect((await listMessageTemplates(db)).some(template => template.id === id)).toBe(false)
-    await expect(deleteMessageTemplate(db, id)).rejects.toMatchObject({ statusCode: 404 })
-    await expect(updateMessageTemplate(db, id, input)).rejects.toMatchObject({ statusCode: 404 })
+    await expect(deleteMessageTemplate(db, id, SYSTEM)).rejects.toMatchObject({ statusCode: 404 })
+    await expect(updateMessageTemplate(db, id, input, SYSTEM)).rejects.toMatchObject({ statusCode: 404 })
   })
 })
 
@@ -483,7 +494,7 @@ describe('reading', () => {
         subject: 'Promemoria',
         body: 'Testo',
         audience: { type: 'session_families', sessionId: session.id },
-        sentBy: admin.id,
+        sentBy: { userId: admin.id, areas: SYSTEM },
       },
       new Date('2027-05-01T10:00:00Z'),
     )
@@ -491,10 +502,10 @@ describe('reading', () => {
       subject: 'Bozza',
       body: '',
       audience: contactAudience({}),
-      authorId: admin.id,
+      author: { userId: admin.id, areas: SYSTEM },
     })
 
-    const all = await listCommunications(db, { page: 1, pageSize: 20 })
+    const all = await listCommunications(db, { page: 1, pageSize: 20 }, SYSTEM)
     expect(all.total).toBe(2)
     expect(all.items.map(item => item.id)).toEqual([draftId, sent.communicationId])
     expect(all.items[1]).toMatchObject({
@@ -502,7 +513,7 @@ describe('reading', () => {
       sentByName: 'Giulia Conte',
       sessionTitle: 'Sessione di luglio',
     })
-    const ofSession = await listCommunications(db, { sessionId: session.id, page: 1, pageSize: 20 })
+    const ofSession = await listCommunications(db, { sessionId: session.id, page: 1, pageSize: 20 }, SYSTEM)
     expect(ofSession.items.map(item => item.id)).toEqual([sent.communicationId])
 
     await db.insert(t.emailLog).values(
@@ -517,7 +528,7 @@ describe('reading', () => {
         communicationId: message.communicationId,
       })),
     )
-    const detail = await getCommunication(db, sent.communicationId)
+    const detail = await getCommunication(db, sent.communicationId, SYSTEM)
     expect(detail.delivery).toEqual({
       sent: 0,
       failed: 1,
@@ -530,7 +541,7 @@ describe('reading', () => {
     expect(detail.recipients).toMatchObject([
       { userId: anna.user.id, status: 'failed', error: 'Indirizzo inesistente' },
     ])
-    await expect(getCommunication(db, '00000000-0000-4000-8000-000000000000')).rejects.toMatchObject({
+    await expect(getCommunication(db, '00000000-0000-4000-8000-000000000000', SYSTEM)).rejects.toMatchObject({
       statusCode: 404,
     })
   })
@@ -545,28 +556,28 @@ describe('reading', () => {
     await issueToken(db, expired.id, 'invite', new Date('2026-01-01T00:00:00Z'))
     const query = { page: 1, pageSize: 25 }
 
-    const byFamily = await listUsers(db, { ...query, q: 'rossi' })
+    const byFamily = await listUsers(db, { ...query, q: 'rossi' }, SYSTEM)
     expect(byFamily.items.map(u => u.id)).toEqual([rossi.user.id])
     expect(byFamily.items[0]).toMatchObject({ familyId: rossi.family.id, familyName: 'Famiglia Rossi' })
     expect(byFamily.items[0]).not.toHaveProperty('passwordHash')
-    expect((await listUsers(db, { ...query, q: 'maria bian' })).items.map(u => u.id)).toEqual([rossi.user.id])
-    expect((await listUsers(db, { ...query, q: '100%' })).total).toBe(0)
+    expect((await listUsers(db, { ...query, q: 'maria bian' }, SYSTEM)).items.map(u => u.id)).toEqual([rossi.user.id])
+    expect((await listUsers(db, { ...query, q: '100%' }, SYSTEM)).total).toBe(0)
 
-    const staffOnly = await listUsers(db, { ...query, role: 'staff' })
+    const staffOnly = await listUsers(db, { ...query, role: 'staff' }, SYSTEM)
     expect(staffOnly.items.map(u => u.id).sort()).toEqual([staff.user.id, invited.id].sort())
     expect(staffOnly.items.find(u => u.id === staff.user.id)?.staffStatus).toBe('applied')
 
-    const pending = await listUsers(db, { ...query, status: 'invited' })
+    const pending = await listUsers(db, { ...query, status: 'invited' }, SYSTEM)
     expect(pending.items.map(u => [u.lastName, u.inviteExpiresAt !== null])).toEqual([
       ['Zeta', true],
       ['Zorzi', false],
     ])
 
-    const chosen = await listUsers(db, { ...query, ids: [staff.user.id] })
+    const chosen = await listUsers(db, { ...query, ids: [staff.user.id] }, SYSTEM)
     expect(chosen.items.map(u => u.id)).toEqual([staff.user.id])
-    expect((await listUsers(db, { ...query, ids: [] })).total).toBe(0)
+    expect((await listUsers(db, { ...query, ids: [] }, SYSTEM)).total).toBe(0)
 
-    const firstPage = await listUsers(db, { page: 1, pageSize: 2 })
+    const firstPage = await listUsers(db, { page: 1, pageSize: 2 }, SYSTEM)
     expect(firstPage.items).toHaveLength(2)
     expect(firstPage.total).toBe(4)
   })

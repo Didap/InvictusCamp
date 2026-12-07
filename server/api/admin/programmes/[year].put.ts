@@ -4,7 +4,7 @@ import type { ProgrammeDto } from '#shared/types/programmes'
 
 /** Saves the programme of a year; 409 when someone saved after it was loaded. */
 export default defineEventHandler(async (event): Promise<ProgrammeDto> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general')
   const year = parseParams(event, programmeYearParamsSchema).year
   const values = await parseBody(event, programmeSaveSchema)
   return useDb().transaction(tx =>

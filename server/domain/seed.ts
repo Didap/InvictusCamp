@@ -28,11 +28,16 @@ import type { Db, DbOrTx } from './db'
 import { textPdf } from './pdf'
 import { staffSheetDocument } from './staff-sheets'
 import { storeFile } from './storage'
+import { VISIBILITY_AREA } from './admin-areas'
 
 export const DEMO_PASSWORD = 'invictus-demo'
 
 export const DEMO_ACCOUNTS = {
   admin: 'admin@invictuscamp.local',
+  /** Admins of one area each (docs/spec.md 3.18). */
+  adminFamily: 'admin-famiglie@invictuscamp.local',
+  adminVolunteer: 'admin-vteam@invictuscamp.local',
+  adminTraining: 'admin-formazione@invictuscamp.local',
   family: 'famiglia@invictuscamp.local',
   staff: 'staff@invictuscamp.local',
   candidate: 'candidato@invictuscamp.local',
@@ -659,11 +664,20 @@ export async function seedDemo(
 ): Promise<SeedSummary> {
   const verified = new Date('2026-09-01T09:00:00Z')
   const createUser = async (
-    values: Pick<typeof t.users.$inferInsert, 'email' | 'role' | 'firstName' | 'lastName'> & { phone?: string },
+    values: Pick<typeof t.users.$inferInsert, 'email' | 'role' | 'firstName' | 'lastName' | 'adminAreas'> & {
+      phone?: string
+    },
   ) => {
     const [row] = await db
       .insert(t.users)
-      .values({ status: 'active', emailVerifiedAt: verified, passwordHash: options.passwordHash, ...values })
+      .values({
+        status: 'active',
+        emailVerifiedAt: verified,
+        passwordHash: options.passwordHash,
+        // An admin works in the general area unless said otherwise (docs/spec.md 3.18).
+        adminAreas: values.role === 'admin' ? ['general'] : [],
+        ...values,
+      })
       .returning()
     return row!
   }
@@ -691,6 +705,14 @@ export async function seedDemo(
     firstName: 'Marco',
     lastName: 'De Santis',
   })
+  // One admin for each area but the general one, to try the gestionale as they see it (docs/spec.md 3.18).
+  for (const [email, area, firstName, lastName] of [
+    [DEMO_ACCOUNTS.adminFamily, 'family', 'Paola', 'Ferri'],
+    [DEMO_ACCOUNTS.adminVolunteer, 'volunteer', 'Davide', 'Galli'],
+    [DEMO_ACCOUNTS.adminTraining, 'training', 'Sara', 'Monti'],
+  ] as const) {
+    await createUser({ email, role: 'admin', firstName, lastName, adminAreas: [area] })
+  }
 
   // Families
   const families: { userId: string; familyId: string; email: string; firstName: string }[] = []
@@ -1154,7 +1176,15 @@ export async function seedDemo(
     const file = await pdfFile(title, title, 'document', null, admin.id)
     const [row] = await db
       .insert(t.documents)
-      .values({ title, category, fileId: file.id, sessionId, requiresSignature: true, createdBy: admin.id })
+      .values({
+        title,
+        category,
+        fileId: file.id,
+        sessionId,
+        requiresSignature: true,
+        area: 'general',
+        createdBy: admin.id,
+      })
       .returning()
     return { ...row!, sha256: file.sha256 }
   }
@@ -1237,7 +1267,15 @@ export async function seedDemo(
   const link = async (title: string, url: string, values: Partial<typeof t.documents.$inferInsert>) => {
     const [row] = await db
       .insert(t.documents)
-      .values({ title, category: 'other', url, requiresSignature: false, createdBy: admin.id, ...values })
+      .values({
+        title,
+        category: 'other',
+        url,
+        requiresSignature: false,
+        area: values.visibility ? VISIBILITY_AREA[values.visibility] : 'general',
+        createdBy: admin.id,
+        ...values,
+      })
       .returning({ id: t.documents.id })
     return row!
   }
@@ -1344,12 +1382,14 @@ export async function seedDemo(
       subject: 'Le iscrizioni per l’estate 2027 sono aperte',
       body: '<p>Care famiglie,</p><p>sono <strong>aperte le iscrizioni</strong> per le sessioni dell’estate 2027. Completate i dati della famiglia nel gestionale: vi contatteremo noi per le sessioni.</p><p>A presto,<br>lo staff di Invictus Camp</p>',
       audience: { type: 'all_families' },
+      area: 'family',
       recipientCount: families.length,
       sentBy: admin.id,
       sentAt: new Date('2026-10-20T09:00:00Z'),
     })
     .returning({ id: t.communications.id })
-  await db.insert(t.emailLog).values([
+  // All of the families' area (docs/spec.md 3.18): the area Famiglie of the demo reads them.
+  const sent = [
     ...families.map(f => ({
       template: 'communication',
       toEmail: f.email,
@@ -1377,7 +1417,8 @@ export async function seedDemo(
       sessionId: june.id,
       createdAt: new Date('2026-10-25T09:00:00Z'),
     })),
-  ])
+  ]
+  await db.insert(t.emailLog).values(sent.map(email => ({ ...email, area: 'family' as const })))
   await db.insert(t.auditLog).values([
     {
       actorUserId: admin.id,

@@ -5,7 +5,7 @@ import { deleteLodging } from '../../../domain/lodgings'
  * a completed session has it in its layout.
  */
 export default defineEventHandler(async event => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general')
   const id = requireUuidParam(event, 'id')
   const { storageKeys } = await useDb().transaction(tx =>
     deleteLodging(tx, id, { userId: admin.id, ip: clientIp(event) }),

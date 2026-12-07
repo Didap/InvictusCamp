@@ -6,7 +6,7 @@ import { adminFamilyHealth } from '../../../../domain/families'
  * administration opens it. Reading special category data is recorded in the audit log.
  */
 export default defineEventHandler(async (event): Promise<AdminFamilyHealth> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family')
   const familyId = requireUuidParam(event, 'id')
   const health = await adminFamilyHealth(useDb(), familyId)
   if (health.healthDataConsentAt) {

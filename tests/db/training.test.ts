@@ -1,5 +1,6 @@
 // «Formazione» against a real database (docs/spec.md 3.4): the administration proposes trainings, staff and v-team
 // tick those that interest them, the administration sees who; deleting a proposal drops the interests in it.
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
@@ -33,11 +34,11 @@ describe('training', () => {
     ])
     const [first] = await trainingOptionsWithPeople(db)
     expect(first).toMatchObject({ id: blsd, people: [{ userId: user.id, team: 'staff' }] })
-    expect((await staffDetail(db, user.id)).training).toEqual([{ id: blsd, title: 'BLSD' }])
+    expect((await staffDetail(db, user.id, SYSTEM)).training).toEqual([{ id: blsd, title: 'BLSD' }])
 
     const renamedTo = { title: 'Primo soccorso (BLSD)', description: null, date: null }
     await updateTrainingOption(db, blsd, renamedTo, actor)
-    expect((await staffDetail(db, user.id)).training).toEqual([{ id: blsd, title: 'Primo soccorso (BLSD)' }])
+    expect((await staffDetail(db, user.id, SYSTEM)).training).toEqual([{ id: blsd, title: 'Primo soccorso (BLSD)' }])
     const [renamed] = await db.select().from(t.auditLog).where(eq(t.auditLog.action, 'training.update'))
     expect(renamed!.data).toEqual({ from: 'BLSD', to: 'Primo soccorso (BLSD)', description: false, date: false })
     // The same values again: nothing to write, nothing to audit.

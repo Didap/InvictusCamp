@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { and, eq } from 'drizzle-orm'
@@ -49,7 +50,7 @@ async function makePdfDocument(values: Partial<typeof t.documents.$inferInsert> 
   })
   const [document] = await db
     .insert(t.documents)
-    .values({ title: 'Regolamento di prova', category: 'regulation', fileId: file.id, ...values })
+    .values({ title: 'Regolamento di prova', category: 'regulation', fileId: file.id, area: 'general', ...values })
     .returning()
   return { document: document!, data }
 }
@@ -60,6 +61,7 @@ async function pendingRequest(values: Partial<typeof t.documents.$inferInsert> =
   const { user } = await makeFamily(db)
   const { document, data } = await makePdfDocument(values)
   const { result } = await assignDocument(db, ctx, {
+    areas: SYSTEM,
     documentId: document.id,
     target: { type: 'users', userIds: [user.id] },
     actor: { userId: admin.id },
@@ -130,13 +132,18 @@ describe('assigning a document', () => {
     const anna = await makeFamily(db)
     const luca = await makeFamily(db)
     const { document } = await makePdfDocument()
-    const input = { documentId: document.id, target: { type: 'all_families' as const }, actor: { userId: admin.id } }
+    const input = {
+      documentId: document.id,
+      target: { type: 'all_families' as const },
+      areas: SYSTEM,
+      actor: { userId: admin.id },
+    }
 
-    const dry = await assignDocument(db, ctx, { ...input, dryRun: true })
+    const dry = await assignDocument(db, ctx, { areas: SYSTEM, ...input, dryRun: true })
     expect(dry).toEqual({ result: { recipients: 2, alreadyAssigned: 0, created: 2, dryRun: true }, messages: [] })
     expect(await db.select().from(t.signatureRequests)).toHaveLength(0)
 
-    const first = await assignDocument(db, ctx, { ...input, dueDate: '2099-05-31' })
+    const first = await assignDocument(db, ctx, { areas: SYSTEM, ...input, dueDate: '2099-05-31' })
     expect(first.result.created).toBe(2)
     expect(first.messages.map(m => m.template)).toEqual(['signature.request', 'signature.request'])
     expect(first.messages.map(m => m.to).sort()).toEqual([anna.user.email, luca.user.email].sort())
@@ -145,7 +152,7 @@ describe('assigning a document', () => {
     expect(again.result).toMatchObject({ recipients: 2, alreadyAssigned: 2, created: 0 })
     expect(again.messages).toHaveLength(0)
 
-    await expect(assignDocument(db, ctx, { ...input, dueDate: '2020-01-01' })).rejects.toMatchObject({
+    await expect(assignDocument(db, ctx, { areas: SYSTEM, ...input, dueDate: '2020-01-01' })).rejects.toMatchObject({
       statusCode: 400,
     })
   })
@@ -153,6 +160,7 @@ describe('assigning a document', () => {
   it('refuses archived documents; archiving cancels what is still to sign', async () => {
     const { admin, document, request } = await pendingRequest()
     const { cancelled } = await setDocumentArchived(db, {
+      areas: SYSTEM,
       documentId: document.id,
       archived: true,
       actor: { userId: admin.id },
@@ -162,6 +170,7 @@ describe('assigning a document', () => {
     expect(row!.status).toBe('cancelled')
     await expect(
       assignDocument(db, ctx, {
+        areas: SYSTEM,
         documentId: document.id,
         target: { type: 'all_families' },
         actor: { userId: admin.id },
@@ -174,7 +183,7 @@ describe('assigning a document', () => {
     const [first, second] = [await makeSession(db), await makeSession(db)]
     await db.update(t.documents).set({ sessionId: first.id }).where(eq(t.documents.id, document.id))
     await db.update(t.signatureRequests).set({ sessionId: first.id }).where(eq(t.signatureRequests.id, request.id))
-    await cancelRequest(db, { requestId: request.id, actor: { userId: admin.id } })
+    await cancelRequest(db, { areas: SYSTEM, requestId: request.id, actor: { userId: admin.id } })
 
     const reopened = await requestSignatures(db, { documentId: document.id, userIds: [user.id], sessionId: second.id })
     expect(reopened).toEqual([{ id: request.id, userId: user.id }])
@@ -183,7 +192,7 @@ describe('assigning a document', () => {
 
     // The document belongs to the first session, the request now to the second one.
     const progress = async (sessionId: string) =>
-      (await listDocuments(db, { sessionId })).find(item => item.id === document.id)?.progress
+      (await listDocuments(db, { sessionId }, SYSTEM)).find(item => item.id === document.id)?.progress
     expect(await progress(first.id)).toEqual({ assigned: 0, signed: 0 })
     expect(await progress(second.id)).toEqual({ assigned: 1, signed: 0 })
   })
@@ -194,7 +203,7 @@ describe('assigning a document', () => {
     const volunteer = await makeStaff(db, 'approved')
     await db.update(t.staffProfiles).set({ team: 'volunteer' }).where(eq(t.staffProfiles.userId, volunteer.user.id))
     await requestSignatures(db, { documentId: document.id, userIds: [staff.user.id, volunteer.user.id] })
-    const audiences = async () => (await listDocuments(db)).find(item => item.id === document.id)?.audiences
+    const audiences = async () => (await listDocuments(db, {}, SYSTEM)).find(item => item.id === document.id)?.audiences
     expect(await audiences()).toEqual(['family', 'staff', 'volunteer'])
     await db.update(t.signatureRequests).set({ status: 'cancelled' }).where(eq(t.signatureRequests.userId, user.id))
     expect(await audiences()).toEqual(['staff', 'volunteer'])
@@ -202,12 +211,12 @@ describe('assigning a document', () => {
 
   it('a document uploaded by the administration is not the gestionale’s', async () => {
     const { document } = await pendingRequest()
-    expect(await documentDetail(db, document.id)).toMatchObject({
+    expect(await documentDetail(db, document.id, SYSTEM)).toMatchObject({
       generated: false,
       owner: null,
       requests: [{ document: { generated: false } }],
     })
-    expect((await listDocuments(db)).find(item => item.id === document.id)).toMatchObject({
+    expect((await listDocuments(db, {}, SYSTEM)).find(item => item.id === document.id)).toMatchObject({
       generated: false,
       owner: null,
     })
@@ -217,12 +226,17 @@ describe('assigning a document', () => {
     const { admin, document, user } = await pendingRequest()
     const other = await makeFamily(db)
     await assignDocument(db, ctx, {
+      areas: SYSTEM,
       documentId: document.id,
       target: { type: 'users', userIds: [other.user.id] },
       actor: { userId: admin.id },
     })
     await db.update(t.signatureRequests).set({ status: 'signed' }).where(eq(t.signatureRequests.userId, other.user.id))
-    const messages = await remindRequests(db, ctx, { documentId: document.id, actor: { userId: admin.id } })
+    const messages = await remindRequests(db, ctx, {
+      areas: SYSTEM,
+      documentId: document.id,
+      actor: { userId: admin.id },
+    })
     expect(messages.map(m => [m.to, m.template])).toEqual([[user.email, 'signature.reminder']])
     const [row] = await db.select().from(t.signatureRequests).where(eq(t.signatureRequests.userId, user.id))
     expect(row!.remindedAt).not.toBeNull()
@@ -333,9 +347,11 @@ describe('signing', () => {
   it('is refused once the request is cancelled', async () => {
     const { admin, user, request } = await pendingRequest()
     const { code } = await issueSignatureCode(db, ctx, { requestId: request.id, userId: user.id })
-    await cancelRequest(db, { requestId: request.id, actor: { userId: admin.id } })
+    await cancelRequest(db, { areas: SYSTEM, requestId: request.id, actor: { userId: admin.id } })
     await expect(sign(request.id, user.id, code)).rejects.toMatchObject({ statusCode: 409 })
-    await expect(cancelRequest(db, { requestId: request.id, actor: { userId: admin.id } })).rejects.toMatchObject({
+    await expect(
+      cancelRequest(db, { areas: SYSTEM, requestId: request.id, actor: { userId: admin.id } }),
+    ).rejects.toMatchObject({
       statusCode: 409,
     })
   })

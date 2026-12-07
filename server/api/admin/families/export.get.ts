@@ -7,7 +7,7 @@ import { familiesCsv, familiesPdf } from '../../../domain/list-export'
  * contacts, never health details. The export is audited, with the type of condition when it filtered the list.
  */
 export default defineEventHandler(async event => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family')
   const { format, ...query } = parseQuery(event, adminFamilyExportQuerySchema)
   const rows = await familiesForExport(useDb(), query)
   const file = format === 'pdf' ? await familiesPdf(rows, query) : familiesCsv(rows)

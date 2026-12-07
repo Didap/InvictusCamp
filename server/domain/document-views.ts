@@ -8,6 +8,7 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import type { ResourcePerson, ResourceViews, ViewSummary } from '../../shared/types/documents'
 import { STAFF_STATUSES, VISIBLE_TEAMS, inStaffArea, type StaffTeam } from '../../shared/utils/constants'
+import { hasArea } from '../../shared/utils/admin-areas'
 import { fullName } from '../../shared/utils/format'
 import {
   documentViews,
@@ -18,6 +19,15 @@ import {
   staffProfiles,
   users,
 } from '../db/schema'
+import {
+  TEAM_AREA,
+  accountOfAreas,
+  personArea,
+  personAreasOf,
+  requireDocumentAccess,
+  type Areas,
+  type PersonArea,
+} from './admin-areas'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { requestAccountId } from './signature-requests'
@@ -82,9 +92,14 @@ export const activeFamily = and(eq(users.status, 'active'), eq(users.role, 'fami
 /**
  * Seen by N of M, for each document: M is the approved people of the teams that see it, or every family, and whoever it
  * is assigned to, with an active account or signing without one, each once; N those of them who opened it, signed it or
- * confirmed the reading (who signs without an account opens it by the link, which records nothing).
+ * confirmed the reading (who signs without an account opens it by the link, which records nothing). `peopleOnly`: the
+ * documents an area sees only for its people in them (server/domain/admin-areas.ts, R4), counted on them alone.
  */
-export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<string, ViewSummary>> {
+export async function viewSummaries(
+  db: DbOrTx,
+  list: Seen[],
+  only?: { areas: Areas; peopleOnly: string[] },
+): Promise<Map<string, ViewSummary>> {
   if (!list.length) return new Map()
   const ids = list.map(document => document.id)
   const [staff, everyFamily, asked, opened] = await Promise.all([
@@ -106,10 +121,12 @@ export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<strin
         // The account, the card of who signs without one or, the card removed, the request.
         userId: sql<string>`coalesce(${signatureRequests.userId}, ${signatureRequests.memberId}, ${signatureRequests.id})`,
         status: signatureRequests.status,
+        area: personArea(users.role, staffProfiles.team),
       })
       .from(signatureRequests)
       // Their account active or, signing without one, the family's.
       .innerJoin(users, eq(users.id, requestAccountId))
+      .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
       .where(
         and(
           inArray(signatureRequests.documentId, ids),
@@ -124,14 +141,19 @@ export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<strin
   ])
   const askedOf = Map.groupBy(asked, row => row.documentId)
   const openedOf = Map.groupBy(opened, row => row.documentId)
+  const peopleOnly = new Set(only?.peopleOnly)
+  const seenAreas = only ? personAreasOf(only.areas) : null
   return new Map(
     list.map(document => {
       const teams = teamsOf(document)
       const requests = askedOf.get(document.id) ?? []
+      const ofAreas = (area: PersonArea) => !peopleOnly.has(document.id) || !seenAreas || seenAreas.includes(area)
       const audience = new Set([
-        ...staff.filter(person => teams.includes(person.team)).map(person => person.userId),
-        ...(forFamilies(document) ? everyFamily.map(family => family.userId) : []),
-        ...requests.map(request => request.userId),
+        ...staff
+          .filter(person => teams.includes(person.team) && ofAreas(TEAM_AREA[person.team]))
+          .map(person => person.userId),
+        ...(forFamilies(document) && ofAreas('family') ? everyFamily.map(family => family.userId) : []),
+        ...requests.filter(request => ofAreas(request.area)).map(request => request.userId),
       ])
       const seen = new Set([
         ...(openedOf.get(document.id) ?? []).map(row => row.userId),
@@ -144,8 +166,15 @@ export async function viewSummaries(db: DbOrTx, list: Seen[]): Promise<Map<strin
 
 // ─── The log of one resource ────────────────────────────────────────────────────────────────────────
 
-/** GET /api/admin/documents/:id/views: who opened it, when and how many times, and who of its audience has not. */
-export async function documentViewLog(db: DbOrTx, documentId: string): Promise<ResourceViews> {
+/**
+ * GET /api/admin/documents/:id/views: who opened it, when and how many times, and who of its audience has not. An area
+ * that does not own the resource sees only its people (R4).
+ */
+export async function documentViewLog(db: DbOrTx, documentId: string, areas: Areas): Promise<ResourceViews> {
+  const access = await requireDocumentAccess(db, areas, documentId, 'people')
+  const ofAreas = access === 'people' ? accountOfAreas(areas, users.id) : undefined
+  // Who signs without an account is of a family.
+  const familiesSeen = access === 'owner' || hasArea(areas, 'family')
   const [document] = await db
     .select({ id: documents.id, visibility: documents.visibility, archivedAt: documents.archivedAt })
     .from(documents)
@@ -203,6 +232,7 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
         and(
           ne(users.role, 'admin'),
           or(itsPeople, sql`${signatureRequests.id} is not null`, inArray(users.id, opened)),
+          ofAreas,
         ),
       )
       .orderBy(users.lastName, users.firstName),
@@ -236,6 +266,7 @@ export async function documentViewLog(db: DbOrTx, documentId: string): Promise<R
           eq(signatureRequests.documentId, document.id),
           isNull(signatureRequests.userId),
           ne(signatureRequests.status, 'cancelled'),
+          familiesSeen ? undefined : sql`false`,
         ),
       ),
   ])

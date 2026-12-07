@@ -74,7 +74,10 @@ tests/unit, tests/db   vitest projects `unit` and `db`
 ## Rules
 
 - **Access**: every API handler starts with `requireAdmin` / `requireFamily` / `requireStaff`; ids from the
-  client are checked against ownership; never return `users` rows as they are (password hash).
+  client are checked against ownership; never return `users` rows as they are (password hash). `requireAdmin(event,
+  ...areas)` names the areas of the administration the handler serves (docs/spec.md 3.18; the table in
+  `tests/unit/admin-areas.test.ts` must list it); rules on single records and lists come from
+  `server/domain/admin-areas.ts`, never written again in a handler.
 - **Validation**: `parseBody` / `parseQuery` with the zod schema from `shared/schemas`, the same one the
   form uses.
 - **Domain logic** that spans tables or sends emails lives in `server/domain/<area>.ts`, returns
@@ -87,7 +90,8 @@ tests/unit, tests/db   vitest projects `unit` and `db`
 - **Health data** (`family_members.disability`, `.useful_info`, `.form_answers`; of the staff `staff_profiles.useful_info`,
   `.non_food_allergies`, `.other_info`, `.health_answers`): only after the explicit consent, only in the family's (or
   the person's) pages, the admin family page and the Mensa tab of a session (allergies, diets, food selectivity
-  with names, reading audited), audited on change. The administration opening a certificate or a diagnosis is audited
+  with names, reading audited), audited on change. Of the administration, those of the families to the areas Generale
+  and Famiglie (the Mensa, staff and v-team included, too), those of staff and v-team to Generale only. The administration opening a certificate or a diagnosis is audited
   too (`document.health_view`). The admin family list shows only the ages
   of the members with a condition (`hasDisability`), never the details (the type of condition is an audited
   filter, never a column); the CSV export shows neither.

@@ -1,3 +1,4 @@
+import { requestAccess } from '~~/server/domain/admin-areas'
 import { ensureSignedCopy } from '~~/server/domain/signatures'
 
 /**
@@ -10,7 +11,9 @@ export default defineEventHandler(async event => {
   let access = await linkAccess(event)
   if (!access) {
     const user = await requireRole(event, 'admin', 'family', 'staff')
-    if (user.role !== 'admin') access = { userId: user.id }
+    // An admin: the copies of the resources its areas own, or of its people (docs/spec.md 3.18, §7).
+    if (user.role === 'admin') await requestAccess(useDb(), user.adminAreas, requestId)
+    else access = { userId: user.id }
   }
   const file = await ensureSignedCopy(useDb(), uploadsDir(), requestId, access ?? undefined)
   return sendFile(event, file, { download: getQuery(event).download !== undefined })

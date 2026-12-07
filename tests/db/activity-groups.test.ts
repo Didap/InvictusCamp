@@ -1,5 +1,6 @@
 // Activity groups (docs/spec.md 3.12): the families of a session split among Giallo, Rosso and Blu, each
 // group with its leader from the session staff.
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import {
@@ -275,7 +276,7 @@ describe('cancelling the session', () => {
     await lead('yellow', (await convoke(session.id, 'Anna')).id)
     await lead('red', (await convoke(session.id, 'Bruno', { status: 'draft' })).id)
 
-    await transitionSession(db, ctx, { sessionId: session.id, to: 'cancelled', actor })
+    await transitionSession(db, ctx, { areas: SYSTEM, sessionId: session.id, to: 'cancelled', actor })
     expect(await groupOf(rossi.id)).toBeNull()
     expect(await leaders(session.id)).toEqual({})
   })

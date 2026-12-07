@@ -22,6 +22,7 @@ import { SELF_RELEASE_KEYS } from '../emails/signatures'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import { sha256 } from './crypto'
+import { SYSTEM } from './admin-areas'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { cardChecks, cardChecksByFamily, type Actor } from './families'
@@ -183,7 +184,7 @@ export async function familyReleases(
     const renewed = input.renewWith && data?.kind === input.renewWith.kind && textPart !== input.renewWith.digest
     if (data && dataPart === dataDigest(data) && !renewed) inForce.add(release.memberId)
     // The release no longer matches its person: it goes, and a new one comes once the data is complete.
-    else await setDocumentArchived(db, { documentId: release.id, archived: true, actor: input.actor })
+    else await setDocumentArchived(db, { documentId: release.id, archived: true, areas: SYSTEM, actor: input.actor })
   }
 
   // The text of each kind, read the first time a release of that kind is made.
@@ -219,7 +220,7 @@ export async function familyReleases(
   // The release of before covers the family until each person has theirs, who signs alone too.
   const before = current.find(release => !release.memberId)
   if (before && cards.every(card => inForce.has(card.id))) {
-    await setDocumentArchived(db, { documentId: before.id, archived: true, actor: input.actor })
+    await setDocumentArchived(db, { documentId: before.id, archived: true, areas: SYSTEM, actor: input.actor })
   }
   return signatureRequestEmails(db, input.ctx, requestIds)
 }
@@ -304,7 +305,7 @@ export async function resendSelfSignedRelease(
     .limit(1)
   if (!row) throw new DomainError(404, 'Liberatoria non trovata')
   if (row.status !== 'pending') throw new DomainError(409, 'La liberatoria è già firmata: non serve mandare il link')
-  return remindRequests(db, ctx, { requestId: input.requestId, actor: input.actor })
+  return remindRequests(db, ctx, { requestId: input.requestId, areas: SYSTEM, actor: input.actor })
 }
 
 /** The PDF of a release (a document-pdf.ts): who takes part in the head, the text filled with the data. */

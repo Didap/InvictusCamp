@@ -7,7 +7,7 @@ import { accountSignatureRows } from '~~/server/domain/signatures'
  * releases of who signs their own without an account.
  */
 export default defineEventHandler(async (event): Promise<SignatureRequestRow[]> => {
-  await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family', 'volunteer')
   const { userId } = parseQuery(event, userSignaturesQuerySchema)
-  return accountSignatureRows(useDb(), userId)
+  return accountSignatureRows(useDb(), userId, admin.adminAreas)
 })

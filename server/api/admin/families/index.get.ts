@@ -7,7 +7,7 @@ import { listFamilies } from '../../../domain/families'
  * the type of condition reads health data, so it is audited.
  */
 export default defineEventHandler(async (event): Promise<FamilyListResponse> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family')
   const query = parseQuery(event, adminFamilyListQuerySchema)
   if (query.condition) {
     await audit(event, {

@@ -1,6 +1,7 @@
 // The availability of the staff against a real database (docs/spec.md 3.5): answers saved one by one, fixed by
 // «Conferma le preferenze» for the sessions the page showed, reopened only by the administration after «Chiedi il
 // reset». A session not confirmed yet (shown later, or with new dates) is answered and confirmed in turn.
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { updateSession } from '../../server/domain/sessions'
@@ -63,6 +64,7 @@ describe('staff availability', () => {
 
     // New dates for July: its answer is open again, to change and confirm.
     await updateSession(db, {
+      areas: SYSTEM,
       sessionId: july.id,
       values: { ...july, startDate: '2027-07-12', endDate: '2027-07-18' },
       actor: adminActor,

@@ -1,4 +1,5 @@
 // Lodgings (docs/spec.md 3.11): the layout of the camp and the family placed in each lodging of a session.
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import {
@@ -123,7 +124,7 @@ describe('a session', () => {
     await join(session.id, 'Famiglia Bianchi', { status: 'invited' })
     await join(session.id, 'Famiglia Verdi', { status: 'declined' })
     await join(session.id, 'Famiglia Neri', { kind: 'reserve', status: 'invited' })
-    const dto = await sessionLodgingsOf(db, session.id)
+    const dto = await sessionLodgingsOf(db, session.id, SYSTEM)
     expect(dto.editable).toBe(true)
     expect(dto.families.map(family => family.familyName)).toEqual(['Famiglia Bianchi', 'Famiglia Rossi'])
     expect(dto.families[1]).toMatchObject({ people: 4, needs: ['kitchen', 'accessible_bathroom'], lodgingId: null })
@@ -184,7 +185,7 @@ describe('a session', () => {
 
     await db.update(t.campSessions).set({ status: 'completed' }).where(eq(t.campSessions.id, session.id))
     await expect(place(rossi.participation, villetta)).rejects.toMatchObject({ statusCode: 409 })
-    expect((await sessionLodgingsOf(db, session.id)).editable).toBe(false)
+    expect((await sessionLodgingsOf(db, session.id, SYSTEM)).editable).toBe(false)
   })
 
   it('frees the lodging of a family that declines or is removed', async () => {
@@ -269,7 +270,7 @@ describe('a session', () => {
     await expect(place(rossi.participation, camera)).rejects.toMatchObject({ statusCode: 409 })
     await expect(placeStaff(declined.id, camera)).rejects.toMatchObject({ statusCode: 404 })
 
-    const tab = await sessionLodgingsOf(db, session.id)
+    const tab = await sessionLodgingsOf(db, session.id, SYSTEM)
     expect(tab.staff.map(person => person.lodgingId)).toEqual([camera, camera])
     const { csv } = await lodgingsCsv(db, session.id)
     expect(csv).toContain(';Camera 1;1;;No;;')
@@ -321,7 +322,7 @@ describe('a session', () => {
       'Staff: Prova Utente (Staff).',
     ])
     // The tab gets the families without their contacts.
-    expect((await sessionLodgingsOf(db, session.id)).families[0]).not.toHaveProperty('phone')
+    expect((await sessionLodgingsOf(db, session.id, SYSTEM)).families[0]).not.toHaveProperty('phone')
     const pdf = await lodgingsPdf(db, session.id)
     expect(pdf.filename).toBe('alloggi-sessione-di-prova-21-06-2027.pdf')
     expect(sniffMimeType(pdf.data)).toBe('application/pdf')

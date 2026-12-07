@@ -104,6 +104,7 @@ import {
 import { guestAgeEmail } from '../emails/families'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
+import { SYSTEM } from './admin-areas'
 import { notDeleted, type DbOrTx } from './db'
 import { FEEDBACK_REMINDER_DAYS, ownResponse, questionnaireOpen } from './feedback'
 import { answerFiles, checkFileAnswers, fileQuestion, linkFileAnswers, removeOwnDocument } from './form-files'
@@ -917,7 +918,7 @@ async function archiveReleasesOf(db: DbOrTx, memberIds: string[], actor: Actor):
     .from(documents)
     .where(and(inArray(documents.memberId, memberIds), isNull(documents.archivedAt)))
   for (const release of releases) {
-    await setDocumentArchived(db, { documentId: release.id, archived: true, actor })
+    await setDocumentArchived(db, { documentId: release.id, archived: true, areas: SYSTEM, actor })
   }
 }
 

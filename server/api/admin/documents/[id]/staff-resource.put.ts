@@ -4,7 +4,7 @@ import { setStaffResource } from '~~/server/domain/staff-resources'
 
 /** Who sees the resource in «Risorse» and how, or nobody (spec 3.6). With `dryRun` it only counts. */
 export default defineEventHandler(async (event): Promise<VisibilityResult> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family', 'volunteer')
   const documentId = requireUuidParam(event, 'id')
   const input = await parseBody(event, staffResourceSchema)
   const emailCtx = await emailContext()
@@ -15,6 +15,7 @@ export default defineEventHandler(async (event): Promise<VisibilityResult> => {
       mode: input.mode,
       dryRun: input.dryRun,
       ctx: emailCtx,
+      areas: admin.adminAreas,
       actor: { userId: admin.id, ip: clientIp(event) },
     }),
   )

@@ -1,5 +1,6 @@
 // The end-of-session questionnaire (docs/spec.md 3.13): who receives it, who can answer, once, and how a
 // year of answers reads in the shape of an imported one.
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { familyHome } from '../../server/domain/families'
@@ -86,7 +87,12 @@ async function confirmedSession() {
 
 async function completed() {
   const setup = await confirmedSession()
-  const result = await transitionSession(db, ctx, { sessionId: setup.session.id, to: 'completed', actor: setup.actor })
+  const result = await transitionSession(db, ctx, {
+    areas: SYSTEM,
+    sessionId: setup.session.id,
+    to: 'completed',
+    actor: setup.actor,
+  })
   return { ...setup, result }
 }
 
@@ -104,7 +110,12 @@ describe('opening the questionnaire', () => {
     await expect(familyFeedbackForm(db, { familyId: came.family.id, sessionId: session.id })).rejects.toMatchObject({
       statusCode: 404,
     })
-    await transitionSession(db, ctx, { sessionId: session.id, to: 'completed', actor: { userId: came.user.id } })
+    await transitionSession(db, ctx, {
+      areas: SYSTEM,
+      sessionId: session.id,
+      to: 'completed',
+      actor: { userId: came.user.id },
+    })
     await expect(familyFeedbackForm(db, { familyId: declined.family.id, sessionId: session.id })).rejects.toMatchObject(
       { statusCode: 404 },
     )

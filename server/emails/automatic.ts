@@ -12,6 +12,8 @@ import {
   type EmailTexts,
   type EmailTextsByKey,
 } from '../../shared/utils/automatic-emails'
+import { automaticEmailArea } from '../../shared/utils/admin-areas'
+import type { AdminArea } from '../../shared/utils/constants'
 import { linkAddresses, parseRichText, type RichNode } from '../../shared/utils/rich-text'
 import { oneLine, renderEmail } from './layout'
 import { firstWords, formattedText } from './rich-text'
@@ -32,6 +34,17 @@ export interface AutomaticEmailInput {
   sessionId?: string | null
   sensitive?: boolean
   devNote?: string
+  /** The area of the log (EmailMessage.area), when the email does not take the one of its key or of its account. */
+  area?: AdminArea
+}
+
+/**
+ * The emails of the sessions and of the families, and those to who signs a release without an account, are of the
+ * families' area whoever receives them (R6); the others take the area of the account they go to (emailArea).
+ */
+function areaOfKey(key: AutomaticEmailKey): AdminArea | undefined {
+  // Who reads it, not who edits it (automaticEmailArea): the releases' emails are edited by the general area alone.
+  return automaticEmailArea(key) === 'family' || key.startsWith('release.') ? 'family' : undefined
 }
 
 /** The texts the email goes out with: those written in the dashboard, or its defaults. */
@@ -69,6 +82,7 @@ export function automaticEmail(ctx: EmailContext, key: AutomaticEmailKey, input:
     html,
     text,
     sessionId: input.sessionId ?? null,
+    ...((input.area ?? areaOfKey(key)) ? { area: input.area ?? areaOfKey(key) } : {}),
     ...(ctx.off?.has(key) ? { switchedOff: true } : {}),
     ...(input.sensitive ? { sensitive: true } : {}),
     ...(input.devNote ? { devNote: input.devNote } : {}),

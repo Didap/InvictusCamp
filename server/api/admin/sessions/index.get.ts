@@ -7,7 +7,7 @@ import type { SessionListItem } from '#shared/types/sessions'
  * ?status=draft,inviting,confirmed; ?q= searches the title.
  */
 export default defineEventHandler(async (event): Promise<SessionListItem[]> => {
-  await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family', 'volunteer')
   const query = parseQuery(event, sessionListQuerySchema)
-  return listSessions(useDb(), { statuses: query.status, q: query.q })
+  return listSessions(useDb(), { statuses: query.status, q: query.q }, admin.adminAreas)
 })

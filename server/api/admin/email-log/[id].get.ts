@@ -1,10 +1,11 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { EmailLogDetail } from '#shared/types/communications'
+import { emailsOfAreas } from '../../../domain/admin-areas'
 import { recipientName } from '../../../domain/email-quota'
 
-/** One email of the log with its content (null for access emails: links and codes are never kept). */
+/** One email of the log the areas read (404 otherwise) with its content (null for access emails: links and codes are never kept). */
 export default defineEventHandler(async (event): Promise<EmailLogDetail> => {
-  await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family', 'volunteer')
   const id = requireUuidParam(event, 'id')
   const { emailLog, users, contacts, campSessions } = tables
   const [row] = await useDb()
@@ -27,7 +28,7 @@ export default defineEventHandler(async (event): Promise<EmailLogDetail> => {
     .leftJoin(users, eq(users.id, emailLog.toUserId))
     .leftJoin(contacts, eq(contacts.id, emailLog.contactId))
     .leftJoin(campSessions, eq(campSessions.id, emailLog.sessionId))
-    .where(eq(emailLog.id, id))
+    .where(and(eq(emailLog.id, id), emailsOfAreas(admin.adminAreas, admin.email, emailLog)))
     .limit(1)
   if (!row) throw createError({ statusCode: 404, message: 'Email non trovata nel registro' })
   return { ...row, hasContent: row.html !== null, createdAt: row.createdAt.toISOString() }

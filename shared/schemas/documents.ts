@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  DOCUMENT_AREAS,
   DOCUMENT_CATEGORIES,
   RELEASE_APPROVAL_IDS,
   RESOURCE_VISIBILITIES,
@@ -21,8 +22,18 @@ export const documentFieldsSchema = z.object({
 })
 export type DocumentFieldsInput = z.infer<typeof documentFieldsSchema>
 
+/**
+ * The area of a resource only for who it is assigned to, when who makes it has the general area or both Famiglie and
+ * V-team (server/domain/admin-areas.ts, newDocumentArea); changed later only by the general area.
+ */
+const zDocumentArea = z.enum(DOCUMENT_AREAS, { error: 'Scegli l’area della risorsa' })
+
 /** The same fields as they arrive in the multipart upload (every value is a string), with who sees the resource. */
 export const documentUploadFieldsSchema = documentFieldsSchema.extend({
+  area: z
+    .union([zDocumentArea, z.literal('')])
+    .optional()
+    .transform(v => v || null),
   visibility: z
     .enum(['', ...RESOURCE_VISIBILITIES], { error: 'Scegli chi la vede' })
     .transform(v => (v === '' ? null : v)),
@@ -38,7 +49,7 @@ export const documentUploadFieldsSchema = documentFieldsSchema.extend({
 /** POST /api/admin/documents/link: a link, always to read and never to sign. */
 export const documentLinkSchema = documentFieldsSchema
   .omit({ requiresSignature: true })
-  .extend({ url: zWebAddress, visibility: zVisibility })
+  .extend({ url: zWebAddress, visibility: zVisibility, area: zDocumentArea.nullable().optional() })
 export type DocumentLinkInput = z.infer<typeof documentLinkSchema>
 
 /**
@@ -48,6 +59,7 @@ export type DocumentLinkInput = z.infer<typeof documentLinkSchema>
 export const documentUpdateSchema = documentFieldsSchema.extend({
   description: zText(2000).nullable().optional(),
   url: zWebAddress.optional(),
+  area: zDocumentArea.optional(),
 })
 export type DocumentUpdateInput = z.infer<typeof documentUpdateSchema>
 
@@ -62,7 +74,11 @@ export const assignTargetSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('all_families') }),
   z.object({ type: z.literal('all_staff'), teams: z.array(z.enum(STAFF_TEAMS)).min(1).optional() }),
   z.object({ type: z.literal('session_families'), sessionId: zUuid }),
-  z.object({ type: z.literal('session_staff'), sessionId: zUuid }),
+  z.object({
+    type: z.literal('session_staff'),
+    sessionId: zUuid,
+    teams: z.array(z.enum(STAFF_TEAMS)).min(1).optional(),
+  }),
 ])
 
 /** POST /api/admin/documents/:id/assign; `dryRun` only counts (the numbers of the confirmation). */

@@ -9,6 +9,17 @@ export const USER_ROLES = ['admin', 'family', 'staff'] as const
 export type UserRole = (typeof USER_ROLES)[number]
 
 /**
+ * The areas of the administration (punto 5 di Nicola, docs/spec.md 3.18): an admin works in one or more, saved on the
+ * account (`users.admin_areas`); `general` sees and does everything and stands alone. The server checks them on every
+ * handler (server/utils/auth.ts, server/domain/admin-areas.ts).
+ */
+export const ADMIN_AREAS = ['general', 'family', 'volunteer', 'training'] as const
+export type AdminArea = (typeof ADMIN_AREAS)[number]
+/** The areas a resource belongs to (`documents.area`): training has none. */
+export const DOCUMENT_AREAS = ['general', 'family', 'volunteer'] as const
+export type DocumentArea = (typeof DOCUMENT_AREAS)[number]
+
+/**
  * `disabled` is an account deleted («Eliminato», docs/spec.md 3.1) whose data stay for the five years of the privacy
  * notice: it cannot sign in, receives no email and is in no list but /admin/utenti with «Mostra gli eliminati».
  */
@@ -330,6 +341,35 @@ const userRole: Record<UserRole, EnumMeta> = {
   admin: { label: 'Amministrazione', icon: 'i-lucide-shield-check', color: 'primary' },
   family: { label: 'Famiglia', icon: 'i-lucide-heart-handshake', color: 'secondary' },
   staff: { label: 'Staff', icon: 'i-lucide-id-card', color: 'info' },
+}
+
+const adminArea: Record<AdminArea, EnumMeta> = {
+  general: {
+    label: 'Generale',
+    icon: 'i-lucide-shield-check',
+    color: 'primary',
+    description: 'Tutto il gestionale, compresi staff, utenti e anagrafica',
+  },
+  family: {
+    label: 'Famiglie',
+    icon: 'i-lucide-heart-handshake',
+    color: 'secondary',
+    description:
+      'Famiglie con i loro dati, anche sanitari; sessioni dal lato delle famiglie; mensa (con le allergie alimentari di staff e v-team), alloggi e gruppi delle famiglie; liberatorie',
+  },
+  volunteer: {
+    label: 'V-team',
+    icon: 'i-lucide-hand-heart',
+    color: 'info',
+    description:
+      'Candidature e persone del v-team, senza i dati sanitari; convocazioni, alloggi, risorse e messaggi del v-team',
+  },
+  training: {
+    label: 'Formazione',
+    icon: 'i-lucide-graduation-cap',
+    color: 'success',
+    description: 'Formazioni proposte e, di staff e v-team, contatti e attestati',
+  },
 }
 
 const userStatus: Record<UserStatus, EnumMeta> = {
@@ -701,6 +741,7 @@ export const ENUM_META = {
   formQuestionType,
   formRuleOp,
   userRole,
+  adminArea,
   userStatus,
   sessionStatus,
   participationKind,
