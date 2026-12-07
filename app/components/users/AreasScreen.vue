@@ -12,7 +12,8 @@ const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ saved: [] }>()
 
 const api = useApi()
-const { user: me } = useUserSession()
+const confirm = useConfirm()
+const { user: me, fetch: refreshSession } = useUserSession()
 const areas = ref<AdminArea[]>([])
 const saving = ref(false)
 watch(open, value => {
@@ -30,8 +31,11 @@ const ownGeneral = computed(
 const summary = computed(() => {
   const saved = savedAdminAreas(areas.value)
   if (!saved.length) return 'Scegli almeno un’area.'
-  if (isGeneral(saved)) return `${name.value} vede e fa tutto, come oggi.`
-  return `${name.value} vedrà solo le pagine e le persone di ${andList(saved.map(area => enumLabel('adminArea', area)))}, dalla prossima pagina che apre.`
+  const sees = isGeneral(saved)
+    ? 'vede e fa tutto'
+    : `vede solo le pagine e le persone di ${andList(saved.map(area => enumLabel('adminArea', area)))}`
+  // The server applies them at the next request; an open page shows them once it is loaded again.
+  return `${name.value} ${sees}, dal prossimo caricamento del gestionale.`
 })
 const promoteText = computed(() => {
   const family = props.user?.familyName ? `La scheda «${props.user.familyName}»` : 'La scheda della famiglia'
@@ -44,16 +48,35 @@ const promoteText = computed(() => {
 
 async function save() {
   if (!props.user || !areas.value.length) return
+  // Moving deletes the family with everything in it: asked once more, as every destructive action.
+  if (
+    props.mode === 'promote' &&
+    !(await confirm({
+      title: `Sposti ${name.value} nell’amministrazione?`,
+      description: promoteText.value,
+      confirmLabel: 'Sposta nell’amministrazione',
+      danger: true,
+    }))
+  ) {
+    return
+  }
   saving.value = true
   try {
     if (props.mode === 'areas') {
       const url: string = `/api/admin/users/${props.user.id}/areas`
       await api(url, { method: 'PUT', body: { adminAreas: areas.value } })
+      // One's own areas count at once in this window too: menu, pages and buttons.
+      if (props.user.id === me.value?.id) await refreshSession()
       notifySuccess('Aree salvate', summary.value)
     } else {
       const url: string = `/api/admin/users/${props.user.id}/make-admin`
       await api(url, { method: 'POST', body: { adminAreas: areas.value } })
-      notifySuccess('Account spostato nell’amministrazione', summary.value)
+      notifySuccess(
+        'Account spostato nell’amministrazione',
+        props.user.status === 'invited'
+          ? `Invia di nuovo l’invito a ${name.value}: ora vale per l’amministrazione.`
+          : `${name.value} entra nell’amministrazione al prossimo accesso.`,
+      )
     }
     open.value = false
     emit('saved')

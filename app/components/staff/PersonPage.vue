@@ -47,6 +47,12 @@ watch(
   { immediate: true },
 )
 
+/**
+ * A person of a team the areas do not work on comes in the training view (an old link with the other team): the watch
+ * above moves to the page of the real team, where it opens; nothing of the whole page shows meanwhile.
+ */
+const trainingView = computed(() => (person.value as { view?: string } | null)?.view === 'training')
+
 const name = computed(() => (person.value ? fullName(person.value) : ''))
 const dayOf = (instant: string | null) => (instant ? formatDay(todayIso(new Date(instant)), 'long') : '')
 const today = todayIso()
@@ -367,7 +373,8 @@ function convocationNote(c: StaffDetail['convocations'][number]): string {
 </script>
 
 <template>
-  <IcPage :title="person ? name : label('staffTeam', team)" :back="list" width="wide">
+  <div v-if="trainingView" />
+  <IcPage v-else :title="person ? name : label('staffTeam', team)" :back="list" width="wide">
     <template #actions>
       <UButton
         v-if="person?.accountStatus !== 'disabled'"

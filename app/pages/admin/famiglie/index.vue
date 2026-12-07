@@ -174,6 +174,8 @@ const inviteOpen = ref(false)
         <span class="hidden sm:inline">Liberatoria</span>
       </UButton>
       <IcExportMenu to="/api/admin/families/export" :query="filterQuery" :disabled="!total" />
+      <!-- Famiglie invites the families itself; the general area from Utenti (docs/spec.md 3.18). -->
+      <UButton v-if="!general" icon="i-lucide-user-plus" label="Invita una famiglia" @click="inviteOpen = true" />
     </template>
 
     <div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

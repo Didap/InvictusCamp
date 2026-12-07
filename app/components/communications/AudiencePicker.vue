@@ -44,7 +44,9 @@ const staffTeamItems = plain('staffTeam')
 // Kept to what the area writes to: a single choice is set, and its checkboxes are not shown.
 watchEffect(() => {
   if (props.contactKinds && draft.value.type === 'contacts') {
-    draft.value.contactKinds = [...props.contactKinds]
+    // One kind is set; with two (Famiglie and V-team) the checkboxes choose among them.
+    if (props.contactKinds.length === 1) draft.value.contactKinds = [...props.contactKinds]
+    else draft.value.contactKinds = draft.value.contactKinds.filter(kind => props.contactKinds!.includes(kind))
     draft.value.groupIds = []
     draft.value.contactIds = []
   }
@@ -212,10 +214,21 @@ function removePerson(id: string) {
       </template>
     </template>
 
-    <p v-if="draft.type === 'contacts' && contactKinds" class="text-sm text-muted">
-      Ricevono tutti i contatti di tipo {{ contactKinds.map(kind => label('contactKind', kind)).join(', ') }}
-      dell’Anagrafica che accettano i messaggi.
-    </p>
+    <template v-if="draft.type === 'contacts' && contactKinds">
+      <UFormField v-if="contactKinds.length > 1" name="audience.kinds">
+        <UCheckboxGroup
+          v-model="draft.contactKinds"
+          legend="Tipi di contatto"
+          :items="contactKindItems.filter(item => contactKinds!.includes(item.value as ContactKind))"
+          orientation="horizontal"
+          :ui="groupUi"
+        />
+      </UFormField>
+      <p class="text-sm text-muted">
+        Ricevono tutti i contatti di questi tipi dell’Anagrafica che accettano i messaggi: gruppi e singoli contatti li
+        sceglie chi ha l’area Generale.
+      </p>
+    </template>
     <p v-else-if="draft.type === 'training'" class="text-sm text-muted">
       Ricevono le persone di staff e v-team che hanno detto che questa formazione gli interessa.
     </p>

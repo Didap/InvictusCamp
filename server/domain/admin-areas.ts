@@ -7,10 +7,17 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { CONTRACT_QUESTION } from '../../shared/content/staff-form'
 import type { AssignTarget } from '../../shared/types/documents'
 import type { Audience } from '../../shared/types/domain'
-import { AREA_REFUSAL, TRAINING_DOCUMENTS, VISIBILITY_AREA, hasArea, isGeneral } from '../../shared/utils/admin-areas'
+import {
+  AREA_REFUSAL,
+  TRAINING_DOCUMENTS,
+  VISIBILITY_AREA,
+  hasArea,
+  isGeneral,
+  personAreasOf,
+  teamsOfAreas,
+} from '../../shared/utils/admin-areas'
 import {
   STAFF_STATUSES,
-  STAFF_TEAMS,
   inStaffArea,
   type AdminArea,
   type DocumentArea,
@@ -67,12 +74,6 @@ export function accountArea(userId: SQL | AnyPgColumn): SQL<PersonArea | null> {
     from ${users} acc left join ${staffProfiles} accp on accp.user_id = acc.id where acc.id = ${userId})`
 }
 
-/** The areas of people an admin sees: null for `general` (everyone), otherwise families and v-team by area. */
-export function personAreasOf(areas: Areas): PersonArea[] | null {
-  if (isGeneral(areas)) return null
-  return (['family', 'volunteer'] as const).filter(area => areas.includes(area))
-}
-
 /** Condition: the account in `userId` is a person of the areas; undefined when they see everyone. */
 export function accountOfAreas(areas: Areas, userId: SQL | AnyPgColumn): SQL | undefined {
   const seen = personAreasOf(areas)
@@ -100,12 +101,6 @@ export async function requireAccountOfAreas(
 }
 
 // ─── Staff and v-team ──────────────────────────────────────────────────────────────────────────────
-
-/** The teams whose people the areas work on (approvals, convocations, roles): both for general, the v-team for V. */
-export function teamsOfAreas(areas: Areas): StaffTeam[] {
-  if (isGeneral(areas)) return [...STAFF_TEAMS]
-  return areas.includes('volunteer') ? ['volunteer'] : []
-}
 
 /** 403 unless the areas work on the team. */
 export function requireTeam(areas: Areas, team: StaffTeam, message: string = AREA_REFUSAL): void {
@@ -235,8 +230,6 @@ export async function requireStaffOfAreas(db: DbOrTx, areas: Areas, userId: stri
 }
 
 // ─── Resources (R4) ────────────────────────────────────────────────────────────────────────────────
-
-export { VISIBILITY_AREA }
 
 /** The area of the personal sheet of a person of the team: it follows them when they move (R4). */
 export const TEAM_AREA: Record<StaffTeam, DocumentArea> = { staff: 'general', volunteer: 'volunteer' }

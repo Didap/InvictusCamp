@@ -15,6 +15,15 @@ const { label } = useEnums()
 const today = todayIso()
 const { data: person, error } = await useApiFetch<StaffTrainingDetail>(() => `/api/admin/staff/${props.userId}`)
 
+// An old link, or a change of team, moves to the page under the person's team.
+watch(
+  () => person.value?.team,
+  value => {
+    if (value && value !== props.team) navigateTo(teamPath(value, props.userId), { replace: true })
+  },
+  { immediate: true },
+)
+
 const name = computed(() => (person.value ? fullName(person.value) : ''))
 const contacts = computed(() => {
   const p = person.value

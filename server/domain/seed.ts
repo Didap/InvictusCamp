@@ -28,7 +28,7 @@ import type { Db, DbOrTx } from './db'
 import { textPdf } from './pdf'
 import { staffSheetDocument } from './staff-sheets'
 import { storeFile } from './storage'
-import { VISIBILITY_AREA } from './admin-areas'
+import { VISIBILITY_AREA } from '../../shared/utils/admin-areas'
 
 export const DEMO_PASSWORD = 'invictus-demo'
 

@@ -8,7 +8,7 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import type { ResourcePerson, ResourceViews, ViewSummary } from '../../shared/types/documents'
 import { STAFF_STATUSES, VISIBLE_TEAMS, inStaffArea, type StaffTeam } from '../../shared/utils/constants'
-import { hasArea } from '../../shared/utils/admin-areas'
+import { hasArea, personAreasOf } from '../../shared/utils/admin-areas'
 import { fullName } from '../../shared/utils/format'
 import {
   documentViews,
@@ -23,7 +23,6 @@ import {
   TEAM_AREA,
   accountOfAreas,
   personArea,
-  personAreasOf,
   requireDocumentAccess,
   type Areas,
   type PersonArea,

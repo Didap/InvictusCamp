@@ -9,7 +9,7 @@ import { teamPath } from '#shared/utils/routes'
 // "Da fare"; emails not delivered get a tile only when there are some, otherwise one quiet line.
 const { data, error, refresh } = await useApiFetch<DashboardDto>('/api/admin/dashboard')
 /** Each area its numbers (docs/spec.md 3.18, §10): the server counts only its people. */
-const { has, worksOn } = useAdminAreas()
+const { has, worksOn, canOpen } = useAdminAreas()
 
 const tiles = computed(() => {
   const counts = data.value?.counts
@@ -98,7 +98,11 @@ const tiles = computed(() => {
           icon="i-lucide-calendar-plus"
           title="Nessuna sessione in programma"
           description="Crea la prossima sessione del camp: date, posti per le famiglie e staff necessario."
-          :actions="[{ label: 'Crea una sessione', icon: 'i-lucide-plus', to: '/admin/sessioni/nuova' }]"
+          :actions="
+            canOpen('/admin/sessioni/nuova')
+              ? [{ label: 'Crea una sessione', icon: 'i-lucide-plus', to: '/admin/sessioni/nuova' }]
+              : []
+          "
         />
       </IcSection>
 

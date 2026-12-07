@@ -30,6 +30,7 @@ const emailKey = computed(() => String(route.params.key) as AutomaticEmailKey)
  */
 const { has } = useAdminAreas()
 const editable = computed(() => has(automaticEmailArea(emailKey.value)))
+const editors = computed(() => (automaticEmailArea(emailKey.value) === 'family' ? 'Generale o Famiglie' : 'Generale'))
 const { data, error } = await useApiFetch<AutomaticEmailDetail>(() => `/api/admin/automatic-emails/${emailKey.value}`)
 
 const email = computed(() => (isAutomaticEmailKey(emailKey.value) ? automaticEmailDefinition(emailKey.value) : null))
@@ -208,7 +209,9 @@ const updated = computed(() =>
           </div>
         </IcSection>
 
+        <!-- Read only: the preview shows the text as it leaves (the rich editors have no read-only mode). -->
         <IcSection
+          v-if="editable"
           title="Testo"
           description="I dati della sessione o del documento e l’indirizzo del pulsante li aggiunge il gestionale. Non scrivere dettagli sulla salute delle persone."
         >
@@ -267,7 +270,7 @@ const updated = computed(() =>
       </aside>
 
       <p v-if="!editable" class="text-sm text-muted lg:col-start-1">
-        Questa email la cambia chi ha l’area Generale: puoi leggerla e vederne l’anteprima.
+        Il testo di questa email lo cambia chi ha l’area {{ editors }}: qui ne vedi l’anteprima.
       </p>
       <div v-else class="flex flex-col gap-3 border-t border-default pt-6 lg:col-start-1">
         <p v-if="updated" class="text-sm text-muted">{{ updated }}</p>

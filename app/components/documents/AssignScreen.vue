@@ -107,7 +107,14 @@ const typeItems = computed(() => {
     },
     {
       value: 'session_staff',
-      label: props.sessionId ? 'Lo staff della sessione' : 'Lo staff di una sessione',
+      // Out of the general area it is the v-team of the session, and says so.
+      label: general.value
+        ? props.sessionId
+          ? 'Lo staff della sessione'
+          : 'Lo staff di una sessione'
+        : props.sessionId
+          ? 'Il v-team della sessione'
+          : 'Il v-team di una sessione',
       description: 'Chi ha accettato la convocazione.',
     },
     // Of a resource of the families there is no staff to choose.

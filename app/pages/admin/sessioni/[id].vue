@@ -2,14 +2,8 @@
 import type { ButtonProps, DropdownMenuItem } from '@nuxt/ui'
 import type { SessionInput } from '#shared/schemas/sessions'
 import type { SessionCreated, SessionDetail, SessionMove, SessionTransitionResult } from '#shared/types/sessions'
-import {
-  DEFAULT_LOCATION,
-  enumLabel,
-  enumMeta,
-  type AdminArea,
-  type SessionStatus,
-  type StaffTeam,
-} from '#shared/utils/constants'
+import { DEFAULT_LOCATION, enumLabel, enumMeta, type SessionStatus, type StaffTeam } from '#shared/utils/constants'
+import { sessionTabAllowed } from '#shared/utils/admin-areas'
 import { TEAM_SLUG } from '#shared/utils/routes'
 import { todayIso } from '#shared/utils/dates'
 import { emailTemplateLabel } from '#shared/schemas/communications'
@@ -25,7 +19,7 @@ const route = useRoute()
 const api = useApi()
 const confirm = useConfirm()
 const sessionId = computed(() => String(route.params.id))
-const { has, general } = useAdminAreas()
+const { areas, has, general } = useAdminAreas()
 
 const {
   data: session,
@@ -52,22 +46,8 @@ const TABS = [
   { value: 'risorse', label: 'Risorse', icon: 'i-lucide-library', slot: 'risorse' as const },
   { value: 'comunicazioni', label: 'Comunicazioni', icon: 'i-lucide-mail', slot: 'comunicazioni' as const },
 ]
-/**
- * The areas each tab is for besides the general one (docs/spec.md 3.18, §4): the session is of three areas, each sees
- * its part. A tab of another area is not there, and its `?tab=` opens the Panoramica.
- */
-const TAB_AREAS: Record<string, AdminArea[]> = {
-  panoramica: ['family', 'volunteer'],
-  famiglie: ['family'],
-  alloggi: ['family', 'volunteer'],
-  gruppi: ['family'],
-  mensa: ['family'],
-  [TEAM_SLUG.volunteer]: ['volunteer'],
-  programma: ['family', 'volunteer'],
-  risorse: ['family', 'volunteer'],
-  comunicazioni: ['family', 'volunteer'],
-}
-const tabs = computed(() => TABS.filter(item => has('general', ...(TAB_AREAS[item.value] ?? []))))
+/** The tabs of the areas (sessionTabAllowed): a `?tab=` of another area opens the Panoramica. */
+const tabs = computed(() => TABS.filter(item => sessionTabAllowed(areas.value, item.value)))
 /** The Famiglie area works on the families' side of the session; V-team reads it. */
 const forFamilies = computed(() => has('family'))
 const tabTo = (value: string) => (tabs.value.some(item => item.value === value) ? tabLink(value) : undefined)

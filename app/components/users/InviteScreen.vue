@@ -22,6 +22,13 @@ const blank = () => ({
   adminAreas: ['general'] as AdminArea[],
 })
 const state = reactive(blank())
+// Only an admin has areas: another role leaves them as they start, so the form never stops on a hidden field.
+watch(
+  () => state.role,
+  role => {
+    if (role !== 'admin') state.adminAreas = ['general']
+  },
+)
 watch(open, value => {
   if (value) Object.assign(state, blank())
 })
@@ -119,7 +126,9 @@ async function onSubmit() {
           variant="card"
           :ui="{ legend: 'mb-2 text-sm font-semibold text-default', fieldset: 'gap-2' }"
         />
-        <UsersAreasPicker v-if="state.role === 'admin'" v-model="state.adminAreas" />
+        <UFormField v-if="state.role === 'admin'" name="adminAreas">
+          <UsersAreasPicker v-model="state.adminAreas" />
+        </UFormField>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
           <IcScreenCancel />
           <UButton type="submit" icon="i-lucide-send" label="Invia l’invito" :loading="saving" />
