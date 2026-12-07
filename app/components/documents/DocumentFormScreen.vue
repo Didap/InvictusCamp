@@ -6,7 +6,6 @@ import type { DocumentDetail, DocumentOptions } from '#shared/types/documents'
 import { VISIBILITY_AREA, documentAreasOf } from '#shared/utils/admin-areas'
 import {
   MAX_UPLOAD_BYTES,
-  enumLabel,
   type DocumentArea,
   type DocumentFormat,
   type ResourceVisibility,
@@ -144,7 +143,11 @@ function validate(): FormError[] {
 
 /** Only for who it is assigned to, the area is asked when more than one may own it. */
 const askArea = computed(() => !props.document && visibility.value === NOBODY && areaChoices.value.length > 1)
-const areaItems = computed(() => areaChoices.value.map(value => ({ value, label: enumLabel('adminArea', value) })))
+const areaItems = computed(() =>
+  enumOptions('adminArea')
+    .filter(({ value }) => (areaChoices.value as string[]).includes(value))
+    .map(({ value, label }) => ({ value, label })),
+)
 
 /** What comes next, once it is added. */
 function next(): string {

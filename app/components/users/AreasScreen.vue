@@ -17,16 +17,14 @@ const { user: me, fetch: refreshSession } = useUserSession()
 const areas = ref<AdminArea[]>([])
 const saving = ref(false)
 watch(open, value => {
-  if (value) areas.value = props.mode === 'areas' ? [...(props.user?.adminAreas ?? [])] : ['general']
+  if (value) areas.value = props.mode === 'promote' ? ['general'] : [...(props.user?.adminAreas ?? [])]
 })
 
 const name = computed(() => (props.user ? fullName(props.user) : ''))
+const promote = computed(() => props.mode === 'promote')
 const ownGeneral = computed(
   () =>
-    props.mode === 'areas' &&
-    props.user?.id === me.value?.id &&
-    isGeneral(props.user?.adminAreas) &&
-    !isGeneral(areas.value),
+    !promote.value && props.user?.id === me.value?.id && isGeneral(props.user?.adminAreas) && !isGeneral(areas.value),
 )
 const summary = computed(() => {
   const saved = savedAdminAreas(areas.value)
@@ -50,7 +48,7 @@ async function save() {
   if (!props.user || !areas.value.length) return
   // Moving deletes the family with everything in it: asked once more, as every destructive action.
   if (
-    props.mode === 'promote' &&
+    promote.value &&
     !(await confirm({
       title: `Sposti ${name.value} nell’amministrazione?`,
       description: promoteText.value,
@@ -62,7 +60,7 @@ async function save() {
   }
   saving.value = true
   try {
-    if (props.mode === 'areas') {
+    if (!promote.value) {
       const url: string = `/api/admin/users/${props.user.id}/areas`
       await api(url, { method: 'PUT', body: { adminAreas: areas.value } })
       // One's own areas count at once in this window too: menu, pages and buttons.
@@ -81,7 +79,7 @@ async function save() {
     open.value = false
     emit('saved')
   } catch (error) {
-    notifyError(error, props.mode === 'areas' ? 'Aree non salvate' : 'Account non spostato')
+    notifyError(error, promote.value ? 'Account non spostato' : 'Aree non salvate')
   } finally {
     saving.value = false
   }
@@ -92,11 +90,11 @@ async function save() {
   <IcScreen
     v-model:open="open"
     :values="areas"
-    :title="mode === 'areas' ? `Le aree di ${name}` : `Sposti ${name} nell’amministrazione?`"
+    :title="promote ? `Sposti ${name} nell’amministrazione?` : `Le aree di ${name}`"
     :description="
-      mode === 'areas'
-        ? 'Cosa vede e cosa fa nel gestionale. Il Generale comprende tutte le altre. Non parte nessuna email.'
-        : promoteText
+      promote
+        ? promoteText
+        : 'Cosa vede e cosa fa nel gestionale. Il Generale comprende tutte le altre. Non parte nessuna email.'
     "
   >
     <template #body>
@@ -114,9 +112,9 @@ async function save() {
         <div class="flex flex-wrap justify-end gap-2 pt-2">
           <IcScreenCancel />
           <UButton
-            :icon="mode === 'areas' ? 'i-lucide-check' : 'i-lucide-shield-check'"
-            :label="mode === 'areas' ? 'Salva le aree' : 'Sposta nell’amministrazione'"
-            :color="mode === 'areas' ? 'primary' : 'error'"
+            :icon="promote ? 'i-lucide-shield-check' : 'i-lucide-check'"
+            :label="promote ? 'Sposta nell’amministrazione' : 'Salva le aree'"
+            :color="promote ? 'error' : 'primary'"
             :disabled="!areas.length"
             :loading="saving"
             @click="save"

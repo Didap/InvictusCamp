@@ -1,8 +1,11 @@
 // The list of a team in /admin/staff and /admin/v-team (docs/spec.md 3.4) as the page shows it: tab, search and
 // filters. The page and its export narrow it here, so the file holds the people the page shows.
+import { fieldMode, formText } from '../content/forms'
 import { STAFF_AGE_FILTERS, type StaffListFilters } from '../schemas/staff'
-import type { StaffListItem } from '../types/staff'
+import type { StaffListItem, StaffSheetDetail } from '../types/staff'
+import type { StaffTeam } from './constants'
 import { ageOn, type IsoDay } from './dates'
+import { formatAge, formatDay, formatTown } from './format'
 
 /** Lowercase and without accents: «Niccolò» is found as «niccolo». */
 const plain = (value: string) => value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -56,4 +59,31 @@ export function staffListRows(list: StaffListItem[], filters: StaffListFilters, 
     return !term || plain(`${person.firstName} ${person.lastName} ${person.email} ${person.city ?? ''}`).includes(term)
   })
   return filters.tab === 'review' ? rows.sort((a, b) => (a.appliedAt ?? '').localeCompare(b.appliedAt ?? '')) : rows
+}
+
+/**
+ * The personal data of the sheet a person fills in once approved (/staff/scheda), as the form of the team asks them:
+ * the page of the person and the training area's view show the same.
+ */
+export function staffSheetItems(
+  team: StaffTeam,
+  { sheet, form }: Pick<StaffSheetDetail, 'sheet' | 'form'>,
+  today: IsoDay,
+): { label: string; value: string | null; asked: boolean }[] {
+  const item = (id: string, value: string | null, field = id) => ({
+    label: formText(team, form.texts, id).label,
+    value,
+    asked: fieldMode(team, form.fields, field) !== 'off',
+  })
+  return [
+    item(
+      'birthDate',
+      sheet.birthDate && `${formatDay(sheet.birthDate, 'long')} (${formatAge(ageOn(sheet.birthDate, today))})`,
+    ),
+    item('birthPlace', sheet.birthPlace),
+    item('fiscalCode', sheet.fiscalCode),
+    item('address', sheet.address, 'residence'),
+    item('city', formatTown(sheet), 'residence'),
+    item('region', sheet.region, 'residence'),
+  ]
 }

@@ -42,16 +42,22 @@ const kindItems = plain('participationKind')
 const familyStatusItems = plain('participationStatus')
 const staffTeamItems = plain('staffTeam')
 // Kept to what the area writes to: a single choice is set, and its checkboxes are not shown.
-watchEffect(() => {
-  if (props.contactKinds && draft.value.type === 'contacts') {
-    // One kind is set; with two (Famiglie and V-team) the checkboxes choose among them.
-    if (props.contactKinds.length === 1) draft.value.contactKinds = [...props.contactKinds]
-    else draft.value.contactKinds = draft.value.contactKinds.filter(kind => props.contactKinds!.includes(kind))
-    draft.value.groupIds = []
-    draft.value.contactIds = []
-  }
-  if (props.staffTeams && draft.value.type === 'session_staff') draft.value.staffTeams = [...props.staffTeams]
-})
+// When the type is chosen (and the draft starts): one kind is set; with two (Famiglie and V-team) the checkboxes
+// choose among them.
+watch(
+  () => draft.value.type,
+  type => {
+    if (props.contactKinds && type === 'contacts') {
+      const kinds = props.contactKinds
+      draft.value.contactKinds =
+        kinds.length === 1 ? [...kinds] : draft.value.contactKinds.filter(k => kinds.includes(k))
+      draft.value.groupIds = []
+      draft.value.contactIds = []
+    }
+    if (props.staffTeams && type === 'session_staff') draft.value.staffTeams = [...props.staffTeams]
+  },
+  { immediate: true },
+)
 const staffStatusItems = plain('convocationStatus')
 const contactKindItems = plain('contactKind')
 

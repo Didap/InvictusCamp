@@ -34,14 +34,16 @@ const places = computed(() => {
 })
 
 /** Famiglie sees the families' side, V-team its v-team; the general area both and the staff (docs/spec.md 3.18). */
-const { has, general } = useAdminAreas()
+const { has, general, canOpen } = useAdminAreas()
+const familiesLink = computed(() => `/admin/sessioni/${props.session.id}?tab=famiglie`)
 /** The v-team of the session, for V-team: the server counts its convocations alone. */
 const volunteers = computed(() => {
   const s = props.session.staff
+  const accepted = plural(s.accepted, 'ha accettato', 'hanno accettato')
   return {
     total: s.accepted + s.waiting + s.toSend,
-    summary: plural(s.accepted, 'ha accettato', 'hanno accettato'),
-    confirmed: { value: s.accepted, label: plural(s.accepted, 'ha accettato', 'hanno accettato') },
+    summary: accepted,
+    confirmed: { value: s.accepted, label: accepted },
     pending: { value: s.waiting, label: `${s.waiting} in attesa di risposta` },
     rest: s.toSend ? plural(s.toSend, 'convocazione da inviare', 'convocazioni da inviare') : undefined,
   }
@@ -86,7 +88,7 @@ const staff = computed(() => {
     <div class="mt-4 grid gap-x-10 gap-y-5 md:grid-cols-2">
       <DashboardMeter
         label="Famiglie"
-        :to="has('family') ? `/admin/sessioni/${session.id}?tab=famiglie` : `/admin/sessioni/${session.id}`"
+        :to="canOpen(familiesLink) ? familiesLink : `/admin/sessioni/${session.id}`"
         :summary="places.summary"
         :max="session.places.total"
         :confirmed="places.confirmed"

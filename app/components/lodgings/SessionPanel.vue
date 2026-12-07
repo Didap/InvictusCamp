@@ -20,10 +20,8 @@ import { featureLabels, groupByLocation, lodgingLine, lodgingName, placeGuests }
 const props = defineProps<{ sessionId: string }>()
 
 const api = useApi()
-const { has, general } = useAdminAreas()
+const { has, general, worksOn } = useAdminAreas()
 const forFamilies = computed(() => has('family'))
-/** Who places the people of a team: the general area both, V-team its own. */
-const placesTeam = (team: StaffTeam) => general.value || (team === 'volunteer' && has('volunteer'))
 const { data, status, refresh } = useApiFetch<SessionLodgingsDto | SessionLodgingsNamesDto>(
   () => `/api/admin/sessions/${props.sessionId}/lodgings`,
 )
@@ -34,12 +32,15 @@ const families = computed<SessionLodgingFamily[]>(() =>
   ),
 )
 
+/** What does not fit a lodging: said to who places the families (it reads their people and needs). */
+const warningsShown = (item: { warnings: string[] }) => (forFamilies.value ? item.warnings : [])
+
 /** Each lodging with its family and what does not fit. */
 const placed = computed(() => (data.value ? placeGuests(data.value.lodgings, families.value, data.value.staff) : []))
 /** The layout of the session, by location. */
 const layout = computed(() => groupByLocation(placed.value))
 const warningsOf = computed(
-  () => new Map(placed.value.flatMap(item => (item.family ? [[item.family.id, item.warnings] as const] : []))),
+  () => new Map(placed.value.flatMap(item => (item.family ? [[item.family.id, warningsShown(item)] as const] : []))),
 )
 
 const summary = computed(() => {
@@ -266,7 +267,7 @@ const sharedDescription = computed(() => {
                 <template v-if="family.needs.length"> · Esigenze: {{ featureLabels(family.needs) }}</template>
               </p>
               <p
-                v-for="warning in forFamilies ? (warningsOf.get(family.id) ?? []) : []"
+                v-for="warning in warningsOf.get(family.id) ?? []"
                 :key="warning"
                 class="flex items-start gap-1.5 text-sm text-warning"
               >
@@ -322,7 +323,7 @@ const sharedDescription = computed(() => {
                 value-key="value"
                 placeholder="Nessun alloggio"
                 :search-input="data.lodgings.length > 8 ? { placeholder: 'Cerca un alloggio' } : false"
-                :disabled="!data.editable || saving !== null || !placesTeam(team)"
+                :disabled="!data.editable || saving !== null || !worksOn(team)"
                 :loading="saving === person.id"
                 :aria-label="`Alloggio di ${person.name}`"
                 clear
@@ -361,7 +362,7 @@ const sharedDescription = computed(() => {
               </p>
               <p v-else class="mt-2 text-sm text-muted">Libero</p>
               <p
-                v-for="warning in forFamilies ? item.warnings : []"
+                v-for="warning in warningsShown(item)"
                 :key="warning"
                 class="mt-1 flex items-start gap-1.5 text-sm text-warning"
               >

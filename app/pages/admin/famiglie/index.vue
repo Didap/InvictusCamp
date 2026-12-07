@@ -159,6 +159,9 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
 /** Famiglie invites the families itself; the general area from Utenti (docs/spec.md 3.18). */
 const { general } = useAdminAreas()
 const inviteOpen = ref(false)
+const inviteAction = computed(() =>
+  general.value ? { to: '/admin/utenti' } : { onClick: () => (inviteOpen.value = true) },
+)
 </script>
 
 <template>
@@ -174,7 +177,6 @@ const inviteOpen = ref(false)
         <span class="hidden sm:inline">Liberatoria</span>
       </UButton>
       <IcExportMenu to="/api/admin/families/export" :query="filterQuery" :disabled="!total" />
-      <!-- Famiglie invites the families itself; the general area from Utenti (docs/spec.md 3.18). -->
       <UButton v-if="!general" icon="i-lucide-user-plus" label="Invita una famiglia" @click="inviteOpen = true" />
     </template>
 
@@ -232,16 +234,12 @@ const inviteOpen = ref(false)
       :description="
         filtersActive
           ? 'Prova a cambiare la ricerca o i filtri.'
-          : general
-            ? 'Le famiglie si registrano da sole dalla pagina di registrazione, oppure puoi invitarle da Utenti.'
-            : 'Le famiglie si registrano da sole dalla pagina di registrazione, oppure puoi invitarle tu.'
+          : `Le famiglie si registrano da sole dalla pagina di registrazione, oppure puoi invitarle ${general ? 'da Utenti' : 'tu'}.`
       "
       :actions="
         filtersActive
           ? [{ label: 'Azzera i filtri', icon: 'i-lucide-x', onClick: resetFilters }]
-          : general
-            ? [{ label: 'Invita una famiglia', icon: 'i-lucide-user-plus', to: '/admin/utenti' }]
-            : [{ label: 'Invita una famiglia', icon: 'i-lucide-user-plus', onClick: () => (inviteOpen = true) }]
+          : [{ label: 'Invita una famiglia', icon: 'i-lucide-user-plus', ...inviteAction }]
       "
     />
 

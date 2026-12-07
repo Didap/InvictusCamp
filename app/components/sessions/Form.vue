@@ -18,10 +18,10 @@ const props = withDefaults(
     invitationsSent?: boolean
     cancellable?: boolean
     /**
-     * The Famiglie area (docs/spec.md 3.18): only places, deadline and internal notes; the other fields are sent as
-     * they are, and the contracts, which are the general area's, are not asked for.
+     * The fields the area changes (FAMILY_SESSION_FIELDS for Famiglie, docs/spec.md 3.18); every field when missing.
+     * The others are sent as they are, and the contracts, the general area's, are not asked for when not shown.
      */
-    familiesOnly?: boolean
+    fields?: readonly (keyof SessionInput)[]
   }>(),
   { minSlots: 0 },
 )
@@ -49,8 +49,9 @@ watch(
   },
 )
 
+const shows = (field: keyof SessionInput) => !props.fields || props.fields.includes(field)
 const { data: contracts } = await useApiFetch<ContractOption[]>('/api/admin/sessions/contract-options', {
-  immediate: !props.familiesOnly,
+  immediate: shows('contractDocumentId'),
 })
 const contractItems = computed(() =>
   (contracts.value ?? [])
@@ -74,7 +75,7 @@ function onSubmit(event: FormSubmitEvent<SessionInput>) {
 
 <template>
   <UForm :schema="sessionSchema" :state="state" class="max-w-2xl space-y-6" @submit="onSubmit">
-    <template v-if="!familiesOnly">
+    <template v-if="shows('title')">
       <UFormField
         label="Titolo"
         name="title"
@@ -103,7 +104,7 @@ function onSubmit(event: FormSubmitEvent<SessionInput>) {
         <UInputNumber v-model="state.familySlots" :min="minSlots" :max="500" class="w-full" />
       </UFormField>
       <UFormField
-        v-if="!familiesOnly"
+        v-if="shows('staffNeeded')"
         label="Persone di staff necessarie"
         name="staffNeeded"
         help="Senza contare il coordinatore e il v-team."
@@ -128,7 +129,7 @@ function onSubmit(event: FormSubmitEvent<SessionInput>) {
     </UFormField>
 
     <UFormField
-      v-if="!familiesOnly"
+      v-if="shows('contractDocumentId')"
       label="Contratto per lo staff"
       name="contractDocumentId"
       hint="Facoltativo"
@@ -146,7 +147,7 @@ function onSubmit(event: FormSubmitEvent<SessionInput>) {
     </UFormField>
 
     <UFormField
-      v-if="!familiesOnly"
+      v-if="shows('description')"
       label="Descrizione"
       name="description"
       hint="Facoltativo"

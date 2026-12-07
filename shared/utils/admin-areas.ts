@@ -139,7 +139,7 @@ const ADMIN_PAGES: [prefix: string, areas: readonly AdminArea[]][] = [
 const BY_LENGTH = [...ADMIN_PAGES].sort((a, b) => b[0].length - a[0].length)
 
 /** The areas a page of the administration is for besides the general one. */
-export function adminPageAreas(path: string): readonly AdminArea[] {
+function adminPageAreas(path: string): readonly AdminArea[] {
   if (path === '/admin') return ['family', 'volunteer']
   const form = /^\/admin\/moduli\/([^/]+)$/.exec(path)?.[1]
   if (form && (FORM_KEYS as readonly string[]).includes(form)) return [formArea(form as FormKey)]
@@ -164,13 +164,18 @@ const SESSION_TAB_AREAS: Record<string, readonly AdminArea[]> = {
 
 /** Whether the areas see a tab of the session page (`staff` and any other the general area alone). */
 export function sessionTabAllowed(areas: readonly AdminArea[] | null | undefined, tab: string): boolean {
-  return hasArea(areas, 'general', ...(SESSION_TAB_AREAS[tab] ?? []))
+  return hasArea(areas, ...(SESSION_TAB_AREAS[tab] ?? []))
 }
 
-/** Whether the areas open a page of the administration (any page outside it, as the guide, is everyone's). */
-export function adminPageAllowed(areas: readonly AdminArea[] | null | undefined, path: string): boolean {
+/**
+ * Whether the areas open a link of the administration (any page outside it, as the guide, is everyone's): its page,
+ * and on a session page its `?tab=`.
+ */
+export function adminPageAllowed(areas: readonly AdminArea[] | null | undefined, link: string): boolean {
+  const [path = '', query = ''] = link.split('?')
   if (path !== '/admin' && !path.startsWith('/admin/')) return true
-  return hasArea(areas, 'general', ...adminPageAreas(path))
+  const tab = /^\/admin\/sessioni\/[^/]+$/.test(path) ? new URLSearchParams(query).get('tab') : null
+  return hasArea(areas, ...adminPageAreas(path)) && (!tab || sessionTabAllowed(areas, tab))
 }
 
 /** The first page of an admin: the Panoramica, or Formazione for who has only that area. */

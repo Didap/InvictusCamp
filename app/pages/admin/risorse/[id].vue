@@ -223,13 +223,11 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
             external: true,
           },
     ],
-    ...(!d.owned
-      ? []
-      : !d.archivedAt
-        ? [[{ label: 'Archivia', icon: 'i-lucide-archive', onSelect: () => setArchived(true) }]]
-        : manual
-          ? [[{ label: 'Ripristina', icon: 'i-lucide-archive-restore', onSelect: () => setArchived(false) }]]
-          : []),
+    ...(d.owned && !d.archivedAt
+      ? [[{ label: 'Archivia', icon: 'i-lucide-archive', onSelect: () => setArchived(true) }]]
+      : manual && d.archivedAt
+        ? [[{ label: 'Ripristina', icon: 'i-lucide-archive-restore', onSelect: () => setArchived(false) }]]
+        : []),
   ]
 })
 </script>
@@ -469,7 +467,8 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
           </ul>
         </template>
       </IcScreen>
-      <template v-if="!doc.generated">
+      <!-- Only who owns it changes it: the others never open these screens (docs/spec.md 3.18). -->
+      <template v-if="!doc.generated && doc.owned">
         <DocumentsVisibilityScreen v-model:open="visibilityOpen" :document="doc" @changed="reload" />
         <DocumentsAssignScreen v-model:open="assignOpen" :document-id="doc.id" @assigned="reload" />
         <DocumentsDocumentFormScreen v-model:open="editOpen" :document="doc" @saved="reload" />

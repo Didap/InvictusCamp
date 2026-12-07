@@ -3,7 +3,7 @@ import type { ButtonProps, DropdownMenuItem } from '@nuxt/ui'
 import type { SessionInput } from '#shared/schemas/sessions'
 import type { SessionCreated, SessionDetail, SessionMove, SessionTransitionResult } from '#shared/types/sessions'
 import { DEFAULT_LOCATION, enumLabel, enumMeta, type SessionStatus, type StaffTeam } from '#shared/utils/constants'
-import { sessionTabAllowed } from '#shared/utils/admin-areas'
+import { FAMILY_SESSION_FIELDS, sessionTabAllowed } from '#shared/utils/admin-areas'
 import { TEAM_SLUG } from '#shared/utils/routes'
 import { todayIso } from '#shared/utils/dates'
 import { emailTemplateLabel } from '#shared/schemas/communications'
@@ -559,7 +559,7 @@ const volunteerHint = computed(() => {
               :loading="saving"
               :min-slots="session.slots.held"
               :invitations-sent="session.status !== 'draft'"
-              :families-only="!general"
+              :fields="general ? undefined : FAMILY_SESSION_FIELDS"
               cancellable
               @submit="save"
               @cancel="editing = false"

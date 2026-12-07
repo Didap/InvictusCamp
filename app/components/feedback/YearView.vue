@@ -36,6 +36,6 @@ const tab = computed({
     />
     <FeedbackVotes v-else-if="tab === 'voti'" :archive="archive" />
     <FeedbackComments v-else-if="tab === 'commenti'" :archive="archive" />
-    <FeedbackStaff v-else-if="general" :archive="archive" />
+    <FeedbackStaff v-else :archive="archive" />
   </div>
 </template>

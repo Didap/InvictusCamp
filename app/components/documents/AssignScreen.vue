@@ -26,7 +26,7 @@ const { data: options, refresh: refreshOptions } = useApiFetch<DocumentOptions>(
 })
 
 /** The targets of the areas (docs/spec.md 3.18, §11): Famiglie the families, V-team its v-team. */
-const { has, general } = useAdminAreas()
+const { has, general, worksOn } = useAdminAreas()
 
 /** A target, or the staff of one team. */
 type TargetChoice = AssignTargetType | `staff:${StaffTeam}`
@@ -90,9 +90,7 @@ const target = computed<AssignTarget | null>(() => {
     case 'session_staff':
       // Out of the general area, the v-team of the session, named as such.
       if (!state.sessionId) return null
-      return general.value
-        ? { type: 'session_staff', sessionId: state.sessionId }
-        : { type: 'session_staff', sessionId: state.sessionId, teams: ['volunteer'] }
+      return { type: 'session_staff', sessionId: state.sessionId, ...(general.value ? {} : { teams: ['volunteer'] }) }
     default:
       return state.sessionId ? { type: state.type, sessionId: state.sessionId } : null
   }
@@ -108,17 +106,11 @@ const typeItems = computed(() => {
     {
       value: 'session_staff',
       // Out of the general area it is the v-team of the session, and says so.
-      label: general.value
-        ? props.sessionId
-          ? 'Lo staff della sessione'
-          : 'Lo staff di una sessione'
-        : props.sessionId
-          ? 'Il v-team della sessione'
-          : 'Il v-team di una sessione',
+      label: `${general.value ? 'Lo staff' : 'Il v-team'} ${props.sessionId ? 'della' : 'di una'} sessione`,
       description: 'Chi ha accettato la convocazione.',
     },
     // Of a resource of the families there is no staff to choose.
-  ].filter(({ value }) => (value === 'session_families' ? has('family') : staffItems.value.length && has('volunteer')))
+  ].filter(({ value }) => (value === 'session_families' ? has('family') : staffItems.value.length))
   if (props.sessionId) return session
   return [
     { value: 'users', label: 'Persone scelte', description: 'Famiglie o membri dello staff, uno per uno.' },
@@ -145,9 +137,12 @@ const staffItems = computed(() => {
         team: 'volunteer' as const,
       },
     ]
-      .filter(item => !teams || (item.team ? teams.includes(item.team) : teams.length > 1))
-      // V-team assigns to its v-team alone.
-      .filter(item => general.value || (has('volunteer') && item.team === 'volunteer'))
+      // Of the teams that see the resource, and that the areas work on (V-team its v-team alone).
+      .filter(item =>
+        item.team
+          ? (!teams || teams.includes(item.team)) && worksOn(item.team)
+          : general.value && (!teams || teams.length > 1),
+      )
   )
 })
 // Another resource may not offer what was chosen for the one before.

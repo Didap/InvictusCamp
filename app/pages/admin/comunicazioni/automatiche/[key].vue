@@ -12,7 +12,8 @@ import {
   type AutomaticEmailKey,
   type EmailTexts,
 } from '#shared/utils/automatic-emails'
-import { formatDateTime } from '#shared/utils/format'
+import { enumLabel } from '#shared/utils/constants'
+import { formatDateTime, orList } from '#shared/utils/format'
 import { sameContent } from '#shared/utils/plain'
 
 // One automatic email (Comunicazioni › Automatiche): what makes it leave, its switch, its texts with the
@@ -30,7 +31,10 @@ const emailKey = computed(() => String(route.params.key) as AutomaticEmailKey)
  */
 const { has } = useAdminAreas()
 const editable = computed(() => has(automaticEmailArea(emailKey.value)))
-const editors = computed(() => (automaticEmailArea(emailKey.value) === 'family' ? 'Generale o Famiglie' : 'Generale'))
+/** Who changes it, in words: the general area, and Famiglie for the emails of sessions and families. */
+const editors = computed(() =>
+  orList([...new Set(['general', automaticEmailArea(emailKey.value)] as const)].map(a => enumLabel('adminArea', a))),
+)
 const { data, error } = await useApiFetch<AutomaticEmailDetail>(() => `/api/admin/automatic-emails/${emailKey.value}`)
 
 const email = computed(() => (isAutomaticEmailKey(emailKey.value) ? automaticEmailDefinition(emailKey.value) : null))
@@ -308,6 +312,6 @@ const updated = computed(() =>
       </div>
     </UForm>
 
-    <CommunicationsManualSendScreen v-if="email?.manual" v-model:open="sendOpen" :email-key="emailKey" />
+    <CommunicationsManualSendScreen v-if="email?.manual && editable" v-model:open="sendOpen" :email-key="emailKey" />
   </IcPage>
 </template>

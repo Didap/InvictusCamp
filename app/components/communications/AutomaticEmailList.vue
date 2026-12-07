@@ -24,10 +24,10 @@ const groups = computed(() =>
 
 const { switching, setActive } = useAutomaticEmailSwitch()
 
-/** The list takes the new state from the answer, with no new request. */
 /** The switch is of the area of the email (docs/spec.md 3.18, §9.4). */
 const { has } = useAdminAreas()
 
+/** The list takes the new state from the answer, with no new request. */
 async function toggle(key: AutomaticEmailKey, active: boolean) {
   const result = await setActive(key, active)
   if (result && states.value) states.value = states.value.map(state => (state.key === key ? result : state))

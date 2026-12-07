@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { fieldMode, formText } from '#shared/content/forms'
 import type { StaffTrainingDetail } from '#shared/types/staff'
 import type { StaffTeam } from '#shared/utils/constants'
-import { ageOn, todayIso } from '#shared/utils/dates'
-import { formatAge, formatDay, formatTown, fullName } from '#shared/utils/format'
+import { todayIso } from '#shared/utils/dates'
+import { formatDay, fullName } from '#shared/utils/format'
+import { staffSheetItems } from '#shared/utils/staff-list'
 import { teamPath } from '#shared/utils/routes'
 
 // A person of staff or v-team as the training area reads them (docs/spec.md 3.18, §8): contacts, the personal sheet
@@ -34,25 +34,12 @@ const contacts = computed(() => {
   ]
 })
 
-/** The personal data of the sheet, as the form of the team asks them (codice fiscale and residence for the courses). */
-const sheet = computed(() => {
-  const p = person.value
-  if (!p) return []
-  const { sheet: s, form } = p.sheet
-  const item = (id: string, value: string | null, field = id) => ({
-    label: formText(p.team, form.texts, id).label,
-    value,
-    asked: fieldMode(p.team, form.fields, field) !== 'off',
-  })
-  return [
-    item('birthDate', s.birthDate && `${formatDay(s.birthDate, 'long')} (${formatAge(ageOn(s.birthDate, today))})`),
-    item('birthPlace', s.birthPlace),
-    item('fiscalCode', s.fiscalCode),
-    item('address', s.address, 'residence'),
-    item('city', formatTown(s), 'residence'),
-    item('region', s.region, 'residence'),
-  ].filter(({ asked, value }) => asked || value)
-})
+/** The personal data of the sheet, as the form asks them (codice fiscale and residence for the courses). */
+const sheet = computed(() =>
+  person.value
+    ? staffSheetItems(person.value.team, person.value.sheet, today).filter(({ asked, value }) => asked || value)
+    : [],
+)
 const documentFiles = computed(() => Object.fromEntries((person.value?.documents ?? []).map(doc => [doc.id, doc.file])))
 </script>
 

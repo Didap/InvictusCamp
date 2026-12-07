@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personAreasOf, teamsOfAreas } from '#shared/utils/admin-areas'
 import {
   AUDIENCE_TYPES,
   audienceFromDraft,
@@ -24,6 +25,7 @@ import {
   EMAIL_MAILING_LIMIT,
   EMAIL_MAILING_LAST_LIMIT,
   STAFF_TEAMS,
+  type DocumentArea,
 } from '#shared/utils/constants'
 import { TEAM_SLUG } from '#shared/utils/routes'
 import { plural } from '#shared/utils/format'
@@ -75,8 +77,12 @@ const draftId = ref(UUID.test(queryText('bozza')) ? queryText('bozza') : null)
 const audienceDraft = ref<AudienceDraft>(prefilled())
 const state = reactive({ subject: '', body: '', audience: computed(() => audienceFromDraft(audienceDraft.value)) })
 
+const { areas, has, general } = useAdminAreas()
 const [{ data: options }, { data: templates }] = await Promise.all([
-  useApiFetch<CommunicationOptions>('/api/admin/communications/options'),
+  // Formazione writes to no session: it needs no options.
+  useApiFetch<CommunicationOptions>('/api/admin/communications/options', {
+    immediate: has('family', 'volunteer'),
+  }),
   useApiFetch<MessageTemplate[]>('/api/admin/message-templates'),
 ])
 
@@ -103,7 +109,6 @@ const fromPeople = audienceDraft.value.type === 'users'
  * Famiglia), V-team its v-team (of a session, or the contacts of type V-team), Formazione one person or who is
  * interested in a training. The server checks it again at every saving and sending.
  */
-const { has, general } = useAdminAreas()
 const allowedType: Record<(typeof AUDIENCE_TYPES)[number], boolean> = {
   contacts: has('family', 'volunteer'),
   session_families: has('family'),
@@ -114,11 +119,11 @@ const audienceTypes = [
   ...AUDIENCE_TYPES.filter(type => allowedType[type]),
   ...(audienceDraft.value.type === 'training' ? (['training'] as const) : []),
 ]
-/** Out of the general area, the one kind of the Anagrafica and the one team of a session the area writes to. */
+/** Out of the general area, the kinds of the Anagrafica and the team of a session the area writes to: its people. */
 const contactKinds = general.value
   ? undefined
-  : CONTACT_KINDS.filter(kind => (kind === 'family' || kind === 'volunteer') && has(kind))
-const staffTeams = general.value ? undefined : (['volunteer'] as const)
+  : CONTACT_KINDS.filter(kind => personAreasOf(areas.value)?.includes(kind as DocumentArea))
+const staffTeams = general.value ? undefined : teamsOfAreas(areas.value)
 
 // ─── Template ──────────────────────────────────────────────────────────────────────────────────────
 /** Writes the template's subject and body in, after asking when that replaces what is written. */

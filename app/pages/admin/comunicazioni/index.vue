@@ -9,8 +9,8 @@ const router = useRouter()
 
 const quota = useLiveEmailData<EmailQuotaStatus>('/api/admin/email-log/quota')
 /** Formazione has its messages and the templates; the emails of the log are of the other areas (docs/spec.md 3.18). */
-const { has } = useAdminAreas()
-const withLog = computed(() => has('family', 'volunteer'))
+const { canOpen } = useAdminAreas()
+const withLog = computed(() => canOpen('/admin/comunicazioni/automatiche'))
 
 const tabs = computed(() => [
   { label: 'Messaggi', value: 'messaggi', icon: 'i-lucide-mails', slot: 'messaggi' as const },

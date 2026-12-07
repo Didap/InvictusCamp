@@ -1,22 +1,13 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import { fieldMode, formText } from '#shared/content/forms'
 import { isReviewMove, requiredDocumentsText } from '#shared/schemas/staff'
 import type { DeliveryReport } from '#shared/types/communications'
 import type { StaffDetail, StaffTagDto } from '#shared/types/staff'
 import { IN_TEAM, inStaffArea, OF_TEAM, type StaffStatus, type StaffTeam } from '#shared/utils/constants'
-import { ageOn, todayIso } from '#shared/utils/dates'
-import {
-  andList,
-  formatAge,
-  formatDateTime,
-  formatDay,
-  formatDayRange,
-  formatTown,
-  fullName,
-  plural,
-} from '#shared/utils/format'
+import { todayIso } from '#shared/utils/dates'
+import { andList, formatDateTime, formatDay, formatDayRange, fullName, plural } from '#shared/utils/format'
 import { TEAM_SLUG, teamOfSlug, teamPath } from '#shared/utils/routes'
+import { staffSheetItems } from '#shared/utils/staff-list'
 
 // One member of the staff or of the v-team (spec 3.4), under the list of their team. Beside: status and roles, the
 // review with internal notes, the outcome email that leaves with the decision («Comunica l’esito» only when it never
@@ -290,24 +281,7 @@ const sheetNote = computed(() => {
 })
 
 /** The personal data of the sheet the person fills in once approved (/staff/scheda): what the form asks. */
-const sheet = computed(() => {
-  const p = person.value
-  if (!p) return []
-  const { sheet: s, form } = p.sheet
-  const item = (id: string, value: string | null, field = id) => ({
-    label: formText(p.team, form.texts, id).label,
-    value,
-    asked: fieldMode(p.team, form.fields, field) !== 'off',
-  })
-  return [
-    item('birthDate', s.birthDate && `${formatDay(s.birthDate, 'long')} (${formatAge(ageOn(s.birthDate, today))})`),
-    item('birthPlace', s.birthPlace),
-    item('fiscalCode', s.fiscalCode),
-    item('address', s.address, 'residence'),
-    item('city', formatTown(s), 'residence'),
-    item('region', s.region, 'residence'),
-  ]
-})
+const sheet = computed(() => (person.value ? staffSheetItems(person.value.team, person.value.sheet, today) : []))
 /** What the form asks; a candidate has at most what the older form asked. */
 const sheetAsked = computed(() => sheet.value.filter(({ asked, value }) => (withSheet.value ? asked : value)))
 /** Written when the form still asked it: it stays stored, out of the sheet. */
