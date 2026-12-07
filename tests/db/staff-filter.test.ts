@@ -1,13 +1,20 @@
 // «Risposta della scheda» in the lists of staff and v-team (docs/spec.md 3.4) against a real database: the people whose
-// sheet answers a question of their team's form so, Sì or No, an option, whether there is an answer at all. Each team
-// with its own form, never by a health answer.
+// sheet answers a question of their team's form so, Sì or No, an option or an answer without it, whether there is an
+// answer at all (not answering is said only of who is asked the question). Each team with its own form, never by a
+// health answer; the export holds the same people.
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
+import { staffForExport } from '../../server/domain/list-export'
 import { getForm, saveForm } from '../../server/domain/questionnaires'
 import { staffList } from '../../server/domain/staff'
 import { formSaveSchema } from '../../shared/schemas/questionnaires'
-import { sheetAnswerChoices, sheetFilterQuestions, staffListQuerySchema } from '../../shared/schemas/staff'
+import {
+  sheetAnswerChoices,
+  sheetFilterQuestions,
+  staffExportQuerySchema,
+  staffListQuerySchema,
+} from '../../shared/schemas/staff'
 import type { FormQuestion, FormSection } from '../../shared/types/forms'
 import type { StaffTeam } from '../../shared/utils/constants'
 import { OTHER } from '../../shared/utils/forms'
@@ -81,7 +88,16 @@ describe('Risposta della scheda', () => {
     ])
     const labels = (question: FormQuestion) => sheetAnswerChoices(question).map(choice => choice.label)
     expect(labels(HACCP)).toEqual(['Sì', 'No', 'Ha risposto', 'Non ha risposto'])
-    expect(labels(CERTIFICATES)).toEqual(['BLSD', 'Primo soccorso', 'Altro', 'Ha risposto', 'Non ha risposto'])
+    expect(labels(CERTIFICATES)).toEqual([
+      'BLSD',
+      'Primo soccorso',
+      'Altro',
+      'Senza «BLSD»',
+      'Senza «Primo soccorso»',
+      'Senza «Altro»',
+      'Ha risposto',
+      'Non ha risposto',
+    ])
     expect(labels(NOTES)).toEqual(['Ha risposto', 'Non ha risposto'])
     // The question and its answer travel together, in the list of a team.
     for (const query of [
@@ -119,13 +135,22 @@ describe('Risposta della scheda', () => {
       shirtSize: 'L',
       formAnswers: { place: 'games', certificates: [`${OTHER}Sommelier`] },
     })
+    const firstAid = await person('staff', { formAnswers: { place: 'kitchen', certificates: ['firstAid'] } })
     const none = await person('staff', { formAnswers: { certificates: [] } })
-    expect(await listed('staff', 'place', 'is:kitchen')).toEqual([both])
+    expect(await listed('staff', 'place', 'is:kitchen')).toEqual(sorted(both, firstAid))
     expect(await listed('staff', 'place', 'empty')).toEqual([none])
-    expect(await listed('staff', 'certificates', 'is:firstAid')).toEqual([both])
+    expect(await listed('staff', 'certificates', 'is:firstAid')).toEqual(sorted(both, firstAid))
     expect(await listed('staff', 'certificates', `is:${OTHER}`)).toEqual([other])
-    expect(await listed('staff', 'certificates', 'answered')).toEqual(sorted(both, other))
+    expect(await listed('staff', 'certificates', 'answered')).toEqual(sorted(both, other, firstAid))
+    // Without an option: who answered without it; who did not answer is «Non ha risposto».
+    expect(await listed('staff', 'certificates', 'not:blsd')).toEqual(sorted(other, firstAid))
+    expect(await listed('staff', 'certificates', `not:${OTHER}`)).toEqual(sorted(both, firstAid))
+    expect(await listed('staff', 'certificates', 'empty')).toEqual([none])
+    expect(await listed('staff', 'place', 'not:kitchen')).toEqual([other])
     expect(await listed('staff', 'shirtSize', 'is:M')).toEqual([both])
+    // Sì and No have no «Senza».
+    await addQuestions('staff', HACCP)
+    await expect(listed('staff', 'haccp', 'not:true')).rejects.toMatchObject({ statusCode: 400 })
   })
 
   it('reads the answers as stored, as the person’s page shows them', async () => {
@@ -155,9 +180,31 @@ describe('Risposta della scheda', () => {
     await addQuestions('staff', HACCP, UPLOAD)
     const uploaded = await person('staff', { formAnswers: { haccp: true, haccpFile: randomUUID() } })
     const missing = await person('staff', { formAnswers: { haccp: true } })
+    const no = await person('staff', { formAnswers: { haccp: false } })
     expect(sheetAnswerChoices(UPLOAD).map(choice => choice.label)).toEqual(['Ha risposto', 'Non ha risposto'])
     expect(await listed('staff', 'haccpFile', 'answered')).toEqual([uploaded])
+    // Who said Sì and did not upload it: who said No is not asked for the file.
     expect(await listed('staff', 'haccpFile', 'empty')).toEqual([missing])
+    expect(await listed('staff', 'haccp', 'is:false')).toEqual([no])
+  })
+
+  it('says «Non ha risposto» only of who is asked the question', async () => {
+    const ADULTS: FormQuestion = {
+      id: 'driving',
+      label: 'Hai la patente?',
+      type: 'boolean',
+      showIf: { match: 'all', rules: [{ question: '@age', op: 'atLeast', values: ['18'] }] },
+    }
+    await addQuestions('staff', HACCP, ADULTS)
+    const adult = await person('staff', { birthDate: '1990-03-01' })
+    const young = await person('staff', { birthDate: '2010-03-01' })
+    const inactive = await person('staff', { status: 'inactive' })
+    // The sheet is filled in once approved: not by who applies, nor by who was turned down.
+    await person('staff', { status: 'applied' })
+    await person('staff', { status: 'rejected' })
+    expect(await listed('staff', 'haccp', 'empty')).toEqual(sorted(adult, young, inactive))
+    // A condition on the age, the personal data of the sheet: without a birth date it does not ask.
+    expect(await listed('staff', 'driving', 'empty')).toEqual([adult])
   })
 
   it('keeps staff and v-team apart, each with the questions of its own form', async () => {
@@ -170,6 +217,22 @@ describe('Risposta della scheda', () => {
     await addQuestions('volunteer', HACCP)
     expect(await listed('volunteer', 'haccp', 'is:true')).toEqual([volunteer])
     expect(await listed('volunteer', 'haccp', 'empty')).toEqual([])
+  })
+
+  it('exports the people the filter leaves, and says it in the name of the list', async () => {
+    await addQuestions('staff', HACCP)
+    await person('staff', { formAnswers: { haccp: true } })
+    await person('staff', { formAnswers: { haccp: false } })
+    const query = (values: Record<string, string>) =>
+      staffExportQuerySchema.parse({ team: 'staff', format: 'pdf', ...values })
+    const list = await staffForExport(db, query({ tab: 'approved', question: 'haccp', answer: 'is:true' }))
+    expect(list.name).toBe('Staff approvato · «Attestato HACCP»: Sì')
+    expect(list.people).toHaveLength(1)
+    expect((await staffForExport(db, query({ tab: 'approved' }))).people).toHaveLength(2)
+    expect(staffExportQuerySchema.safeParse({ team: 'staff', format: 'pdf', question: 'haccp' }).success).toBe(false)
+    await expect(staffForExport(db, query({ question: 'otherInfo', answer: 'answered' }))).rejects.toMatchObject({
+      statusCode: 400,
+    })
   })
 
   it('never filters by a health answer, a question taken out or an answer the question does not have', async () => {

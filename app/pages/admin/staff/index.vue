@@ -56,10 +56,15 @@ const sessionId = computed(() => availabilitySessionId(availabilityFilter.value)
 // server filters: the answers never reach this page.
 const question = computed({
   get: () => queryValue('question') ?? 'all',
-  // A question starts from its first answer (Sì, its first option, «Ha risposto»): never half a filter.
+  // A question starts from its first answer (Sì, its first option, «Ha risposto»): never half a filter. The sheet is
+  // filled in once approved: a question chosen among the applications to review shows the approved people.
   set: (value: string) => {
     const first = answersOf.value.get(value)?.[0]
-    setQuery({ question: first && value, answer: first?.value })
+    setQuery({
+      question: first && value,
+      answer: first?.value,
+      ...(first && tab.value === 'review' && { tab: 'approved' }),
+    })
   },
 })
 const answer = filterModel('answer')
@@ -174,7 +179,9 @@ const filters = computed<StaffListFilters>(() => ({
   role: role.value === 'all' ? undefined : role.value,
   age: age.value === 'all' ? undefined : (age.value as StaffListFilters['age']),
   availability: availabilityFilter.value,
+  ...(bySheet.value && { question: question.value, answer: answer.value }),
 }))
+// The answers of the sheet are filtered by the server, the rest here.
 const rows = computed(() => staffListRows(staff.value, filters.value, today))
 const exportQuery = computed(() => ({ team: team.value, ...filters.value }))
 /** A search or a filter narrows the list (the tab does not). */

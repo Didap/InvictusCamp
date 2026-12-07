@@ -437,7 +437,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Come trovo chi ha un attestato, o chi ha dato una certa risposta nella scheda?',
         answer:
-          'In «Staff» o in «V-team», sotto «Risposta della scheda», scegli la domanda (per esempio «Hai l’attestato HACCP?») e poi la risposta: «Sì» o «No», una delle opzioni, oppure «Ha risposto» o «Non ha risposto», che valgono per ogni domanda (per una domanda con un file: chi l’ha caricato e chi no). Si combina con gli altri filtri e l’elenco dice quante persone corrispondono. Le domande sulla salute non sono tra quelle da scegliere.',
+          'In «Staff» o in «V-team», sotto «Risposta della scheda», scegli la domanda (per esempio «Hai l’attestato HACCP?») e poi la risposta: «Sì» o «No»; per una scelta, un’opzione oppure «Senza» quell’opzione, cioè chi ha risposto senza sceglierla; per ogni domanda, «Ha risposto» o «Non ha risposto». «Non ha risposto» conta solo chi la domanda la vede: chi è approvato e, se la domanda ha una condizione, chi la soddisfa. Così, se «Carica qui l’attestato» compare solo a chi risponde «Sì», con «Non ha risposto» trovi chi ha l’attestato e non l’ha ancora caricato. Si combina con gli altri filtri, l’elenco dice quante persone corrispondono e «Esporta» scarica le stesse. Le domande sulla salute non sono tra quelle da scegliere.',
       },
       {
         question: 'Come cambio la scheda personale di staff e v-team?',
