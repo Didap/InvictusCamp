@@ -64,7 +64,7 @@ import {
 } from '../db/schema'
 import { familySessionEmail, type SessionEmailFacts, type SessionEmailTemplate } from '../emails/sessions'
 import type { EmailContext, EmailMessage } from '../emails/types'
-import { outsideAreas, teamsOfAreas, type Areas } from './admin-areas'
+import { outsideAreas, staffOfAreas, type Areas } from './admin-areas'
 import { loadEmailSettings } from './automatic-emails'
 import { writeAudit } from './audit'
 import { sessionCsv } from './csv'
@@ -240,7 +240,7 @@ export async function staffCountsOf(
   areas: Areas,
 ): Promise<Map<string, StaffCounts>> {
   // Counted on the teams the areas work on (R11): the v-team for V-team, nobody for Famiglie.
-  const teams = teamsOfAreas(areas)
+  const general = isGeneral(areas)
   const ids = sessions.map(s => s.id)
   const contractIds = [...new Set(sessions.map(s => s.contractDocumentId).filter((id): id is string => !!id))]
   const [convocations, signed] = await Promise.all([
@@ -255,7 +255,7 @@ export async function staffCountsOf(
           })
           .from(sessionStaff)
           .innerJoin(staffProfiles, eq(staffProfiles.userId, sessionStaff.userId))
-          .where(and(inArray(sessionStaff.sessionId, ids), inArray(staffProfiles.team, teams)))
+          .where(and(inArray(sessionStaff.sessionId, ids), staffOfAreas(areas)))
       : [],
     contractIds.length
       ? db
@@ -269,7 +269,7 @@ export async function staffCountsOf(
   return new Map(
     sessions.map(session => {
       const counts: StaffCounts = {
-        needed: teams.includes('staff') ? session.staffNeeded : 0,
+        needed: general ? session.staffNeeded : 0,
         confirmed: 0,
         accepted: 0,
         waiting: 0,
@@ -280,8 +280,8 @@ export async function staffCountsOf(
       for (const convocation of bySession.get(session.id) ?? []) {
         if (OPEN_CONVOCATIONS.includes(convocation.status)) counts.open++
         if (convocation.status === 'draft') counts.drafts[convocation.team]++
-        // Out of the general area the v-team is counted on its own (V-team, R11); with it, the staff that is needed.
-        if (teams.includes('staff') ? !countsTowardNeeded(convocation) : convocation.team !== 'volunteer') continue
+        // The general area counts the staff that is needed; V-team its own convocations, all of them.
+        if (general && !countsTowardNeeded(convocation)) continue
         if (convocation.status === 'accepted') {
           counts.accepted++
           const contract = session.contractDocumentId

@@ -9,6 +9,7 @@ import type { AssignTarget } from '../../shared/types/documents'
 import type { Audience } from '../../shared/types/domain'
 import { AREA_REFUSAL, TRAINING_DOCUMENTS, hasArea, isGeneral } from '../../shared/utils/admin-areas'
 import {
+  STAFF_STATUSES,
   STAFF_TEAMS,
   inStaffArea,
   type AdminArea,
@@ -54,10 +55,15 @@ export function requireArea(areas: Areas, ...wanted: AdminArea[]): void {
 
 // ─── People (R3) ───────────────────────────────────────────────────────────────────────────────────
 
+/** The area of a person (R3) from their role and team, as SQL: the rule every list and check of people reads. */
+export function personArea(role: SQL | AnyPgColumn, team: SQL | AnyPgColumn): SQL<PersonArea> {
+  return sql<PersonArea>`case when ${role} = 'family' then 'family'
+    when ${role} = 'staff' and ${team} = 'volunteer' then 'volunteer' else 'general' end`
+}
+
 /** The area of the account in `userId` (a column or an expression), as SQL; null when there is no account. */
 export function accountArea(userId: SQL | AnyPgColumn): SQL<PersonArea | null> {
-  return sql<PersonArea | null>`(select case when acc.role = 'family' then 'family'
-    when acc.role = 'staff' and accp.team = 'volunteer' then 'volunteer' else 'general' end
+  return sql<PersonArea | null>`(select ${personArea(sql`acc.role`, sql`accp.team`)}
     from ${users} acc left join ${staffProfiles} accp on accp.user_id = acc.id where acc.id = ${userId})`
 }
 
@@ -107,14 +113,25 @@ export function requireTeam(areas: Areas, team: StaffTeam, message: string = ARE
 }
 
 /** The staff the training area reads (its view of Staff and V-team): both teams, approved or inactive (R3). */
-export const TRAINING_STATUSES = ['approved', 'inactive'] as const
+export const TRAINING_STATUSES = STAFF_STATUSES.filter(inStaffArea)
 export const inTrainingView = inArray(staffProfiles.status, TRAINING_STATUSES)
+/** An account of the training view (`users` and `staff_profiles` in the query). */
+export const trainingAccount = and(eq(users.role, 'staff'), inTrainingView)!
+
+/** The staff of the teams the areas work on (`staff_profiles` in the query): undefined for `general`. */
+export function staffOfAreas(areas: Areas, team: AnyPgColumn = staffProfiles.team): SQL | undefined {
+  if (isGeneral(areas)) return undefined
+  const teams = teamsOfAreas(areas)
+  return teams.length ? inArray(team, teams) : sql`false`
+}
 
 /**
  * The access of the areas to one person of staff or v-team: `full` for who works on their team, `training` for the
  * training area on the people of its view; 404 for anyone else, and for an account that is not of staff.
  */
 export async function staffAccess(db: DbOrTx, areas: Areas, userId: string): Promise<'full' | 'training'> {
+  // The general area: the page itself says when there is nobody.
+  if (isGeneral(areas)) return 'full'
   const [profile] = await db
     .select({ team: staffProfiles.team, status: staffProfiles.status })
     .from(staffProfiles)
@@ -187,12 +204,13 @@ export async function requireConvocationsOfAreas(db: DbOrTx, areas: Areas, ids: 
     .select({ seen: sql<number>`count(*)::int` })
     .from(sessionStaff)
     .innerJoin(staffProfiles, eq(staffProfiles.userId, sessionStaff.userId))
-    .where(and(inArray(sessionStaff.id, unique), inArray(staffProfiles.team, teamsOfAreas(areas))))
+    .where(and(inArray(sessionStaff.id, unique), staffOfAreas(areas)))
   if (row?.seen !== unique.length) throw new DomainError(404, 'Convocazione non trovata')
 }
 
 /** 404 for a role that does not exist, 403 for a role of a team the areas do not work on. */
 export async function requireRoleOfAreas(db: DbOrTx, areas: Areas, roleId: string): Promise<void> {
+  if (isGeneral(areas)) return
   const [role] = await db.select({ team: staffRoles.team }).from(staffRoles).where(eq(staffRoles.id, roleId)).limit(1)
   if (!role) throw new DomainError(404, 'Ruolo non trovato')
   requireTeam(areas, role.team, 'Il ruolo è dell’altra squadra')
@@ -202,7 +220,8 @@ export async function requireRoleOfAreas(db: DbOrTx, areas: Areas, roleId: strin
  * 404 unless the areas work on the team of this person (the actions of the page of a person, «per squadra»). Call it in
  * the transaction of the action: the profile stays locked, so a move to the other team waits for it.
  */
-export async function requireStaffOfAreas(db: DbOrTx, areas: Areas, userId: string): Promise<StaffTeam> {
+export async function requireStaffOfAreas(db: DbOrTx, areas: Areas, userId: string): Promise<void> {
+  if (isGeneral(areas)) return
   const [profile] = await db
     .select({ team: staffProfiles.team })
     .from(staffProfiles)
@@ -213,7 +232,6 @@ export async function requireStaffOfAreas(db: DbOrTx, areas: Areas, userId: stri
   if (!profile || !teamsOfAreas(areas).includes(profile.team)) {
     throw new DomainError(404, 'Persona dello staff non trovata')
   }
-  return profile.team
 }
 
 // ─── Resources (R4) ────────────────────────────────────────────────────────────────────────────────
@@ -226,17 +244,8 @@ export const VISIBILITY_AREA: Record<ResourceVisibility, DocumentArea> = {
   family: 'family',
 }
 
-/** The areas of resources an admin owns: null for `general` (all of them). */
-export function ownedAreasOf(areas: Areas): DocumentArea[] | null {
-  if (isGeneral(areas)) return null
-  return (['family', 'volunteer'] as const).filter(area => areas.includes(area))
-}
-
-/** Who the areas may show a resource to in «Risorse»: null for every choice (general). */
-export function visibilitiesOf(areas: Areas): ResourceVisibility[] | null {
-  const owned = ownedAreasOf(areas)
-  return owned && owned.map(area => (area === 'family' ? 'family' : 'volunteer'))
-}
+/** The area of the personal sheet of a person of the team: it follows them when they move (R4). */
+export const TEAM_AREA: Record<StaffTeam, DocumentArea> = { staff: 'general', volunteer: 'volunteer' }
 
 /**
  * The area of a new resource: the one of who sees it; only for who it is assigned to, the one area among Famiglie and
@@ -247,11 +256,11 @@ export function newDocumentArea(
   areas: Areas,
   input: { visibility?: ResourceVisibility | null; area?: DocumentArea | null },
 ): DocumentArea {
-  const owned = ownedAreasOf(areas)
+  const owned = personAreasOf(areas)
   const visibility = input.visibility ?? null
   if (visibility) {
-    const allowed = visibilitiesOf(areas)
-    if (allowed && !allowed.includes(visibility)) {
+    // Shown to the people of an area, it is of that area: the areas show it only to their own.
+    if (!hasArea(areas, VISIBILITY_AREA[visibility])) {
       throw outsideAreas('Puoi mostrare la risorsa solo alle persone delle tue aree')
     }
     return VISIBILITY_AREA[visibility]
@@ -273,7 +282,7 @@ export function requestsOfAreas(areas: Areas): SQL | undefined {
 
 /** Resources the areas own: undefined for `general`. */
 export function ownedDocuments(areas: Areas): SQL | undefined {
-  const owned = ownedAreasOf(areas)
+  const owned = personAreasOf(areas)
   if (!owned) return undefined
   return owned.length ? inArray(documents.area, owned) : sql`false`
 }
@@ -282,7 +291,7 @@ export function ownedDocuments(areas: Areas): SQL | undefined {
  * Resources with people of the areas in (R4): a live request of one of theirs, or a resource in force shown to them
  * in «Risorse». Undefined for `general`.
  */
-export function documentsWithPeopleOf(areas: Areas): SQL | undefined {
+function documentsWithPeopleOf(areas: Areas): SQL | undefined {
   const seen = personAreasOf(areas)
   if (!seen) return undefined
   if (!seen.length) return sql`false`
@@ -306,7 +315,7 @@ export function documentsSeenBy(areas: Areas): SQL | undefined {
 /** `owner`: the area of the resource is among the areas; `people`: only their people are in it (read and remind). */
 export type DocumentAccess = 'owner' | 'people'
 
-export async function documentAccess(db: DbOrTx, areas: Areas, documentId: string): Promise<DocumentAccess | null> {
+async function documentAccess(db: DbOrTx, areas: Areas, documentId: string): Promise<DocumentAccess | null> {
   const people = documentsWithPeopleOf(areas)
   const [row] = await db
     .select({ area: documents.area, people: people ? sql<boolean>`(${people})` : sql<boolean>`true` })
@@ -314,8 +323,7 @@ export async function documentAccess(db: DbOrTx, areas: Areas, documentId: strin
     .where(eq(documents.id, documentId))
     .limit(1)
   if (!row) return null
-  const owned = ownedAreasOf(areas)
-  if (!owned || owned.includes(row.area)) return 'owner'
+  if (hasArea(areas, row.area)) return 'owner'
   return row.people ? 'people' : null
 }
 
@@ -338,29 +346,20 @@ export async function requireDocumentAccess(
 }
 
 /**
- * One request: whether the areas own its resource, and whether its person is theirs. 404 when neither (or there is
- * no such request).
+ * One request the areas reach, by its resource or by its person: whether they own the resource. 404 when neither (or
+ * there is no such request).
  */
-export async function requestAccess(
-  db: DbOrTx,
-  areas: Areas,
-  requestId: string,
-): Promise<{ owner: boolean; person: boolean; documentId: string }> {
+export async function requestAccess(db: DbOrTx, areas: Areas, requestId: string): Promise<boolean> {
   const person = requestsOfAreas(areas)
   const [row] = await db
-    .select({
-      documentId: signatureRequests.documentId,
-      area: documents.area,
-      person: person ? sql<boolean>`(${person})` : sql<boolean>`true`,
-    })
+    .select({ area: documents.area, person: person ? sql<boolean>`(${person})` : sql<boolean>`true` })
     .from(signatureRequests)
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
     .where(eq(signatureRequests.id, requestId))
     .limit(1)
-  const owned = ownedAreasOf(areas)
-  const owner = Boolean(row) && (!owned || owned.includes(row!.area))
+  const owner = Boolean(row) && hasArea(areas, row!.area)
   if (!row || (!owner && !row.person)) throw new DomainError(404, 'Richiesta non trovata')
-  return { owner, person: row.person, documentId: row.documentId }
+  return owner
 }
 
 /**
@@ -371,7 +370,7 @@ export async function requireTargetOfAreas(db: DbOrTx, areas: Areas, target: Ass
   if (isGeneral(areas)) return
   const refuse = () => outsideAreas('Puoi assegnare la risorsa solo alle persone delle tue aree')
   const volunteersOnly = (teams: readonly StaffTeam[] | undefined) =>
-    areas.includes('volunteer') && teams?.length === 1 && teams[0] === 'volunteer'
+    areas.includes('volunteer') && onlyVolunteers(teams)
   switch (target.type) {
     case 'all_families':
     case 'session_families':
@@ -397,23 +396,32 @@ export async function requireTargetOfAreas(db: DbOrTx, areas: Areas, target: Ass
 /** The areas that may own a message other than the general one, in the order R5 tries them. */
 const MESSAGE_AREAS = ['family', 'volunteer', 'training'] as const
 
-/** Whether every account is of the area (families, the v-team, or the training view of both teams). */
-async function accountsAllOf(db: DbOrTx, userIds: string[], area: (typeof MESSAGE_AREAS)[number]) {
-  if (!userIds.length) return false
-  const fits =
-    area === 'training'
-      ? sql`${users.role} = 'staff' and ${staffProfiles.status} in ('approved', 'inactive')`
-      : sql`${accountArea(users.id)} = ${area}`
+type MessageArea = (typeof MESSAGE_AREAS)[number]
+
+/** Whether teams are the v-team alone, as V-team names them in a target or an audience. */
+const onlyVolunteers = (teams: readonly StaffTeam[] | undefined) => teams?.length === 1 && teams[0] === 'volunteer'
+
+/** The areas every account of the list is of (families, the v-team, the training view), in one query. */
+async function areasOfAccounts(db: DbOrTx, userIds: readonly string[]): Promise<Set<MessageArea>> {
+  const unique = [...new Set(userIds)]
+  if (!unique.length) return new Set()
+  const area = personArea(users.role, staffProfiles.team)
   const [row] = await db
-    .select({ total: sql<number>`count(*)::int`, fit: sql<number>`count(*) filter (where ${fits})::int` })
+    .select({
+      total: sql<number>`count(*)::int`,
+      family: sql<number>`count(*) filter (where ${area} = 'family')::int`,
+      volunteer: sql<number>`count(*) filter (where ${area} = 'volunteer')::int`,
+      training: sql<number>`count(*) filter (where ${trainingAccount})::int`,
+    })
     .from(users)
     .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
-    .where(inArray(users.id, [...new Set(userIds)]))
-  return Boolean(row?.total) && row!.total === row!.fit && row!.total === new Set(userIds).size
+    .where(inArray(users.id, unique))
+  if (row?.total !== unique.length) return new Set()
+  return new Set(MESSAGE_AREAS.filter(each => row[each] === unique.length))
 }
 
-/** Whether an area writes to every recipient of the audience (docs/spec.md 3.18, §9.1). */
-async function admits(db: DbOrTx, area: (typeof MESSAGE_AREAS)[number], audience: Audience): Promise<boolean> {
+/** Whether an area writes to every recipient of the audience (docs/spec.md 3.18, §9.1); `accounts` for `users`. */
+function admits(area: MessageArea, audience: Audience, accounts: Set<MessageArea>): boolean {
   switch (audience.type) {
     case 'contacts': {
       if (area === 'training' || audience.groupIds.length || audience.contactIds.length) return false
@@ -422,9 +430,9 @@ async function admits(db: DbOrTx, area: (typeof MESSAGE_AREAS)[number], audience
     case 'session_families':
       return area === 'family'
     case 'session_staff':
-      return area === 'volunteer' && audience.teams?.length === 1 && audience.teams[0] === 'volunteer'
+      return area === 'volunteer' && onlyVolunteers(audience.teams)
     case 'users':
-      return accountsAllOf(db, audience.userIds, area)
+      return accounts.has(area)
     case 'training':
       return area === 'training'
   }
@@ -447,11 +455,12 @@ export async function communicationArea(
     requireArea(writer, 'training')
     return 'training'
   }
+  const accounts = audience.type === 'users' ? await areasOfAccounts(db, audience.userIds) : new Set<MessageArea>()
   // A draft the general area corrects keeps its area while it still writes to those people: its author keeps it.
-  if (general && kept && kept !== 'general' && (await admits(db, kept, audience))) return kept
+  if (general && kept && kept !== 'general' && admits(kept, audience, accounts)) return kept
   for (const area of MESSAGE_AREAS) {
     const has = writer.includes(area) || (general && area !== 'training')
-    if (has && (await admits(db, area, audience))) return area
+    if (has && admits(area, audience, accounts)) return area
   }
   if (general) return 'general'
   throw outsideAreas('Puoi scrivere solo alle persone delle tue aree')
@@ -487,7 +496,7 @@ export async function requireCommunicationOfAreas(
 
 /** The area of a new template: the first among Famiglie, V-team and Formazione of who makes it, otherwise general. */
 export function templateArea(areas: Areas): AdminArea {
-  if (isGeneral(areas)) return 'general'
+  // The general area is saved alone: none of the others is found.
   return MESSAGE_AREAS.find(area => areas.includes(area)) ?? 'general'
 }
 
@@ -517,7 +526,7 @@ export function emailsOfAreas(
   log: { area: AnyPgColumn; toEmail: AnyPgColumn; contactId: AnyPgColumn; toUserId: AnyPgColumn },
 ) {
   if (isGeneral(areas)) return undefined
-  const seen = personAreasOf(areas) ?? []
+  const seen = personAreasOf(areas)!
   const ofAreas = seen.length ? and(inArray(log.area, seen), not(onlyContact(log))) : undefined
   return or(ofAreas, eq(log.toEmail, ownEmail))
 }
@@ -526,8 +535,16 @@ export function emailsOfAreas(
 const onlyContact = (log: { contactId: AnyPgColumn; toUserId: AnyPgColumn }) =>
   and(isNotNull(log.contactId), isNull(log.toUserId))!
 
-/** Whether the areas read the contacts of the Anagrafica one by one (names and addresses): the general area only. */
-export const readsContacts = (areas: Areas) => isGeneral(areas)
+/**
+ * The recipients the areas read one by one: all for the general area; for the others never a contact of the Anagrafica
+ * without an account, which they write to but do not read (the Anagrafica is the general area's).
+ */
+export function shownRecipients<T extends { contactId: string | null; userId: string | null }>(
+  areas: Areas,
+  recipients: T[],
+): T[] {
+  return isGeneral(areas) ? recipients : recipients.filter(r => !(r.contactId && !r.userId))
+}
 
 /**
  * The area an email is logged in, when it leaves (R6): the one it carries (messages, families, who signs a release
@@ -618,6 +635,13 @@ export async function adminOpensFile(
 
 // ─── The last general admin (R12) ──────────────────────────────────────────────────────────────────
 
+/** An active admin of the general area (`users` in the query): there must always be one (R12). */
+export const activeGeneralAdmin = and(
+  eq(users.role, 'admin'),
+  eq(users.status, 'active'),
+  sql`'general' = any(${users.adminAreas})`,
+)!
+
 /** Taken before counting the general admins: two changes at once never leave none (hashtext of a fixed name). */
 export async function lockGeneralAdmins(db: DbOrTx): Promise<void> {
   await db.execute(sql`select pg_advisory_xact_lock(hashtext('admin_areas_general'))`)
@@ -631,14 +655,7 @@ export async function requireAnotherGeneral(db: DbOrTx, userId: string): Promise
   const [other] = await db
     .select({ id: users.id })
     .from(users)
-    .where(
-      and(
-        eq(users.role, 'admin'),
-        eq(users.status, 'active'),
-        ne(users.id, userId),
-        sql`'general' = any(${users.adminAreas})`,
-      ),
-    )
+    .where(and(activeGeneralAdmin, ne(users.id, userId)))
     .limit(1)
   if (!other) {
     throw new DomainError(

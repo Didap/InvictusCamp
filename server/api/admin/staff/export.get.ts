@@ -1,3 +1,4 @@
+import { todayIso } from '#shared/utils/dates'
 import { staffExportQuerySchema } from '#shared/schemas/staff'
 import { requireTrainingFilters, staffListAccess } from '../../../domain/admin-areas'
 import { staffCsv, staffForExport, staffPdf } from '../../../domain/list-export'
@@ -13,7 +14,7 @@ export default defineEventHandler(async event => {
   const { access } = staffListAccess(admin.adminAreas, query.team)
   // The training view: its people and columns only.
   if (access === 'training') requireTrainingFilters(query)
-  const list = await staffForExport(useDb(), query, undefined, access)
+  const list = await staffForExport(useDb(), query, todayIso(), access)
   const file = format === 'pdf' ? await staffPdf(list) : staffCsv(list)
   await audit(event, {
     actorUserId: admin.id,

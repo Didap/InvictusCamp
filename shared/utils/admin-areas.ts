@@ -37,6 +37,11 @@ export function formArea(key: FormKey): 'general' | 'family' | 'volunteer' {
   return 'family'
 }
 
+/** Who reads a form: the area that changes it, and Formazione the two sheets (for «Risposta della scheda»). */
+export function formReadAreas(key: FormKey): AdminArea[] {
+  return key === 'staff' || key === 'volunteer' ? [formArea(key), 'training'] : [formArea(key)]
+}
+
 /** The fields of a session the Famiglie area changes (docs/spec.md 3.18, §4); the others are the general area's. */
 export const FAMILY_SESSION_FIELDS = ['familySlots', 'responseDeadline', 'notes'] as const
 

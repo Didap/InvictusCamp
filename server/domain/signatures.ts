@@ -34,7 +34,7 @@ import {
   type ResourceVisibility,
   type StaffTeam,
 } from '../../shared/utils/constants'
-import { isGeneral } from '../../shared/utils/admin-areas'
+import { hasArea, isGeneral } from '../../shared/utils/admin-areas'
 import { todayIso } from '../../shared/utils/dates'
 import { fullName } from '../../shared/utils/format'
 import {
@@ -58,7 +58,6 @@ import {
   documentsSeenBy,
   newDocumentArea,
   outsideAreas,
-  ownedAreasOf,
   ownedDocuments,
   requestAccess,
   requestsOfAreas,
@@ -361,7 +360,8 @@ export async function createGeneratedDocument(
 
 /** The area of the personal sheet of a person: the one of their team (R4); setStaffTeam moves it with them. */
 export async function sheetArea(db: DbOrTx, staffUserId: string): Promise<DocumentArea> {
-  return (await areaOfUser(db, staffUserId)) === 'volunteer' ? 'volunteer' : 'general'
+  // A person of staff or v-team is of the general area or of the v-team's (R3), never of the families'.
+  return (await areaOfUser(db, staffUserId)) ?? 'general'
 }
 
 async function signedCount(db: DbOrTx, documentId: string): Promise<number> {
@@ -703,7 +703,7 @@ export async function cancelRequest(
   db: DbOrTx,
   input: { requestId: string; areas: Areas; actor: Actor },
 ): Promise<void> {
-  if (!(await requestAccess(db, input.areas, input.requestId)).owner) {
+  if (!(await requestAccess(db, input.areas, input.requestId))) {
     throw outsideAreas('La risorsa è di un’altra area: la richiesta la annulla chi la gestisce')
   }
   const [target] = await db
@@ -1488,8 +1488,7 @@ export async function listDocuments(
     )
     .groupBy(documents.id, campSessions.id)
     .orderBy(desc(documents.createdAt))
-  const ownedAreas = ownedAreasOf(areas)
-  const isOwned = (row: { area: DocumentArea }) => !ownedAreas || ownedAreas.includes(row.area)
+  const isOwned = (row: { area: DocumentArea }) => hasArea(areas, row.area)
   const views = await viewSummaries(db, rows, {
     areas,
     peopleOnly: rows.filter(row => !isOwned(row)).map(row => row.id),

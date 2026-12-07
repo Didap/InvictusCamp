@@ -30,10 +30,11 @@ import { inviteEmail, resetPasswordEmail } from '../emails/auth'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import {
   accountOfAreas,
-  inTrainingView,
+  activeGeneralAdmin,
   lockGeneralAdmins,
   outsideAreas,
   requireAnotherGeneral,
+  trainingAccount,
   type Areas,
 } from './admin-areas'
 import { writeAudit } from './audit'
@@ -274,7 +275,7 @@ export async function deleteUser(
   // Before the rows, as every change of the general admins (R12): one order of locks, no deadlock.
   await lockGeneralAdmins(db)
   const user = await deletableUser(db, userId, actor, true)
-  if (user.role === 'admin' && user.adminAreas.includes('general')) await requireAnotherGeneral(db, user.id)
+  if (user.role === 'admin' && isGeneral(user.adminAreas)) await requireAnotherGeneral(db, user.id)
   const keeps = await deletionKeeps(db, user)
   if (input.erase !== !keeps.length) {
     throw httpError(409, 'Nel frattempo i dati dell’account sono cambiati: riprova')
@@ -391,7 +392,7 @@ export async function setAdminAreas(
   if (!adminAreas.length) throw httpError(400, 'Scegli almeno un’area')
   const before = user.adminAreas
   if (before.join() === adminAreas.join()) return adminAreas
-  if (before.includes('general') && !adminAreas.includes('general')) await requireAnotherGeneral(db, user.id)
+  if (isGeneral(before) && !isGeneral(adminAreas)) await requireAnotherGeneral(db, user.id)
   await db.update(users).set({ adminAreas }).where(eq(users.id, user.id))
   await writeAudit(db, {
     actorUserId: actor.userId,
@@ -478,12 +479,7 @@ export async function listUsers(db: DbOrTx, query: UserListQuery, areas: Areas):
     // The deleted accounts only with «Mostra gli eliminati», or for the names of chosen people.
     query.status ? eq(users.status, query.status) : query.deleted || query.ids ? undefined : notDeleted,
     query.ids ? inArray(users.id, query.ids) : undefined,
-    general
-      ? undefined
-      : or(
-          accountOfAreas(areas, users.id),
-          areas.includes('training') ? and(eq(users.role, 'staff'), inTrainingView) : undefined,
-        ),
+    general ? undefined : or(accountOfAreas(areas, users.id), areas.includes('training') ? trainingAccount : undefined),
     pattern
       ? or(
           ilike(sql`${users.firstName} || ' ' || ${users.lastName}`, pattern),
@@ -568,11 +564,7 @@ export async function ensureFirstAdmin(
   input: { email: string; passwordHash: () => Promise<string> },
 ): Promise<'created' | 'admin-exists' | 'email-taken'> {
   // An admin of the general area, who can give the areas: admins of other areas alone cannot (docs/spec.md 3.18).
-  const [admin] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(and(eq(users.role, 'admin'), eq(users.status, 'active'), sql`'general' = any(${users.adminAreas})`))
-    .limit(1)
+  const [admin] = await db.select({ id: users.id }).from(users).where(activeGeneralAdmin).limit(1)
   if (admin) return 'admin-exists'
   const now = new Date()
   const [user] = await db

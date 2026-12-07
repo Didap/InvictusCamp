@@ -84,7 +84,7 @@ import {
   staffOutcomeEmail,
 } from '../emails/staff'
 import type { EmailContext, EmailMessage } from '../emails/types'
-import { TRAINING_STATUSES, teamsOfAreas, type Areas } from './admin-areas'
+import { TEAM_AREA, TRAINING_STATUSES, staffOfAreas, type Areas } from './admin-areas'
 import { loadEmailSettings } from './automatic-emails'
 import { writeAudit } from './audit'
 import { enterRegistry, moveContactKind } from './contacts'
@@ -449,10 +449,7 @@ export async function setStaffTeam(
   await leaveTeamRoles(db, input)
   await moveContactKind(db, input.userId, STAFF_TEAMS, input.team)
   // Their personal sheets, archived ones too, pass to the area of the new team (docs/spec.md 3.18, R4).
-  await db
-    .update(documents)
-    .set({ area: input.team === 'volunteer' ? 'volunteer' : 'general' })
-    .where(eq(documents.staffUserId, input.userId))
+  await db.update(documents).set({ area: TEAM_AREA[input.team] }).where(eq(documents.staffUserId, input.userId))
   const dropped = profile.roles.filter(id => !roles.includes(id))
   const cancelled = await cancelUnseenResources(db, input)
   await writeAudit(db, {
@@ -1509,7 +1506,7 @@ const STATUS_ORDER: Record<ConvocationStatus, number> = { draft: 0, sent: 1, acc
 export async function sessionStaffData(db: DbOrTx, sessionId: string, areas: Areas): Promise<SessionStaffData> {
   // The convocations and the people to add of the teams the areas work on: the v-team alone for V-team. The general
   // area all of them, also a convocation whose profile is gone.
-  const ofTeams = isGeneral(areas) ? undefined : inArray(staffProfiles.team, teamsOfAreas(areas))
+  const ofTeams = staffOfAreas(areas)
   const [row] = await db
     .select({ session: campSessions, contractTitle: documents.title })
     .from(campSessions)

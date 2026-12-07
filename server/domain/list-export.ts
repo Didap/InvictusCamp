@@ -20,9 +20,8 @@ import { toCsv } from './csv'
 import type { DbOrTx } from './db'
 import { documentPdf, paragraph, plain } from './document-pdf'
 import { familiesForExport } from './families'
-import { TRAINING_STATUSES } from './admin-areas'
 import { findSession } from './sessions'
-import { staffList } from './staff'
+import { staffList, staffTrainingList } from './staff'
 import { sheetFilterName } from './staff-form'
 import { staffRoleOptions } from './staff-labels'
 
@@ -183,9 +182,10 @@ export async function staffForExport(
   const { team, question, answer } = query
   const sheet = question && answer ? { question, answer } : undefined
   const training = view === 'training'
-  const [list, roles, session, sheetName] = await Promise.all([
-    staffList(db, { team, sessionId, today, sheet, ...(training && { statuses: TRAINING_STATUSES }) }),
-    staffRoleOptions(db),
+  const [list, trainingList, roles, session, sheetName] = await Promise.all([
+    training ? [] : staffList(db, { team, sessionId, today, sheet }),
+    training ? staffTrainingList(db, { team, sheet }) : [],
+    training ? [] : staffRoleOptions(db),
     sessionId ? findSession(db, sessionId) : null,
     sheet ? sheetFilterName(db, team, sheet) : null,
   ])
@@ -215,7 +215,7 @@ export async function staffForExport(
       team,
       view,
       name,
-      people: trainingListRows(list, query).map(({ firstName, lastName, email, phone }) => ({
+      people: trainingListRows(trainingList, query).map(({ firstName, lastName, email, phone }) => ({
         firstName,
         lastName,
         email,

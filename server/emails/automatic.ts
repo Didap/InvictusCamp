@@ -42,15 +42,10 @@ export interface AutomaticEmailInput {
  * The emails of the sessions and of the families, and those to who signs a release without an account, are of the
  * families' area whoever receives them (R6); the others take the area of the account they go to (emailArea).
  */
-function areaOfKey(key: AutomaticEmailKey, toUserId: string | null | undefined): AdminArea | undefined {
+function areaOfKey(key: AutomaticEmailKey): AdminArea | undefined {
   // Who reads it, not who edits it (automaticEmailArea): the releases' emails are edited by the general area alone.
-  if (automaticEmailArea(key) === 'family' || key.startsWith('release.')) return 'family'
-  // A code or a signed copy to nobody's account: who signs a release without one, of a family.
-  if (!toUserId && key.startsWith('signature.')) return 'family'
-  return undefined
+  return automaticEmailArea(key) === 'family' || key.startsWith('release.') ? 'family' : undefined
 }
-
-const withArea = (area: AdminArea | undefined) => (area ? { area } : {})
 
 /** The texts the email goes out with: those written in the dashboard, or its defaults. */
 export function emailTexts(texts: EmailTextsByKey | undefined, key: AutomaticEmailKey): EmailTexts {
@@ -87,7 +82,7 @@ export function automaticEmail(ctx: EmailContext, key: AutomaticEmailKey, input:
     html,
     text,
     sessionId: input.sessionId ?? null,
-    ...withArea(input.area ?? areaOfKey(key, input.toUserId)),
+    ...((input.area ?? areaOfKey(key)) ? { area: input.area ?? areaOfKey(key) } : {}),
     ...(ctx.off?.has(key) ? { switchedOff: true } : {}),
     ...(input.sensitive ? { sensitive: true } : {}),
     ...(input.devNote ? { devNote: input.devNote } : {}),

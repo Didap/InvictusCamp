@@ -84,6 +84,8 @@ export function signatureOtpEmail(
   return automaticEmail(ctx, 'signature.otp', {
     to: input.to,
     toUserId: input.toUserId,
+    // Without an account, who signs their own release: of the families' area (docs/spec.md 3.18).
+    ...(input.toUserId ? {} : { area: 'family' as const }),
     values: { nome: input.firstName, documento: input.documentTitle },
     details: [{ label: 'Codice', value: input.code }],
     sensitive: true,

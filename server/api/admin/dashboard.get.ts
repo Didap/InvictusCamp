@@ -5,7 +5,7 @@ import {
   type DashboardSession,
   type DashboardTodo,
 } from '#shared/types/dashboard'
-import { emailsOfAreas, requestsOfAreas, teamsOfAreas } from '~~/server/domain/admin-areas'
+import { emailsOfAreas, requestsOfAreas, staffOfAreas } from '~~/server/domain/admin-areas'
 import { notDeleted } from '~~/server/domain/db'
 import { queuedCount } from '~~/server/domain/email-quota'
 import { staffCountsOf } from '~~/server/domain/sessions'
@@ -37,7 +37,6 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
   const areas = admin.adminAreas
   const general = isGeneral(areas)
   const forFamilies = hasArea(areas, 'family')
-  const teams = teamsOfAreas(areas)
   const requestsSeen = requestsOfAreas(areas)
   const emailsSeen = emailsOfAreas(areas, admin.email, t.emailLog)
 
@@ -77,7 +76,7 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
         .select({ team: t.staffProfiles.team, total: count() })
         .from(t.staffProfiles)
         .innerJoin(t.users, eq(t.users.id, t.staffProfiles.userId))
-        .where(and(eq(t.staffProfiles.status, 'applied'), notDeleted, inArray(t.staffProfiles.team, teams)))
+        .where(and(eq(t.staffProfiles.status, 'applied'), notDeleted, staffOfAreas(areas)))
         .groupBy(t.staffProfiles.team)
         .then(
           rows =>
@@ -122,22 +121,23 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
       emailsQueued,
     })),
     // The state of an invitation shows on the page of the family or of the person: the list is the general area's.
-    total(
-      db
-        .select({ total: count() })
-        .from(t.users)
-        .where(
-          and(
-            general ? undefined : sql`false`,
-            eq(t.users.status, 'invited'),
-            sql`not exists (
-              select 1 from ${t.authTokens}
-              where ${t.authTokens.userId} = ${t.users.id} and ${t.authTokens.purpose} = 'invite'
-                and ${t.authTokens.usedAt} is null and ${t.authTokens.expiresAt} > now()
-            )`,
-          ),
-        ),
-    ),
+    general
+      ? total(
+          db
+            .select({ total: count() })
+            .from(t.users)
+            .where(
+              and(
+                eq(t.users.status, 'invited'),
+                sql`not exists (
+                  select 1 from ${t.authTokens}
+                  where ${t.authTokens.userId} = ${t.users.id} and ${t.authTokens.purpose} = 'invite'
+                    and ${t.authTokens.usedAt} is null and ${t.authTokens.expiresAt} > now()
+                )`,
+              ),
+            ),
+        )
+      : 0,
     total(
       db
         .select({ total: count() })
@@ -164,9 +164,7 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
       .from(t.staffProfiles)
       .innerJoin(t.users, eq(t.users.id, t.staffProfiles.userId))
       // Leaving the approved staff drops the request; a disabled account has nothing to change.
-      .where(
-        and(isNotNull(t.staffProfiles.availabilityResetRequestedAt), notDeleted, inArray(t.staffProfiles.team, teams)),
-      )
+      .where(and(isNotNull(t.staffProfiles.availabilityResetRequestedAt), notDeleted, staffOfAreas(areas)))
       .orderBy(asc(t.staffProfiles.availabilityResetRequestedAt)),
   ])
 

@@ -29,7 +29,7 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import {
   communicationArea,
   communicationsOfAreas,
-  readsContacts,
+  shownRecipients,
   inTrainingView,
   requireCommunicationOfAreas,
   type Areas,
@@ -479,8 +479,8 @@ export async function getCommunication(db: DbOrTx, id: string, areas: Areas): Pr
   ])
   const delivery = Object.fromEntries(EMAIL_STATUSES.map(status => [status, 0])) as Record<EmailStatus, number>
   for (const recipient of recipients) delivery[recipient.status]++
-  // The contacts of the Anagrafica one by one only to the general area: the others see how many and how it went.
-  const shown = readsContacts(areas) ? recipients : recipients.filter(r => !(r.contactId && !r.userId))
+  // The others see how many and how it went, not the contacts of the Anagrafica one by one.
+  const shown = shownRecipients(areas, recipients)
   return {
     ...toListItem(row, groupName),
     body: row.body,

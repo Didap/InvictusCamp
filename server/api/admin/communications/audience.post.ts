@@ -1,7 +1,7 @@
 import { audienceRequestSchema, describeAudience } from '#shared/schemas/communications'
 import type { AudienceSummary } from '#shared/types/communications'
 import { fullName } from '#shared/utils/format'
-import { communicationArea, readsContacts } from '../../../domain/admin-areas'
+import { communicationArea, shownRecipients } from '../../../domain/admin-areas'
 import { contactGroupNames, resolveAudience } from '../../../domain/audiences'
 
 /**
@@ -12,17 +12,17 @@ export default defineEventHandler(async (event): Promise<AudienceSummary> => {
   const admin = await requireAdmin(event, 'general', 'family', 'volunteer', 'training')
   const { audience } = await parseBody(event, audienceRequestSchema)
   const db = useDb()
-  await communicationArea(db, admin.adminAreas, audience)
   const [{ recipients, excluded, unsubscribed, session }, groupName] = await Promise.all([
     resolveAudience(db, audience),
     contactGroupNames(db),
+    communicationArea(db, admin.adminAreas, audience),
   ])
   return {
     label: describeAudience(audience, { sessionTitle: session?.title, groupName }),
     count: recipients.length,
     excluded,
     unsubscribed,
-    recipients: (audience.type === 'contacts' && !readsContacts(admin.adminAreas) ? [] : recipients).map(r => ({
+    recipients: shownRecipients(admin.adminAreas, recipients).map(r => ({
       firstName: r.firstName,
       name: fullName(r),
       email: r.email,

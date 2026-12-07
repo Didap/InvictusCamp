@@ -1,4 +1,4 @@
-import { formArea } from '#shared/utils/admin-areas'
+import { formReadAreas } from '#shared/utils/admin-areas'
 import { getForm } from '#server/domain/questionnaires'
 import { formKeySchema } from '#shared/schemas/questionnaires'
 import type { FormDto } from '#shared/types/forms'
@@ -12,7 +12,6 @@ export default defineEventHandler(async (event): Promise<FormDto> => {
   const admin = await requireAdmin(event, 'general', 'family', 'volunteer', 'training')
   const key = formKeySchema.safeParse(getRouterParam(event, 'key'))
   if (!key.success) throw createError({ statusCode: 404, message: 'Modulo non trovato' })
-  const sheet = key.data === 'staff' || key.data === 'volunteer'
-  requireArea(admin.adminAreas, formArea(key.data), ...(sheet ? (['training'] as const) : []))
+  requireArea(admin.adminAreas, ...formReadAreas(key.data))
   return getForm(useDb(), key.data)
 })

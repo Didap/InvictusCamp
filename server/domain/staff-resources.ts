@@ -17,7 +17,7 @@ import {
 } from '../../shared/utils/constants'
 import { documents, files, signatureRequests, staffProfiles, users } from '../db/schema'
 import type { EmailContext, EmailMessage } from '../emails/types'
-import { outsideAreas, requireDocumentAccess, VISIBILITY_AREA, visibilitiesOf, type Areas } from './admin-areas'
+import { newDocumentArea, requireDocumentAccess, type Areas } from './admin-areas'
 import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
@@ -124,10 +124,8 @@ export async function setStaffResource(
   },
 ): Promise<{ result: VisibilityResult; messages: EmailMessage[] }> {
   await requireDocumentAccess(db, input.areas, input.documentId, 'owner')
-  const allowed = visibilitiesOf(input.areas)
-  if (input.visibility && allowed && !allowed.includes(input.visibility)) {
-    throw outsideAreas('Puoi mostrare la risorsa solo alle persone delle tue aree')
-  }
+  // Shown to other people, it becomes of their area (R4), which must be among the areas of who shows it.
+  const area = input.visibility ? newDocumentArea(input.areas, { visibility: input.visibility }) : null
   if (!input.dryRun) await lockTeams(db)
   const document = await requireDocument(db, input.documentId, 'update')
   assertNotGenerated(document)
@@ -168,7 +166,7 @@ export async function setStaffResource(
     .set({
       staffResource: input.mode,
       visibility: input.visibility,
-      ...(input.visibility ? { area: VISIBILITY_AREA[input.visibility] } : {}),
+      ...(area ? { area } : {}),
     })
     .where(eq(documents.id, document.id))
   await writeAudit(db, {

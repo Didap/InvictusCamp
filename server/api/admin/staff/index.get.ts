@@ -15,8 +15,8 @@ export default defineEventHandler(async (event): Promise<StaffListItem[] | Staff
   const query = parseQuery(event, staffListQuerySchema)
   const db = useDb()
   const { access, team } = staffListAccess(admin.adminAreas, query.team)
-  const sheet = 'sheet' in query ? query.sheet : undefined
   if (access === 'full') return staffList(db, 'sheet' in query ? query : { ...query, team })
+  const sheet = 'sheet' in query ? query.sheet : undefined
   requireTrainingFilters({ sessionId: query.sessionId, question: sheet?.question })
   return staffTrainingList(db, { team, sheet })
 })

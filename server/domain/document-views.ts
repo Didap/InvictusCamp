@@ -20,8 +20,9 @@ import {
   users,
 } from '../db/schema'
 import {
-  accountArea,
+  TEAM_AREA,
   accountOfAreas,
+  personArea,
   personAreasOf,
   requireDocumentAccess,
   type Areas,
@@ -120,11 +121,12 @@ export async function viewSummaries(
         // The account, the card of who signs without one or, the card removed, the request.
         userId: sql<string>`coalesce(${signatureRequests.userId}, ${signatureRequests.memberId}, ${signatureRequests.id})`,
         status: signatureRequests.status,
-        area: sql<PersonArea>`coalesce(${accountArea(requestAccountId)}, 'general')`,
+        area: personArea(users.role, staffProfiles.team),
       })
       .from(signatureRequests)
       // Their account active or, signing without one, the family's.
       .innerJoin(users, eq(users.id, requestAccountId))
+      .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
       .where(
         and(
           inArray(signatureRequests.documentId, ids),
@@ -148,9 +150,7 @@ export async function viewSummaries(
       const ofAreas = (area: PersonArea) => !peopleOnly.has(document.id) || !seenAreas || seenAreas.includes(area)
       const audience = new Set([
         ...staff
-          .filter(
-            person => teams.includes(person.team) && ofAreas(person.team === 'volunteer' ? 'volunteer' : 'general'),
-          )
+          .filter(person => teams.includes(person.team) && ofAreas(TEAM_AREA[person.team]))
           .map(person => person.userId),
         ...(forFamilies(document) && ofAreas('family') ? everyFamily.map(family => family.userId) : []),
         ...requests.filter(request => ofAreas(request.area)).map(request => request.userId),

@@ -7,7 +7,7 @@ import type { StaffRoleCreateInput, StaffRoleInput, StaffTagInput } from '../../
 import type { StaffLabels } from '../../shared/types/staff'
 import { OF_TEAM, PROTECTED_ROLES, type StaffTeam } from '../../shared/utils/constants'
 import { sessionStaff, staffProfiles, staffRoles, staffTags } from '../db/schema'
-import { teamsOfAreas, type Areas } from './admin-areas'
+import { staffOfAreas, teamsOfAreas, type Areas } from './admin-areas'
 import { writeAudit } from './audit'
 import { isUniqueViolation, type DbOrTx } from './db'
 import { httpError, type Actor } from './users'
@@ -54,10 +54,7 @@ export async function staffLabels(db: DbOrTx, areas: Areas): Promise<StaffLabels
       .from(staffTags)
       .orderBy(asc(staffTags.position), asc(staffTags.name)),
     // A camp has tens of staff, not thousands: counting here is simpler than unnesting the lists in SQL.
-    db
-      .select({ roles: staffProfiles.roles, tags: staffProfiles.tags })
-      .from(staffProfiles)
-      .where(inArray(staffProfiles.team, teams)),
+    db.select({ roles: staffProfiles.roles, tags: staffProfiles.tags }).from(staffProfiles).where(staffOfAreas(areas)),
     db
       .select({ role: sessionStaff.role, count: count() })
       .from(sessionStaff)
