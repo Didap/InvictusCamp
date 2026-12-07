@@ -396,6 +396,14 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Premi «Importa»: un’email già in anagrafica non entra due volte. Non parte nessuna email.',
         ],
       },
+      {
+        title: 'Mandare un elenco di famiglie, staff o v-team',
+        steps: [
+          'In «Famiglie», «Staff» o «V-team» scegli i filtri: per esempio la regione Toscana.',
+          'Premi «Esporta» e scegli «Excel», per lavorarci in un foglio di calcolo, o «PDF», da stampare o inviare.',
+          'Il file ha le persone dell’elenco con i contatti, mai i dati sanitari, la valutazione o le note interne. Ogni esportazione resta registrata.',
+        ],
+      },
     ],
     faqs: [
       {
@@ -415,7 +423,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Chi vede i dati sulla salute?',
         answer:
-          'Nel gestionale solo gli admin, oltre alla famiglia o alla persona interessata. Le risposte sulla salute si leggono nella pagina della famiglia, in quella di ogni persona dello staff e nella scheda «Mensa» della sessione, e ogni volta la lettura resta registrata, come quando apri un certificato o una diagnosi. L’elenco delle famiglie mostra solo le età dei ragazzi con patologia o disabilità, il CSV nemmeno quelle. Il PDF e il CSV della mensa riportano le esigenze alimentari con i nomi: mandali solo a chi deve averli, e così i certificati caricati dalle famiglie.',
+          'Nel gestionale solo gli admin, oltre alla famiglia o alla persona interessata. Le risposte sulla salute si leggono nella pagina della famiglia, in quella di ogni persona dello staff e nella scheda «Mensa» della sessione, e ogni volta la lettura resta registrata, come quando apri un certificato o una diagnosi. L’elenco delle famiglie mostra solo le età dei ragazzi con patologia o disabilità, l’Excel e il PDF dell’elenco nemmeno quelle. Il PDF e il CSV della mensa riportano le esigenze alimentari con i nomi: mandali solo a chi deve averli, e così i certificati caricati dalle famiglie.',
       },
       {
         question: 'Come vedo chi ha aperto una risorsa?',

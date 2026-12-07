@@ -235,6 +235,15 @@ availability or receive convocations. The administration can move a person to th
   of the old team go, also in the sessions still open, and who passes to the v-team leads no group).
   The Valutazione is the same for both lists. The Panoramica has a tile of applications to review for
   each list.
+- **«Esporta»** on the lists of staff, v-team and families (`/admin/famiglie`): the list as the page shows it (tab,
+  search and filters; the families in the order of the list) as «Excel», a CSV with semicolons and a BOM that Excel
+  in Italian opens as it is, or as a PDF on the Fondazione's paper: «Elenco staff» / «Elenco v-team» / «Elenco
+  famiglie» over the filters in words («Toscana», «Tutte le famiglie»), how many and the day, then a block for each
+  person (email, phone, city, age, roles) or family (referent, phone, email, city and province, region, members), and
+  on every page «Dati personali: usali solo per lo scopo per cui li hai ricevuti.». Never the Valutazione, notes or
+  health data; the filters on health data narrow the families but are never written in the file, where only
+  «Famiglie selezionate» says the list is narrower («Toscana · Famiglie selezionate»). Audited: `staff.export` and
+  `family.export`, with the format and how many.
 - A person's page (`/admin/staff/:userId`): beside, «Stato» (status, what it means, roles, «Approva la
   candidatura» / «Non selezionare» while the application waits: the admin decides, the outcome email leaves, and
   approved the person enters the staff area: sheet, availability, convocations), «Valutazione» (tags, internal
@@ -938,7 +947,7 @@ Emails never contain health details. Without `NUXT_RESEND_API_KEY` every email i
 
 - Health details: only after consent; visible to the family and the administration; not in lists, emails,
   toasts or logs; changes audited (`member.health_update`). The one exception: the administration's family
-  list shows the ages of the members with a condition (no names, no details), not in the CSV export; it
+  list shows the ages of the members with a condition (no names, no details), not in its export (3.4); it
   can be filtered by how many there are, their age (5-10, 11-14, 15-18, 19-21, or none within 5-21, the
   rule of the age notice) and the type of
   condition («Tipologia»), which is never shown and whose use is audited (`family.health_filter`, and in
