@@ -3,7 +3,14 @@ import type { FormError } from '@nuxt/ui'
 import { documentFieldsSchema, type DocumentFieldsInput } from '#shared/schemas/documents'
 import { zWebAddress } from '#shared/schemas/common'
 import type { DocumentDetail, DocumentOptions } from '#shared/types/documents'
-import { MAX_UPLOAD_BYTES, type DocumentFormat, type ResourceVisibility } from '#shared/utils/constants'
+import { VISIBILITY_AREA, documentAreasOf } from '#shared/utils/admin-areas'
+import {
+  MAX_UPLOAD_BYTES,
+  enumLabel,
+  type DocumentArea,
+  type DocumentFormat,
+  type ResourceVisibility,
+} from '#shared/utils/constants'
 import { fileTooBig, formatDayRange } from '#shared/utils/format'
 import { VISIBILITY_TEXT } from '#shared/utils/resources'
 import { focusFirstError } from '~/utils/errors'
@@ -22,6 +29,10 @@ const { data: options } = useApiFetch<DocumentOptions>('/api/admin/documents/opt
   lazy: true,
 })
 
+/** Who the areas show a resource to, and of which area one only for who it is assigned to is (docs/spec.md 3.18). */
+const { areas, has, general } = useAdminAreas()
+const areaChoices = computed(() => documentAreasOf(areas.value))
+const area = ref<DocumentArea>()
 const NO_SESSION = 'none'
 /** The value of «Solo a chi la assegno», which the API takes as no visibility. */
 const NOBODY = 'nobody'
@@ -61,6 +72,7 @@ watch(
     })
     format.value = d?.format ?? 'pdf'
     visibility.value = undefined
+    area.value = general.value ? 'general' : undefined
     sessionChoice.value = d ? (d.session?.id ?? NO_SESSION) : (props.sessionId ?? NO_SESSION)
     file.value = null
   },
@@ -87,7 +99,9 @@ const formatItems = computed(() =>
   enumOptions('documentFormat').map(({ value, label, description }) => ({ value, label, description })),
 )
 const visibilityItems = computed(() => [
-  ...enumOptions('resourceVisibility').map(({ value, label, description }) => ({ value, label, description })),
+  ...enumOptions('resourceVisibility')
+    .filter(({ value }) => has(VISIBILITY_AREA[value as ResourceVisibility]))
+    .map(({ value, label, description }) => ({ value, label, description })),
   {
     value: NOBODY,
     label: 'Solo a chi la assegno',
@@ -124,8 +138,13 @@ function validate(): FormError[] {
     errors.push({ name: 'file', message: fileTooBig(MAX_UPLOAD_BYTES) })
   }
   if (!props.document && !visibility.value) errors.push({ name: 'visibility', message: 'Scegli chi la vede' })
+  if (askArea.value && !area.value) errors.push({ name: 'area', message: 'Scegli di quale area è' })
   return errors
 }
+
+/** Only for who it is assigned to, the area is asked when more than one may own it. */
+const askArea = computed(() => !props.document && visibility.value === NOBODY && areaChoices.value.length > 1)
+const areaItems = computed(() => areaChoices.value.map(value => ({ value, label: enumLabel('adminArea', value) })))
 
 /** What comes next, once it is added. */
 function next(): string {
@@ -155,7 +174,7 @@ async function submit() {
       const { id } = isLink.value
         ? await api<{ id: string }>('/api/admin/documents/link', {
             method: 'POST',
-            body: { ...fields, url: state.url, visibility: seenBy },
+            body: { ...fields, url: state.url, visibility: seenBy, area: askArea.value ? area.value : null },
           })
         : await api<{ id: string }>('/api/admin/documents', { method: 'POST', body: upload(fields, seenBy) })
       if (isLink.value) notifySuccess('Risorsa aggiunta', next())
@@ -179,6 +198,7 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
   body.append('requiresSignature', String(fields.requiresSignature))
   body.append('sessionId', fields.sessionId ?? '')
   body.append('visibility', seenBy ?? '')
+  if (askArea.value && area.value) body.append('area', area.value)
   return body
 }
 </script>
@@ -259,6 +279,15 @@ function upload(fields: DocumentFieldsInput, seenBy: ResourceVisibility | null):
         </UFormField>
         <UFormField v-if="!document" label="Chi la vede" name="visibility" required>
           <URadioGroup v-model="visibility" :items="visibilityItems" variant="card" class="w-full" />
+        </UFormField>
+        <UFormField
+          v-if="askArea"
+          label="Di quale area è"
+          name="area"
+          help="L’area che la gestisce: la cambia, la assegna, la archivia."
+          required
+        >
+          <URadioGroup v-model="area" :items="areaItems" orientation="horizontal" class="w-full" />
         </UFormField>
         <UFormField
           v-if="!isLink"

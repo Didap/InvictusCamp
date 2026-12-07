@@ -10,6 +10,10 @@ export const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)
 export const PASSWORD = 'invictus-demo'
 export const ACCOUNTS = {
   admin: 'admin@invictuscamp.local',
+  // An admin of each area but the general one (docs/spec.md 3.18).
+  'admin-famiglie': 'admin-famiglie@invictuscamp.local',
+  'admin-vteam': 'admin-vteam@invictuscamp.local',
+  'admin-formazione': 'admin-formazione@invictuscamp.local',
   famiglia: 'famiglia@invictuscamp.local',
   staff: 'staff@invictuscamp.local',
   candidato: 'candidato@invictuscamp.local',

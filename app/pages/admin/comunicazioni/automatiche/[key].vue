@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { automaticEmailArea } from '#shared/utils/admin-areas'
 import { emailTextsSchema } from '#shared/schemas/automatic-emails'
 import type { AutomaticEmailDetail } from '#shared/types/automatic-emails'
 import type { DeliveryReport, EmailPreview } from '#shared/types/communications'
@@ -23,6 +24,12 @@ const confirm = useConfirm()
 
 // The server answers 404 for a key that is not an email: everything below the error runs with a real one.
 const emailKey = computed(() => String(route.params.key) as AutomaticEmailKey)
+/**
+ * Every area with the page reads every email; its texts, the switch, a test and «Invia a mano» are of the area of the
+ * email (automaticEmailArea: sessions and families Famiglie too, the others the general area; docs/spec.md 3.18).
+ */
+const { has } = useAdminAreas()
+const editable = computed(() => has(automaticEmailArea(emailKey.value)))
 const { data, error } = await useApiFetch<AutomaticEmailDetail>(() => `/api/admin/automatic-emails/${emailKey.value}`)
 
 const email = computed(() => (isAutomaticEmailKey(emailKey.value) ? automaticEmailDefinition(emailKey.value) : null))
@@ -163,6 +170,7 @@ const updated = computed(() =>
       v-else-if="data"
       :schema="schema"
       :state="state"
+      :disabled="!editable"
       class="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]"
       @submit="save"
     >
@@ -186,6 +194,7 @@ const updated = computed(() =>
             <template v-else>
               <USwitch
                 :model-value="data.active"
+                :disabled="!editable"
                 label="Attiva"
                 :description="
                   data.active
@@ -257,7 +266,10 @@ const updated = computed(() =>
         </IcSection>
       </aside>
 
-      <div class="flex flex-col gap-3 border-t border-default pt-6 lg:col-start-1">
+      <p v-if="!editable" class="text-sm text-muted lg:col-start-1">
+        Questa email la cambia chi ha l’area Generale: puoi leggerla e vederne l’anteprima.
+      </p>
+      <div v-else class="flex flex-col gap-3 border-t border-default pt-6 lg:col-start-1">
         <p v-if="updated" class="text-sm text-muted">{{ updated }}</p>
         <div class="flex flex-wrap items-center justify-end gap-2">
           <UButton

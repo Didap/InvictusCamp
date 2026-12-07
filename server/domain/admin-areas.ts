@@ -7,7 +7,7 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { CONTRACT_QUESTION } from '../../shared/content/staff-form'
 import type { AssignTarget } from '../../shared/types/documents'
 import type { Audience } from '../../shared/types/domain'
-import { AREA_REFUSAL, TRAINING_DOCUMENTS, hasArea, isGeneral } from '../../shared/utils/admin-areas'
+import { AREA_REFUSAL, TRAINING_DOCUMENTS, VISIBILITY_AREA, hasArea, isGeneral } from '../../shared/utils/admin-areas'
 import {
   STAFF_STATUSES,
   STAFF_TEAMS,
@@ -236,13 +236,7 @@ export async function requireStaffOfAreas(db: DbOrTx, areas: Areas, userId: stri
 
 // ─── Resources (R4) ────────────────────────────────────────────────────────────────────────────────
 
-/** The area of a new resource seen by these people in «Risorse». */
-export const VISIBILITY_AREA: Record<ResourceVisibility, DocumentArea> = {
-  both: 'general',
-  staff: 'general',
-  volunteer: 'volunteer',
-  family: 'family',
-}
+export { VISIBILITY_AREA }
 
 /** The area of the personal sheet of a person of the team: it follows them when they move (R4). */
 export const TEAM_AREA: Record<StaffTeam, DocumentArea> = { staff: 'general', volunteer: 'volunteer' }

@@ -17,9 +17,11 @@ const { roles, tags, refresh } = useStaffLabels(() => props.team)
 
 type Kind = 'role' | 'tag'
 const kind = ref<Kind>('role')
+/** The tags are shared by the two teams: the general area makes, renames and deletes them (docs/spec.md 3.18). */
+const { general } = useAdminAreas()
 const kindItems = computed(() => [
   { label: `Ruoli ${OF_TEAM[props.team]}`, value: 'role' },
-  { label: 'Valutazione', value: 'tag' },
+  ...(general.value ? [{ label: 'Valutazione', value: 'tag' }] : []),
 ])
 const colorItems = options('staffTagColor').map(option => ({ label: option.label, value: option.value }))
 const base = (k: Kind): string => (k === 'role' ? '/api/admin/staff/roles' : '/api/admin/staff/tags')

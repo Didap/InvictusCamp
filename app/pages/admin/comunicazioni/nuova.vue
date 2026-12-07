@@ -57,6 +57,10 @@ const queryIds = (key: string) => queryList(key).filter(id => UUID.test(id))
 function prefilled(): AudienceDraft {
   const userIds = queryIds('userIds')
   if (userIds.length) return { ...emptyAudienceDraft('users'), userIds }
+  // «Scrivi agli interessati» of a training (Formazione).
+  if (queryText('audience') === 'training' && UUID.test(queryText('optionId'))) {
+    return { ...emptyAudienceDraft('training'), optionId: queryText('optionId') }
+  }
   const draft = emptyAudienceDraft(AUDIENCE_TYPES.find(value => value === queryText('audience')))
   draft.groupIds = queryIds('groupIds')
   draft.contactKinds = CONTACT_KINDS.filter(kind => queryList('kinds').includes(kind))
@@ -94,7 +98,27 @@ if (draftId.value) {
 
 /** Single accounts only when the message was opened from their page. */
 const fromPeople = audienceDraft.value.type === 'users'
-const audienceTypes = AUDIENCE_TYPES.filter(type => type !== 'users' || fromPeople)
+/**
+ * Who each area writes to (docs/spec.md 3.18, §9.1): Famiglie the families (of a session, or the contacts of type
+ * Famiglia), V-team its v-team (of a session, or the contacts of type V-team), Formazione one person or who is
+ * interested in a training. The server checks it again at every saving and sending.
+ */
+const { has, general } = useAdminAreas()
+const allowedType: Record<(typeof AUDIENCE_TYPES)[number], boolean> = {
+  contacts: has('family', 'volunteer'),
+  session_families: has('family'),
+  session_staff: has('volunteer'),
+  users: fromPeople,
+}
+const audienceTypes = [
+  ...AUDIENCE_TYPES.filter(type => allowedType[type]),
+  ...(audienceDraft.value.type === 'training' ? (['training'] as const) : []),
+]
+/** Out of the general area, the one kind of the Anagrafica and the one team of a session the area writes to. */
+const contactKinds = general.value
+  ? undefined
+  : CONTACT_KINDS.filter(kind => (kind === 'family' || kind === 'volunteer') && has(kind))
+const staffTeams = general.value ? undefined : (['volunteer'] as const)
 
 // ─── Template ──────────────────────────────────────────────────────────────────────────────────────
 /** Writes the template's subject and body in, after asking when that replaces what is written. */
@@ -311,10 +335,21 @@ const sendLabel = computed(() => (count.value ? `Invia a ${plural(count.value, '
               : 'Ricevono l’email solo gli account attivi con l’indirizzo confermato, una volta sola anche se compaiono più volte.'
           "
         >
+          <UAlert
+            v-if="!audienceTypes.length"
+            color="neutral"
+            variant="subtle"
+            icon="i-lucide-info"
+            title="Scrivi da una persona o da una formazione"
+            description="Apri la pagina di una persona e scegli «Scrivi», oppure «Scrivi agli interessati» in Formazione."
+          />
           <CommunicationsAudiencePicker
+            v-else
             v-model="audienceDraft"
             :sessions="options?.sessions ?? []"
             :types="audienceTypes"
+            :contact-kinds="contactKinds"
+            :staff-teams="staffTeams"
           />
 
           <div

@@ -2,11 +2,13 @@
 import { z } from 'zod'
 import { accountSchema, changePasswordSchema } from '#shared/schemas/auth'
 import type { AccountDto } from '#shared/types/api'
-import type { UserRole } from '#shared/utils/constants'
+import { enumMeta, type UserRole } from '#shared/utils/constants'
 import { formatDateTime } from '#shared/utils/format'
 
 const api = useApi()
-const { fetch: refreshSession, user } = useUserSession()
+const { fetch: refreshSession, user, session } = useUserSession()
+/** An admin's areas (docs/spec.md 3.18): read only here, the general area changes them. */
+const adminAreas = computed(() => (user.value?.role === 'admin' ? (session.value?.adminAreas ?? []) : []))
 const SIGNED_WITH: Partial<Record<UserRole, string>> = {
   staff: 'Nome, cognome e telefono sono nella tua scheda personale: se li cambi, ti chiediamo di firmarla di nuovo.',
   family: 'Le liberatorie che firmi riportano i dati della tua scheda in «Componenti», non il nome dell’account.',
@@ -80,6 +82,26 @@ async function savePassword() {
       <p v-if="account?.lastLoginAt" class="mt-6 text-sm text-muted">
         Ultimo accesso: {{ formatDateTime(account.lastLoginAt) }}
       </p>
+    </IcSection>
+
+    <IcSection
+      v-if="adminAreas.length"
+      title="Le tue aree"
+      description="Cosa vedi e cosa fai nel gestionale. Le cambia chi ha l’area Generale, da Utenti."
+    >
+      <ul class="space-y-3">
+        <li v-for="area in adminAreas" :key="area" class="flex items-start gap-3">
+          <UIcon
+            :name="enumMeta('adminArea', area).icon"
+            class="mt-0.5 size-5 shrink-0 text-muted"
+            aria-hidden="true"
+          />
+          <div>
+            <p class="font-semibold text-highlighted">{{ enumMeta('adminArea', area).label }}</p>
+            <p class="text-sm text-muted">{{ enumMeta('adminArea', area).description }}</p>
+          </div>
+        </li>
+      </ul>
     </IcSection>
 
     <IcSection title="Password" description="Cambiandola, le sessioni aperte su altri dispositivi si chiudono.">

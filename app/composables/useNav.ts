@@ -5,6 +5,8 @@ import { type NavItem, navFor } from '#shared/utils/nav'
 export function useNav() {
   const { user, session } = useUserSession()
   return computed<NavItem[][]>(() =>
-    user.value ? navFor(user.value.role, inStaffArea(session.value?.staffStatus)) : [],
+    user.value
+      ? navFor(user.value.role, inStaffArea(session.value?.staffStatus), session.value?.adminAreas ?? undefined)
+      : [],
   )
 }

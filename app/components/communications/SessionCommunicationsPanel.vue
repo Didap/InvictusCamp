@@ -6,6 +6,8 @@ import { writeToSessionTeam } from '#shared/utils/routes'
 // messages written to the session's people, every email of the session (automatic and manual), and
 // the buttons to write to its families, its staff or its v-team.
 const props = defineProps<{ sessionId: string }>()
+/** Each area writes to its people of the session: Famiglie the families, V-team the v-team (docs/spec.md 3.18). */
+const { has, general } = useAdminAreas()
 
 const writeToFamilies = computed(
   () => `/admin/comunicazioni/nuova?audience=session_families&sessionId=${props.sessionId}`,
@@ -20,6 +22,7 @@ const writeToFamilies = computed(
     >
       <template #actions>
         <UButton
+          v-if="has('family')"
           :to="writeToFamilies"
           icon="i-lucide-heart-handshake"
           label="Scrivi alle famiglie"
@@ -27,6 +30,7 @@ const writeToFamilies = computed(
           variant="outline"
         />
         <UButton
+          v-if="general"
           :to="writeToSessionTeam(sessionId, 'staff')"
           :icon="enumMeta('staffTeam', 'staff').icon"
           label="Scrivi allo staff"
@@ -34,6 +38,7 @@ const writeToFamilies = computed(
           variant="outline"
         />
         <UButton
+          v-if="has('volunteer')"
           :to="writeToSessionTeam(sessionId, 'volunteer')"
           :icon="enumMeta('staffTeam', 'volunteer').icon"
           label="Scrivi al v-team"

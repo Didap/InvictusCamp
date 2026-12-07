@@ -53,7 +53,7 @@ const filterQuery = computed(() => ({
   sort: sort.value,
   order: order.value,
 }))
-const { data, status } = await useApiFetch<FamilyListResponse>('/api/admin/families', {
+const { data, status, refresh } = await useApiFetch<FamilyListResponse>('/api/admin/families', {
   query: computed(() => ({ ...filterQuery.value, page: page.value, pageSize: PAGE_SIZE })),
 })
 const items = computed(() => data.value?.items ?? [])
@@ -155,6 +155,10 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
   if ((event.target as HTMLElement | null)?.closest('a, button')) return
   navigateTo(`/admin/famiglie/${row.original.id}`)
 }
+
+/** Famiglie invites the families itself; the general area from Utenti (docs/spec.md 3.18). */
+const { general } = useAdminAreas()
+const inviteOpen = ref(false)
 </script>
 
 <template>
@@ -226,12 +230,16 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
       :description="
         filtersActive
           ? 'Prova a cambiare la ricerca o i filtri.'
-          : 'Le famiglie si registrano da sole dalla pagina di registrazione, oppure puoi invitarle da Utenti.'
+          : general
+            ? 'Le famiglie si registrano da sole dalla pagina di registrazione, oppure puoi invitarle da Utenti.'
+            : 'Le famiglie si registrano da sole dalla pagina di registrazione, oppure puoi invitarle tu.'
       "
       :actions="
         filtersActive
           ? [{ label: 'Azzera i filtri', icon: 'i-lucide-x', onClick: resetFilters }]
-          : [{ label: 'Invita una famiglia', icon: 'i-lucide-user-plus', to: '/admin/utenti' }]
+          : general
+            ? [{ label: 'Invita una famiglia', icon: 'i-lucide-user-plus', to: '/admin/utenti' }]
+            : [{ label: 'Invita una famiglia', icon: 'i-lucide-user-plus', onClick: () => (inviteOpen = true) }]
       "
     />
 
@@ -318,5 +326,6 @@ function openRow(event: Event, row: TableRow<FamilyListItem>) {
         />
       </div>
     </template>
+    <UsersInviteScreen v-if="!general" v-model:open="inviteOpen" :roles="['family']" @invited="refresh" />
   </IcPage>
 </template>

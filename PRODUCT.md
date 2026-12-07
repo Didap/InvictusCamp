@@ -15,7 +15,9 @@ Three populations share one app; the shell, the pages and the language change wi
 **The administration (admin).** The few people who organise Invictus Camp. In spring they plan the summer
 sessions, pick families into the places of each session and keep reserves ready, review staff applications,
 convoke staff by availability, collect signed documents and write to everyone. Desktop, long sessions, many
-records. They need the state of every session at a glance and actions that are safe to repeat.
+records. They need the state of every session at a glance and actions that are safe to repeat. They work in
+areas (Generale, Famiglie, V-team, Formazione, docs/spec.md 3.18): each sees and does its part; health data stay with
+Famiglie and Generale for the families, with Generale alone for staff and v-team, the Mensa apart.
 
 **Families.** The referent of a family with a child or a teenager with a chronic or genetic condition or a
 disability: a parent or a guardian, often tired, sometimes on a phone in a waiting room. They register,

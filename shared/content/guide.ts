@@ -318,7 +318,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         'Tutti i contatti del camp, con o senza account: li importi da un elenco, li dividi in gruppi ed esporti il CSV.',
       '/admin/feedback': 'Cosa hanno detto le famiglie a fine sessione: voti, commenti e staff.',
       '/admin/utenti':
-        'Gli account: inviti una persona, mandi di nuovo un invito o il link per la password, elimini un account e, se serve, lo ripristini.',
+        'Gli account: inviti una persona, mandi di nuovo un invito o il link per la password, scegli le aree di chi è nell’amministrazione, elimini un account e, se serve, lo ripristini.',
       ...COMMON_AREAS,
     },
     howTos: [
@@ -423,7 +423,12 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Chi vede i dati sulla salute?',
         answer:
-          'Nel gestionale solo gli admin, oltre alla famiglia o alla persona interessata. Le risposte sulla salute si leggono nella pagina della famiglia, in quella di ogni persona dello staff e nella scheda «Mensa» della sessione, e ogni volta la lettura resta registrata, come quando apri un certificato o una diagnosi. L’elenco delle famiglie mostra solo le età dei ragazzi con patologia o disabilità, l’Excel e il PDF dell’elenco nemmeno quelle. Il PDF e il CSV della mensa riportano le esigenze alimentari con i nomi: mandali solo a chi deve averli, e così i certificati caricati dalle famiglie.',
+          'Nel gestionale solo l’amministrazione, oltre alla famiglia o alla persona interessata: quelli delle famiglie chi ha l’area Generale o Famiglie, quelli di staff e v-team solo chi ha l’area Generale. Le risposte sulla salute si leggono nella pagina della famiglia, in quella di ogni persona dello staff e nella scheda «Mensa» della sessione, che Famiglie vede intera, con le allergie alimentari e le diete di staff e v-team; ogni volta la lettura resta registrata, come quando apri un certificato o una diagnosi. L’elenco delle famiglie mostra solo le età dei ragazzi con patologia o disabilità, l’Excel e il PDF dell’elenco nemmeno quelle. Il PDF e il CSV della mensa riportano le esigenze alimentari con i nomi: mandali solo a chi deve averli, e così i certificati caricati dalle famiglie.',
+      },
+      {
+        question: 'Perché non vedo alcune pagine o alcuni pulsanti?',
+        answer:
+          'Ognuno lavora nelle sue aree: Generale, Famiglie, V-team, Formazione. Il menu e le pagine mostrano solo quello che le tue aree vedono e fanno; le trovi in «Il mio account». Una persona, una risorsa o un messaggio di un’altra area risulta «non trovato». Le aree le cambia chi ha l’area Generale, da «Utenti» con «Cambia le aree».',
       },
       {
         question: 'Come vedo chi ha aperto una risorsa?',

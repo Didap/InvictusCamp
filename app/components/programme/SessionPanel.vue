@@ -6,6 +6,8 @@ import { datesMismatch } from '#shared/utils/programme'
 // The Programma tab of a session: the programme of its year (read here, edited in /admin/programma),
 // or a copy of its own, edited here and valid for this session only.
 const props = defineProps<{ sessionId: string }>()
+/** The programme is the general area's: Famiglie and V-team read it and print it (docs/spec.md 3.18). */
+const { general } = useAdminAreas()
 
 const api = useApi()
 const confirm = useConfirm()
@@ -96,18 +98,29 @@ async function save(body: ProgrammeSaveInput) {
         icon="i-lucide-calendar-clock"
         :title="`Questa sessione usa il programma del ${data.year}`"
         :description="yearDescription"
-        :actions="[
-          {
-            label: `Modifica il programma del ${data.year}`,
-            to: `/admin/programma/${data.year}`,
-            color: 'neutral',
-            variant: 'outline',
-            size: 'md',
-          },
-          ...(data.editable
-            ? [{ label: 'Crea una copia per questa sessione', size: 'md' as const, loading: busy, onClick: makeCopy }]
-            : []),
-        ]"
+        :actions="
+          general
+            ? [
+                {
+                  label: `Modifica il programma del ${data.year}`,
+                  to: `/admin/programma/${data.year}`,
+                  color: 'neutral',
+                  variant: 'outline',
+                  size: 'md',
+                },
+                ...(data.editable
+                  ? [
+                      {
+                        label: 'Crea una copia per questa sessione',
+                        size: 'md' as const,
+                        loading: busy,
+                        onClick: makeCopy,
+                      },
+                    ]
+                  : []),
+              ]
+            : []
+        "
         class="mb-8"
       />
       <UAlert
@@ -118,7 +131,7 @@ async function save(body: ProgrammeSaveInput) {
         title="Questa sessione ha un programma suo"
         :description="`È una copia del programma del ${data.year}: le modifiche fatte qui valgono solo per questa sessione.`"
         :actions="
-          data.editable
+          data.editable && general
             ? [
                 {
                   label: `Torna al programma del ${data.year}`,
@@ -151,7 +164,7 @@ async function save(body: ProgrammeSaveInput) {
       </div>
 
       <ProgrammeEditor
-        v-if="data.source === 'session' && data.editable"
+        v-if="data.source === 'session' && data.editable && general"
         :programme="data.programme"
         :dates="data.dates"
         :save="save"

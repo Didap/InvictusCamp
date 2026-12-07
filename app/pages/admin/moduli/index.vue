@@ -20,7 +20,8 @@ const groups = computed(() => {
       description: 'La scheda personale di ogni squadra, ognuna con le sue domande.',
       forms: all.filter(form => !isFamilyForm(form.key)),
     },
-  ]
+    // Only the forms of the areas come (docs/spec.md 3.18): a group without any is not shown.
+  ].filter(group => group.forms.length)
 })
 /** «La famiglia lo trova in Componenti.» */
 function where({ key }: FormListItem): string {

@@ -8,26 +8,32 @@ import { teamPath } from '#shared/utils/routes'
 // its list), what to do now, the sessions to come with their progress. A number is not repeated in
 // "Da fare"; emails not delivered get a tile only when there are some, otherwise one quiet line.
 const { data, error, refresh } = await useApiFetch<DashboardDto>('/api/admin/dashboard')
+/** Each area its numbers (docs/spec.md 3.18, §10): the server counts only its people. */
+const { has, worksOn } = useAdminAreas()
 
 const tiles = computed(() => {
   const counts = data.value?.counts
   if (!counts) return []
   return [
     // Staff and v-team are two lists: a tile for each, opening its applications.
-    ...STAFF_TEAMS.map(team => ({
+    ...STAFF_TEAMS.filter(worksOn).map(team => ({
       label: `Candidature ${OF_TEAM[team]} da valutare`,
       value: formatNumber(counts.applicationsToReview[team]),
       hint: 'In attesa dell’esito',
       icon: enumMeta('staffTeam', team).icon,
       to: `${teamPath(team)}?tab=review`,
     })),
-    {
-      label: 'Dati della famiglia da confermare',
-      value: formatNumber(counts.formsToComplete),
-      hint: 'Famiglie che non li hanno ancora confermati',
-      icon: 'i-lucide-file-pen-line',
-      to: '/admin/famiglie?formStatus=draft',
-    },
+    ...(has('family')
+      ? [
+          {
+            label: 'Dati della famiglia da confermare',
+            value: formatNumber(counts.formsToComplete),
+            hint: 'Famiglie che non li hanno ancora confermati',
+            icon: 'i-lucide-file-pen-line',
+            to: '/admin/famiglie?formStatus=draft',
+          },
+        ]
+      : []),
     {
       label: 'Firme e letture in attesa',
       value: formatNumber(counts.signaturesPending),

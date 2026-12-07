@@ -25,6 +25,9 @@ const { data: options, refresh: refreshOptions } = useApiFetch<DocumentOptions>(
   lazy: true,
 })
 
+/** The targets of the areas (docs/spec.md 3.18, §11): Famiglie the families, V-team its v-team. */
+const { has, general } = useAdminAreas()
+
 /** A target, or the staff of one team. */
 type TargetChoice = AssignTargetType | `staff:${StaffTeam}`
 const state = reactive({
@@ -84,6 +87,12 @@ const target = computed<AssignTarget | null>(() => {
       return { type: 'all_staff', teams: ['staff'] }
     case 'staff:volunteer':
       return { type: 'all_staff', teams: ['volunteer'] }
+    case 'session_staff':
+      // Out of the general area, the v-team of the session, named as such.
+      if (!state.sessionId) return null
+      return general.value
+        ? { type: 'session_staff', sessionId: state.sessionId }
+        : { type: 'session_staff', sessionId: state.sessionId, teams: ['volunteer'] }
     default:
       return state.sessionId ? { type: state.type, sessionId: state.sessionId } : null
   }
@@ -102,11 +111,13 @@ const typeItems = computed(() => {
       description: 'Chi ha accettato la convocazione.',
     },
     // Of a resource of the families there is no staff to choose.
-  ].filter(({ value }) => value !== 'session_staff' || staffItems.value.length)
+  ].filter(({ value }) => (value === 'session_families' ? has('family') : staffItems.value.length && has('volunteer')))
   if (props.sessionId) return session
   return [
     { value: 'users', label: 'Persone scelte', description: 'Famiglie o membri dello staff, uno per uno.' },
-    { value: 'all_families', label: 'Tutte le famiglie', description: 'Ogni account famiglia attivo.' },
+    ...(has('family')
+      ? [{ value: 'all_families', label: 'Tutte le famiglie', description: 'Ogni account famiglia attivo.' }]
+      : []),
     ...staffItems.value,
     ...session,
   ]
@@ -116,16 +127,21 @@ const typeItems = computed(() => {
 const staffItems = computed(() => {
   const teams = chosenDocument.value?.visibility ? VISIBLE_TEAMS[chosenDocument.value.visibility] : null
   const approved = 'Chi ha la candidatura approvata.'
-  return [
-    { value: 'all_staff', label: 'Staff e v-team', description: approved, team: null },
-    { value: 'staff:staff', label: 'Solo lo staff', description: approved, team: 'staff' as const },
-    {
-      value: 'staff:volunteer',
-      label: 'Solo il v-team (volontari)',
-      description: approved,
-      team: 'volunteer' as const,
-    },
-  ].filter(item => !teams || (item.team ? teams.includes(item.team) : teams.length > 1))
+  return (
+    [
+      { value: 'all_staff', label: 'Staff e v-team', description: approved, team: null },
+      { value: 'staff:staff', label: 'Solo lo staff', description: approved, team: 'staff' as const },
+      {
+        value: 'staff:volunteer',
+        label: 'Solo il v-team (volontari)',
+        description: approved,
+        team: 'volunteer' as const,
+      },
+    ]
+      .filter(item => !teams || (item.team ? teams.includes(item.team) : teams.length > 1))
+      // V-team assigns to its v-team alone.
+      .filter(item => general.value || (has('volunteer') && item.team === 'volunteer'))
+  )
 })
 // Another resource may not offer what was chosen for the one before.
 watch(typeItems, items => {

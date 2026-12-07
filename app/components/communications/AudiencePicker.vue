@@ -6,14 +6,24 @@ import type { CommunicationSessionOption } from '#shared/types/communications'
 import type { ContactListItem } from '#shared/types/contacts'
 import type { AudienceType } from '#shared/types/domain'
 import type { UserListItem } from '#shared/types/users'
+import type { ContactKind, StaffTeam } from '#shared/utils/constants'
 import { formatDayRange, fullName, plural } from '#shared/utils/format'
 
 // Who a message goes to (docs/spec.md, 3.7): contacts of the «Anagrafica» (groups, types, single ones), the
 // families of a session (by kind and status), the staff or v-team of a session (by team and status), or the people
 // the message was opened from, who can only be taken off.
 const draft = defineModel<AudienceDraft>({ required: true })
-/** `types`: the audiences offered, all of them when missing. */
-const props = defineProps<{ sessions: CommunicationSessionOption[]; types?: readonly AudienceType[] }>()
+/**
+ * `types`: the audiences offered, all of them when missing. Out of the general area (docs/spec.md 3.18, §9.1):
+ * `contactKinds` the one kind of the Anagrafica the area writes to, without groups nor single contacts (the Anagrafica
+ * is the general area's); `staffTeams` the team of a session it writes to.
+ */
+const props = defineProps<{
+  sessions: CommunicationSessionOption[]
+  types?: readonly AudienceType[]
+  contactKinds?: readonly ContactKind[]
+  staffTeams?: readonly StaffTeam[]
+}>()
 
 const api = useApi()
 const { label, options } = useEnums()
@@ -31,6 +41,15 @@ const plain = (name: 'participationKind' | 'participationStatus' | 'convocationS
 const kindItems = plain('participationKind')
 const familyStatusItems = plain('participationStatus')
 const staffTeamItems = plain('staffTeam')
+// Kept to what the area writes to: a single choice is set, and its checkboxes are not shown.
+watchEffect(() => {
+  if (props.contactKinds && draft.value.type === 'contacts') {
+    draft.value.contactKinds = [...props.contactKinds]
+    draft.value.groupIds = []
+    draft.value.contactIds = []
+  }
+  if (props.staffTeams && draft.value.type === 'session_staff') draft.value.staffTeams = [...props.staffTeams]
+})
 const staffStatusItems = plain('convocationStatus')
 const contactKindItems = plain('contactKind')
 
@@ -172,7 +191,7 @@ function removePerson(id: string) {
       </template>
 
       <template v-else>
-        <UFormField name="audience.teams">
+        <UFormField v-if="!staffTeams" name="audience.teams">
           <UCheckboxGroup
             v-model="draft.staffTeams"
             legend="Squadra"
@@ -193,7 +212,14 @@ function removePerson(id: string) {
       </template>
     </template>
 
-    <template v-if="draft.type === 'contacts'">
+    <p v-if="draft.type === 'contacts' && contactKinds" class="text-sm text-muted">
+      Ricevono tutti i contatti di tipo {{ contactKinds.map(kind => label('contactKind', kind)).join(', ') }}
+      dell’Anagrafica che accettano i messaggi.
+    </p>
+    <p v-else-if="draft.type === 'training'" class="text-sm text-muted">
+      Ricevono le persone di staff e v-team che hanno detto che questa formazione gli interessa.
+    </p>
+    <template v-else-if="draft.type === 'contacts'">
       <p class="text-sm text-muted">
         Riceve chi è in almeno uno dei gruppi, dei tipi o dei contatti che scegli, una volta sola.
       </p>

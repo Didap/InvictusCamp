@@ -2,7 +2,14 @@
 import type { ButtonProps, DropdownMenuItem } from '@nuxt/ui'
 import type { SessionInput } from '#shared/schemas/sessions'
 import type { SessionCreated, SessionDetail, SessionMove, SessionTransitionResult } from '#shared/types/sessions'
-import { DEFAULT_LOCATION, enumLabel, enumMeta, type SessionStatus, type StaffTeam } from '#shared/utils/constants'
+import {
+  DEFAULT_LOCATION,
+  enumLabel,
+  enumMeta,
+  type AdminArea,
+  type SessionStatus,
+  type StaffTeam,
+} from '#shared/utils/constants'
 import { TEAM_SLUG } from '#shared/utils/routes'
 import { todayIso } from '#shared/utils/dates'
 import { emailTemplateLabel } from '#shared/schemas/communications'
@@ -18,6 +25,7 @@ const route = useRoute()
 const api = useApi()
 const confirm = useConfirm()
 const sessionId = computed(() => String(route.params.id))
+const { has, general } = useAdminAreas()
 
 const {
   data: session,
@@ -44,6 +52,26 @@ const TABS = [
   { value: 'risorse', label: 'Risorse', icon: 'i-lucide-library', slot: 'risorse' as const },
   { value: 'comunicazioni', label: 'Comunicazioni', icon: 'i-lucide-mail', slot: 'comunicazioni' as const },
 ]
+/**
+ * The areas each tab is for besides the general one (docs/spec.md 3.18, §4): the session is of three areas, each sees
+ * its part. A tab of another area is not there, and its `?tab=` opens the Panoramica.
+ */
+const TAB_AREAS: Record<string, AdminArea[]> = {
+  panoramica: ['family', 'volunteer'],
+  famiglie: ['family'],
+  alloggi: ['family', 'volunteer'],
+  gruppi: ['family'],
+  mensa: ['family'],
+  [TEAM_SLUG.volunteer]: ['volunteer'],
+  programma: ['family', 'volunteer'],
+  risorse: ['family', 'volunteer'],
+  comunicazioni: ['family', 'volunteer'],
+}
+const tabs = computed(() => TABS.filter(item => has('general', ...(TAB_AREAS[item.value] ?? []))))
+/** The Famiglie area works on the families' side of the session; V-team reads it. */
+const forFamilies = computed(() => has('family'))
+const tabTo = (value: string) => (tabs.value.some(item => item.value === value) ? tabLink(value) : undefined)
+
 // Ten tabs: they wrap on narrow screens instead of scrolling, so none hides past the edge (on a phone a
 // scrolling bar showed three and gave no sign of the others). The sliding indicator cannot follow a wrap:
 // the active tab draws its own line, under itself, since only the last row touches the border.
@@ -58,7 +86,7 @@ const tab = computed<string>({
   get: () => {
     // The tab of the resources was «documenti»: links already around still open it.
     const value = route.query.tab === 'documenti' ? 'risorse' : route.query.tab
-    return typeof value === 'string' && TABS.some(item => item.value === value) ? value : 'panoramica'
+    return typeof value === 'string' && tabs.value.some(item => item.value === value) ? value : 'panoramica'
   },
   set: value => {
     navigateTo({ query: { ...route.query, tab: value === 'panoramica' ? undefined : value } }, { replace: true })
@@ -219,18 +247,23 @@ async function remove() {
 
 const moreItems = computed<DropdownMenuItem[][]>(() => {
   if (!session.value) return []
+  // Duplicating is the general area's, the families' CSV Famiglie's too (docs/spec.md 3.18).
   const groups: DropdownMenuItem[][] = [
     [
-      { label: 'Duplica', icon: 'i-lucide-copy', onSelect: duplicate },
-      {
-        label: 'Scarica le famiglie (CSV)',
-        icon: 'i-lucide-download',
-        to: `/api/admin/sessions/${session.value.id}/export`,
-        external: true,
-        download: true,
-      },
+      ...(general.value ? [{ label: 'Duplica', icon: 'i-lucide-copy', onSelect: duplicate }] : []),
+      ...(forFamilies.value
+        ? [
+            {
+              label: 'Scarica le famiglie (CSV)',
+              icon: 'i-lucide-download',
+              to: `/api/admin/sessions/${session.value.id}/export`,
+              external: true,
+              download: true,
+            },
+          ]
+        : []),
     ],
-  ]
+  ].filter(group => group.length)
   if (session.value.deletable) {
     groups.push([{ label: 'Elimina la sessione', icon: 'i-lucide-trash-2', color: 'error', onSelect: remove }])
   }
@@ -253,7 +286,8 @@ const details = computed(() => {
     { label: 'Rispondere entro', value: formatDay(s.responseDeadline, 'long') },
     { label: 'Contratto per lo staff', value: s.contractDocument?.title ?? 'Nessun contratto' },
     { label: 'Descrizione', value: s.description },
-    { label: 'Note interne', value: s.notes },
+    // The general area and Famiglie only: the server sends them to nobody else.
+    ...(forFamilies.value ? [{ label: 'Note interne', value: s.notes }] : []),
   ]
 })
 
@@ -335,7 +369,8 @@ const doMove = (to: SessionStatus): ButtonProps => ({
 /** What to do now, with the button that does it or opens the place where it is done. */
 const nextStep = computed<{ text: string; action: ButtonProps } | null>(() => {
   const s = session.value
-  if (!s) return null
+  // The steps are of the families' side: Famiglie and the general area make them.
+  if (!s || !forFamilies.value) return null
   if (s.status === 'draft') {
     return s.slots.held
       ? {
@@ -398,6 +433,17 @@ const staffHint = computed(() => {
   if (parts.length) return parts.join(' · ')
   return staff.needed ? 'Al completo' : 'Nessuna persona richiesta'
 })
+
+/** The v-team of the session for V-team: who has to answer, who is to convoke. */
+const volunteerHint = computed(() => {
+  const staff = session.value?.staff
+  if (!staff || !editable.value) return undefined
+  const parts = [
+    staff.waiting && `${staff.waiting} in attesa di risposta`,
+    staff.toSend && `${staff.toSend} da inviare`,
+  ]
+  return parts.filter(Boolean).join(' · ') || undefined
+})
 </script>
 
 <template>
@@ -449,13 +495,13 @@ const staffHint = computed(() => {
             :disabled="moving !== null"
             @click="applyMove('cancelled')"
           />
-          <UDropdownMenu :items="moreItems" :content="{ align: 'end' }">
+          <UDropdownMenu v-if="moreItems.length" :items="moreItems" :content="{ align: 'end' }">
             <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" label="Altro" />
           </UDropdownMenu>
         </div>
       </div>
 
-      <UTabs v-model="tab" :items="TABS" variant="link" :unmount-on-hide="true" :ui="TABS_UI">
+      <UTabs v-model="tab" :items="tabs" variant="link" :unmount-on-hide="true" :ui="TABS_UI">
         <template #panoramica>
           <UAlert
             v-if="nextStep"
@@ -474,7 +520,7 @@ const staffHint = computed(() => {
               :value="`${session.slots.confirmed}/${session.slots.total}`"
               :hint="placesHint"
               icon="i-lucide-circle-check"
-              :to="tabLink('famiglie')"
+              :to="tabTo('famiglie')"
             />
             <IcStatCard
               v-if="editable"
@@ -488,26 +534,36 @@ const staffHint = computed(() => {
                     : 'Famiglie titolari invitate'
               "
               icon="i-lucide-hourglass"
-              :to="tabLink('famiglie')"
+              :to="tabTo('famiglie')"
             />
             <IcStatCard
               label="Riserve in attesa"
               :value="session.slots.reserves"
               :hint="editable ? 'Le chiami tu quando si libera un posto' : undefined"
               icon="i-lucide-list-ordered"
-              :to="tabLink('famiglie')"
+              :to="tabTo('famiglie')"
             />
             <IcStatCard
+              v-if="general"
               label="Staff confermato"
               :value="`${session.staff.confirmed}/${session.staff.needed}`"
               :hint="staffHint"
               icon="i-lucide-id-card"
               :to="tabLink('staff')"
             />
+            <!-- V-team: the counts of its own convocations (docs/spec.md 3.18, §4). -->
+            <IcStatCard
+              v-else-if="has('volunteer')"
+              label="V-team che ha accettato"
+              :value="session.staff.accepted"
+              :hint="volunteerHint"
+              icon="i-lucide-hand-heart"
+              :to="tabLink(TEAM_SLUG.volunteer)"
+            />
           </div>
 
           <IcSection title="Dettagli">
-            <template v-if="editable && !editing" #actions>
+            <template v-if="editable && !editing && forFamilies" #actions>
               <UButton
                 icon="i-lucide-pencil"
                 label="Modifica"
@@ -523,6 +579,7 @@ const staffHint = computed(() => {
               :loading="saving"
               :min-slots="session.slots.held"
               :invitations-sent="session.status !== 'draft'"
+              :families-only="!general"
               cancellable
               @submit="save"
               @cancel="editing = false"

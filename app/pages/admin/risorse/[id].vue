@@ -189,14 +189,17 @@ const archivedNote = computed((): { description: string; actions: ButtonProps[] 
   }
   return {
     description: `${since} Nessuno la trova più nelle sue risorse, e non si può assegnare né firmare: ripristinala per usarla di nuovo.`,
-    actions: [{ label: 'Ripristina', color: 'neutral', variant: 'outline', onClick: () => setArchived(false) }],
+    actions: doc.value?.owned
+      ? [{ label: 'Ripristina', color: 'neutral', variant: 'outline', onClick: () => setArchived(false) }]
+      : [],
   }
 })
 
 const menuItems = computed<DropdownMenuItem[][]>(() => {
   const d = doc.value
   if (!d) return []
-  const manual = !d.generated
+  // Only its area changes it; an area with only its people in it reads and reminds (docs/spec.md 3.18, R4).
+  const manual = !d.generated && d.owned
   return [
     [
       ...(manual
@@ -220,11 +223,13 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
             external: true,
           },
     ],
-    ...(!d.archivedAt
-      ? [[{ label: 'Archivia', icon: 'i-lucide-archive', onSelect: () => setArchived(true) }]]
-      : manual
-        ? [[{ label: 'Ripristina', icon: 'i-lucide-archive-restore', onSelect: () => setArchived(false) }]]
-        : []),
+    ...(!d.owned
+      ? []
+      : !d.archivedAt
+        ? [[{ label: 'Archivia', icon: 'i-lucide-archive', onSelect: () => setArchived(true) }]]
+        : manual
+          ? [[{ label: 'Ripristina', icon: 'i-lucide-archive-restore', onSelect: () => setArchived(false) }]]
+          : []),
   ]
 })
 </script>
@@ -242,7 +247,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         />
       </UDropdownMenu>
       <UButton
-        v-if="!doc.generated"
+        v-if="!doc.generated && doc.owned"
         icon="i-lucide-user-plus"
         label="Assegna"
         :disabled="!!doc.archivedAt"
@@ -290,7 +295,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
           <dd class="mt-1">
             {{ seenBy }}
             <UButton
-              v-if="!doc.archivedAt"
+              v-if="!doc.archivedAt && doc.owned"
               variant="link"
               icon="i-lucide-pencil"
               label="Cambia"
@@ -362,7 +367,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
           :title="`Ancora nessuno deve ${doc.requiresSignature ? 'firmarla' : 'leggerla'}`"
           :description="`Assegnala a persone scelte, a tutte le famiglie${doc.visibility === 'family' ? ' o a quelle di una sessione' : ', allo staff o a una sessione'}: ognuno riceve un’email con il link.`"
           :actions="
-            doc.archivedAt || doc.generated
+            doc.archivedAt || doc.generated || !doc.owned
               ? []
               : [
                   {
