@@ -278,7 +278,8 @@ describe('review', () => {
     ).rejects.toMatchObject({ statusCode: 409 })
 
     // Approved before the outcome went with the decision: nothing left yet.
-    const { user } = await makeStaff(db, 'approved')
+    const appliedAt = new Date('2026-10-05T09:00:00Z')
+    const { user } = await makeStaff(db, 'approved', { appliedAt })
     const [approved] = await staffOutcomeEmails(db, ctx, {
       userId: user.id,
       message: '<p>la tua candidatura è stata accettata.</p><p>A presto &lt;al&gt; camp.</p>',
@@ -296,7 +297,7 @@ describe('review', () => {
     })
 
     // Not delivered: it can be sent again.
-    const other = await makeStaff(db, 'rejected')
+    const other = await makeStaff(db, 'rejected', { appliedAt })
     await logOutcome(other.user, 'staff.rejected', 'failed')
     const [rejected] = await staffOutcomeEmails(db, ctx, { userId: other.user.id, message: 'Grazie.', actor })
     expect(rejected!.template).toBe('staff.rejected')
@@ -307,9 +308,33 @@ describe('review', () => {
     ).rejects.toMatchObject({ statusCode: 409 })
   })
 
+  it('«Comunica l’esito» refuses a second request while the first is sending', async () => {
+    const actor = { userId: (await makeAdmin(db)).id }
+    const { user } = await makeStaff(db, 'approved', { appliedAt: new Date() })
+    await staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })
+    // Committed, not in the log yet: deliver() writes it after the commit.
+    await expect(staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('già stato comunicato'),
+    })
+    // Then it fails: it can be sent again.
+    await logOutcome(user, 'staff.approved', 'failed')
+    expect(await staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })).toHaveLength(1)
+  })
+
+  it('no outcome for a person invited as already approved, who never applied', async () => {
+    const actor = { userId: (await makeAdmin(db)).id }
+    const { user } = await makeStaff(db, 'approved')
+    expect((await staffDetail(db, user.id)).outcome).toMatchObject({ template: null, defaultMessage: '' })
+    await expect(staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('invitata già approvata'),
+    })
+  })
+
   it('the detail shows the notes, the proposed message and when the outcome was sent', async () => {
     const admin = await makeAdmin(db)
-    const { user } = await makeStaff(db, 'applied')
+    const { user } = await makeStaff(db, 'applied', { appliedAt: new Date() })
     await changeStaffStatus(db, ctx, {
       userId: user.id,
       status: 'approved',

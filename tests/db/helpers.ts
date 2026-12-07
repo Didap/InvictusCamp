@@ -61,9 +61,16 @@ export async function makeFamily(db: Db, values: Partial<typeof t.families.$infe
   return { user, family: family! }
 }
 
-export async function makeStaff(db: Db, status: StaffStatus = 'approved') {
+export async function makeStaff(
+  db: Db,
+  status: StaffStatus = 'approved',
+  values: Partial<typeof t.staffProfiles.$inferInsert> = {},
+) {
   const user = await makeUser(db, { role: 'staff' })
-  const [profile] = await db.insert(t.staffProfiles).values({ userId: user.id, status }).returning()
+  const [profile] = await db
+    .insert(t.staffProfiles)
+    .values({ userId: user.id, status, ...values })
+    .returning()
   return { user, profile: profile! }
 }
 

@@ -56,6 +56,7 @@ import {
   isSessionEditable,
 } from '../../shared/utils/session-status'
 import {
+  auditLog,
   availabilityConfirmations,
   campSessions,
   documents,
@@ -295,6 +296,38 @@ async function lastOutcomeEmail(db: DbOrTx, userId: string, template: StaffOutco
   return row
 }
 
+/** How long an outcome in the audit counts as leaving while its email is not in the log yet. */
+const OUTCOME_IN_FLIGHT_MS = 10 * 60_000
+
+/**
+ * Whether the outcome left or is leaving, read under the lock of the profile: an email of it in the log
+ * (lastOutcomeEmail), or one in the audit of a request committed a moment ago, whose line deliver() writes only after
+ * the commit. A send that failed or was switched off has its line after the audit, so it never left; so does an audit
+ * with no line for ten minutes (a send that never reached the log).
+ */
+async function outcomeLeaving(db: DbOrTx, userId: string, template: StaffOutcomeTemplate): Promise<boolean> {
+  if (await lastOutcomeEmail(db, userId, template)) return true
+  const [log] = await db
+    .select({ last: max(emailLog.createdAt) })
+    .from(emailLog)
+    .where(and(eq(emailLog.toUserId, userId), eq(emailLog.template, template)))
+  const since = Math.max(log?.last?.getTime() ?? 0, Date.now() - OUTCOME_IN_FLIGHT_MS)
+  const [recorded] = await db
+    .select({ id: auditLog.id })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.entityType, 'user'),
+        eq(auditLog.entityId, userId),
+        eq(auditLog.action, 'staff.outcome_sent'),
+        sql`${auditLog.data}->>'template' = ${template}`,
+        gt(auditLog.createdAt, new Date(since)),
+      ),
+    )
+    .limit(1)
+  return Boolean(recorded)
+}
+
 /**
  * A move of the administration (STAFF_STATUS_MOVES): approve or reject an application, deactivate or
  * reactivate approved staff. Notes, when given, are saved with it. A decision on the application returns its
@@ -525,7 +558,9 @@ export async function saveReviewNotes(db: DbOrTx, userId: string, notes: string)
 
 /**
  * "Comunica l’esito": the outcome email of the current status, with the message the administration kept, for a
- * decision whose email never left (taken before the outcome went with it, or not delivered). Never twice.
+ * decision whose email never left (taken before the outcome went with it, or not delivered). Only after an
+ * application: who was invited as already approved never applied. Never twice, also with two requests at once (the
+ * profile is locked, outcomeLeaving).
  */
 export async function staffOutcomeEmails(
   db: DbOrTx,
@@ -533,23 +568,25 @@ export async function staffOutcomeEmails(
   input: { userId: string; message: string; actor: Actor },
 ): Promise<EmailMessage[]> {
   const [row] = await db
-    .select({ status: staffProfiles.status, ...outcomeRecipient })
+    .select({ status: staffProfiles.status, appliedAt: staffProfiles.appliedAt, ...outcomeRecipient })
     .from(staffProfiles)
     .innerJoin(users, eq(users.id, staffProfiles.userId))
     .where(eq(staffProfiles.userId, input.userId))
-    .limit(1)
+    .for('update', { of: staffProfiles })
   if (!row) throw createError({ statusCode: 404, message: 'Persona dello staff non trovata' })
-  const template = outcomeTemplate(row.status)
+  const template = row.appliedAt ? outcomeTemplate(row.status) : null
   if (!template) {
     throw createError({
       statusCode: 409,
-      message: 'L’esito si comunica dopo aver approvato o non selezionato la candidatura',
+      message: row.appliedAt
+        ? 'L’esito si comunica dopo aver approvato o non selezionato la candidatura'
+        : 'Questa persona è stata invitata già approvata: non c’è una candidatura di cui comunicare l’esito',
     })
   }
   if (row.accountStatus === 'disabled') {
     throw createError({ statusCode: 409, message: 'L’account è eliminato: non riceve email' })
   }
-  if (await lastOutcomeEmail(db, input.userId, template)) {
+  if (await outcomeLeaving(db, input.userId, template)) {
     throw createError({ statusCode: 409, message: 'L’esito è già stato comunicato: ricarica la pagina' })
   }
   return outcomeEmails(db, ctx, { to: [row], template, message: input.message, actor: input.actor })
@@ -1312,7 +1349,8 @@ export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDeta
     }
   })
 
-  const template = outcomeTemplate(profile.status)
+  // Only an application has an outcome: who was invited as already approved never applied.
+  const template = profile.appliedAt ? outcomeTemplate(profile.status) : null
   const lastOutcome = template ? await lastOutcomeEmail(db, userId, template) : undefined
   // Proposed in «Comunica l’esito», only while the outcome never left.
   const proposal =
