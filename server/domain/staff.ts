@@ -3,7 +3,7 @@
 // tests load this module directly. Functions take the client or a transaction; those that produce emails
 // return them, and the handler delivers them after the commit. A decision on an application sends its outcome
 // with it; "Comunica l’esito" (staffOutcomeEmails) is left for the outcomes that never left.
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, max, ne, not, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, max, ne, not, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { ConvocationSendInput } from '../../shared/schemas/convocations'
 import {
@@ -81,7 +81,7 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import { loadEmailSettings } from './automatic-emails'
 import { writeAudit } from './audit'
 import { enterRegistry, moveContactKind } from './contacts'
-import type { DbOrTx } from './db'
+import { notDeleted, type DbOrTx } from './db'
 import { withdrawQueuedEmails } from './email-quota'
 import { toFileDto } from './storage'
 import { lockTeams, neededContract, requestSignatures, signatureRequestEmails } from './signature-requests'
@@ -96,25 +96,6 @@ import { createError } from './errors'
 
 /** What a convocation declined or withdrawn lets go: its activity group and its lodging. */
 const LEAVE_SESSION = { activityGroup: null, lodgingId: null } as const
-
-/** A disabled account leaves the open sessions: its convocations let go of their group and lodging. */
-export async function leaveOpenSessions(db: DbOrTx, userId: string): Promise<void> {
-  await db
-    .update(sessionStaff)
-    .set(LEAVE_SESSION)
-    .where(
-      and(
-        eq(sessionStaff.userId, userId),
-        inArray(
-          sessionStaff.sessionId,
-          db
-            .select({ id: campSessions.id })
-            .from(campSessions)
-            .where(inArray(campSessions.status, [...SESSION_EDITABLE_STATUSES])),
-        ),
-      ),
-    )
-}
 
 type ProfileRow = typeof staffProfiles.$inferSelect
 
@@ -566,7 +547,7 @@ export async function staffOutcomeEmails(
     })
   }
   if (row.accountStatus === 'disabled') {
-    throw createError({ statusCode: 409, message: 'L’account è disattivato: non riceve email' })
+    throw createError({ statusCode: 409, message: 'L’account è eliminato: non riceve email' })
   }
   if (await lastOutcomeEmail(db, input.userId, template)) {
     throw createError({ statusCode: 409, message: 'L’esito è già stato comunicato: ricarica la pagina' })
@@ -735,9 +716,7 @@ export async function addConvocations(
     .select({ userId: staffProfiles.userId, team: staffProfiles.team })
     .from(staffProfiles)
     .innerJoin(users, eq(users.id, staffProfiles.userId))
-    .where(
-      and(inArray(staffProfiles.userId, userIds), eq(staffProfiles.status, 'approved'), ne(users.status, 'disabled')),
-    )
+    .where(and(inArray(staffProfiles.userId, userIds), eq(staffProfiles.status, 'approved'), notDeleted))
     .for('share', { of: staffProfiles })
   if (eligible.length !== userIds.length) {
     throw createError({
@@ -1035,13 +1014,7 @@ export async function sessionConvocationNotices(db: DbOrTx, sessionId: string): 
     .select({ id: sessionStaff.id })
     .from(sessionStaff)
     .innerJoin(users, eq(users.id, sessionStaff.userId))
-    .where(
-      and(
-        eq(sessionStaff.sessionId, sessionId),
-        inArray(sessionStaff.status, ['sent', 'accepted']),
-        ne(users.status, 'disabled'),
-      ),
-    )
+    .where(and(eq(sessionStaff.sessionId, sessionId), inArray(sessionStaff.status, ['sent', 'accepted']), notDeleted))
   return rows.length
 }
 
@@ -1136,8 +1109,8 @@ export async function answerConvocation(
 
 /**
  * Every staff account with its application, for /admin/staff and /admin/v-team (with `team`, one of the
- * two): how many sessions not started yet each person can come to and, with `sessionId`, whether they can
- * come to that one (P1: filter by session). With `sheet`, only who answers so in the sheet of the team.
+ * two), the deleted ones aside: how many sessions not started yet each person can come to and, with `sessionId`,
+ * whether they can come to that one (P1: filter by session). With `sheet`, only who answers so in the sheet of the team.
  */
 export async function staffList(
   db: DbOrTx,
@@ -1165,7 +1138,7 @@ export async function staffList(
     })
     .from(staffProfiles)
     .innerJoin(users, eq(users.id, staffProfiles.userId))
-    .where(options.team ? eq(staffProfiles.team, options.team) : undefined)
+    .where(and(notDeleted, options.team ? eq(staffProfiles.team, options.team) : undefined))
     .orderBy(asc(users.lastName), asc(users.firstName))
   const answered = db
     .select({ userId: sessionAvailability.userId, count: sql<number>`count(*)::int` })
@@ -1420,7 +1393,17 @@ export async function sessionStaffData(db: DbOrTx, sessionId: string): Promise<S
       .from(sessionStaff)
       .innerJoin(users, eq(users.id, sessionStaff.userId))
       .leftJoin(staffProfiles, eq(staffProfiles.userId, sessionStaff.userId))
-      .where(eq(sessionStaff.sessionId, sessionId))
+      // A deleted account stays where it came and, in a session still open, where it holds a place: «Annulla la
+      // convocazione» frees it.
+      .where(
+        and(
+          eq(sessionStaff.sessionId, sessionId),
+          or(
+            notDeleted,
+            inArray(sessionStaff.status, isSessionEditable(session.status) ? OPEN_CONVOCATIONS : ['accepted']),
+          ),
+        ),
+      )
       .orderBy(asc(users.lastName), asc(users.firstName)),
     // Approved people who said they can come to this session.
     db
@@ -1440,7 +1423,7 @@ export async function sessionStaffData(db: DbOrTx, sessionId: string): Promise<S
         sessionAvailability,
         and(eq(sessionAvailability.userId, staffProfiles.userId), eq(sessionAvailability.sessionId, sessionId)),
       )
-      .where(and(eq(staffProfiles.status, 'approved'), ne(users.status, 'disabled')))
+      .where(and(eq(staffProfiles.status, 'approved'), notDeleted))
       .orderBy(asc(users.lastName), asc(users.firstName)),
     availableFor(db, sessionId),
   ])
@@ -1475,7 +1458,7 @@ export async function sessionStaffData(db: DbOrTx, sessionId: string): Promise<S
         contract,
         confirmed: isConfirmed(convocation.status, contract),
         // Whether the next email reaches the person: the convocation needs approved staff, the notice
-        // of its cancellation only an account that is not disabled (cancelConvocation).
+        // of its cancellation only an account that is not deleted (cancelConvocation).
         sendable:
           person.accountStatus !== 'disabled' &&
           (convocation.status !== 'draft' || person.profileStatus === 'approved'),

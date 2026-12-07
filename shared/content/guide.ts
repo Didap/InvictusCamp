@@ -318,7 +318,7 @@ export const GUIDES: Record<UserRole, Guide> = {
         'Tutti i contatti del camp, con o senza account: li importi da un elenco, li dividi in gruppi ed esporti il CSV.',
       '/admin/feedback': 'Cosa hanno detto le famiglie a fine sessione: voti, commenti e staff.',
       '/admin/utenti':
-        'Gli account: inviti una persona, mandi di nuovo un invito o il link per la password, disattivi un account.',
+        'Gli account: inviti una persona, mandi di nuovo un invito o il link per la password, elimini un account e, se serve, lo ripristini.',
       ...COMMON_AREAS,
     },
     howTos: [
@@ -365,8 +365,9 @@ export const GUIDES: Record<UserRole, Guide> = {
         steps: [
           'In «Risorse» premi «Aggiungi una risorsa» e scegli se è un PDF o un link.',
           'Sotto «Chi la vede» scegli «Staff e v-team», «Solo staff», «Solo v-team (volontari)» o «Solo famiglie»: la trovano subito nelle loro «Risorse», da consultare.',
-          'Per chiedere a tutti di leggerla, nella sua pagina scegli «Da leggere e accettare»: prima di inviare ti dice quante email partono.',
-          'Nella stessa pagina, sotto «Visualizzazioni», vedi chi l’ha aperta, quando e quante volte, e chi ancora non l’ha fatto.',
+          'Per chiedere a tutti di leggerla, nella sua pagina premi «Cambia» accanto a «Chi la vede» e scegli «Da leggere e accettare»: prima di inviare ti dice quante email partono.',
+          'Nella stessa pagina, sotto «Visualizzazioni», vedi chi l’ha aperta, quando e quante volte, e chi ancora non l’ha fatto. Per una risorsa da firmare o da leggere premi prima «Mostra chi l’ha aperta».',
+          'Le liberatorie e le schede personali le trovi in «Risorse», nel link «Liberatorie e schede personali», e nella pagina di ogni famiglia o persona.',
         ],
       },
       {
@@ -427,7 +428,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Come vedo chi ha aperto una risorsa?',
         answer:
-          'Nella sua pagina, sotto «Visualizzazioni»: persona per persona, con la prima e l’ultima volta, oppure tutte le aperture in ordine di tempo. Sotto «Chi manca» trovi chi non l’ha ancora aperta. Le aperture dell’amministrazione non contano.',
+          'Nella sua pagina, sotto «Visualizzazioni»: persona per persona, con la prima e l’ultima volta, oppure tutte le aperture in ordine di tempo. Sotto «Chi manca» trovi chi non l’ha ancora aperta. Per una risorsa da firmare o da leggere premi prima «Mostra chi l’ha aperta». Le aperture dell’amministrazione non contano.',
       },
       {
         question: 'Se cambio chi vede una risorsa, cosa succede?',
@@ -487,7 +488,12 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Una persona non riesce a entrare',
         answer:
-          'In «Utenti» cercala e, dal menu della riga, mandale di nuovo l’invito o il link per la password. Se l’account è disattivato, riattivalo da lì.',
+          'In «Utenti» cercala e, dal menu della riga, mandale di nuovo l’invito o il link per la password. Se l’account è stato eliminato, lo trovi con «Mostra gli eliminati» e lo ripristini da lì.',
+      },
+      {
+        question: 'Come elimino un account?',
+        answer:
+          'Con «Elimina l’account», dal menu della sua riga in «Utenti» o dalla pagina della famiglia o della persona. Prima ti dice cosa succede: se a suo nome non ci sono sessioni, firme o documenti, l’account si cancella del tutto; altrimenti sparisce da elenchi, scelte e destinatari e i dati restano per i cinque anni dell’informativa. Gli account eliminati li trovi in «Utenti» con «Mostra gli eliminati», dove puoi ripristinarli.',
       },
       {
         question: 'Posso tornare indietro dopo aver concluso o annullato una sessione?',

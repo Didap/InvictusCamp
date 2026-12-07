@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import type { ButtonProps, DropdownMenuItem } from '@nuxt/ui'
-import type { DocumentDetail, RemindResult } from '#shared/types/documents'
-import { enumLabel, enumMeta } from '#shared/utils/constants'
+import type { DocumentDetail, RemindResult, ResourceViews } from '#shared/types/documents'
+import { enumLabel } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { formatDateTime, formatDay } from '#shared/utils/format'
-import { ASK_META, VISIBILITY_TEXT, askOf } from '#shared/utils/resources'
+import { VISIBILITY_TEXT, askOf } from '#shared/utils/resources'
+import { teamPath } from '#shared/utils/routes'
 
-// One resource, a PDF or a link: who sees it in «Risorse», who must sign or read it and where each person is
-// (reminders, cancellations, signed copies), who opened it and when, its details and a preview. "Assegna" is the
-// primary action; archive and edit sit in the menu. A family's release or a staff sheet (`generated`) is a document
-// of the gestionale: no visibility, assign, edit, replace or restore.
+// One resource, a PDF or a link. At the top who sees it, what it asks and the one measure of where it is; then who
+// must sign or read it and where each person is (reminders, cancellations, signed copies), who opened it and when,
+// its details and a preview. "Assegna" is the primary action; archive and edit sit in the menu, who sees it behind
+// «Cambia». A family's release or a staff sheet (`generated`) is a document of the gestionale: no visibility, assign,
+// edit, replace or restore, and its page goes back to «Liberatorie e schede personali».
 const route = useRoute()
 const api = useApi()
 const confirm = useConfirm()
@@ -19,8 +21,18 @@ const {
   error,
   refresh,
 } = await useApiFetch<DocumentDetail>(() => `/api/admin/documents/${documentId.value}`)
+// Who opened it: the measure of a resource to consult, and the log further down. One request for both.
+const {
+  data: views,
+  error: viewsError,
+  refresh: refreshViews,
+} = useApiFetch<ResourceViews>(() => `/api/admin/documents/${documentId.value}/views`, {
+  key: computed(() => `document-views-${documentId.value}`),
+  lazy: true,
+})
 
 const assignOpen = ref(false)
+const visibilityOpen = ref(false)
 const editOpen = ref(false)
 const replaceOpen = ref(false)
 const search = ref('')
@@ -56,13 +68,12 @@ const details = computed(() => {
   if (!d) return []
   return [
     { label: 'Categoria', value: enumLabel('documentCategory', d.category) },
-    { label: 'Cosa chiede', value: ASKS[ask.value] },
     { label: 'Sessione', value: d.session?.title ?? 'Nessuna: vale per tutto il camp' },
     {
       label: d.generated ? 'Preparato' : 'Aggiunta',
-      value: `${formatDateTime(d.createdAt)}${d.createdBy ? `, da ${d.createdBy}` : ''}`,
+      value: `${formatDateTime(d.createdAt)}${d.createdBy ? `, da ${d.createdBy}` : d.generated ? ', dal gestionale' : ''}`,
     },
-    { label: 'Descrizione', value: d.description },
+    ...(d.description ? [{ label: 'Descrizione', value: d.description }] : []),
   ]
 })
 
@@ -71,13 +82,36 @@ const ASKS = {
   read: 'La conferma di lettura',
   consult: 'Niente: resta da consultare',
 }
+/** Who sees it and what they do with it: «Solo famiglie, da consultare». */
+const seenBy = computed(() => {
+  const d = doc.value
+  if (!d?.visibility) return 'Solo chi la riceve con «Assegna»'
+  const mode = d.staffResource ? `, ${enumLabel('staffResourceMode', d.staffResource).toLocaleLowerCase('it')}` : ''
+  return `${enumLabel('resourceVisibility', d.visibility)}${mode}`
+})
+/** Whose document the gestionale prepared: the family or the person of its request, with their page. */
+const holder = computed(() => {
+  const d = doc.value
+  const person = d?.generated && d.requests[0]?.person
+  if (!person) return null
+  const to = d.familyId ? `/admin/famiglie/${d.familyId}` : person.team ? teamPath(person.team, person.id) : null
+  return { name: person.familyName ?? person.name, to }
+})
+/** A document of one person: its request's status says more than a bar «0 su 1». */
+const onlyRequest = computed(() =>
+  doc.value?.generated && doc.value.requests.length === 1 ? doc.value.requests[0] : null,
+)
+/** The list it is in: the resources or «Liberatorie e schede personali», their archive when it is archived. */
+const back = computed(() => {
+  const d = doc.value
+  const query = new URLSearchParams()
+  if (d?.owner === 'staff') query.set('tipo', 'schede')
+  if (d?.archivedAt) query.set('vista', 'archiviati')
+  return `/admin/risorse${d?.owner ? '/personali' : ''}${query.toString() ? `?${query}` : ''}`
+})
 
 async function reload() {
-  await Promise.all([
-    refresh(),
-    refreshNuxtData('admin-documents'),
-    refreshNuxtData(`document-views-${documentId.value}`),
-  ])
+  await Promise.all([refresh(), refreshNuxtData('admin-documents'), refreshViews()])
 }
 
 async function remindAll() {
@@ -196,7 +230,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
 </script>
 
 <template>
-  <IcPage :title="doc?.title ?? 'Risorsa'" back="/admin/risorse" width="wide">
+  <IcPage :title="doc?.title ?? 'Risorsa'" :back="back" width="wide">
     <template v-if="doc" #actions>
       <UDropdownMenu :items="menuItems" :content="{ align: 'end' }">
         <UButton
@@ -226,6 +260,9 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
     />
 
     <template v-else>
+      <!-- On a phone the bar cuts the title: here it is whole. The heading is the bar's. -->
+      <p class="mb-6 text-lg font-bold break-words text-highlighted sm:hidden" aria-hidden="true">{{ doc.title }}</p>
+
       <UAlert
         v-if="archivedNote"
         color="neutral"
@@ -237,28 +274,59 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         class="mb-8"
       />
 
-      <div class="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
-        <span class="inline-flex items-center gap-1.5">
-          <UIcon :name="enumMeta('documentFormat', doc.format).icon" class="size-4" aria-hidden="true" />
-          {{ enumLabel('documentFormat', doc.format) }}
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <UIcon :name="ASK_META[ask].icon" class="size-4" aria-hidden="true" />
-          {{ ASK_META[ask].label }}
-        </span>
-        <span v-if="doc.visibility" class="inline-flex items-center gap-1.5">
-          <UIcon :name="enumMeta('resourceVisibility', doc.visibility).icon" class="size-4" aria-hidden="true" />
-          {{ enumLabel('resourceVisibility', doc.visibility) }}
-        </span>
-        <span>{{ enumLabel('documentCategory', doc.category) }}</span>
-        <span v-if="doc.session">{{ doc.session.title }}</span>
-        <span v-if="doc.generated" class="inline-flex items-center gap-1.5">
-          <UIcon name="i-lucide-file-cog" class="size-4" aria-hidden="true" />
-          Preparato e aggiornato dal gestionale
-        </span>
-      </div>
-
-      <DocumentsVisibilityPanel v-if="!doc.generated" :document="doc" @changed="reload" />
+      <dl class="mb-8 grid gap-6 sm:grid-cols-3">
+        <!-- Of a document of the gestionale with no request yet, the title says whose it is. -->
+        <div v-if="holder" class="min-w-0">
+          <dt class="text-sm font-semibold text-muted">Intestata a</dt>
+          <dd class="mt-1">
+            <ULink v-if="holder.to" :to="holder.to" class="font-semibold break-words text-primary hover:underline">
+              {{ holder.name }}
+            </ULink>
+            <span v-else class="break-words">{{ holder.name }}</span>
+          </dd>
+        </div>
+        <div v-else-if="!doc.generated" class="min-w-0">
+          <dt class="text-sm font-semibold text-muted">Chi la vede</dt>
+          <dd class="mt-1">
+            {{ seenBy }}
+            <UButton
+              v-if="!doc.archivedAt"
+              variant="link"
+              icon="i-lucide-pencil"
+              label="Cambia"
+              aria-label="Cambia chi vede la risorsa"
+              class="block px-0 pointer-coarse:min-h-11"
+              @click="visibilityOpen = true"
+            />
+          </dd>
+        </div>
+        <div class="min-w-0">
+          <dt class="text-sm font-semibold text-muted">Cosa chiede</dt>
+          <dd class="mt-1">{{ ASKS[ask] }}</dd>
+        </div>
+        <div class="min-w-0">
+          <dt class="text-sm font-semibold text-muted">Avanzamento</dt>
+          <dd class="mt-1.5 max-w-sm">
+            <DocumentsSignatureStatusBadge
+              v-if="onlyRequest"
+              :status="onlyRequest.status"
+              :requires-signature="doc.requiresSignature"
+              resource
+            />
+            <template v-else-if="ask === 'consult'">
+              <DocumentsViewProgress v-if="views" :views="views" />
+              <USkeleton v-else-if="!viewsError" class="h-9 w-40" />
+              <span v-else class="text-sm text-muted">Non disponibile, per ora</span>
+            </template>
+            <DocumentsSignatureProgress
+              v-else
+              :signed="doc.progress.signed"
+              :assigned="doc.progress.assigned"
+              :requires-signature="doc.requiresSignature"
+            />
+          </dd>
+        </div>
+      </dl>
 
       <IcSection
         v-if="ask !== 'consult'"
@@ -309,12 +377,6 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         />
 
         <template v-else>
-          <DocumentsSignatureProgress
-            :signed="doc.progress.signed"
-            :assigned="doc.progress.assigned"
-            :requires-signature="doc.requiresSignature"
-            class="mb-6 max-w-sm"
-          />
           <div v-if="doc.requests.length > 5" class="mb-4 flex flex-col gap-3 sm:flex-row">
             <UInput
               v-model="search"
@@ -330,7 +392,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         </template>
       </IcSection>
 
-      <DocumentsViewLog :document="doc" />
+      <DocumentsViewLog :document="doc" :views="views" :error="viewsError" @retry="refreshViews" />
 
       <IcSection title="Dettagli">
         <IcDataList :items="details" :columns="2" />
@@ -403,6 +465,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         </template>
       </IcScreen>
       <template v-if="!doc.generated">
+        <DocumentsVisibilityScreen v-model:open="visibilityOpen" :document="doc" @changed="reload" />
         <DocumentsAssignScreen v-model:open="assignOpen" :document-id="doc.id" @assigned="reload" />
         <DocumentsDocumentFormScreen v-model:open="editOpen" :document="doc" @saved="reload" />
         <IcScreen

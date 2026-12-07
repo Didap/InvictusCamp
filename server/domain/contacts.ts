@@ -19,7 +19,7 @@ import type {
   ContactListItem,
   ContactSubscription,
 } from '../../shared/types/contacts'
-import type { ContactKind } from '../../shared/utils/constants'
+import { STAFF_TEAMS, type ContactKind } from '../../shared/utils/constants'
 import { maskEmail } from '../../shared/utils/format'
 import { contactGroupMembers, contactGroups, contacts, mailingOptOuts, staffProfiles, users } from '../db/schema'
 import { writeAudit } from './audit'
@@ -329,8 +329,8 @@ export function contactsForExport(db: DbOrTx, filter: ContactFilter) {
 
 /**
  * The accounts enter the registry by themselves, with their type and name: a family with its address confirmed,
- * staff and v-team approved too (a candidate turned down is not someone to write to); a disabled one when it is enabled
- * again. An address already in the registry stays as it is.
+ * staff and v-team approved too (a candidate turned down is not someone to write to); a deleted one when it is
+ * restored. An address already in the registry stays as it is.
  */
 export async function enterRegistry(db: DbOrTx, userIds: string[]): Promise<void> {
   if (!userIds.length) return
@@ -344,6 +344,23 @@ export async function enterRegistry(db: DbOrTx, userIds: string[]): Promise<void
     .insert(contacts)
     .values(accounts.map(({ team, ...account }) => ({ ...account, kind: team ?? ('family' as const) })))
     .onConflictDoNothing({ target: contacts.email })
+}
+
+/** The types an account enters the registry with (enterRegistry): a family, or the team of staff and v-team. */
+const ACCOUNT_KINDS: ContactKind[] = ['family', ...STAFF_TEAMS]
+
+/**
+ * A deleted account leaves the registry, with the messages waiting for it; restored, it enters again. A contact the
+ * administration gave a type of its own (a supporter, a partner…) stays: it is there for itself.
+ */
+export async function leaveRegistry(db: DbOrTx, userId: string): Promise<void> {
+  await removeContacts(
+    db,
+    and(
+      inArray(contacts.email, db.select({ email: users.email }).from(users).where(eq(users.id, userId))),
+      inArray(contacts.kind, ACCOUNT_KINDS),
+    ),
+  )
 }
 
 /** Marks the address of an account as confirmed; the first time it enters the registry. */

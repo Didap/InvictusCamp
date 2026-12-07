@@ -7,7 +7,7 @@ import type { MyTrainingOption, TrainingOptionDto } from '../../shared/types/sta
 import { fullName } from '../../shared/utils/format'
 import { staffProfiles, trainingInterests, trainingOptions, users } from '../db/schema'
 import { writeAudit } from './audit'
-import type { DbOrTx } from './db'
+import { notDeleted, type DbOrTx } from './db'
 import { httpError, type Actor } from './users'
 
 const NOT_FOUND = 'Proposta di formazione non trovata'
@@ -25,7 +25,7 @@ const OPTION = {
   date: trainingOptions.date,
 }
 
-/** The proposals with who is interested, for the administration. */
+/** The proposals with who is interested (a deleted account aside), for the administration. */
 export async function trainingOptionsWithPeople(db: DbOrTx): Promise<TrainingOptionDto[]> {
   const [options, interests] = await Promise.all([
     db
@@ -43,6 +43,7 @@ export async function trainingOptionsWithPeople(db: DbOrTx): Promise<TrainingOpt
       .from(trainingInterests)
       .innerJoin(users, eq(users.id, trainingInterests.userId))
       .innerJoin(staffProfiles, eq(staffProfiles.userId, users.id))
+      .where(notDeleted)
       .orderBy(asc(users.lastName), asc(users.firstName)),
   ])
   const byOption = Map.groupBy(interests, interest => interest.optionId)

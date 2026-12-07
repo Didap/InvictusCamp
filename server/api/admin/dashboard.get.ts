@@ -1,10 +1,11 @@
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
 import {
   FAILED_EMAIL_DAYS,
   type DashboardDto,
   type DashboardSession,
   type DashboardTodo,
 } from '#shared/types/dashboard'
+import { notDeleted } from '~~/server/domain/db'
 import { queuedCount } from '~~/server/domain/email-quota'
 import { staffCountsOf } from '~~/server/domain/sessions'
 import { OF_TEAM, STAFF_TEAMS, enumLabel, type SessionStatus, type StaffTeam } from '#shared/utils/constants'
@@ -66,7 +67,8 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
       db
         .select({ team: t.staffProfiles.team, total: count() })
         .from(t.staffProfiles)
-        .where(eq(t.staffProfiles.status, 'applied'))
+        .innerJoin(t.users, eq(t.users.id, t.staffProfiles.userId))
+        .where(and(eq(t.staffProfiles.status, 'applied'), notDeleted))
         .groupBy(t.staffProfiles.team)
         .then(
           rows =>
@@ -74,7 +76,13 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
               STAFF_TEAMS.map(team => [team, rows.find(row => row.team === team)?.total ?? 0]),
             ) as Record<StaffTeam, number>,
         ),
-      total(db.select({ total: count() }).from(t.families).where(eq(t.families.formStatus, 'draft'))),
+      total(
+        db
+          .select({ total: count() })
+          .from(t.families)
+          .innerJoin(t.users, eq(t.users.id, t.families.userId))
+          .where(and(eq(t.families.formStatus, 'draft'), notDeleted)),
+      ),
       total(
         db
           .select({ total: count() })
@@ -141,7 +149,7 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
       .from(t.staffProfiles)
       .innerJoin(t.users, eq(t.users.id, t.staffProfiles.userId))
       // Leaving the approved staff drops the request; a disabled account has nothing to change.
-      .where(and(isNotNull(t.staffProfiles.availabilityResetRequestedAt), ne(t.users.status, 'disabled')))
+      .where(and(isNotNull(t.staffProfiles.availabilityResetRequestedAt), notDeleted))
       .orderBy(asc(t.staffProfiles.availabilityResetRequestedAt)),
   ])
 

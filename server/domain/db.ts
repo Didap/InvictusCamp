@@ -1,5 +1,6 @@
 // The Drizzle client and its types, without Nuxt auto-imports: domain modules, scripts and the
 // database tests import this file directly. The server uses it through useDb() (server/utils/db.ts).
+import { ne } from 'drizzle-orm'
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import * as schema from '../db/schema'
@@ -22,6 +23,12 @@ export function createDb(url: string, options: { max?: number } = {}) {
 }
 
 export { schema }
+
+/**
+ * An account not deleted (`disabled`, «Eliminato»): no list, search, choice or audience shows a deleted one, but
+ * /admin/utenti with «Mostra gli eliminati» (docs/spec.md 3.1).
+ */
+export const notDeleted = ne(schema.users.status, 'disabled')
 
 /** A unique constraint was violated (e.g. the same email twice): Postgres code 23505. */
 export function isUniqueViolation(error: unknown): boolean {

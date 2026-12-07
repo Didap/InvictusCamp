@@ -204,7 +204,12 @@ describe('assigning a document', () => {
     const { document } = await pendingRequest()
     expect(await documentDetail(db, document.id)).toMatchObject({
       generated: false,
+      owner: null,
       requests: [{ document: { generated: false } }],
+    })
+    expect((await listDocuments(db)).find(item => item.id === document.id)).toMatchObject({
+      generated: false,
+      owner: null,
     })
   })
 
