@@ -12,6 +12,7 @@ import {
   type EmailTexts,
   type EmailTextsByKey,
 } from '../../shared/utils/automatic-emails'
+import { automaticEmailArea } from '../../shared/utils/admin-areas'
 import type { AdminArea } from '../../shared/utils/constants'
 import { linkAddresses, parseRichText, type RichNode } from '../../shared/utils/rich-text'
 import { oneLine, renderEmail } from './layout'
@@ -42,7 +43,8 @@ export interface AutomaticEmailInput {
  * families' area whoever receives them (R6); the others take the area of the account they go to (emailArea).
  */
 function areaOfKey(key: AutomaticEmailKey, toUserId: string | null | undefined): AdminArea | undefined {
-  if (key.startsWith('session.') || key.startsWith('family.') || key.startsWith('release.')) return 'family'
+  // Who reads it, not who edits it (automaticEmailArea): the releases' emails are edited by the general area alone.
+  if (automaticEmailArea(key) === 'family' || key.startsWith('release.')) return 'family'
   // A code or a signed copy to nobody's account: who signs a release without one, of a family.
   if (!toUserId && key.startsWith('signature.')) return 'family'
   return undefined

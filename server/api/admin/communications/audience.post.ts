@@ -1,8 +1,7 @@
 import { audienceRequestSchema, describeAudience } from '#shared/schemas/communications'
 import type { AudienceSummary } from '#shared/types/communications'
-import { isGeneral } from '#shared/utils/admin-areas'
 import { fullName } from '#shared/utils/format'
-import { communicationArea } from '../../../domain/admin-areas'
+import { communicationArea, readsContacts } from '../../../domain/admin-areas'
 import { contactGroupNames, resolveAudience } from '../../../domain/audiences'
 
 /**
@@ -23,7 +22,7 @@ export default defineEventHandler(async (event): Promise<AudienceSummary> => {
     count: recipients.length,
     excluded,
     unsubscribed,
-    recipients: (audience.type === 'contacts' && !isGeneral(admin.adminAreas) ? [] : recipients).map(r => ({
+    recipients: (audience.type === 'contacts' && !readsContacts(admin.adminAreas) ? [] : recipients).map(r => ({
       firstName: r.firstName,
       name: fullName(r),
       email: r.email,

@@ -2,8 +2,9 @@
 // lists, in one module, so that a list and the check on one of its rows never disagree. Every handler of /api/admin
 // names the areas it serves (requireAdmin, server/utils/auth.ts); what depends on the record (a person, a resource, a
 // request, a message, a template, an email, a file) is decided here. `general` sees and does everything.
-import { and, eq, inArray, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, ne, not, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
+import { CONTRACT_QUESTION } from '../../shared/content/staff-form'
 import type { AssignTarget } from '../../shared/types/documents'
 import type { Audience } from '../../shared/types/domain'
 import { AREA_REFUSAL, TRAINING_DOCUMENTS, hasArea, isGeneral } from '../../shared/utils/admin-areas'
@@ -25,7 +26,6 @@ import {
   signatureRequests,
   staffProfiles,
   staffRoles,
-  trainingInterests,
   users,
 } from '../db/schema'
 import type { DbOrTx } from './db'
@@ -141,6 +141,25 @@ export function staffListAccess(
   throw outsideAreas()
 }
 
+/**
+ * The filters of the lists of staff and v-team (and of their export) the training view takes (docs/spec.md 3.18, §8):
+ * the search and «Risposta della scheda». The candidates, roles, age, availability and the contract formula are fields
+ * it does not see: asking for them is a 403 (R11), never ignored.
+ */
+export function requireTrainingFilters(filters: {
+  tab?: string
+  role?: string | null
+  age?: string | null
+  availability?: string | null
+  sessionId?: string | null
+  question?: string | null
+}): void {
+  const { tab, role, age, availability, sessionId, question } = filters
+  if (tab === 'review' || role || age || availability || sessionId || question === CONTRACT_QUESTION) {
+    throw outsideAreas()
+  }
+}
+
 /** 403 unless every person is of a team the areas work on (an action on several people: nothing is done). */
 export async function requireStaffOfTeams(db: DbOrTx, areas: Areas, userIds: readonly string[]): Promise<void> {
   if (isGeneral(areas) || !userIds.length) return
@@ -163,7 +182,7 @@ export async function requireStaffOfTeams(db: DbOrTx, areas: Areas, userIds: rea
  */
 export async function requireConvocationsOfAreas(db: DbOrTx, areas: Areas, ids: readonly string[]): Promise<void> {
   const unique = [...new Set(ids)]
-  if (!unique.length) return
+  if (!unique.length || isGeneral(areas)) return
   const [row] = await db
     .select({ seen: sql<number>`count(*)::int` })
     .from(sessionStaff)
@@ -179,13 +198,18 @@ export async function requireRoleOfAreas(db: DbOrTx, areas: Areas, roleId: strin
   requireTeam(areas, role.team, 'Il ruolo è dell’altra squadra')
 }
 
-/** 404 unless the areas work on the team of this person (the actions of the page of a person, «per squadra»). */
+/**
+ * 404 unless the areas work on the team of this person (the actions of the page of a person, «per squadra»). Call it in
+ * the transaction of the action: the profile stays locked, so a move to the other team waits for it.
+ */
 export async function requireStaffOfAreas(db: DbOrTx, areas: Areas, userId: string): Promise<StaffTeam> {
   const [profile] = await db
     .select({ team: staffProfiles.team })
     .from(staffProfiles)
     .where(eq(staffProfiles.userId, userId))
     .limit(1)
+    // Not `share`: two actions on the same person would each wait for the other's to become an update.
+    .for('no key update')
   if (!profile || !teamsOfAreas(areas).includes(profile.team)) {
     throw new DomainError(404, 'Persona dello staff non trovata')
   }
@@ -412,12 +436,19 @@ async function admits(db: DbOrTx, area: (typeof MESSAGE_AREAS)[number], audience
  * interested in a training are always of the training area. 403 when who writes has not the general area and none of
  * theirs writes to all of them.
  */
-export async function communicationArea(db: DbOrTx, writer: Areas, audience: Audience): Promise<AdminArea> {
+export async function communicationArea(
+  db: DbOrTx,
+  writer: Areas,
+  audience: Audience,
+  kept?: AdminArea,
+): Promise<AdminArea> {
   const general = isGeneral(writer)
   if (audience.type === 'training') {
     requireArea(writer, 'training')
     return 'training'
   }
+  // A draft the general area corrects keeps its area while it still writes to those people: its author keeps it.
+  if (general && kept && kept !== 'general' && (await admits(db, kept, audience))) return kept
   for (const area of MESSAGE_AREAS) {
     const has = writer.includes(area) || (general && area !== 'training')
     if (has && (await admits(db, area, audience))) return area
@@ -476,14 +507,27 @@ export async function requireTemplateOfAreas(db: DbOrTx, areas: Areas, id: strin
 // ─── Emails (R6) ───────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Emails of the log the areas read (`email_log` in the query): their areas and those to their own address. Undefined
- * for `general`.
+ * Emails of the log the areas read (`email_log` in the query): their areas and those to their own address, never one to
+ * a contact of the Anagrafica without an account (the Anagrafica is the general area's: the others write to it, they
+ * do not read it). Undefined for `general`.
  */
-export function emailsOfAreas(areas: Areas, ownEmail: string, log: { area: AnyPgColumn; toEmail: AnyPgColumn }) {
+export function emailsOfAreas(
+  areas: Areas,
+  ownEmail: string,
+  log: { area: AnyPgColumn; toEmail: AnyPgColumn; contactId: AnyPgColumn; toUserId: AnyPgColumn },
+) {
   if (isGeneral(areas)) return undefined
   const seen = personAreasOf(areas) ?? []
-  return or(seen.length ? inArray(log.area, seen) : undefined, eq(log.toEmail, ownEmail))
+  const ofAreas = seen.length ? and(inArray(log.area, seen), not(onlyContact(log))) : undefined
+  return or(ofAreas, eq(log.toEmail, ownEmail))
 }
+
+/** An email to a contact of the Anagrafica without an account. */
+const onlyContact = (log: { contactId: AnyPgColumn; toUserId: AnyPgColumn }) =>
+  and(isNotNull(log.contactId), isNull(log.toUserId))!
+
+/** Whether the areas read the contacts of the Anagrafica one by one (names and addresses): the general area only. */
+export const readsContacts = (areas: Areas) => isGeneral(areas)
 
 /**
  * The area an email is logged in, when it leaves (R6): the one it carries (messages, families, who signs a release
@@ -602,9 +646,4 @@ export async function requireAnotherGeneral(db: DbOrTx, userId: string): Promise
       'Deve restare almeno un account attivo con l’area Generale: assegnala prima a un’altra persona',
     )
   }
-}
-
-/** The interested in a training option (the audience `training`): their accounts, of the training view. */
-export function interestedIn(optionId: string): SQL {
-  return sql`${users.id} in (select ${trainingInterests.userId} from ${trainingInterests} where ${trainingInterests.optionId} = ${optionId})`
 }

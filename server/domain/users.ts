@@ -464,11 +464,8 @@ function userListOrder(query: UserListQuery): SQL[] {
 
 /**
  * The accounts page: search by name, email or family name; filter by role and status, the deleted accounts only when
- * asked; sortable columns.
- */
-/**
- * The accounts of /admin/utenti, the general area's. The other areas ask only for the names of chosen people (`ids`,
- * the composer), and get only those of their areas: families, the v-team, staff and v-team of the training view.
+ * asked; sortable columns. The general area's: the others ask only for the names of chosen people (`ids`, the
+ * composer), and get only those of their areas: families, the v-team, staff and v-team of the training view.
  */
 export async function listUsers(db: DbOrTx, query: UserListQuery, areas: Areas): Promise<Paginated<UserListItem>> {
   const { page, pageSize } = query

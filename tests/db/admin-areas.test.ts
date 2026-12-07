@@ -16,13 +16,20 @@ import {
   staffListAccess,
   type Areas,
 } from '../../server/domain/admin-areas'
-import { deleteDraft, listCommunications, saveDraft, updateDraft } from '../../server/domain/audiences'
+import {
+  deleteDraft,
+  getCommunication,
+  listCommunications,
+  saveDraft,
+  updateDraft,
+} from '../../server/domain/audiences'
 import { sessionLodgingsOf } from '../../server/domain/lodgings'
 import { createMessageTemplate, updateMessageTemplate } from '../../server/domain/message-templates'
-import { getSessionDetail, transitionSession, updateSession } from '../../server/domain/sessions'
+import { getSessionDetail, staffCountsOf, transitionSession, updateSession } from '../../server/domain/sessions'
 import { documentDetail, listDocuments, remindRequests, setDocumentArchived } from '../../server/domain/signatures'
 import { sessionStaffData, staffDetail, staffTrainingDetail, staffTrainingList } from '../../server/domain/staff'
 import { staffLabels } from '../../server/domain/staff-labels'
+import { setStaffResource } from '../../server/domain/staff-resources'
 import { ensureFirstAdmin, inviteUser, listUsers, setAdminAreas } from '../../server/domain/users'
 import { signatureOtpEmail } from '../../server/emails/signatures'
 import type { Audience } from '../../shared/types/domain'
@@ -198,6 +205,23 @@ describe('resources (R4)', () => {
     expect(reminders.map(message => message.toUserId)).toEqual([volunteer.user.id])
     expect(await listDocuments(db, {}, F)).toEqual([])
   })
+
+  it('V-team asks its people to accept a resource of its own', async () => {
+    const admin = await makeAdmin(db, ['volunteer'])
+    await makeStaff(db, 'approved', { team: 'volunteer' })
+    await makeStaff(db, 'approved', { team: 'staff' })
+    const resource = await makeDocument(db, { area: 'volunteer' })
+    const { result } = await setStaffResource(db, {
+      documentId: resource.id,
+      visibility: 'volunteer',
+      mode: 'accept',
+      dryRun: true,
+      ctx,
+      areas: V,
+      actor: actor(admin.id),
+    })
+    expect(result.asked?.recipients).toBe(1)
+  })
 })
 
 describe('messages and templates (R5)', () => {
@@ -216,6 +240,50 @@ describe('messages and templates (R5)', () => {
     const writer = { userId: family.id, areas: F }
     await expect(updateDraft(db, id, { ...content, author: writer })).rejects.toMatchObject({ statusCode: 403 })
     await expect(deleteDraft(db, id, writer)).rejects.toMatchObject({ statusCode: 403 })
+
+    // The general area corrects a draft of Formazione: it stays Formazione's, to its author.
+    const trainer = await makeAdmin(db, ['training'])
+    const volunteer = await makeStaff(db, 'approved', { team: 'volunteer' })
+    const toPerson = {
+      subject: 'Corso',
+      body: '<p>Corso</p>',
+      audience: { type: 'users' as const, userIds: [volunteer.user.id] },
+    }
+    const draft = await saveDraft(db, { ...toPerson, author: { userId: trainer.id, areas: T } })
+    await updateDraft(db, draft, { ...toPerson, author: { userId: general.id, areas: SYSTEM } })
+    expect((await listCommunications(db, page, T)).items.map(item => item.id)).toEqual([draft])
+  })
+
+  it('the contacts of the Anagrafica are a number to the other areas, also once written to', async () => {
+    const admin = await makeAdmin(db, ['family'])
+    const [contact] = await db.insert(t.contacts).values({ kind: 'family', email: 'c@test.local' }).returning()
+    const [message] = await db
+      .insert(t.communications)
+      .values({
+        subject: 'S',
+        body: 'B',
+        audience: { type: 'contacts', kinds: ['family'], groupIds: [], contactIds: [] },
+        area: 'family',
+        sentAt: new Date(),
+      })
+      .returning()
+    await db.insert(t.emailLog).values({
+      toEmail: 'c@test.local',
+      contactId: contact!.id,
+      communicationId: message!.id,
+      subject: 'S',
+      status: 'sent',
+      template: 'communication',
+      area: 'family',
+    })
+    const detail = await getCommunication(db, message!.id, F)
+    expect([detail.delivery.sent, detail.recipients]).toEqual([1, []])
+    expect((await getCommunication(db, message!.id, SYSTEM)).recipients).toHaveLength(1)
+    const seen = await db
+      .select()
+      .from(t.emailLog)
+      .where(emailsOfAreas(F, admin.email, t.emailLog))
+    expect(seen).toEqual([])
   })
 
   it('each area writes only to its people', async () => {
@@ -322,6 +390,11 @@ describe('staff and v-team', () => {
     const detail = await staffTrainingDetail(db, approved.user.id)
     expect(detail.documents.map(d => d.category).sort()).toEqual(['certification', 'id_document'])
     expect(detail.sheet.answers).not.toHaveProperty('contractType')
+    // Never said to be missing either, by its label.
+    const unanswered = await makeStaff(db, 'approved', { team: 'staff' })
+    const missing = (await staffTrainingDetail(db, unanswered.user.id)).sheet.missing
+    expect(missing.length).toBeGreaterThan(0)
+    expect(missing.join()).not.toMatch(/contrattual/i)
     expect(detail.sheet.form.sections.flatMap(s => s.questions.map(q => q.id))).not.toContain('contractType')
     for (const hidden of ['tags', 'reviewNotes', 'cv', 'roles', 'outcome', 'availability', 'convocations']) {
       expect(detail).not.toHaveProperty(hidden)
@@ -351,6 +424,8 @@ describe('staff and v-team', () => {
         { sessionId: session.id, userId: volunteer.user.id },
       ])
       .returning()
+    const counts = await staffCountsOf(db, [session], V)
+    expect(counts.get(session.id)).toMatchObject({ needed: 0, toSend: 1, open: 1, drafts: { staff: 0, volunteer: 1 } })
     const data = await sessionStaffData(db, session.id, V)
     expect(data.convocations.map(c => c.userId)).toEqual([volunteer.user.id])
     const ids = rows.map(row => row.id)

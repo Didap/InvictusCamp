@@ -6,8 +6,10 @@ import { requireStaffOfAreas } from '../../../../domain/admin-areas'
 export default defineEventHandler(async event => {
   const admin = await requireAdmin(event, 'general', 'volunteer')
   const userId = requireUuidParam(event, 'userId')
-  await requireStaffOfAreas(useDb(), admin.adminAreas, userId)
   const { notes } = await parseBody(event, staffNotesSchema)
-  await saveReviewNotes(useDb(), userId, notes)
+  await useDb().transaction(async tx => {
+    await requireStaffOfAreas(tx, admin.adminAreas, userId)
+    await saveReviewNotes(tx, userId, notes)
+  })
   return { ok: true }
 })

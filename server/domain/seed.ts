@@ -1388,7 +1388,8 @@ export async function seedDemo(
       sentAt: new Date('2026-10-20T09:00:00Z'),
     })
     .returning({ id: t.communications.id })
-  await db.insert(t.emailLog).values([
+  // All of the families' area (docs/spec.md 3.18): the area Famiglie of the demo reads them.
+  const sent = [
     ...families.map(f => ({
       template: 'communication',
       toEmail: f.email,
@@ -1416,7 +1417,8 @@ export async function seedDemo(
       sessionId: june.id,
       createdAt: new Date('2026-10-25T09:00:00Z'),
     })),
-  ])
+  ]
+  await db.insert(t.emailLog).values(sent.map(email => ({ ...email, area: 'family' as const })))
   await db.insert(t.auditLog).values([
     {
       actorUserId: admin.id,

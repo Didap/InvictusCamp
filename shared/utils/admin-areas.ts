@@ -1,6 +1,6 @@
 // The areas of the administration (docs/spec.md 3.18), the rules both sides share: who passes, which set of areas is
 // valid, which area a person belongs to. The rules on records and lists live in server/domain/admin-areas.ts.
-import { ADMIN_AREAS, type AdminArea, type SessionStatus, type StaffTeam, type UserRole } from './constants'
+import { ADMIN_AREAS, type AdminArea, type SessionStatus } from './constants'
 import type { FormKey } from '../types/forms'
 import type { IsoDay } from './dates'
 
@@ -70,14 +70,4 @@ export const TRAINING_DOCUMENTS = ['id_document', 'certification'] as const
  */
 export function automaticEmailArea(key: string): 'family' | 'general' {
   return key.startsWith('session.') || key.startsWith('family.') ? 'family' : 'general'
-}
-
-/**
- * The area a person belongs to (R3): a family's account to the families, a person of the v-team to the v-team, the
- * staff and the administration to the general area.
- */
-export function areaOfPerson(person: { role: UserRole; team?: StaffTeam | null }): 'family' | 'volunteer' | 'general' {
-  if (person.role === 'family') return 'family'
-  if (person.role === 'staff' && person.team === 'volunteer') return 'volunteer'
-  return 'general'
 }

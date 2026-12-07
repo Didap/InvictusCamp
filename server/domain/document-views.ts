@@ -8,6 +8,7 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import type { ResourcePerson, ResourceViews, ViewSummary } from '../../shared/types/documents'
 import { STAFF_STATUSES, VISIBLE_TEAMS, inStaffArea, type StaffTeam } from '../../shared/utils/constants'
+import { hasArea } from '../../shared/utils/admin-areas'
 import { fullName } from '../../shared/utils/format'
 import {
   documentViews,
@@ -163,9 +164,6 @@ export async function viewSummaries(
   )
 }
 
-/** Whether the areas see the families (who signs without an account is of a family). */
-const hasFamilies = (areas: Areas) => personAreasOf(areas)?.includes('family') ?? true
-
 // ─── The log of one resource ────────────────────────────────────────────────────────────────────────
 
 /**
@@ -175,7 +173,8 @@ const hasFamilies = (areas: Areas) => personAreasOf(areas)?.includes('family') ?
 export async function documentViewLog(db: DbOrTx, documentId: string, areas: Areas): Promise<ResourceViews> {
   const access = await requireDocumentAccess(db, areas, documentId, 'people')
   const ofAreas = access === 'people' ? accountOfAreas(areas, users.id) : undefined
-  const familiesSeen = access === 'owner' || hasFamilies(areas)
+  // Who signs without an account is of a family.
+  const familiesSeen = access === 'owner' || hasArea(areas, 'family')
   const [document] = await db
     .select({ id: documents.id, visibility: documents.visibility, archivedAt: documents.archivedAt })
     .from(documents)

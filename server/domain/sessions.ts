@@ -280,7 +280,8 @@ export async function staffCountsOf(
       for (const convocation of bySession.get(session.id) ?? []) {
         if (OPEN_CONVOCATIONS.includes(convocation.status)) counts.open++
         if (convocation.status === 'draft') counts.drafts[convocation.team]++
-        if (!countsTowardNeeded(convocation)) continue
+        // Out of the general area the v-team is counted on its own (V-team, R11); with it, the staff that is needed.
+        if (teams.includes('staff') ? !countsTowardNeeded(convocation) : convocation.team !== 'volunteer') continue
         if (convocation.status === 'accepted') {
           counts.accepted++
           const contract = session.contractDocumentId

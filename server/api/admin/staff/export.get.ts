@@ -1,6 +1,5 @@
-import { CONTRACT_QUESTION } from '#shared/content/staff-form'
 import { staffExportQuerySchema } from '#shared/schemas/staff'
-import { outsideAreas, staffListAccess } from '../../../domain/admin-areas'
+import { requireTrainingFilters, staffListAccess } from '../../../domain/admin-areas'
 import { staffCsv, staffForExport, staffPdf } from '../../../domain/list-export'
 
 /**
@@ -12,13 +11,8 @@ export default defineEventHandler(async event => {
   const admin = await requireAdmin(event, 'general', 'volunteer', 'training')
   const { format, ...query } = parseQuery(event, staffExportQuerySchema)
   const { access } = staffListAccess(admin.adminAreas, query.team)
-  // The training view: its people and columns only, a filter on what it does not see is a 403 (R11).
-  if (
-    access === 'training' &&
-    (query.tab === 'review' || query.role || query.age || query.availability || query.question === CONTRACT_QUESTION)
-  ) {
-    throw outsideAreas()
-  }
+  // The training view: its people and columns only.
+  if (access === 'training') requireTrainingFilters(query)
   const list = await staffForExport(useDb(), query, undefined, access)
   const file = format === 'pdf' ? await staffPdf(list) : staffCsv(list)
   await audit(event, {

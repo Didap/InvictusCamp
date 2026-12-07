@@ -29,6 +29,7 @@ import type { EmailContext, EmailMessage } from '../emails/types'
 import {
   communicationArea,
   communicationsOfAreas,
+  readsContacts,
   inTrainingView,
   requireCommunicationOfAreas,
   type Areas,
@@ -267,7 +268,7 @@ export async function updateDraft(
   id: string,
   input: CommunicationContent & { author: Writer },
 ): Promise<void> {
-  await requireCommunicationOfAreas(db, input.author.areas, id, input.author.userId)
+  const draft = await requireCommunicationOfAreas(db, input.author.areas, id, input.author.userId)
   const [row] = await db
     .update(communications)
     .set({
@@ -275,7 +276,7 @@ export async function updateDraft(
       body: input.body,
       audience: input.audience,
       sessionId: audienceSessionId(input.audience),
-      area: await communicationArea(db, input.author.areas, input.audience),
+      area: await communicationArea(db, input.author.areas, input.audience, draft.area),
       sentBy: sql`coalesce(${communications.sentBy}, ${input.author.userId}::uuid)`,
     })
     .where(and(eq(communications.id, id), isNull(communications.sentAt)))
@@ -310,8 +311,10 @@ export async function sendCommunication(
   now = new Date(),
 ): Promise<{ communicationId: string; recipients: Recipient[]; messages: EmailMessage[] }> {
   // The recipients are checked again at every sending: a person may have moved to another team since the draft.
-  const area = await communicationArea(db, input.sentBy.areas, input.audience)
-  if (input.draftId) await requireCommunicationOfAreas(db, input.sentBy.areas, input.draftId, input.sentBy.userId)
+  const draft = input.draftId
+    ? await requireCommunicationOfAreas(db, input.sentBy.areas, input.draftId, input.sentBy.userId)
+    : null
+  const area = await communicationArea(db, input.sentBy.areas, input.audience, draft?.area)
   const { recipients, session } = await resolveAudience(db, input.audience)
   if (!recipients.length) {
     throw httpError(400, 'Nessun destinatario: nessuno che possa ricevere email corrisponde alla scelta')
@@ -476,10 +479,12 @@ export async function getCommunication(db: DbOrTx, id: string, areas: Areas): Pr
   ])
   const delivery = Object.fromEntries(EMAIL_STATUSES.map(status => [status, 0])) as Record<EmailStatus, number>
   for (const recipient of recipients) delivery[recipient.status]++
+  // The contacts of the Anagrafica one by one only to the general area: the others see how many and how it went.
+  const shown = readsContacts(areas) ? recipients : recipients.filter(r => !(r.contactId && !r.userId))
   return {
     ...toListItem(row, groupName),
     body: row.body,
     delivery,
-    recipients: recipients.map(recipient => ({ ...recipient, createdAt: recipient.createdAt.toISOString() })),
+    recipients: shown.map(recipient => ({ ...recipient, createdAt: recipient.createdAt.toISOString() })),
   }
 }

@@ -6,8 +6,10 @@ import { requireStaffOfAreas } from '../../../../domain/admin-areas'
 export default defineEventHandler(async event => {
   const admin = await requireAdmin(event, 'general', 'volunteer')
   const userId = requireUuidParam(event, 'userId')
-  await requireStaffOfAreas(useDb(), admin.adminAreas, userId)
   const { tags } = await parseBody(event, staffTagsSchema)
-  await useDb().transaction(tx => setStaffTags(tx, { userId, tags, actor: { userId: admin.id, ip: clientIp(event) } }))
+  await useDb().transaction(async tx => {
+    await requireStaffOfAreas(tx, admin.adminAreas, userId)
+    await setStaffTags(tx, { userId, tags, actor: { userId: admin.id, ip: clientIp(event) } })
+  })
   return { ok: true }
 })

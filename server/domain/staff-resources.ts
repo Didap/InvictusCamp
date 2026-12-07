@@ -146,8 +146,9 @@ export async function setStaffResource(
   const asked = gained.length
     ? await assignDocument(db, input.ctx, {
         documentId: document.id,
-        // Families and teams never see the same resource: one target says it all.
-        target: { type: teams.length ? 'all_staff' : 'all_families' },
+        // Families and teams never see the same resource: one target says it all. The teams travel in the target,
+        // where the check of the areas reads them, and as they are: the visibility changes only after this.
+        target: teams.length ? { type: 'all_staff', teams } : { type: 'all_families' },
         teams: teams.length ? teams : undefined,
         dryRun,
         areas: input.areas,
