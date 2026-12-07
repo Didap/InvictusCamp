@@ -1,5 +1,5 @@
 // DTOs of the accounts page (/admin/utenti). Never the users row itself: it holds the password hash.
-import type { StaffStatus, StaffTeam, UserRole, UserStatus } from '../utils/constants'
+import type { AdminArea, StaffStatus, StaffTeam, UserRole, UserStatus } from '../utils/constants'
 
 /** A row of GET /api/admin/users. */
 export interface UserListItem {
@@ -21,6 +21,8 @@ export interface UserListItem {
   staffTeam: StaffTeam | null
   /** Invited accounts: until when the last invitation link works (null when none does). */
   inviteExpiresAt: string | null
+  /** Admins: the areas they work in (docs/spec.md 3.18); empty for the others. */
+  adminAreas: AdminArea[]
 }
 
 /** POST /api/admin/users and the other account actions. */

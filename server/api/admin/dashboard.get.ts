@@ -5,9 +5,11 @@ import {
   type DashboardSession,
   type DashboardTodo,
 } from '#shared/types/dashboard'
+import { emailsOfAreas, requestsOfAreas, teamsOfAreas } from '~~/server/domain/admin-areas'
 import { notDeleted } from '~~/server/domain/db'
 import { queuedCount } from '~~/server/domain/email-quota'
 import { staffCountsOf } from '~~/server/domain/sessions'
+import { hasArea, isGeneral } from '#shared/utils/admin-areas'
 import { OF_TEAM, STAFF_TEAMS, enumLabel, type SessionStatus, type StaffTeam } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { formatDay, fullName, plural } from '#shared/utils/format'
@@ -24,13 +26,20 @@ async function total(query: PromiseLike<{ total: number }[]>): Promise<number> {
 
 /**
  * The Panoramica (docs/spec.md, 3.9): the next session, the numbers that lead to action, the
- * sessions to come with their progress and a "Da fare" list whose items link where they are done.
+ * sessions to come with their progress and a "Da fare" list whose items link where they are done. Of the areas
+ * (docs/spec.md 3.18, §10): Famiglie the families' numbers and tasks, V-team the v-team's, each counted on its people.
  */
 export default defineEventHandler(async (event): Promise<DashboardDto> => {
-  await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family', 'volunteer')
   const db = useDb()
   const t = tables
   const today = todayIso()
+  const areas = admin.adminAreas
+  const general = isGeneral(areas)
+  const forFamilies = hasArea(areas, 'family')
+  const teams = teamsOfAreas(areas)
+  const requestsSeen = requestsOfAreas(areas)
+  const emailsSeen = emailsOfAreas(areas, admin.email, t.emailLog)
 
   const sessions = await db
     .select({
@@ -62,13 +71,13 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
           .from(t.sessionFamilies)
           .where(inArray(t.sessionFamilies.sessionId, ids))
       : [],
-    staffCountsOf(db, sessions),
+    staffCountsOf(db, sessions, areas),
     Promise.all([
       db
         .select({ team: t.staffProfiles.team, total: count() })
         .from(t.staffProfiles)
         .innerJoin(t.users, eq(t.users.id, t.staffProfiles.userId))
-        .where(and(eq(t.staffProfiles.status, 'applied'), notDeleted))
+        .where(and(eq(t.staffProfiles.status, 'applied'), notDeleted, inArray(t.staffProfiles.team, teams)))
         .groupBy(t.staffProfiles.team)
         .then(
           rows =>
@@ -76,19 +85,21 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
               STAFF_TEAMS.map(team => [team, rows.find(row => row.team === team)?.total ?? 0]),
             ) as Record<StaffTeam, number>,
         ),
-      total(
-        db
-          .select({ total: count() })
-          .from(t.families)
-          .innerJoin(t.users, eq(t.users.id, t.families.userId))
-          .where(and(eq(t.families.formStatus, 'draft'), notDeleted)),
-      ),
+      forFamilies
+        ? total(
+            db
+              .select({ total: count() })
+              .from(t.families)
+              .innerJoin(t.users, eq(t.users.id, t.families.userId))
+              .where(and(eq(t.families.formStatus, 'draft'), notDeleted)),
+          )
+        : 0,
       total(
         db
           .select({ total: count() })
           .from(t.signatureRequests)
           .innerJoin(t.documents, eq(t.documents.id, t.signatureRequests.documentId))
-          .where(and(eq(t.signatureRequests.status, 'pending'), isNull(t.documents.archivedAt))),
+          .where(and(eq(t.signatureRequests.status, 'pending'), isNull(t.documents.archivedAt), requestsSeen)),
       ),
       total(
         db
@@ -98,10 +109,11 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
             and(
               eq(t.emailLog.status, 'failed'),
               gte(t.emailLog.createdAt, sql`now() - make_interval(days => ${FAILED_EMAIL_DAYS})`),
+              emailsSeen,
             ),
           ),
       ),
-      queuedCount(db),
+      queuedCount(db, emailsSeen),
     ]).then(([applicationsToReview, formsToComplete, signaturesPending, emailsFailed, emailsQueued]) => ({
       applicationsToReview,
       formsToComplete,
@@ -109,12 +121,14 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
       emailsFailed,
       emailsQueued,
     })),
+    // The state of an invitation shows on the page of the family or of the person: the list is the general area's.
     total(
       db
         .select({ total: count() })
         .from(t.users)
         .where(
           and(
+            general ? undefined : sql`false`,
             eq(t.users.status, 'invited'),
             sql`not exists (
               select 1 from ${t.authTokens}
@@ -134,6 +148,7 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
             eq(t.signatureRequests.status, 'pending'),
             isNull(t.documents.archivedAt),
             lt(t.signatureRequests.dueDate, today),
+            requestsSeen,
           ),
         ),
     ),
@@ -149,7 +164,9 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
       .from(t.staffProfiles)
       .innerJoin(t.users, eq(t.users.id, t.staffProfiles.userId))
       // Leaving the approved staff drops the request; a disabled account has nothing to change.
-      .where(and(isNotNull(t.staffProfiles.availabilityResetRequestedAt), notDeleted))
+      .where(
+        and(isNotNull(t.staffProfiles.availabilityResetRequestedAt), notDeleted, inArray(t.staffProfiles.team, teams)),
+      )
       .orderBy(asc(t.staffProfiles.availabilityResetRequestedAt)),
   ])
 
@@ -181,6 +198,7 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
   const sessionTab = (id: string, tab?: string) => `/admin/sessioni/${id}${tab ? `?tab=${tab}` : ''}`
   for (const s of progress) {
     if (s.endsBeforeToday) {
+      if (!forFamilies) continue
       todo.push({
         key: `${s.id}:ended`,
         label:
@@ -194,7 +212,7 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
       continue
     }
     const open = s.status === 'inviting' || s.status === 'confirmed'
-    if (open && s.places.free > 0 && s.places.reserves > 0) {
+    if (forFamilies && open && s.places.free > 0 && s.places.reserves > 0) {
       todo.push({
         key: `${s.id}:reserve`,
         label: `«${s.title}»: ${plural(s.places.free, 'posto libero', 'posti liberi')}, chiama la riserva`,
@@ -203,7 +221,13 @@ export default defineEventHandler(async (event): Promise<DashboardDto> => {
         icon: 'i-lucide-list-ordered',
       })
     }
-    if (s.status === 'inviting' && s.responseDeadline && s.responseDeadline < today && s.places.awaiting > 0) {
+    if (
+      forFamilies &&
+      s.status === 'inviting' &&
+      s.responseDeadline &&
+      s.responseDeadline < today &&
+      s.places.awaiting > 0
+    ) {
       todo.push({
         key: `${s.id}:answers`,
         label: `«${s.title}»: ${plural(s.places.awaiting, 'famiglia non ha', 'famiglie non hanno')} risposto`,

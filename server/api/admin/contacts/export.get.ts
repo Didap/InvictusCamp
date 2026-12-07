@@ -9,7 +9,7 @@ import { contactsForExport } from '../../../domain/contacts'
  * it is), e.g. to load a group into a mailing list. The export is audited.
  */
 export default defineEventHandler(async event => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general')
   const filter = parseQuery(event, contactFilterSchema)
   const rows = await contactsForExport(useDb(), filter)
   const header = ['Nome', 'Cognome', 'Email', 'Tipo', 'Gruppi', 'Non vuole messaggi']

@@ -1,4 +1,5 @@
 import type { EmailTextsByKey } from '../../shared/utils/automatic-emails'
+import type { AdminArea } from '../../shared/utils/constants'
 
 /** What a template needs besides its own data. */
 export interface EmailContext {
@@ -30,6 +31,12 @@ export interface EmailMessage {
   communicationId?: string | null
   /** A message to a contact of the «Anagrafica»: it can unsubscribe, and the message waits behind the others. */
   contactId?: string | null
+  /**
+   * The area of the administration whose log shows it (docs/spec.md 3.18, R6): a message's own, `family` for the
+   * emails of the families and of who signs a release without an account. Without it deliver() logs the area of the
+   * account it goes to, as it is when it leaves (server/domain/admin-areas.ts, emailArea).
+   */
+  area?: AdminArea
   /** Carries an access link or a code: its HTML is not kept in email_log. */
   sensitive?: boolean
   /** Printed in the dev console when the email is simulated (the link or code of an access email). */

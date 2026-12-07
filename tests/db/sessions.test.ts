@@ -1,4 +1,5 @@
 // Sessions, places and reserves: every rule of docs/spec.md 3.2 and 3.3, against a real database.
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { and, eq, inArray } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import {
@@ -98,14 +99,18 @@ describe('life of a session (spec 3.2)', () => {
   it('allows only the documented moves', async () => {
     const { session, actor } = await setup()
     for (const to of ['confirmed', 'completed', 'draft'] as const) {
-      await expect(transitionSession(db, ctx, { sessionId: session.id, to, actor })).rejects.toMatchObject({
+      await expect(
+        transitionSession(db, ctx, { areas: SYSTEM, sessionId: session.id, to, actor }),
+      ).rejects.toMatchObject({
         statusCode: 409,
       })
     }
     for (const status of ['completed', 'cancelled'] as const) {
       const closed = await makeSession(db, { status })
       for (const to of ['draft', 'inviting', 'confirmed', 'completed', 'cancelled'] as const) {
-        await expect(transitionSession(db, ctx, { sessionId: closed.id, to, actor })).rejects.toMatchObject({
+        await expect(
+          transitionSession(db, ctx, { areas: SYSTEM, sessionId: closed.id, to, actor }),
+        ).rejects.toMatchObject({
           statusCode: 409,
         })
       }
@@ -121,7 +126,13 @@ describe('life of a session (spec 3.2)', () => {
     const removed = await join(session.id, 'slot', 'cancelled')
     const now = new Date('2026-11-05T10:00:00Z')
 
-    const result = await transitionSession(db, ctx, { sessionId: session.id, to: 'inviting', actor, now })
+    const result = await transitionSession(db, ctx, {
+      areas: SYSTEM,
+      sessionId: session.id,
+      to: 'inviting',
+      actor,
+      now,
+    })
 
     expect(sent(result.emails)).toEqual(
       sent([
@@ -154,14 +165,14 @@ describe('life of a session (spec 3.2)', () => {
     await join(session.id, 'reserve', 'selected')
     const disabled = await join(session.id, 'slot', 'selected', { disabled: true })
 
-    const detail = await getSessionDetail(db, session.id)
+    const detail = await getSessionDetail(db, session.id, SYSTEM)
     expect(detail.moves.map(move => [move.to, move.emails])).toEqual([
       ['inviting', 2],
       ['cancelled', 0],
     ])
     expect(detail.moves[0]!.emailsByTemplate).toEqual({ 'session.invite': 1, 'session.reserve': 1 })
 
-    const result = await transitionSession(db, ctx, { sessionId: session.id, to: 'inviting', actor })
+    const result = await transitionSession(db, ctx, { areas: SYSTEM, sessionId: session.id, to: 'inviting', actor })
     expect(result.emails).toHaveLength(2)
     expect(result.emails.map(email => email.to)).not.toContain(disabled.user.email)
     expect((await participationRow(disabled.participation.id)).status).toBe('invited')
@@ -174,7 +185,7 @@ describe('life of a session (spec 3.2)', () => {
     await join(session.id, 'slot', 'declined')
     await join(session.id, 'reserve', 'invited')
 
-    const result = await transitionSession(db, ctx, { sessionId: session.id, to: 'confirmed', actor })
+    const result = await transitionSession(db, ctx, { areas: SYSTEM, sessionId: session.id, to: 'confirmed', actor })
 
     expect(sent(result.emails)).toEqual([`session.confirmed ${confirmed.user.email}`])
     expect(result.emails[0]!.subject).toBe('Sessione confermata: Sessione di prova')
@@ -187,7 +198,7 @@ describe('life of a session (spec 3.2)', () => {
     await join(session.id, 'slot', 'declined')
     await join(session.id, 'reserve', 'invited')
     await join(session.id, 'slot', 'confirmed', { disabled: true })
-    const result = await transitionSession(db, ctx, { sessionId: session.id, to: 'completed', actor })
+    const result = await transitionSession(db, ctx, { areas: SYSTEM, sessionId: session.id, to: 'completed', actor })
     expect(result.emails.map(email => [email.template, email.toUserId])).toEqual([['session.feedback', came.user.id]])
     expect((await sessionRow(session.id)).status).toBe('completed')
   })
@@ -199,7 +210,7 @@ describe('life of a session (spec 3.2)', () => {
     const reserve = await join(session.id, 'reserve', 'invited')
     const declined = await join(session.id, 'slot', 'declined')
 
-    const result = await transitionSession(db, ctx, { sessionId: session.id, to: 'cancelled', actor })
+    const result = await transitionSession(db, ctx, { areas: SYSTEM, sessionId: session.id, to: 'cancelled', actor })
 
     expect(sent(result.emails)).toEqual(
       [confirmed, invited, reserve].map(f => `session.cancelled ${f.user.email}`).sort(),
@@ -213,7 +224,7 @@ describe('life of a session (spec 3.2)', () => {
   it('cancelling a draft cancels the selected families without any email', async () => {
     const { session, actor } = await setup()
     const selected = await join(session.id, 'slot', 'selected')
-    const result = await transitionSession(db, ctx, { sessionId: session.id, to: 'cancelled', actor })
+    const result = await transitionSession(db, ctx, { areas: SYSTEM, sessionId: session.id, to: 'cancelled', actor })
     expect(result.emails).toEqual([])
     expect((await participationRow(selected.participation.id)).status).toBe('cancelled')
   })
@@ -250,11 +261,11 @@ describe('life of a session (spec 3.2)', () => {
       ])
       .returning()
 
-    const preview = (await getSessionDetail(db, session.id)).moves.find(move => move.to === 'cancelled')!
+    const preview = (await getSessionDetail(db, session.id, SYSTEM)).moves.find(move => move.to === 'cancelled')!
     expect(preview.emails).toBe(3)
     expect(preview.emailsByTemplate).toEqual({ 'session.cancelled': 1, 'staff.session_cancelled': 2 })
 
-    const result = await transitionSession(db, ctx, { sessionId: session.id, to: 'cancelled', actor })
+    const result = await transitionSession(db, ctx, { areas: SYSTEM, sessionId: session.id, to: 'cancelled', actor })
 
     expect(sent(result.emails)).toEqual(
       [
@@ -449,7 +460,7 @@ describe('families in a session (spec 3.3)', () => {
       familyId: anna.family.id,
       actor: { userId: anna.user.id },
     })
-    expect((await getSessionDetail(db, session.id)).slots.free).toBe(1)
+    expect((await getSessionDetail(db, session.id, SYSTEM)).slots.free).toBe(1)
     expect(await participationRow(reserve.participation.id)).toMatchObject({ kind: 'reserve', status: 'invited' })
     await addFamilies(db, ctx, { sessionId: session.id, familyIds: [other.family.id], kind: 'slot', actor })
   })
@@ -656,7 +667,7 @@ describe('families in a session (spec 3.3)', () => {
     })
     expect(sent(removed.emails)).toEqual([`session.removed ${invited.user.email}`])
     expect((await participationRow(invited.participation.id)).status).toBe('cancelled')
-    expect((await getSessionDetail(db, session.id)).slots.held).toBe(0)
+    expect((await getSessionDetail(db, session.id, SYSTEM)).slots.held).toBe(0)
 
     const fromList = await cancelParticipation(db, ctx, {
       sessionId: session.id,
@@ -745,7 +756,7 @@ describe('families in a session (spec 3.3)', () => {
       hasDisability: true,
       disability: { notes: 'DETTAGLIO-RISERVATO' },
     })
-    const { emails } = await transitionSession(db, ctx, { sessionId: session.id, to: 'inviting', actor })
+    const { emails } = await transitionSession(db, ctx, { areas: SYSTEM, sessionId: session.id, to: 'inviting', actor })
     expect(emails).toHaveLength(1)
     expect(`${emails[0]!.html}${emails[0]!.text}`).not.toContain('DETTAGLIO-RISERVATO')
   })
@@ -758,7 +769,7 @@ describe('what a family sees', () => {
     const reserve = await join(session.id, 'reserve', 'selected')
     expect(await familySessions(db, titolare.family.id)).toEqual([])
 
-    await transitionSession(db, ctx, { sessionId: session.id, to: 'inviting', actor })
+    await transitionSession(db, ctx, { areas: SYSTEM, sessionId: session.id, to: 'inviting', actor })
     const [mine] = await familySessions(db, titolare.family.id)
     expect(mine).toMatchObject({ sessionId: session.id, status: 'invited', canConfirm: true, canDecline: true })
     const [waiting] = await familySessions(db, reserve.family.id)
@@ -766,7 +777,7 @@ describe('what a family sees', () => {
 
     const draft = await makeSession(db)
     await db.insert(t.sessionFamilies).values({ sessionId: draft.id, familyId: titolare.family.id, kind: 'slot' })
-    await transitionSession(db, ctx, { sessionId: draft.id, to: 'cancelled', actor })
+    await transitionSession(db, ctx, { areas: SYSTEM, sessionId: draft.id, to: 'cancelled', actor })
     expect(await familySessions(db, titolare.family.id)).toHaveLength(1)
 
     const history = await familyHistory(db, titolare.family.id)
@@ -784,22 +795,39 @@ describe('the session itself', () => {
     for (const status of ['selected', 'invited', 'confirmed'] as const) await join(id, 'slot', status)
     await join(id, 'slot', 'declined')
     await expect(
-      updateSession(db, { sessionId: id, values: sessionValues({ familySlots: 2 }), actor }),
+      updateSession(db, { areas: SYSTEM, sessionId: id, values: sessionValues({ familySlots: 2 }), actor }),
     ).rejects.toThrow('Ci sono già 3 famiglie titolari')
-    await updateSession(db, { sessionId: id, values: sessionValues({ familySlots: 3, title: 'Nuovo titolo' }), actor })
+    await updateSession(db, {
+      areas: SYSTEM,
+      sessionId: id,
+      values: sessionValues({ familySlots: 3, title: 'Nuovo titolo' }),
+      actor,
+    })
     expect((await sessionRow(id)).title).toBe('Nuovo titolo')
     const [entry] = await db.select().from(t.auditLog).where(eq(t.auditLog.action, 'session.update'))
     expect(entry!.data).toEqual({ fields: ['title'] })
 
     const consent = await makeDocument(db, { category: 'consent' })
     await expect(
-      updateSession(db, { sessionId: id, values: sessionValues({ contractDocumentId: consent.id }), actor }),
+      updateSession(db, {
+        areas: SYSTEM,
+        sessionId: id,
+        values: sessionValues({ contractDocumentId: consent.id }),
+        actor,
+      }),
     ).rejects.toMatchObject({ statusCode: 400 })
     const contract = await makeDocument(db, { category: 'contract' })
-    await updateSession(db, { sessionId: id, values: sessionValues({ contractDocumentId: contract.id }), actor })
+    await updateSession(db, {
+      areas: SYSTEM,
+      sessionId: id,
+      values: sessionValues({ contractDocumentId: contract.id }),
+      actor,
+    })
 
     const done = await makeSession(db, { status: 'completed' })
-    await expect(updateSession(db, { sessionId: done.id, values: sessionValues(), actor })).rejects.toMatchObject({
+    await expect(
+      updateSession(db, { areas: SYSTEM, sessionId: done.id, values: sessionValues(), actor }),
+    ).rejects.toMatchObject({
       statusCode: 409,
     })
   })
@@ -844,7 +872,7 @@ describe('the session itself', () => {
       })),
     )
 
-    const all = await listSessions(db, {}, '2026-11-06')
+    const all = await listSessions(db, {}, SYSTEM, '2026-11-06')
     expect(all.map(s => s.title)).toEqual(['Presto', 'Più avanti', 'Passata'])
     expect(all[0]!.slots).toEqual({ total: 4, held: 2, confirmed: 1, free: 2, reserves: 1 })
     expect(all[0]!.staff).toEqual({
@@ -857,10 +885,10 @@ describe('the session itself', () => {
       drafts: { staff: 0, volunteer: 1 },
     })
 
-    const open = await listSessions(db, { statuses: ['draft', 'inviting', 'confirmed'] }, '2026-11-06')
+    const open = await listSessions(db, { statuses: ['draft', 'inviting', 'confirmed'] }, SYSTEM, '2026-11-06')
     expect(open.map(s => s.id)).toEqual([soon.id, later.id, past.id])
-    expect((await listSessions(db, { statuses: ['inviting'] })).map(s => s.id)).toEqual([soon.id])
-    expect((await listSessions(db, { q: 'avanti' })).map(s => s.id)).toEqual([later.id])
+    expect((await listSessions(db, { statuses: ['inviting'] }, SYSTEM)).map(s => s.id)).toEqual([soon.id])
+    expect((await listSessions(db, { q: 'avanti' }, SYSTEM)).map(s => s.id)).toEqual([later.id])
   })
 
   it('offers as candidates the families not in the session, those who left it, never disabled accounts', async () => {
@@ -886,7 +914,7 @@ describe('the session itself', () => {
 
     await expect(deleteSession(db, { sessionId: busy.id, actor })).rejects.toMatchObject({ statusCode: 409 })
     await expect(deleteSession(db, { sessionId: open.id, actor })).rejects.toMatchObject({ statusCode: 409 })
-    expect((await getSessionDetail(db, session.id)).deletable).toBe(true)
+    expect((await getSessionDetail(db, session.id, SYSTEM)).deletable).toBe(true)
     await deleteSession(db, { sessionId: session.id, actor })
     expect(await db.select().from(t.campSessions).where(eq(t.campSessions.id, session.id))).toEqual([])
 

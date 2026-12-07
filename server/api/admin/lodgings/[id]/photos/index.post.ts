@@ -7,7 +7,7 @@ const PHOTO_UPLOADS = { name: 'lodging-photo', perHour: 300 }
 
 /** Adds a photo, JPG or PNG, after the others (multipart, field `file`); returns the photos in their order. */
 export default defineEventHandler(async (event): Promise<LodgingPhoto[]> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general')
   const lodgingId = requireUuidParam(event, 'id')
   const upload = await readUpload(event, { accept: LODGING_PHOTO_TYPES, limit: PHOTO_UPLOADS })
   return useDb().transaction(tx =>

@@ -20,7 +20,8 @@ const { label, options } = useEnums()
 
 const typeItems = computed(() =>
   AUDIENCE_TYPES.filter(type => !props.types || props.types.includes(type)).map(type => ({
-    value: type,
+    // As wide as the draft's type: the interested in a training are chosen from Formazione, not here.
+    value: type as AudienceType,
     ...AUDIENCE_TYPE_META[type],
   })),
 )

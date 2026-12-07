@@ -15,6 +15,7 @@ import { documents, staffProfiles, users } from '../db/schema'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
 import { sha256 } from './crypto'
+import { SYSTEM } from './admin-areas'
 import type { DbOrTx } from './db'
 import { answerFiles } from './form-files'
 import { getForm, getForms } from './questionnaires'
@@ -192,7 +193,8 @@ export async function staffSheetDocument(
   // The same data, also while something asked since is missing: nothing new to sign.
   if (source && current?.digest === source.digest) return []
   // The PDF in force no longer matches the sheet: it goes, and a new one comes while the sheet is complete.
-  if (current) await setDocumentArchived(db, { documentId: current.id, archived: true, actor: input.actor })
+  if (current)
+    await setDocumentArchived(db, { documentId: current.id, archived: true, areas: SYSTEM, actor: input.actor })
   if (!source || source.missing.length) return []
 
   const title = `Scheda personale · ${fullName(account)}`

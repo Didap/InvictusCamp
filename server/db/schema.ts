@@ -29,8 +29,10 @@ import type { FeedbackArchive } from '../../shared/types/feedback'
 import type { FormContent, FormKey } from '../../shared/types/forms'
 import type { EmailTexts } from '../../shared/utils/automatic-emails'
 import type {
+  AdminArea,
   ContactKind,
   ConvocationStatus,
+  DocumentArea,
   DocumentCategory,
   EmailStatus,
   FamilyFormStatus,
@@ -58,7 +60,9 @@ import type {
   UserStatus,
 } from '../../shared/utils/constants'
 import {
+  ADMIN_AREAS,
   CONTACT_KINDS,
+  DOCUMENT_AREAS,
   LODGING_LOCATIONS,
   OPEN_CONVOCATIONS,
   RESOURCE_VISIBILITIES,
@@ -101,10 +105,26 @@ export const users = pgTable(
     /** Sessions signed in before this instant are refused (server/utils/auth.ts). */
     passwordChangedAt: timestamp(tz),
     lastLoginAt: timestamp(tz),
+    /**
+     * The areas of the administration an admin works in (shared/utils/admin-areas.ts, docs/spec.md 3.18): at least
+     * one, `general` alone. Empty for families and staff. Read again at every request, like the role.
+     */
+    adminAreas: text()
+      .array()
+      .$type<AdminArea[]>()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  t => [uniqueIndex('users_email_key').on(t.email), index('users_role_idx').on(t.role)],
+  t => [
+    uniqueIndex('users_email_key').on(t.email),
+    index('users_role_idx').on(t.role),
+    check(
+      'users_admin_areas',
+      sql`case when ${t.role} = 'admin' then cardinality(${t.adminAreas}) > 0 and ${t.adminAreas} <@ array[${sqlList(ADMIN_AREAS)}]::text[] and (cardinality(${t.adminAreas}) = 1 or not 'general' = any(${t.adminAreas})) else cardinality(${t.adminAreas}) = 0 end`,
+    ),
+  ],
 )
 
 /** One-time links sent by email (invite, address confirmation, password reset). Only the hash is kept. */
@@ -746,6 +766,11 @@ export const documents = pgTable(
     visibility: text().$type<ResourceVisibility>(),
     /** Set when the document belongs to one session (e.g. its contract). */
     sessionId: uuid().references((): AnyPgColumn => campSessions.id, { onDelete: 'set null' }),
+    /**
+     * The area of the administration the document belongs to (server/domain/admin-areas.ts, R4): it edits, assigns,
+     * archives it. A release `family`, a personal sheet the team of its person, the others by who they are for.
+     */
+    area: text().$type<DocumentArea>().notNull(),
     createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     archivedAt: timestamp(tz),
     createdAt: createdAt(),
@@ -762,6 +787,7 @@ export const documents = pgTable(
       .on(t.memberId)
       .where(sql`${t.archivedAt} is null`),
     check('documents_member', sql`${t.memberId} is null or ${t.familyId} is not null`),
+    check('documents_area', sql`${t.area} in (${sqlList(DOCUMENT_AREAS)})`),
     check('documents_source', sql`(${t.fileId} is null) <> (${t.url} is null)`),
     check('documents_link', sql`${t.url} is null or (${t.url} ~ '^https?://' and not ${t.requiresSignature})`),
     // A document the gestionale prepares for one person is in nobody's «Risorse».
@@ -889,26 +915,40 @@ export const communications = pgTable(
     audience: jsonb().$type<SavedAudience>().notNull(),
     sessionId: uuid().references(() => campSessions.id, { onDelete: 'set null' }),
     recipientCount: integer().notNull().default(0),
+    /**
+     * The area of the administration that reads it (server/domain/admin-areas.ts, R5), written at every save from who
+     * writes and to whom: drafts are changed only by who wrote them, or by the general area.
+     */
+    area: text().$type<AdminArea>().notNull(),
     sentBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     sentAt: timestamp(tz),
     createdAt: createdAt(),
   },
-  t => [index('communications_session_idx').on(t.sessionId)],
+  t => [
+    index('communications_session_idx').on(t.sessionId),
+    check('communications_area', sql`${t.area} in (${sqlList(ADMIN_AREAS)})`),
+  ],
 )
 
 /**
  * A saved message the composer starts from ("Convocazione staff"). Subject and body may hold the fields
  * filled for each recipient ({nome}, {sessione}, {date}) and parts in square brackets to complete by hand.
  */
-export const messageTemplates = pgTable('message_templates', {
-  id: pk(),
-  name: text().notNull(),
-  subject: text().notNull(),
-  /** Formatted: the HTML of shared/utils/rich-text.ts. */
-  body: text().notNull(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-})
+export const messageTemplates = pgTable(
+  'message_templates',
+  {
+    id: pk(),
+    name: text().notNull(),
+    subject: text().notNull(),
+    /** Formatted: the HTML of shared/utils/rich-text.ts. */
+    body: text().notNull(),
+    /** Every area uses it; only this area, and the general one, change or delete it (docs/spec.md 3.18). */
+    area: text().$type<AdminArea>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [check('message_templates_area', sql`${t.area} in (${sqlList(ADMIN_AREAS)})`)],
+)
 
 /**
  * An automatic email the administration changed in Comunicazioni › Automatiche: switched off, or with its own
@@ -949,6 +989,11 @@ export const emailLog = pgTable(
      * after the other emails, and not at all when the contact unsubscribes while it waits.
      */
     contactId: uuid().references((): AnyPgColumn => contacts.id, { onDelete: 'set null' }),
+    /**
+     * The area of the administration whose log shows it (server/domain/admin-areas.ts, R6), written when it leaves:
+     * it stays when the account goes or the contact changes kind.
+     */
+    area: text().$type<AdminArea>().notNull().default('general'),
     /** When it left or may have left: every row with a value counts against that day's limit. */
     sentAt: timestamp(tz),
     createdAt: createdAt(),
@@ -961,6 +1006,8 @@ export const emailLog = pgTable(
     index('email_log_communication_idx').on(t.communicationId),
     index('email_log_session_idx').on(t.sessionId),
     index('email_log_contact_idx').on(t.contactId),
+    index('email_log_area_idx').on(t.area, t.createdAt),
+    check('email_log_area', sql`${t.area} in (${sqlList(ADMIN_AREAS)})`),
   ],
 )
 

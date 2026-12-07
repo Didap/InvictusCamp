@@ -54,6 +54,9 @@ export interface SessionLodgingFamily {
   lodgingId: string | null
 }
 
+/** A family as the V-team area reads it in the tab (docs/spec.md 3.18, §8): who sleeps where, by name. */
+export type SessionLodgingFamilyName = Pick<SessionLodgingFamily, 'id' | 'familyName' | 'lodgingId'>
+
 /** A person of the session staff or v-team (an open convocation), with the lodging they sleep in. */
 export interface SessionLodgingStaff {
   /** The convocation (session_staff row). */
@@ -73,4 +76,9 @@ export interface SessionLodgingsDto {
   lodgings: Lodging[]
   families: SessionLodgingFamily[]
   staff: SessionLodgingStaff[]
+}
+
+/** The tab for the V-team area: the families by name only (no people, needs, referent or phone). */
+export interface SessionLodgingsNamesDto extends Omit<SessionLodgingsDto, 'families'> {
+  families: SessionLodgingFamilyName[]
 }

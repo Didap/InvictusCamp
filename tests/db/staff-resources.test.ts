@@ -1,6 +1,7 @@
 // «Risorse» against a real database (docs/spec.md 3.6): who sees a PDF or a link (one team, both, the families, or only
 // who it is assigned to), to accept or to consult; what a change of visibility or of team asks and cancels; who may
 // open the file or the link, and nobody else; the log of who opened it.
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { contractOptions } from '../../server/domain/sessions'
@@ -59,11 +60,11 @@ async function setup() {
     visibility: ResourceVisibility | null,
     mode: StaffResourceMode | null,
     dryRun?: boolean,
-  ) => setStaffResource(db, { documentId, visibility, mode, dryRun, ctx, actor })
+  ) => setStaffResource(db, { areas: SYSTEM, documentId, visibility, mode, dryRun, ctx, actor })
   const pdf = (values: Parameters<typeof makeDocument>[1] = {}) =>
     makeDocument(db, { title: 'Regolamento', category: 'regulation', requiresSignature: false, ...values })
   const link = (visibility: ResourceVisibility | null = null, url = URL) =>
-    createLink(db, { url, fields: { title: 'Video', category: 'other', visibility }, actor })
+    createLink(db, { areas: SYSTEM, url, fields: { title: 'Video', category: 'other', visibility }, actor })
   return { admin, actor, set, pdf, link }
 }
 
@@ -97,7 +98,7 @@ describe('who sees a resource', () => {
     }
     // Archived, it is in nobody's «Risorse».
     const { actor } = await setup()
-    await setDocumentArchived(db, { documentId: documents.both.id, archived: true, actor })
+    await setDocumentArchived(db, { areas: SYSTEM, documentId: documents.both.id, archived: true, actor })
     expect(await titles(staff)).toEqual(['Staff'])
     expect(await isResourceFile(db, staff, documents.both.fileId!)).toBe(false)
   })
@@ -125,7 +126,7 @@ describe('who sees a resource', () => {
     const release = await makeDocument(db, { familyId: family.id })
     await expect(set(release.id, 'both', 'consult')).rejects.toMatchObject({ statusCode: 409 })
     const old = await pdf()
-    await setDocumentArchived(db, { documentId: old.id, archived: true, actor })
+    await setDocumentArchived(db, { areas: SYSTEM, documentId: old.id, archived: true, actor })
     await expect(set(old.id, 'staff', 'consult')).rejects.toMatchObject({ statusCode: 409 })
   })
 
@@ -133,7 +134,7 @@ describe('who sees a resource', () => {
     const { set, pdf } = await setup()
     await person('staff')
     const document = await pdf()
-    const row = async () => (await listDocuments(db)).find(item => item.id === document.id)!
+    const row = async () => (await listDocuments(db, {}, SYSTEM)).find(item => item.id === document.id)!
     expect(await row()).toMatchObject({ visibility: null, staffResource: null, audiences: [], format: 'pdf' })
     await set(document.id, 'volunteer', 'consult')
     expect(await row()).toMatchObject({ visibility: 'volunteer', staffResource: 'consult', audiences: ['volunteer'] })
@@ -175,8 +176,8 @@ describe('to accept', () => {
     })
 
     // Archived and restored: the requests were cancelled, opening it asks again.
-    await setDocumentArchived(db, { documentId: rules.id, archived: true, actor })
-    await setDocumentArchived(db, { documentId: rules.id, archived: false, actor })
+    await setDocumentArchived(db, { areas: SYSTEM, documentId: rules.id, archived: true, actor })
+    await setDocumentArchived(db, { areas: SYSTEM, documentId: rules.id, archived: false, actor })
     expect((await myResources(db, staff))[0]!.request).toBeNull()
     await openResource(db, { viewer: staff, documentId: rules.id })
     expect(await statusOf(rules.id, staff.id)).toBe('pending')
@@ -213,7 +214,12 @@ describe('to accept', () => {
     expect(await statusOf(rules.id, freed.id)).toBe('cancelled')
 
     // Asked by hand, a family is not of any team: it stays.
-    await assignDocument(db, ctx, { documentId: rules.id, target: { type: 'users', userIds: [parent.id] }, actor })
+    await assignDocument(db, ctx, {
+      areas: SYSTEM,
+      documentId: rules.id,
+      target: { type: 'users', userIds: [parent.id] },
+      actor,
+    })
     await db
       .update(t.signatureRequests)
       .set({ status: 'signed', signedAt: new Date() })
@@ -236,7 +242,7 @@ describe('to accept', () => {
     const rules = await pdf()
     await set(rules.id, 'staff', 'consult')
     const assign = (teams: StaffTeam[]) =>
-      assignDocument(db, ctx, { documentId: rules.id, target: { type: 'all_staff', teams }, actor })
+      assignDocument(db, ctx, { areas: SYSTEM, documentId: rules.id, target: { type: 'all_staff', teams }, actor })
     expect((await assign(['volunteer'])).messages).toEqual([])
     expect((await assign(['staff', 'volunteer'])).messages.map(m => m.to)).toEqual([staff.email])
   })
@@ -280,9 +286,9 @@ describe('to accept', () => {
     const { pdf, set, actor } = await setup()
     const asks = {
       visibility: (documentId: string) => (tx: Tx) =>
-        setStaffResource(tx, { documentId, visibility: 'staff', mode: 'accept', ctx, actor }),
+        setStaffResource(tx, { areas: SYSTEM, documentId, visibility: 'staff', mode: 'accept', ctx, actor }),
       assignment: (documentId: string) => (tx: Tx) =>
-        assignDocument(tx, ctx, { documentId, target: { type: 'all_staff' }, actor }),
+        assignDocument(tx, ctx, { areas: SYSTEM, documentId, target: { type: 'all_staff' }, actor }),
     }
     for (const [name, ask] of Object.entries(asks)) {
       const mover = await person('staff')
@@ -324,7 +330,7 @@ describe('the families', () => {
     // For the staff and the v-team now: the families no longer open it, not even by its address.
     await set(video, 'both', 'consult')
     expect([await open(parent), await open(staff)]).toEqual([404, URL])
-    await setDocumentArchived(db, { documentId: forThem.id, archived: true, actor })
+    await setDocumentArchived(db, { areas: SYSTEM, documentId: forThem.id, archived: true, actor })
     expect(await titles(parent)).toEqual([])
     expect(await file(parent, forThem)).toBe(false)
   })
@@ -444,7 +450,12 @@ describe('the families', () => {
     expect(await statusOf(rules.id, staff.id)).toBe('cancelled')
 
     // Assigned by hand to someone of the staff: theirs, whatever the families have to do, and whatever their team.
-    await assignDocument(db, ctx, { documentId: rules.id, target: { type: 'users', userIds: [staff.id] }, actor })
+    await assignDocument(db, ctx, {
+      areas: SYSTEM,
+      documentId: rules.id,
+      target: { type: 'users', userIds: [staff.id] },
+      actor,
+    })
     await setStaffTeam(db, { userId: staff.id, team: 'volunteer', actor })
     expect(await statusOf(rules.id, staff.id)).toBe('pending')
     expect((await set(rules.id, 'family', 'consult')).result).toMatchObject({ asked: null, cancelled: 1 })
@@ -463,13 +474,14 @@ describe('the families', () => {
       .insert(t.sessionStaff)
       .values({ sessionId: session.id, userId: staff.id, role: 'activity_lead', status: 'accepted' })
     const recipients = async (target: Parameters<typeof assignDocument>[2]['target']) =>
-      (await assignDocument(db, ctx, { documentId: document.id, target, dryRun: true, actor })).result.recipients
+      (await assignDocument(db, ctx, { areas: SYSTEM, documentId: document.id, target, dryRun: true, actor })).result
+        .recipients
     expect(await recipients({ type: 'all_families' })).toBe(1)
     expect(await recipients({ type: 'all_staff' })).toBe(0)
     expect(await recipients({ type: 'all_staff', teams: ['staff', 'volunteer'] })).toBe(0)
     expect(await recipients({ type: 'session_staff', sessionId: session.id })).toBe(0)
     expect(await recipients({ type: 'users', userIds: [staff.id, parent.id] })).toBe(2)
-    expect((await listDocuments(db)).find(item => item.id === document.id)).toMatchObject({
+    expect((await listDocuments(db, {}, SYSTEM)).find(item => item.id === document.id)).toMatchObject({
       visibility: 'family',
       audiences: ['family'],
     })
@@ -486,7 +498,7 @@ describe('the families', () => {
     await set(document.id, 'family', 'consult')
     for (const user of [anna, staff]) await recordView(db, { documentId: document.id, userId: user.id })
 
-    const log = await documentViewLog(db, document.id)
+    const log = await documentViewLog(db, document.id, SYSTEM)
     expect(log).toMatchObject({ seen: 1, audience: 2, logged: 2 })
     expect(log.missing.map(p => p.id)).toEqual([bruno.id])
     const viewer = (userId: string) => log.viewers.find(v => v.person.id === userId)
@@ -497,10 +509,10 @@ describe('the families', () => {
     })
     // Opened while it was for the staff, say: on record, but not among those it is for.
     expect(viewer(staff.id)).toMatchObject({ expected: false, sees: false })
-    const views = async () => (await listDocuments(db)).find(item => item.id === document.id)!.views
+    const views = async () => (await listDocuments(db, {}, SYSTEM)).find(item => item.id === document.id)!.views
     expect(await views()).toEqual({ seen: 1, audience: 2 })
     await set(document.id, 'staff', 'consult')
-    expect(await documentViewLog(db, document.id)).toMatchObject({ seen: 1, audience: 1 })
+    expect(await documentViewLog(db, document.id, SYSTEM)).toMatchObject({ seen: 1, audience: 1 })
     expect(await views()).toEqual({ seen: 1, audience: 1 })
   })
 })
@@ -512,7 +524,7 @@ describe('assigning to the staff', () => {
     const volunteer = await person('volunteer')
     const document = await pdf()
     const assign = (target: Parameters<typeof assignDocument>[2]['target']) =>
-      assignDocument(db, ctx, { documentId: document.id, target, dryRun: true, actor })
+      assignDocument(db, ctx, { areas: SYSTEM, documentId: document.id, target, dryRun: true, actor })
     expect((await assign({ type: 'all_staff' })).result.recipients).toBe(2)
     expect((await assign({ type: 'all_staff', teams: ['volunteer'] })).result.recipients).toBe(1)
     await set(document.id, 'staff', 'consult')
@@ -557,7 +569,7 @@ describe('links', () => {
   it('is one thing or the other, and never to sign', async () => {
     const { pdf, link, actor } = await setup()
     const id = await link('both')
-    expect(await documentDetail(db, id)).toMatchObject({
+    expect(await documentDetail(db, id, SYSTEM)).toMatchObject({
       format: 'link',
       url: URL,
       file: null,
@@ -569,18 +581,29 @@ describe('links', () => {
     ).rejects.toThrow()
     const fields = { title: 'Video nuovo', category: 'other' as const, requiresSignature: false }
     await expect(
-      updateDocument(db, { documentId: id, fields: { ...fields, requiresSignature: true }, actor }),
+      updateDocument(db, { areas: SYSTEM, documentId: id, fields: { ...fields, requiresSignature: true }, actor }),
     ).rejects.toMatchObject({ statusCode: 400 })
-    await updateDocument(db, { documentId: id, fields: { ...fields, url: 'https://example.com/b' }, actor })
+    await updateDocument(db, {
+      areas: SYSTEM,
+      documentId: id,
+      fields: { ...fields, url: 'https://example.com/b' },
+      actor,
+    })
     // Without the address, it stays.
-    await updateDocument(db, { documentId: id, fields, actor })
-    expect(await documentDetail(db, id)).toMatchObject({ title: 'Video nuovo', url: 'https://example.com/b' })
+    await updateDocument(db, { areas: SYSTEM, documentId: id, fields, actor })
+    expect(await documentDetail(db, id, SYSTEM)).toMatchObject({ title: 'Video nuovo', url: 'https://example.com/b' })
     await expect(
-      replaceDocumentFile(db, '/tmp', { documentId: id, data: new Uint8Array(), filename: 'x.pdf', actor }),
+      replaceDocumentFile(db, '/tmp', {
+        areas: SYSTEM,
+        documentId: id,
+        data: new Uint8Array(),
+        filename: 'x.pdf',
+        actor,
+      }),
     ).rejects.toMatchObject({ statusCode: 409 })
     const document = await pdf()
     await expect(
-      updateDocument(db, { documentId: document.id, fields: { ...fields, url: URL }, actor }),
+      updateDocument(db, { areas: SYSTEM, documentId: document.id, fields: { ...fields, url: URL }, actor }),
     ).rejects.toMatchObject({ statusCode: 400 })
   })
 
@@ -592,7 +615,12 @@ describe('links', () => {
     const { user: parent } = await makeFamily(db)
     const { user: stranger } = await makeFamily(db)
     const id = await link('staff')
-    await assignDocument(db, ctx, { documentId: id, target: { type: 'users', userIds: [parent.id] }, actor })
+    await assignDocument(db, ctx, {
+      areas: SYSTEM,
+      documentId: id,
+      target: { type: 'users', userIds: [parent.id] },
+      actor,
+    })
     const open = (user: { id: string; role: string }) =>
       linkFor(db, { documentId: id, user }).catch(error => (error as { statusCode: number }).statusCode)
     expect(await open(admin)).toBe(URL)
@@ -605,7 +633,7 @@ describe('links', () => {
     await set(id, 'volunteer', 'consult')
     expect(await open(staff)).toBe(404)
     expect(await open(volunteer)).toBe(URL)
-    await setDocumentArchived(db, { documentId: id, archived: true, actor })
+    await setDocumentArchived(db, { areas: SYSTEM, documentId: id, archived: true, actor })
     expect(await open(volunteer)).toBe(404)
     expect(await open(admin)).toBe(URL)
     // A PDF has no address to open.
@@ -634,19 +662,29 @@ describe('links', () => {
     const [audit] = await db.select().from(t.auditLog).where(eq(t.auditLog.action, 'signature.read'))
     expect(audit!.data).toEqual({ documentId: id, url: URL })
 
-    expect((await documentDetail(db, id)).locked).toBe(true)
+    expect((await documentDetail(db, id, SYSTEM)).locked).toBe(true)
     const fields = { title: 'Video', category: 'other' as const, requiresSignature: false }
     await expect(
-      updateDocument(db, { documentId: id, fields: { ...fields, url: 'https://example.com/altro' }, actor }),
+      updateDocument(db, {
+        areas: SYSTEM,
+        documentId: id,
+        fields: { ...fields, url: 'https://example.com/altro' },
+        actor,
+      }),
     ).rejects.toMatchObject({ statusCode: 409 })
     // The same address with another title is no change.
-    await updateDocument(db, { documentId: id, fields: { ...fields, title: 'Titolo', url: URL }, actor })
+    await updateDocument(db, { areas: SYSTEM, documentId: id, fields: { ...fields, title: 'Titolo', url: URL }, actor })
   })
 
   it('is never the contract of a session', async () => {
     const { actor } = await setup()
     const contract = await makeDocument(db, { category: 'contract' })
-    await createLink(db, { url: URL, fields: { title: 'Link', category: 'contract', visibility: null }, actor })
+    await createLink(db, {
+      areas: SYSTEM,
+      url: URL,
+      fields: { title: 'Link', category: 'contract', visibility: null },
+      actor,
+    })
     expect((await contractOptions(db)).map(option => option.id)).toEqual([contract.id])
   })
 })
@@ -662,13 +700,18 @@ describe('the log', () => {
     const document = await pdf()
     await set(document.id, 'staff', 'consult')
     expect(await documentOfFile(db, document.fileId!)).toBe(document.id)
-    expect(await documentViewLog(db, document.id)).toMatchObject({ seen: 0, audience: 2, viewers: [], logged: 0 })
+    expect(await documentViewLog(db, document.id, SYSTEM)).toMatchObject({
+      seen: 0,
+      audience: 2,
+      viewers: [],
+      logged: 0,
+    })
 
     for (const minute of [0, 3, 9, 25]) {
       await recordView(db, { documentId: document.id, userId: anna.id, now: at(minute) })
     }
     await recordView(db, { documentId: document.id, userId: carla.id, now: at(30) })
-    const log = await documentViewLog(db, document.id)
+    const log = await documentViewLog(db, document.id, SYSTEM)
     expect(log).toMatchObject({ seen: 1, audience: 2, logged: 3 })
     // Minutes 0, 3 and 9 are one opening; carla's is on record, but she is not among those it is for.
     expect(log.viewers.map(v => [v.person.id, v.times, v.expected])).toEqual([
@@ -680,7 +723,7 @@ describe('the log', () => {
     expect(log.log.map(entry => entry.userId)).toEqual([carla.id, anna.id, anna.id])
     expect(log.viewers[1]!.person).toMatchObject({ role: 'staff', team: 'staff', family: null })
 
-    const row = (await listDocuments(db)).find(item => item.id === document.id)!
+    const row = (await listDocuments(db, {}, SYSTEM)).find(item => item.id === document.id)!
     expect(row.views).toEqual({ seen: 1, audience: 2 })
     expect(row.progress).toEqual({ assigned: 0, signed: 0 })
   })
@@ -696,7 +739,7 @@ describe('the log', () => {
       tx => recordView(tx, opening),
       () => recordView(db, opening),
     )
-    expect(await documentViewLog(db, id)).toMatchObject({ seen: 1, logged: 1 })
+    expect(await documentViewLog(db, id, SYSTEM)).toMatchObject({ seen: 1, logged: 1 })
   })
 
   it('does not say that who is not active any more no longer sees it', async () => {
@@ -707,7 +750,7 @@ describe('the log', () => {
     await set(document.id, 'staff', 'consult')
     await recordView(db, { documentId: document.id, userId: inactive.id, now: at(1) })
     await recordView(db, { documentId: document.id, userId: other.id, now: at(0) })
-    const log = await documentViewLog(db, document.id)
+    const log = await documentViewLog(db, document.id, SYSTEM)
     expect(log).toMatchObject({ seen: 0, audience: 0 })
     expect(log.viewers.map(v => [v.person.id, v.expected, v.sees])).toEqual([
       [inactive.id, false, true],
@@ -721,27 +764,32 @@ describe('the log', () => {
     const { user: parent, family } = await makeFamily(db)
     const id = await link()
     await set(id, 'both', 'accept')
-    await assignDocument(db, ctx, { documentId: id, target: { type: 'users', userIds: [staff.id, parent.id] }, actor })
-    expect(await documentViewLog(db, id)).toMatchObject({ seen: 0, audience: 2 })
+    await assignDocument(db, ctx, {
+      areas: SYSTEM,
+      documentId: id,
+      target: { type: 'users', userIds: [staff.id, parent.id] },
+      actor,
+    })
+    expect(await documentViewLog(db, id, SYSTEM)).toMatchObject({ seen: 0, audience: 2 })
 
     // Confirmed without an opening on record (before the log, or on a phone).
     await db
       .update(t.signatureRequests)
       .set({ status: 'signed', signedAt: at(5) })
       .where(eq(t.signatureRequests.userId, staff.id))
-    const log = await documentViewLog(db, id)
+    const log = await documentViewLog(db, id, SYSTEM)
     expect(log).toMatchObject({ seen: 1, audience: 2, logged: 0 })
     expect(log.viewers[0]).toMatchObject({ firstAt: null, lastAt: null, times: 0, signedAt: at(5).toISOString() })
     expect(log.missing).toMatchObject([{ id: parent.id, role: 'family', family: { id: family.id } }])
 
     // A disabled account, an archived resource: nobody is waited for who could not open it.
     await db.update(t.users).set({ status: 'disabled' }).where(eq(t.users.id, parent.id))
-    expect(await documentViewLog(db, id)).toMatchObject({ seen: 1, audience: 1, missing: [] })
+    expect(await documentViewLog(db, id, SYSTEM)).toMatchObject({ seen: 1, audience: 1, missing: [] })
     const unseen = await person('volunteer')
-    expect((await documentViewLog(db, id)).missing.map(p => p.id)).toEqual([unseen.id])
-    await setDocumentArchived(db, { documentId: id, archived: true, actor })
-    expect(await documentViewLog(db, id)).toMatchObject({ seen: 1, audience: 1, missing: [] })
-    expect((await listDocuments(db)).find(item => item.id === id)!.views).toEqual({ seen: 1, audience: 1 })
+    expect((await documentViewLog(db, id, SYSTEM)).missing.map(p => p.id)).toEqual([unseen.id])
+    await setDocumentArchived(db, { areas: SYSTEM, documentId: id, archived: true, actor })
+    expect(await documentViewLog(db, id, SYSTEM)).toMatchObject({ seen: 1, audience: 1, missing: [] })
+    expect((await listDocuments(db, {}, SYSTEM)).find(item => item.id === id)!.views).toEqual({ seen: 1, audience: 1 })
   })
 
   it('goes with the document and with the person', async () => {

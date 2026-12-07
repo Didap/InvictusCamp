@@ -4,9 +4,10 @@
 // after the commit.
 import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
 import type { DeleteUserInput, InviteUserInput, UserListQuery } from '../../shared/schemas/users'
+import { isGeneral, savedAdminAreas } from '../../shared/utils/admin-areas'
 import type { Paginated } from '../../shared/types/api'
 import type { AccountDeletion, DeletionKeep, UserListItem } from '../../shared/types/users'
-import { OPEN_CONVOCATIONS } from '../../shared/utils/constants'
+import { OPEN_CONVOCATIONS, type AdminArea } from '../../shared/utils/constants'
 import { familyNameOf } from '../../shared/utils/format'
 import { SESSION_EDITABLE_STATUSES } from '../../shared/utils/session-status'
 import { ACTIVE_STATUSES } from '../../shared/utils/slots'
@@ -27,6 +28,14 @@ import {
 } from '../db/schema'
 import { inviteEmail, resetPasswordEmail } from '../emails/auth'
 import type { EmailContext, EmailMessage } from '../emails/types'
+import {
+  accountOfAreas,
+  inTrainingView,
+  lockGeneralAdmins,
+  outsideAreas,
+  requireAnotherGeneral,
+  type Areas,
+} from './admin-areas'
 import { writeAudit } from './audit'
 import { enterRegistry, leaveRegistry, moveContactKind } from './contacts'
 import { withdrawQueuedEmails } from './email-quota'
@@ -83,6 +92,8 @@ export async function inviteUser(
   }
   if (existing) throw duplicateEmail()
   const now = new Date()
+  // An admin works in the areas chosen, the general one when none is (docs/spec.md 3.18).
+  const adminAreas = input.role === 'admin' ? savedAdminAreas(input.adminAreas ?? ['general']) : []
   const [user] = await db
     .insert(users)
     .values({
@@ -92,6 +103,7 @@ export async function inviteUser(
       firstName: input.firstName,
       lastName: input.lastName,
       phone: input.phone || null,
+      adminAreas,
     })
     .returning()
   if (input.role === 'family') {
@@ -119,7 +131,7 @@ export async function inviteUser(
     action: 'user.invite',
     entityType: 'user',
     entityId: user!.id,
-    data: { role: input.role, ...(staffStatus ? { staffStatus } : {}) },
+    data: { role: input.role, ...(staffStatus ? { staffStatus } : {}), ...(adminAreas.length ? { adminAreas } : {}) },
     ip: actor.ip,
   })
   return { user: user!, messages: [inviteEmail(ctx, { ...recipientOf(user!), role: user!.role, token })] }
@@ -259,7 +271,10 @@ export async function deleteUser(
   input: DeleteUserInput,
   actor: Actor,
 ): Promise<{ erased: boolean; messages: EmailMessage[] }> {
+  // Before the rows, as every change of the general admins (R12): one order of locks, no deadlock.
+  await lockGeneralAdmins(db)
   const user = await deletableUser(db, userId, actor, true)
+  if (user.role === 'admin' && user.adminAreas.includes('general')) await requireAnotherGeneral(db, user.id)
   const keeps = await deletionKeeps(db, user)
   if (input.erase !== !keeps.length) {
     throw httpError(409, 'Nel frattempo i dati dell’account sono cambiati: riprova')
@@ -323,7 +338,13 @@ export async function restoreUser(db: DbOrTx, userId: string, actor: Actor): Pro
  * Makes a family account an administrator with the same sign-in, as if the account were deleted and an
  * administrator invited. Only family accounts. The caller removes the bytes of the returned files after the commit.
  */
-export async function promoteToAdmin(db: DbOrTx, userId: string, actor: Actor): Promise<{ storageKeys: string[] }> {
+export async function promoteToAdmin(
+  db: DbOrTx,
+  userId: string,
+  actor: Actor,
+  areas: readonly AdminArea[] = ['general'],
+): Promise<{ storageKeys: string[] }> {
+  const adminAreas = savedAdminAreas(areas)
   const user = await findUser(db, userId)
   if (user.role !== 'family') throw httpError(409, 'Solo un account famiglia può passare all’amministrazione')
   // Its data stay for the privacy notice: moving it would delete them.
@@ -340,16 +361,47 @@ export async function promoteToAdmin(db: DbOrTx, userId: string, actor: Actor): 
   // The links sent to the family stop working: a new invitation, if needed, comes from the menu. The open sessions,
   // of the old role, end at their next request (requireUser).
   await expireTokens(db, user.id)
-  await db.update(users).set({ role: 'admin' }).where(eq(users.id, user.id))
+  await db.update(users).set({ role: 'admin', adminAreas }).where(eq(users.id, user.id))
   await writeAudit(db, {
     actorUserId: actor.userId,
     action: 'user.role_change',
     entityType: 'user',
     entityId: user.id,
-    data: { from: user.role, to: 'admin', familyId, files: removed.length },
+    data: { from: user.role, to: 'admin', adminAreas, familyId, files: removed.length },
     ip: actor.ip,
   })
   return { storageKeys: removed.map(row => row.storageKey) }
+}
+
+/**
+ * PUT /api/admin/users/:id/areas (docs/spec.md 3.18, §12): the areas of an admin, from their next request. Taking the
+ * general area away needs another active admin with it (R12, under the lock). No email. Audited.
+ */
+export async function setAdminAreas(
+  db: DbOrTx,
+  userId: string,
+  areas: readonly AdminArea[],
+  actor: Actor,
+): Promise<AdminArea[]> {
+  await lockGeneralAdmins(db)
+  const user = await findUser(db, userId)
+  if (user.role !== 'admin') throw httpError(409, 'Le aree sono solo degli account dell’amministrazione')
+  if (user.status === 'disabled') throw httpError(409, 'L’account è eliminato: ripristinalo prima di cambiare le aree')
+  const adminAreas = savedAdminAreas(areas)
+  if (!adminAreas.length) throw httpError(400, 'Scegli almeno un’area')
+  const before = user.adminAreas
+  if (before.join() === adminAreas.join()) return adminAreas
+  if (before.includes('general') && !adminAreas.includes('general')) await requireAnotherGeneral(db, user.id)
+  await db.update(users).set({ adminAreas }).where(eq(users.id, user.id))
+  await writeAudit(db, {
+    actorUserId: actor.userId,
+    action: 'user.admin_areas',
+    entityType: 'user',
+    entityId: user.id,
+    data: { from: before, to: adminAreas },
+    ip: actor.ip,
+  })
+  return adminAreas
 }
 
 /**
@@ -414,8 +466,14 @@ function userListOrder(query: UserListQuery): SQL[] {
  * The accounts page: search by name, email or family name; filter by role and status, the deleted accounts only when
  * asked; sortable columns.
  */
-export async function listUsers(db: DbOrTx, query: UserListQuery): Promise<Paginated<UserListItem>> {
+/**
+ * The accounts of /admin/utenti, the general area's. The other areas ask only for the names of chosen people (`ids`,
+ * the composer), and get only those of their areas: families, the v-team, staff and v-team of the training view.
+ */
+export async function listUsers(db: DbOrTx, query: UserListQuery, areas: Areas): Promise<Paginated<UserListItem>> {
   const { page, pageSize } = query
+  const general = isGeneral(areas)
+  if (!general && (!query.ids || query.q || query.deleted)) throw outsideAreas()
   if (query.ids && !query.ids.length) return { items: [], total: 0, page, pageSize }
   const pattern = query.q ? containsPattern(query.q) : null
   const conditions: (SQL | undefined)[] = [
@@ -423,6 +481,12 @@ export async function listUsers(db: DbOrTx, query: UserListQuery): Promise<Pagin
     // The deleted accounts only with «Mostra gli eliminati», or for the names of chosen people.
     query.status ? eq(users.status, query.status) : query.deleted || query.ids ? undefined : notDeleted,
     query.ids ? inArray(users.id, query.ids) : undefined,
+    general
+      ? undefined
+      : or(
+          accountOfAreas(areas, users.id),
+          areas.includes('training') ? and(eq(users.role, 'staff'), inTrainingView) : undefined,
+        ),
     pattern
       ? or(
           ilike(sql`${users.firstName} || ' ' || ${users.lastName}`, pattern),
@@ -455,6 +519,7 @@ export async function listUsers(db: DbOrTx, query: UserListQuery): Promise<Pagin
         familyName: families.name,
         staffStatus: staffProfiles.status,
         staffTeam: staffProfiles.team,
+        adminAreas: users.adminAreas,
         inviteExpiresAt,
       })
       .from(users)
@@ -464,7 +529,12 @@ export async function listUsers(db: DbOrTx, query: UserListQuery): Promise<Pagin
       .orderBy(...userListOrder(query))
       .limit(pageSize)
       .offset((page - 1) * pageSize),
-    db.select({ total: count() }).from(users).leftJoin(families, eq(families.userId, users.id)).where(where),
+    db
+      .select({ total: count() })
+      .from(users)
+      .leftJoin(families, eq(families.userId, users.id))
+      .leftJoin(staffProfiles, eq(staffProfiles.userId, users.id))
+      .where(where),
   ])
   return {
     items: rows.map(row => ({
@@ -482,6 +552,7 @@ export async function listUsers(db: DbOrTx, query: UserListQuery): Promise<Pagin
       familyName: row.familyName,
       staffStatus: row.staffStatus,
       staffTeam: row.staffTeam,
+      adminAreas: row.adminAreas,
       inviteExpiresAt: row.status === 'invited' ? (row.inviteExpiresAt?.toISOString() ?? null) : null,
     })),
     total: totals?.total ?? 0,
@@ -499,10 +570,11 @@ export async function ensureFirstAdmin(
   db: DbOrTx,
   input: { email: string; passwordHash: () => Promise<string> },
 ): Promise<'created' | 'admin-exists' | 'email-taken'> {
+  // An admin of the general area, who can give the areas: admins of other areas alone cannot (docs/spec.md 3.18).
   const [admin] = await db
     .select({ id: users.id })
     .from(users)
-    .where(and(eq(users.role, 'admin'), eq(users.status, 'active')))
+    .where(and(eq(users.role, 'admin'), eq(users.status, 'active'), sql`'general' = any(${users.adminAreas})`))
     .limit(1)
   if (admin) return 'admin-exists'
   const now = new Date()
@@ -512,6 +584,7 @@ export async function ensureFirstAdmin(
       email: input.email,
       passwordHash: await input.passwordHash(),
       role: 'admin',
+      adminAreas: ['general'],
       status: 'active',
       firstName: 'Amministrazione',
       lastName: 'Invictus Camp',

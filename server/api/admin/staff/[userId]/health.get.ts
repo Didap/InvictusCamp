@@ -6,7 +6,7 @@ import { staffHealthDetail } from '../../../../domain/staff-form'
  * opens it. Reading special category data is recorded in the audit log.
  */
 export default defineEventHandler(async (event): Promise<StaffHealthDetail> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general')
   const userId = requireUuidParam(event, 'userId')
   const health = await staffHealthDetail(useDb(), userId)
   if (health.consentAt) {

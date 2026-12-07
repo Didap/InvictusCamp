@@ -1,5 +1,6 @@
 // The staff area against a real database (docs/spec.md 3.4, 3.5): the application, the review and its
 // outcome email (sent with the decision), availability, convocations and the contract after an accepted one.
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
@@ -348,7 +349,7 @@ describe('review', () => {
   it('no outcome for a person invited as already approved, who never applied', async () => {
     const actor = { userId: (await makeAdmin(db)).id }
     const { user } = await makeStaff(db, 'approved')
-    expect((await staffDetail(db, user.id)).outcome).toMatchObject({ template: null, defaultMessage: '' })
+    expect((await staffDetail(db, user.id, SYSTEM)).outcome).toMatchObject({ template: null, defaultMessage: '' })
     await expect(staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })).rejects.toMatchObject({
       statusCode: 409,
       message: expect.stringContaining('invitata già approvata'),
@@ -364,7 +365,7 @@ describe('review', () => {
       notes: 'Nota interna',
       actor: { userId: admin.id },
     })
-    let detail = await staffDetail(db, user.id)
+    let detail = await staffDetail(db, user.id, SYSTEM)
     expect(detail.reviewNotes).toBe('Nota interna')
     expect(detail.reviewedByName).toBe('Giulia Conte')
     // Committed, not in the log yet: it is leaving, nothing to propose (the server would refuse it).
@@ -376,12 +377,12 @@ describe('review', () => {
     })
     // It fails for good: «Comunica l’esito» proposes it.
     await logOutcome(user, 'staff.approved', 'failed')
-    detail = await staffDetail(db, user.id)
+    detail = await staffDetail(db, user.id, SYSTEM)
     expect(detail.outcome).toMatchObject({ sentAt: null, queued: false })
     expect(detail.outcome.defaultMessage.length).toBeGreaterThan(20)
 
     await logOutcome(user, 'staff.approved', 'simulated')
-    detail = await staffDetail(db, user.id)
+    detail = await staffDetail(db, user.id, SYSTEM)
     expect(detail.outcome.sentAt).not.toBeNull()
     // Nothing left to propose.
     expect(detail.outcome.defaultMessage).toBe('')
@@ -476,11 +477,11 @@ describe('team', () => {
     const admin = await makeAdmin(db)
     const { user } = await makeStaff(db, 'registered')
     await db.update(t.staffProfiles).set({ team: 'volunteer' }).where(eq(t.staffProfiles.userId, user.id))
-    expect((await staffDetail(db, user.id)).team).toBe('volunteer')
+    expect((await staffDetail(db, user.id, SYSTEM)).team).toBe('volunteer')
     // Even before the application arrives: a wrong link is fixed by the administration.
     await setStaffTeam(db, { userId: user.id, team: 'staff', actor: { userId: admin.id } })
     await setStaffTeam(db, { userId: user.id, team: 'staff', actor: { userId: admin.id } })
-    expect((await staffDetail(db, user.id)).team).toBe('staff')
+    expect((await staffDetail(db, user.id, SYSTEM)).team).toBe('staff')
     expect((await auditActions(user.id)).filter(action => action === 'staff.team')).toHaveLength(1)
   })
 
@@ -552,7 +553,7 @@ describe('convocations', () => {
     await db.update(t.staffProfiles).set({ status: 'inactive' }).where(eq(t.staffProfiles.userId, people[0]!.user.id))
     const result = await sendConvocations(db, ctx, { sessionId: session.id, ids, actor: { userId: admin.id } })
     expect(result).toMatchObject({ sent: 1, skipped: 1 })
-    const data = await sessionStaffData(db, session.id)
+    const data = await sessionStaffData(db, session.id, SYSTEM)
     expect(data.convocations.find(c => c.userId === people[0]!.user.id)).toMatchObject({
       status: 'draft',
       sendable: false,
@@ -572,7 +573,7 @@ describe('convocations', () => {
     const { id: userId } = people[0]!.user
     await db.update(t.users).set({ phone: '333 1234567' }).where(eq(t.users.id, userId))
     expect((await staffList(db)).find(row => row.userId === userId)!.phone).toBe('333 1234567')
-    expect((await sessionStaffData(db, session.id)).convocations[0]!.phone).toBe('333 1234567')
+    expect((await sessionStaffData(db, session.id, SYSTEM)).convocations[0]!.phone).toBe('333 1234567')
   })
 
   it('staff never see the drafts', async () => {
@@ -585,7 +586,7 @@ describe('convocations', () => {
     const result = await answerConvocation(db, ctx, { id, userId: person.user.id, answer: 'accept' })
     expect(result).toEqual({ emails: [], signatureRequestId: null })
     expect((await convocation(id))!.status).toBe('accepted')
-    const data = await sessionStaffData(db, session.id)
+    const data = await sessionStaffData(db, session.id, SYSTEM)
     expect(data.convocations[0]).toMatchObject({ contract: 'none', confirmed: true })
     expect(await db.select().from(t.signatureRequests)).toHaveLength(0)
   })
@@ -611,13 +612,13 @@ describe('convocations', () => {
     })
     expect(result.emails[0]!.html).toContain(`/firma/${request!.id}`)
 
-    let data = await sessionStaffData(db, session.id)
+    let data = await sessionStaffData(db, session.id, SYSTEM)
     expect(data.convocations[0]).toMatchObject({ status: 'accepted', contract: 'pending', confirmed: false })
     const [mine] = await myConvocations(db, person.user.id, { approved: true })
     expect(mine).toMatchObject({ contract: 'pending', contractRequestId: request!.id, confirmed: false })
 
     await db.update(t.signatureRequests).set({ status: 'signed' }).where(eq(t.signatureRequests.id, request!.id))
-    data = await sessionStaffData(db, session.id)
+    data = await sessionStaffData(db, session.id, SYSTEM)
     expect(data.convocations[0]).toMatchObject({ contract: 'signed', confirmed: true })
   })
 
@@ -750,7 +751,7 @@ describe('convocations', () => {
     await db.update(t.staffProfiles).set({ status: 'inactive' }).where(eq(t.staffProfiles.userId, inactive!.user.id))
     await db.update(t.users).set({ status: 'disabled' }).where(eq(t.users.id, disabled!.user.id))
     const outcome = []
-    for (const c of (await sessionStaffData(db, session.id)).convocations) {
+    for (const c of (await sessionStaffData(db, session.id, SYSTEM)).convocations) {
       const { emails } = await cancelConvocation(db, ctx, { id: c.id, actor })
       outcome.push({ userId: c.userId, sendable: c.sendable, emails: emails.length })
     }
@@ -783,7 +784,7 @@ describe('convocations', () => {
     await db
       .insert(t.sessionAvailability)
       .values([volunteer, staff, applied].map(person => ({ sessionId: session.id, userId: person.user.id })))
-    const data = await sessionStaffData(db, session.id)
+    const data = await sessionStaffData(db, session.id, SYSTEM)
     // Each team adds from its own list: the order between the two does not matter.
     expect(Object.fromEntries(data.available.map(person => [person.userId, person.team]))).toEqual({
       [staff.user.id]: 'staff',
@@ -799,7 +800,7 @@ describe('convocations', () => {
       ],
       actor: { userId: admin.id },
     })
-    const after = await sessionStaffData(db, session.id)
+    const after = await sessionStaffData(db, session.id, SYSTEM)
     expect(after.available.map(person => person.userId)).toEqual([volunteer.user.id])
     expect(Object.fromEntries(after.convocations.map(c => [c.userId, [c.available, c.role]]))).toEqual({
       [staff.user.id]: [true, 'coordinator'],

@@ -22,6 +22,7 @@ import {
 import { addDays, todayIso } from '../../shared/utils/dates'
 import { contacts, emailLog, mailingOptOuts, users } from '../db/schema'
 import type { EmailMessage } from '../emails/types'
+import { emailArea } from './admin-areas'
 import type { Db, DbOrTx, Tx } from './db'
 
 const QUEUE_ITEMS_SHOWN = 100
@@ -130,8 +131,9 @@ async function usedToday(db: DbOrTx, now: Date): Promise<number> {
   return db.$count(emailLog, gte(emailLog.sentAt, quotaDayStart(now)))
 }
 
-export async function queuedCount(db: DbOrTx): Promise<number> {
-  return db.$count(emailLog, eq(emailLog.status, 'queued'))
+/** The emails waiting in the queue; `seen`: only those an area reads. */
+export async function queuedCount(db: DbOrTx, seen?: SQL): Promise<number> {
+  return db.$count(emailLog, and(eq(emailLog.status, 'queued'), seen))
 }
 
 /** How many emails wait, of each kind. */
@@ -169,6 +171,7 @@ export const EMAIL_OFF = 'Non inviata: l’email automatica è spenta in Comunic
 
 /** The columns of a log row that come straight from the message. Access emails keep no content. */
 const logColumns = (message: EmailMessage) => ({
+  area: emailArea(message),
   template: message.template,
   toEmail: message.to,
   toUserId: message.toUserId ?? null,
@@ -480,8 +483,22 @@ function departureOf(departures: EmailQuotaSummary['departures'], index: number)
   }
 }
 
-/** The summary and the first of the queue, each with its expected departure. */
-export async function getEmailQueue(db: Db, now: Date = new Date()): Promise<EmailQueueOverview> {
+/**
+ * The summary and the first of the queue, each with its expected departure. `seen`: only the emails an area reads
+ * (server/domain/admin-areas.ts, emailsOfAreas), each still at its place in the whole queue.
+ */
+export async function getEmailQueue(db: Db, now: Date = new Date(), seen?: SQL): Promise<EmailQueueOverview> {
+  const ranked = db
+    .select({
+      id: emailLog.id,
+      position:
+        sql<number>`(row_number() over (order by ${isMailing}, ${emailLog.createdAt}, ${emailLog.id}) - 1)::int`.as(
+          'position',
+        ),
+    })
+    .from(emailLog)
+    .where(eq(emailLog.status, 'queued'))
+    .as('ranked')
   const [quota, rows] = await Promise.all([
     getEmailQuota(db, now),
     db
@@ -492,18 +509,20 @@ export async function getEmailQueue(db: Db, now: Date = new Date()): Promise<Ema
         subject: emailLog.subject,
         template: emailLog.template,
         createdAt: emailLog.createdAt,
+        position: ranked.position,
       })
-      .from(emailLog)
+      .from(ranked)
+      .innerJoin(emailLog, eq(emailLog.id, ranked.id))
       .leftJoin(users, eq(users.id, emailLog.toUserId))
       .leftJoin(contacts, eq(contacts.id, emailLog.contactId))
-      .where(eq(emailLog.status, 'queued'))
-      .orderBy(...QUEUE_ORDER)
+      .where(seen)
+      .orderBy(asc(ranked.position))
       .limit(QUEUE_ITEMS_SHOWN),
   ])
   return {
     ...quota,
-    items: rows.flatMap(({ createdAt, ...row }, index) => {
-      const departure = departureOf(quota.departures, index)
+    items: rows.flatMap(({ createdAt, position, ...row }) => {
+      const departure = departureOf(quota.departures, position)
       if (!departure) return []
       return [
         {

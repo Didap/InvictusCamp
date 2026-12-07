@@ -1,6 +1,7 @@
 // Roles of staff and v-team and tags of the «Valutazione» against a real database (docs/spec.md 3.4): the
 // administration creates, renames and deletes them; deleting takes them away from profiles and convocations;
 // the coordinator stays. Names are unique per test: these tables survive truncateAll (migration 0023 fills them).
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
@@ -37,7 +38,7 @@ async function profile(userId: string) {
 describe('roles', () => {
   it('come from migration 0023 with the keys of the old list, and new ones go last', async () => {
     const admin = await makeAdmin(db)
-    const before = await staffLabels(db)
+    const before = await staffLabels(db, SYSTEM)
     expect(before.roles.slice(0, 4).map(role => role.id)).toEqual([
       'coordinator',
       'group_lead',
@@ -46,7 +47,7 @@ describe('roles', () => {
     ])
     const name = unique('Fotografo')
     const id = await createStaffRole(db, { name, team: 'staff' }, { userId: admin.id })
-    const after = await staffLabels(db)
+    const after = await staffLabels(db, SYSTEM)
     expect(after.roles.at(-1)).toMatchObject({ id, name, people: 0, convocations: 0 })
     await deleteStaffLabel(db, 'role', id, { userId: admin.id })
   })
@@ -83,7 +84,10 @@ describe('roles', () => {
       people: [{ userId: user.id, role: id }],
       actor: { userId: admin.id },
     })
-    expect((await staffLabels(db)).roles.find(role => role.id === id)).toMatchObject({ people: 1, convocations: 1 })
+    expect((await staffLabels(db, SYSTEM)).roles.find(role => role.id === id)).toMatchObject({
+      people: 1,
+      convocations: 1,
+    })
 
     await deleteStaffLabel(db, 'role', id, { userId: admin.id })
     expect((await profile(user.id)).roles).toEqual(['other'])
@@ -99,7 +103,7 @@ describe('roles', () => {
       await expect(deleteStaffLabel(db, 'role', id, { userId: admin.id })).rejects.toMatchObject({ statusCode: 409 })
     }
     await renameStaffRole(db, COORDINATOR_ROLE, { name: 'Coordinatore di squadra' }, { userId: admin.id })
-    expect((await staffLabels(db)).roles[0]!.name).toBe('Coordinatore di squadra')
+    expect((await staffLabels(db, SYSTEM)).roles[0]!.name).toBe('Coordinatore di squadra')
     await renameStaffRole(db, COORDINATOR_ROLE, { name: 'Coordinatore' }, { userId: admin.id })
   })
 
@@ -133,7 +137,7 @@ describe('roles of the v-team', () => {
   it('are only its own: never «Responsabile» nor coordinator', async () => {
     const admin = await makeAdmin(db)
     const actor = { userId: admin.id }
-    expect((await staffLabels(db)).roles.filter(role => role.team === 'volunteer')).toMatchObject([
+    expect((await staffLabels(db, SYSTEM)).roles.filter(role => role.team === 'volunteer')).toMatchObject([
       { id: 'volunteer_technical', name: 'V-team tecnico' },
     ])
     const user = await makeVolunteer()
@@ -234,14 +238,17 @@ describe('tags of the «Valutazione»', () => {
 
     const [row] = (await staffList(db)).filter(person => person.userId === user.id)
     expect(row).toMatchObject({ tags: [leader, top], birthDate: '1990-05-01' })
-    expect((await staffDetail(db, user.id)).tags).toEqual([leader, top])
+    expect((await staffDetail(db, user.id, SYSTEM)).tags).toEqual([leader, top])
     const session = await makeSession(db)
     await db.insert(t.sessionAvailability).values({ sessionId: session.id, userId: user.id })
-    expect((await sessionStaffData(db, session.id)).available[0]).toMatchObject({
+    expect((await sessionStaffData(db, session.id, SYSTEM)).available[0]).toMatchObject({
       tags: [leader, top],
       birthDate: '1990-05-01',
     })
-    expect((await staffLabels(db)).tags.find(tag => tag.id === leader)).toMatchObject({ color: 'info', people: 1 })
+    expect((await staffLabels(db, SYSTEM)).tags.find(tag => tag.id === leader)).toMatchObject({
+      color: 'info',
+      people: 1,
+    })
 
     await updateStaffTag(db, leader, { name: unique('Guida'), color: 'warning' }, { userId: admin.id })
     await deleteStaffLabel(db, 'tag', top, { userId: admin.id })

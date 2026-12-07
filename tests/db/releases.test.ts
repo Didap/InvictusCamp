@@ -2,6 +2,7 @@
 // complete, made again when the data of its person changes (the old one archived, its signature cancelled), the
 // release of before kept until each person has theirs; the two texts saved and renewed one kind at a time; a release
 // signed only with its four boxes ticked.
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -124,9 +125,13 @@ describe('releases', () => {
 
     // A release is the family's own: never assigned to anyone else; the administration sees it as the gestionale's.
     await expect(
-      assignDocument(db, ctx, { documentId: lucas.id, target: { type: 'all_families' }, actor }),
+      assignDocument(db, ctx, { areas: SYSTEM, documentId: lucas.id, target: { type: 'all_families' }, actor }),
     ).rejects.toMatchObject({ statusCode: 409 })
-    expect(await documentDetail(db, lucas.id)).toMatchObject({ generated: true, owner: 'family', familyId: family.id })
+    expect(await documentDetail(db, lucas.id, SYSTEM)).toMatchObject({
+      generated: true,
+      owner: 'family',
+      familyId: family.id,
+    })
 
     // Nothing changed: nothing new.
     expect(await familyReleases(db, input)).toEqual([])
@@ -139,7 +144,7 @@ describe('releases', () => {
     const [cancelled] = await db.select().from(t.signatureRequests).where(eq(t.signatureRequests.documentId, lucas.id))
     expect(cancelled!.status).toBe('cancelled')
     // Still the family's in «Liberatorie e schede personali»: from the document, since nobody is asked any more.
-    expect((await listDocuments(db)).find(item => item.id === lucas.id)).toMatchObject({
+    expect((await listDocuments(db, {}, SYSTEM)).find(item => item.id === lucas.id)).toMatchObject({
       owner: 'family',
       audiences: [],
     })
@@ -394,10 +399,10 @@ describe('who signs their own release without an account', () => {
       withoutAccount: true,
       cardRemoved: true,
     }
-    expect((await documentDetail(db, request.documentId)).requests.map(row => row.person)).toEqual([person])
-    const onFamily = (await accountSignatureRows(db, user.id)).find(row => row.id === request.id)
+    expect((await documentDetail(db, request.documentId, SYSTEM)).requests.map(row => row.person)).toEqual([person])
+    const onFamily = (await accountSignatureRows(db, user.id, SYSTEM)).find(row => row.id === request.id)
     expect(onFamily).toMatchObject({ status: 'signed', person })
-    expect((await documentViewLog(db, request.documentId)).viewers.map(viewer => viewer.person.name)).toEqual([
+    expect((await documentViewLog(db, request.documentId, SYSTEM)).viewers.map(viewer => viewer.person.name)).toEqual([
       'Marco A. Rossi',
     ])
     // Nobody opens it by the link any more; the administration still gets the signed copy.
@@ -438,7 +443,7 @@ describe('who signs their own release without an account', () => {
       linkSentAt: new Date(request.requestedAt.getTime() + 2 * 60_000).toISOString(),
     })
     // The account page of the family lists his request too, with his name and email.
-    const rows = await accountSignatureRows(db, user.id)
+    const rows = await accountSignatureRows(db, user.id, SYSTEM)
     expect(rows.map(row => [row.person.email, row.person.withoutAccount])).toEqual(
       expect.arrayContaining([
         [user.email, false],
@@ -455,10 +460,10 @@ describe('who signs their own release without an account', () => {
       withoutAccount: true,
       cardRemoved: false,
     })
-    expect((await documentDetail(db, request.documentId)).requests[0]!.person.withoutAccount).toBe(true)
-    const listed = (await listDocuments(db)).find(item => item.id === request.documentId)!
+    expect((await documentDetail(db, request.documentId, SYSTEM)).requests[0]!.person.withoutAccount).toBe(true)
+    const listed = (await listDocuments(db, {}, SYSTEM)).find(item => item.id === request.documentId)!
     expect(listed).toMatchObject({ audiences: ['family'], views: { seen: 0, audience: 1 }, generated: true })
-    expect((await documentViewLog(db, request.documentId)).missing).toEqual([
+    expect((await documentViewLog(db, request.documentId, SYSTEM)).missing).toEqual([
       expect.objectContaining({ id: marco.id, name: 'Marco Rossi', family: { id: family.id, name: 'Famiglia Rossi' } }),
     ])
 
@@ -478,7 +483,11 @@ describe('who signs their own release without an account', () => {
       resendSelfSignedRelease(db, ctx, { familyId: other.family.id, requestId: request.id, actor: holder }),
     ).rejects.toMatchObject({ statusCode: 404 })
     // The administration's reminder is the same email.
-    const [adminReminder] = await remindRequests(db, ctx, { requestId: request.id, actor: { userId: admin.id } })
+    const [adminReminder] = await remindRequests(db, ctx, {
+      areas: SYSTEM,
+      requestId: request.id,
+      actor: { userId: admin.id },
+    })
     expect(adminReminder).toMatchObject({ to: ADULT_RELEASE_DATA.email, template: 'release.self_reminder' })
 
     // Signed: so it reads, and there is no link to send any more.
@@ -496,13 +505,13 @@ describe('who signs their own release without an account', () => {
     await expect(
       resendSelfSignedRelease(db, ctx, { familyId: family.id, requestId: request.id, actor: holder }),
     ).rejects.toMatchObject({ statusCode: 409 })
-    expect((await listDocuments(db)).find(item => item.id === request.documentId)!.views).toEqual({
+    expect((await listDocuments(db, {}, SYSTEM)).find(item => item.id === request.documentId)!.views).toEqual({
       seen: 1,
       audience: 1,
     })
     // As for an account's request, a disabled family is no longer counted.
     await db.update(t.users).set({ status: 'disabled' }).where(eq(t.users.id, user.id))
-    expect((await listDocuments(db)).find(item => item.id === request.documentId)!.views).toEqual({
+    expect((await listDocuments(db, {}, SYSTEM)).find(item => item.id === request.documentId)!.views).toEqual({
       seen: 0,
       audience: 0,
     })

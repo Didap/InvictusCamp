@@ -1,5 +1,6 @@
 // The week programme against a real database: one per year, the copy of a session, the revision that
 // stops two people overwriting each other, and who may read the programme of a session.
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import {
@@ -124,7 +125,11 @@ describe('programme of a session', () => {
   it('keeps its programme once completed, whatever the year’s programme becomes', async () => {
     const actor = await withYear()
     const session = await makeSession(db, { status: 'confirmed' })
-    await transitionSession(db, { appUrl: 'http://localhost:3080' }, { sessionId: session.id, to: 'completed', actor })
+    await transitionSession(
+      db,
+      { appUrl: 'http://localhost:3080' },
+      { areas: SYSTEM, sessionId: session.id, to: 'completed', actor },
+    )
     const ofYear = await getYearProgramme(db, 2027)
     await saveYearProgramme(db, { year: 2027, values: { id: ofYear.id, revision: 1, content: emptyWeek() }, actor })
     const after = await adminSessionProgramme(db, session.id)

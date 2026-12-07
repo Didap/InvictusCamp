@@ -2,6 +2,7 @@
 // (shared/utils/rich-text.ts). Not sensitive: the log keeps its content.
 import { fillMessageFields, fillMessageNodes, type MessageFieldValues } from '../../shared/utils/message-fields'
 import { linkAddresses, parseRichText } from '../../shared/utils/rich-text'
+import type { AdminArea } from '../../shared/utils/constants'
 import { unsubscribePath } from '../../shared/utils/routes'
 import { appLink, oneLine, renderEmail, type FormattedText } from './layout'
 import { firstWords, formattedText } from './rich-text'
@@ -32,6 +33,8 @@ export interface CommunicationEmailInput {
   sessionId?: string | null
   /** A contact of the «Anagrafica»: the email carries its link to unsubscribe. */
   contactId?: string | null
+  /** The area of the message (communications.area); a preview has none. */
+  area?: AdminArea
 }
 
 export function communicationEmail(ctx: EmailContext, input: CommunicationEmailInput): EmailMessage {
@@ -53,5 +56,6 @@ export function communicationEmail(ctx: EmailContext, input: CommunicationEmailI
     communicationId: input.communicationId ?? null,
     sessionId: input.sessionId ?? null,
     contactId: input.contactId ?? null,
+    ...(input.area ? { area: input.area } : {}),
   }
 }

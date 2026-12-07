@@ -3,7 +3,7 @@ import type { ParticipationActionResult } from '#shared/types/sessions'
 
 /** Removes a family from the session (session.removed if it had been invited). */
 export default defineEventHandler(async (event): Promise<ParticipationActionResult> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family')
   const sessionId = requireUuidParam(event, 'id')
   const participationId = requireUuidParam(event, 'participationId')
   const ctx = await emailContext()

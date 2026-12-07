@@ -7,7 +7,7 @@ import { assignDocument } from '~~/server/domain/signatures'
  * of a session; one email per new request. With `dryRun` it only counts (the confirmation's numbers).
  */
 export default defineEventHandler(async (event): Promise<AssignResult> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family', 'volunteer')
   const documentId = requireUuidParam(event, 'id')
   const input = await parseBody(event, assignSchema)
   const ctx = await emailContext()
@@ -17,6 +17,7 @@ export default defineEventHandler(async (event): Promise<AssignResult> => {
       target: input.target,
       dueDate: input.dueDate ?? null,
       dryRun: input.dryRun,
+      areas: admin.adminAreas,
       actor: { userId: admin.id, ip: clientIp(event) },
     }),
   )

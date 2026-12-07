@@ -1,5 +1,5 @@
 // DTOs of the communications area: the composer, the messages sent, the email log.
-import type { EmailStatus, SessionStatus } from '../utils/constants'
+import type { AdminArea, EmailStatus, SessionStatus } from '../utils/constants'
 import type { IsoDay } from '../utils/dates'
 import type { SavedAudience } from './domain'
 
@@ -167,4 +167,6 @@ export interface MessageTemplate {
   name: string
   subject: string
   body: string
+  /** Who changes or deletes it: this area and the general one (docs/spec.md 3.18); every area uses it. */
+  area: AdminArea
 }

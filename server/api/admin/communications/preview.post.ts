@@ -5,7 +5,7 @@ import { communicationEmail, messageContent } from '../../../emails/communicatio
 
 /** The email as the recipients will see it, rendered by the real template. */
 export default defineEventHandler(async (event): Promise<EmailPreview> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family', 'volunteer', 'training')
   const { subject, body, values, mailing } = await parseBody(event, emailPreviewSchema)
   const message = communicationEmail(appEmailContext(), {
     to: admin.email,

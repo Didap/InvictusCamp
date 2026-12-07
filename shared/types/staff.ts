@@ -146,6 +146,8 @@ export interface StaffOutcome {
 
 /** GET /api/admin/staff/:userId */
 export interface StaffDetail {
+  /** The whole page: general area, or V-team for a person of the v-team (without the health part). */
+  view: 'full'
   userId: string
   firstName: string
   lastName: string
@@ -179,6 +181,37 @@ export interface StaffDetail {
   /** The trainings of «Formazione» the person is interested in. */
   training: Pick<TrainingOption, 'id' | 'title'>[]
   outcome: StaffOutcome
+}
+
+/**
+ * A person of staff or v-team as the training area reads them in the lists (docs/spec.md 3.18, §8): contacts, team,
+ * state. Never roles, tags, city, age, application or availability.
+ */
+export type StaffTrainingItem = Pick<
+  StaffListItem,
+  'userId' | 'firstName' | 'lastName' | 'email' | 'phone' | 'accountStatus' | 'status' | 'team'
+>
+
+/**
+ * The page of a person as the training area reads it: contacts, the sheet without the health section and without the
+ * contract formula, the identity document and the certificates, the trainings that interest them. Never the review,
+ * the application, the availability, the convocations or the signatures.
+ */
+export interface StaffTrainingDetail extends Pick<
+  StaffDetail,
+  | 'userId'
+  | 'firstName'
+  | 'lastName'
+  | 'email'
+  | 'phone'
+  | 'accountStatus'
+  | 'status'
+  | 'team'
+  | 'documents'
+  | 'training'
+> {
+  view: 'training'
+  sheet: Omit<StaffSheetDetail, 'move'>
 }
 
 /** The session as the Staff tab needs it. */

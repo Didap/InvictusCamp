@@ -53,6 +53,11 @@ export const AUDIENCE_TYPE_META: Record<AudienceType, { label: string; descripti
     description: 'Le persone da cui hai aperto il messaggio',
     icon: 'i-lucide-user-check',
   },
+  training: {
+    label: 'Interessati a una formazione',
+    description: 'Chi ha detto che una formazione gli interessa',
+    icon: 'i-lucide-graduation-cap',
+  },
 }
 
 /** The audiences of accounts of before: how they read, and the contacts a draft of theirs starts again from. */
@@ -100,6 +105,7 @@ export const zAudience = z.discriminatedUnion('type', [
       .min(1, { error: 'Scegli almeno una persona' })
       .max(1000, { error: 'Al massimo 1000 persone' }),
   }),
+  z.object({ type: z.literal('training'), optionId: z.uuid({ error: 'Scegli una formazione' }) }),
 ]) satisfies z.ZodType<Audience>
 
 export const audienceRequestSchema = z.object({ audience: zAudience })
@@ -199,6 +205,8 @@ export interface AudienceDraft {
   staffTeams: StaffTeam[]
   staffStatuses: ConvocationStatus[]
   userIds: string[]
+  /** The training option, for its interested. */
+  optionId?: string
 }
 
 export function emptyAudienceDraft(type: AudienceType = 'contacts'): AudienceDraft {
@@ -241,6 +249,8 @@ export function audienceFromDraft(draft: AudienceDraft): Audience {
       }
     case 'users':
       return { type: draft.type, userIds: [...draft.userIds] }
+    case 'training':
+      return { type: draft.type, optionId: draft.optionId ?? '' }
   }
 }
 
@@ -263,6 +273,8 @@ export function draftFromAudience(audience: SavedAudience): AudienceDraft {
     if (audience.statuses) draft.staffStatuses = [...audience.statuses]
   } else if (audience.type === 'users') {
     draft.userIds = [...audience.userIds]
+  } else if (audience.type === 'training') {
+    draft.optionId = audience.optionId
   }
   return draft
 }
@@ -343,5 +355,7 @@ export function describeAudience(audience: SavedAudience, names: AudienceNames =
     }
     case 'users':
       return plural(new Set(audience.userIds).size, 'persona scelta', 'persone scelte')
+    case 'training':
+      return 'Interessati a una formazione'
   }
 }

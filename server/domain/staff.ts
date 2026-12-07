@@ -30,6 +30,8 @@ import type {
   StaffDocumentDto,
   StaffHome,
   StaffListItem,
+  StaffTrainingDetail,
+  StaffTrainingItem,
   StaffOutcomeTemplate,
   MyStaffDocuments,
   StaffSheetDto,
@@ -48,6 +50,9 @@ import {
   type StaffTeam,
   type UserStatus,
 } from '../../shared/utils/constants'
+import { CONTRACT_QUESTION } from '../../shared/content/staff-form'
+import { HEALTH_DOCUMENT_CATEGORIES } from '../../shared/schemas/families'
+import { TRAINING_DOCUMENTS, isGeneral } from '../../shared/utils/admin-areas'
 import { todayIso } from '../../shared/utils/dates'
 import {
   SESSION_EDITABLE_STATUSES,
@@ -79,6 +84,7 @@ import {
   staffOutcomeEmail,
 } from '../emails/staff'
 import type { EmailContext, EmailMessage } from '../emails/types'
+import { TRAINING_STATUSES, teamsOfAreas, type Areas } from './admin-areas'
 import { loadEmailSettings } from './automatic-emails'
 import { writeAudit } from './audit'
 import { enterRegistry, moveContactKind } from './contacts'
@@ -442,6 +448,11 @@ export async function setStaffTeam(
     .where(eq(staffProfiles.id, profile.id))
   await leaveTeamRoles(db, input)
   await moveContactKind(db, input.userId, STAFF_TEAMS, input.team)
+  // Their personal sheets, archived ones too, pass to the area of the new team (docs/spec.md 3.18, R4).
+  await db
+    .update(documents)
+    .set({ area: input.team === 'volunteer' ? 'volunteer' : 'general' })
+    .where(eq(documents.staffUserId, input.userId))
   const dropped = profile.roles.filter(id => !roles.includes(id))
   const cancelled = await cancelUnseenResources(db, input)
   await writeAudit(db, {
@@ -1151,7 +1162,7 @@ export async function answerConvocation(
  */
 export async function staffList(
   db: DbOrTx,
-  options: { today?: string; sessionId?: string } & (
+  options: { today?: string; sessionId?: string; statuses?: readonly StaffStatus[] } & (
     { team?: StaffTeam; sheet?: undefined } | { team: StaffTeam; sheet: SheetAnswerFilter }
   ) = {},
 ): Promise<StaffListItem[]> {
@@ -1175,7 +1186,13 @@ export async function staffList(
     })
     .from(staffProfiles)
     .innerJoin(users, eq(users.id, staffProfiles.userId))
-    .where(and(notDeleted, options.team ? eq(staffProfiles.team, options.team) : undefined))
+    .where(
+      and(
+        notDeleted,
+        options.team ? eq(staffProfiles.team, options.team) : undefined,
+        options.statuses ? inArray(staffProfiles.status, [...options.statuses]) : undefined,
+      ),
+    )
     .orderBy(asc(users.lastName), asc(users.firstName))
   const answered = db
     .select({ userId: sessionAvailability.userId, count: sql<number>`count(*)::int` })
@@ -1276,8 +1293,36 @@ export async function staffDocuments(db: DbOrTx, userId: string): Promise<StaffD
   }))
 }
 
-/** The page of one person: contacts, application, review, availability, convocations, documents. */
-export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDetail> {
+/**
+ * The training area's list (docs/spec.md 3.18, §8): approved and inactive people of one team or both, with contacts,
+ * team and state only. With `sheet`, only who answers so (never the contract formula: the handler refuses it).
+ */
+export async function staffTrainingList(
+  db: DbOrTx,
+  options: { team?: StaffTeam; sheet?: SheetAnswerFilter },
+): Promise<StaffTrainingItem[]> {
+  const { team, sheet } = options
+  const list = await staffList(
+    db,
+    team && sheet ? { team, sheet, statuses: TRAINING_STATUSES } : { team, statuses: TRAINING_STATUSES },
+  )
+  return list.map(({ userId, firstName, lastName, email, phone, accountStatus, status, team }) => ({
+    userId,
+    firstName,
+    lastName,
+    email,
+    phone,
+    accountStatus,
+    status,
+    team,
+  }))
+}
+
+/**
+ * The page of one person: contacts, application, review, availability, convocations, documents. Out of the general
+ * area (V-team on its people) without the health part: no health documents, no reserved section.
+ */
+export async function staffDetail(db: DbOrTx, userId: string, areas: Areas): Promise<StaffDetail> {
   const reviewer = alias(users, 'reviewer')
   const [row] = await db
     .select({
@@ -1365,7 +1410,10 @@ export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDeta
     staffSheetDetail(db, { profile, account: { firstName, lastName, email, phone }, accountStatus: user.status }),
     outcome(),
   ])
+  const general = isGeneral(areas)
+  const shown = general ? documents : documents.filter(d => !HEALTH_DOCUMENT_CATEGORIES.includes(d.category))
   return {
+    view: 'full',
     userId: user.id,
     firstName: user.firstName,
     lastName: user.lastName,
@@ -1376,7 +1424,7 @@ export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDeta
     status: profile.status,
     team: profile.team,
     sheet,
-    healthConsentAt: iso(profile.usefulInfoConsentAt),
+    healthConsentAt: general ? iso(profile.usefulInfoConsentAt) : null,
     roles: profile.roles,
     tags: profile.tags,
     cv: cv ? toFileDto(cv) : null,
@@ -1388,7 +1436,7 @@ export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDeta
     availabilityConfirmedAt: iso(confirmedAt),
     availabilityResetRequestedAt: iso(profile.availabilityResetRequestedAt),
     convocations,
-    documents,
+    documents: shown,
     documentsMissing: requiredDocumentsMissing(profile, documents),
     training,
     outcome: {
@@ -1401,6 +1449,43 @@ export async function staffDetail(db: DbOrTx, userId: string): Promise<StaffDeta
   }
 }
 
+/**
+ * The page of a person as the training area reads it (docs/spec.md 3.18, §8; William, 07/12/2026): the sheet without
+ * the health section (never in it) and without the contract formula, the identity document and the certificates.
+ */
+export async function staffTrainingDetail(db: DbOrTx, userId: string): Promise<StaffTrainingDetail> {
+  const detail = await staffDetail(db, userId, ['training'])
+  const { move: _move, ...sheet } = detail.sheet
+  const { [CONTRACT_QUESTION]: _contract, ...answers } = sheet.answers
+  const notContract = (id: string) => id !== CONTRACT_QUESTION
+  return {
+    view: 'training',
+    userId: detail.userId,
+    firstName: detail.firstName,
+    lastName: detail.lastName,
+    email: detail.email,
+    phone: detail.phone,
+    accountStatus: detail.accountStatus,
+    status: detail.status,
+    team: detail.team,
+    sheet: {
+      ...sheet,
+      answers,
+      form: {
+        ...sheet.form,
+        sections: sheet.form.sections.map(section => ({
+          ...section,
+          questions: section.questions.filter(question => notContract(question.id)),
+        })),
+      },
+      hidden: sheet.hidden.filter(notContract),
+      missing: sheet.missing.filter(notContract),
+    },
+    documents: detail.documents.filter(d => (TRAINING_DOCUMENTS as readonly string[]).includes(d.category)),
+    training: detail.training,
+  }
+}
+
 const STATUS_ORDER: Record<ConvocationStatus, number> = { draft: 0, sent: 1, accepted: 2, declined: 3, cancelled: 4 }
 
 /**
@@ -1408,7 +1493,9 @@ const STATUS_ORDER: Record<ConvocationStatus, number> = { draft: 0, sent: 1, acc
  * those who said they can come to it (spec 3.5). The server does not refuse the others: the rule is
  * about what the administration is offered, a convocation stays its decision.
  */
-export async function sessionStaffData(db: DbOrTx, sessionId: string): Promise<SessionStaffData> {
+export async function sessionStaffData(db: DbOrTx, sessionId: string, areas: Areas): Promise<SessionStaffData> {
+  // The convocations and the people to add of the teams the areas work on: the v-team alone for V-team.
+  const ofTeams = inArray(staffProfiles.team, teamsOfAreas(areas))
   const [row] = await db
     .select({ session: campSessions, contractTitle: documents.title })
     .from(campSessions)
@@ -1443,6 +1530,7 @@ export async function sessionStaffData(db: DbOrTx, sessionId: string): Promise<S
             notDeleted,
             inArray(sessionStaff.status, isSessionEditable(session.status) ? OPEN_CONVOCATIONS : ['accepted']),
           ),
+          ofTeams,
         ),
       )
       .orderBy(asc(users.lastName), asc(users.firstName)),
@@ -1464,7 +1552,7 @@ export async function sessionStaffData(db: DbOrTx, sessionId: string): Promise<S
         sessionAvailability,
         and(eq(sessionAvailability.userId, staffProfiles.userId), eq(sessionAvailability.sessionId, sessionId)),
       )
-      .where(and(eq(staffProfiles.status, 'approved'), notDeleted))
+      .where(and(eq(staffProfiles.status, 'approved'), notDeleted, ofTeams))
       .orderBy(asc(users.lastName), asc(users.firstName)),
     availableFor(db, sessionId),
   ])

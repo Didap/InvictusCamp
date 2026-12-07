@@ -8,7 +8,7 @@ import type { AddFamiliesResult } from '#shared/types/sessions'
  * inviting or confirmed the families are invited at once and the emails leave after the commit.
  */
 export default defineEventHandler(async (event): Promise<AddFamiliesResult> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family')
   const sessionId = requireUuidParam(event, 'id')
   const { familyIds, kind } = await parseBody(event, addFamiliesSchema)
   const ctx = await emailContext()

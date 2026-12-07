@@ -4,7 +4,7 @@ import type { FamilyMemberDto } from '#shared/types/families'
 
 /** Makes a member of the family a referent, or no longer one; audited. The family always keeps one (409). */
 export default defineEventHandler(async (event): Promise<FamilyMemberDto> => {
-  const admin = await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family')
   const familyId = requireUuidParam(event, 'id')
   const memberId = requireUuidParam(event, 'memberId')
   const { isReferent } = await parseBody(event, memberReferentSchema)

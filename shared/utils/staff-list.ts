@@ -23,6 +23,21 @@ export const staffAge = (person: Pick<StaffListItem, 'birthDate'>, today: IsoDay
  * The people the filters leave, in the order of the list; applications to review in the order they arrived. A
  * session's availability is in `available`, which the list has when asked with the session's id.
  */
+/**
+ * The training area's view of a list (docs/spec.md 3.18, §8): the tab «Approvato» or all of its people (approved and
+ * inactive), searched by name, email and phone only.
+ */
+export function trainingListRows<
+  T extends Pick<StaffListItem, 'firstName' | 'lastName' | 'email' | 'phone' | 'status'>,
+>(list: T[], filters: Pick<StaffListFilters, 'tab' | 'q'>): T[] {
+  const term = plain(filters.q ?? '')
+  return list.filter(
+    person =>
+      (filters.tab !== 'approved' || person.status === 'approved') &&
+      (!term || plain(`${person.firstName} ${person.lastName} ${person.email} ${person.phone ?? ''}`).includes(term)),
+  )
+}
+
 export function staffListRows(list: StaffListItem[], filters: StaffListFilters, today: IsoDay): StaffListItem[] {
   const term = plain(filters.q ?? '')
   const range = STAFF_AGE_FILTERS.find(filter => filter.value === filters.age)

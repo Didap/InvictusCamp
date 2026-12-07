@@ -17,6 +17,7 @@ import {
 } from '../../shared/utils/constants'
 import { documents, files, signatureRequests, staffProfiles, users } from '../db/schema'
 import type { EmailContext, EmailMessage } from '../emails/types'
+import { outsideAreas, requireDocumentAccess, VISIBILITY_AREA, visibilitiesOf, type Areas } from './admin-areas'
 import { writeAudit } from './audit'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
@@ -117,9 +118,16 @@ export async function setStaffResource(
     mode: StaffResourceMode | null
     dryRun?: boolean
     ctx: EmailContext
+    /** The areas of who changes it: they own it, and show it only to their people (R4). */
+    areas: Areas
     actor: Actor
   },
 ): Promise<{ result: VisibilityResult; messages: EmailMessage[] }> {
+  await requireDocumentAccess(db, input.areas, input.documentId, 'owner')
+  const allowed = visibilitiesOf(input.areas)
+  if (input.visibility && allowed && !allowed.includes(input.visibility)) {
+    throw outsideAreas('Puoi mostrare la risorsa solo alle persone delle tue aree')
+  }
   if (!input.dryRun) await lockTeams(db)
   const document = await requireDocument(db, input.documentId, 'update')
   assertNotGenerated(document)
@@ -142,6 +150,7 @@ export async function setStaffResource(
         target: { type: teams.length ? 'all_staff' : 'all_families' },
         teams: teams.length ? teams : undefined,
         dryRun,
+        areas: input.areas,
         actor: input.actor,
       })
     : null
@@ -152,9 +161,14 @@ export async function setStaffResource(
   const result = { asked: asked?.result ?? null, cancelled, dryRun }
   if (dryRun) return { result, messages: [] }
 
+  // Shown to other people, it belongs to their area (R4); taken out of «Risorse», it stays where it is.
   await db
     .update(documents)
-    .set({ staffResource: input.mode, visibility: input.visibility })
+    .set({
+      staffResource: input.mode,
+      visibility: input.visibility,
+      ...(input.visibility ? { area: VISIBILITY_AREA[input.visibility] } : {}),
+    })
     .where(eq(documents.id, document.id))
   await writeAudit(db, {
     actorUserId: input.actor.userId,

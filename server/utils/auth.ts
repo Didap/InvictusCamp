@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import type { AccountDto, SessionUser } from '#shared/types/api'
 import { isAutomaticEmailKey, type AutomaticEmailKey } from '#shared/utils/automatic-emails'
-import { inStaffArea, type UserRole } from '#shared/utils/constants'
+import { AREA_REFUSAL, hasArea } from '#shared/utils/admin-areas'
+import { inStaffArea, type AdminArea, type UserRole } from '#shared/utils/constants'
 import { forwardedClientIp } from '../domain/client-ip'
 
 type UserRow = typeof tables.users.$inferSelect
@@ -61,8 +62,16 @@ export async function requireRole(event: H3Event, ...roles: UserRole[]): Promise
   return user
 }
 
-export function requireAdmin(event: H3Event): Promise<UserRow> {
-  return requireRole(event, 'admin')
+/**
+ * The signed-in admin, if one of their areas is among `areas` (docs/spec.md 3.18): every handler of /api/admin names
+ * the areas it serves, all of them when it serves all; `general` always passes. Otherwise 403. The areas come from the
+ * account read again at this request: a change counts from the next one. Rules on single records and lists are in
+ * server/domain/admin-areas.ts.
+ */
+export async function requireAdmin(event: H3Event, ...areas: [AdminArea, ...AdminArea[]]): Promise<UserRow> {
+  const user = await requireRole(event, 'admin')
+  if (!hasArea(user.adminAreas, ...areas)) throw createError({ statusCode: 403, message: AREA_REFUSAL })
+  return user
 }
 
 /** The signed-in family account and its family. */

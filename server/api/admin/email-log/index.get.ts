@@ -2,19 +2,22 @@ import { and, count, desc, eq, gte, ilike, isNotNull, or, sql, type SQL } from '
 import { emailLogQuery } from '#shared/schemas/communications'
 import type { Paginated } from '#shared/types/api'
 import type { EmailLogItem } from '#shared/types/communications'
+import { emailsOfAreas } from '../../../domain/admin-areas'
 import { recipientName } from '../../../domain/email-quota'
 import { containsPattern } from '../../../domain/users'
 
 /**
  * Every email the platform sent, automatic or written, the most recent first. Filters: template,
- * status, recipient (name or address), session, communication, last N days.
+ * status, recipient (name or address), session, communication, last N days. Only the emails of the areas and those
+ * to the admin's own address (docs/spec.md 3.18).
  */
 export default defineEventHandler(async (event): Promise<Paginated<EmailLogItem>> => {
-  await requireAdmin(event)
+  const admin = await requireAdmin(event, 'general', 'family', 'volunteer')
   const query = parseQuery(event, emailLogQuery)
   const { emailLog, users, contacts, campSessions } = tables
   const pattern = query.q ? containsPattern(query.q) : null
   const conditions: (SQL | undefined)[] = [
+    emailsOfAreas(admin.adminAreas, admin.email, emailLog),
     query.template ? eq(emailLog.template, query.template) : undefined,
     query.status ? eq(emailLog.status, query.status) : undefined,
     query.sessionId ? eq(emailLog.sessionId, query.sessionId) : undefined,

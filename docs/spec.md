@@ -918,6 +918,39 @@ five years, who is told what at the camp, photos) is what invictuscamp.it and it
 - Nothing on a page comes from another site: fonts and icons are in the bundle (`icon` in `nuxt.config.ts`), so the
   notice can say so, and the only cookies are the session's and the sidebar's.
 
+### 3.18 Areas of the administration
+
+An admin works in one or more areas (`users.admin_areas`, `shared/utils/admin-areas.ts`): **Generale** (everything:
+the administration of before, alone when it is there), **Famiglie**, **V-team**, **Formazione**. Several areas add up.
+The full matrix, page by page and handler by handler, is in `docs/aree/aree-review.md`, with William's decisions of
+07/12/2026 at the end of `docs/aree/aree-design.md`. In short:
+
+- **Famiglie**: families with their data, health ones too (audited as today); the sessions on the families' side
+  (places, deadline and internal notes; opening the invitations, confirming, concluding only after the last day; never
+  cancelling); Mensa (with the food allergies and diets of staff and v-team, as the privacy notice says), lodgings and
+  groups of the families; releases; its resources, messages and emails; the forms of the families; feedback without
+  the staff part.
+- **V-team**: applications and people of the v-team, without their health data; convocations, lodgings, resources,
+  messages and emails of the v-team; the roles of the v-team (the tags are the general area's, V-team gives them).
+- **Formazione**: the trainings and, of staff and v-team approved or inactive, contacts, the sheet without health and
+  without the contract formula, the identity document and the certificates. Never notes, review, tags, applications.
+  It writes to one person or to who is interested in a training; Messaggi and Modelli are its Comunicazioni.
+- **Generale only**: the staff team, users and areas, Anagrafica, the programme, the layout and photos of the lodgings,
+  creating, cancelling, duplicating or deleting a session and its dates, place, description, staff needed, contract.
+
+Rules:
+- Every handler of `/api/admin` names its areas (`requireAdmin(event, ...areas)`, a test compares them with the
+  matrix); what depends on the record (person, resource, message, template, email, file, team, session move) is
+  decided by `server/domain/admin-areas.ts`. A part outside the areas is 403 «Questa parte non è tra le tue aree»; a
+  record of another area is 404; recipients, targets or filters outside them are 403 and nothing is done.
+- Resources (`documents.area`), messages (`communications.area`), templates (`message_templates.area`) and emails
+  (`email_log.area`, written when they leave) have an area. A resource of another area with people of yours in it is
+  read-only, with your people's rows; a draft is changed only by who wrote it or by the general area.
+- Files (`/api/files/:id`): for an admin only the areas decide; any file not of an area is the general area's.
+- Always at least one active admin of the general area (`areas.put`, account deletion: 409, under a lock).
+- Areas are read at every request (and, for the client, at every fetch of the session): a change counts at once. No
+  email. Admins of today are all of the general area: nothing changes until the general area gives other areas.
+
 ## 4. Emails
 
 **Do not reply.** Emails leave from `noreply@invictuscamp.it` and, while `NUXT_EMAIL_REPLY_TO` is empty (as in

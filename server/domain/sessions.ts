@@ -27,7 +27,8 @@ import {
   type SessionStatus,
   type UserStatus,
 } from '../../shared/utils/constants'
-import { todayIso } from '../../shared/utils/dates'
+import { FAMILY_SESSION_FIELDS, hasArea, isGeneral, sessionMoveAllowed } from '../../shared/utils/admin-areas'
+import { todayIso, type IsoDay } from '../../shared/utils/dates'
 import { formatDateTime, fullName, plural } from '../../shared/utils/format'
 import { lodgingName } from '../../shared/utils/lodgings'
 import {
@@ -63,6 +64,7 @@ import {
 } from '../db/schema'
 import { familySessionEmail, type SessionEmailFacts, type SessionEmailTemplate } from '../emails/sessions'
 import type { EmailContext, EmailMessage } from '../emails/types'
+import { outsideAreas, teamsOfAreas, type Areas } from './admin-areas'
 import { loadEmailSettings } from './automatic-emails'
 import { writeAudit } from './audit'
 import { sessionCsv } from './csv'
@@ -235,7 +237,10 @@ async function slotCountsOf(
 export async function staffCountsOf(
   db: DbOrTx,
   sessions: Pick<SessionRow, 'id' | 'staffNeeded' | 'contractDocumentId'>[],
+  areas: Areas,
 ): Promise<Map<string, StaffCounts>> {
+  // Counted on the teams the areas work on (R11): the v-team for V-team, nobody for Famiglie.
+  const teams = teamsOfAreas(areas)
   const ids = sessions.map(s => s.id)
   const contractIds = [...new Set(sessions.map(s => s.contractDocumentId).filter((id): id is string => !!id))]
   const [convocations, signed] = await Promise.all([
@@ -250,7 +255,7 @@ export async function staffCountsOf(
           })
           .from(sessionStaff)
           .innerJoin(staffProfiles, eq(staffProfiles.userId, sessionStaff.userId))
-          .where(inArray(sessionStaff.sessionId, ids))
+          .where(and(inArray(sessionStaff.sessionId, ids), inArray(staffProfiles.team, teams)))
       : [],
     contractIds.length
       ? db
@@ -264,7 +269,7 @@ export async function staffCountsOf(
   return new Map(
     sessions.map(session => {
       const counts: StaffCounts = {
-        needed: session.staffNeeded,
+        needed: teams.includes('staff') ? session.staffNeeded : 0,
         confirmed: 0,
         accepted: 0,
         waiting: 0,
@@ -312,7 +317,8 @@ function sortSessions<T extends Pick<SessionRow, 'startDate' | 'endDate'>>(rows:
 /** GET /api/admin/sessions (contract): every session, or those in the given statuses. */
 export async function listSessions(
   db: DbOrTx,
-  filter: { statuses?: SessionStatus[]; q?: string } = {},
+  filter: { statuses?: SessionStatus[]; q?: string },
+  areas: Areas,
   today: string = todayIso(),
 ): Promise<SessionListItem[]> {
   const conditions: SQL[] = []
@@ -323,7 +329,7 @@ export async function listSessions(
     .from(campSessions)
     .where(conditions.length ? and(...conditions) : undefined)
   const slots = await slotCountsOf(db, rows)
-  const staff = await staffCountsOf(db, rows)
+  const staff = await staffCountsOf(db, rows, areas)
   return sortSessions(rows, today).map(row => toListItem(row, slots.get(row.id)!, staff.get(row.id)!))
 }
 
@@ -403,10 +409,16 @@ function movesOf(
 }
 
 /** GET /api/admin/sessions/:id */
-export async function getSessionDetail(db: DbOrTx, sessionId: string): Promise<SessionDetail> {
+export async function getSessionDetail(
+  db: DbOrTx,
+  sessionId: string,
+  areas: Areas,
+  today: IsoDay = todayIso(),
+): Promise<SessionDetail> {
   const row = await findSession(db, sessionId)
   const participations = await participationsOf(db, sessionId)
-  const staff = (await staffCountsOf(db, [row])).get(row.id)!
+  const staff = (await staffCountsOf(db, [row], areas)).get(row.id)!
+  const general = isGeneral(areas)
   const [contract] = row.contractDocumentId
     ? await db
         .select({ id: documents.id, title: documents.title })
@@ -421,7 +433,8 @@ export async function getSessionDetail(db: DbOrTx, sessionId: string): Promise<S
   return {
     ...toListItem(row, slotSummary(row.familySlots, participations), staff),
     description: row.description,
-    notes: row.notes,
+    // Free text that may say anything of a family: the general area and Famiglie only (docs/spec.md 3.18).
+    notes: hasArea(areas, 'family') ? row.notes : null,
     familySlots: row.familySlots,
     staffNeeded: row.staffNeeded,
     contractDocument: contract ?? null,
@@ -434,8 +447,8 @@ export async function getSessionDetail(db: DbOrTx, sessionId: string): Promise<S
       canTransition(row.status, 'cancelled') ? await sessionConvocationNotices(db, row.id) : 0,
       canTransition(row.status, 'completed') && (await opensQuestionnaire(db, row, participations)),
       SESSION_TRANSITIONS[row.status].length ? (await loadEmailSettings(db)).off : new Set(),
-    ),
-    deletable: row.status === 'draft' && participations.length === 0 && (convocations?.count ?? 0) === 0,
+    ).filter(move => sessionMoveAllowed(areas, move.to, row.endDate, today)),
+    deletable: general && row.status === 'draft' && participations.length === 0 && (convocations?.count ?? 0) === 0,
   }
 }
 
@@ -762,10 +775,15 @@ const EDITABLE_FIELDS = [
 /** Edits a session while it is a draft, inviting or confirmed; places never drop below the titolari. */
 export async function updateSession(
   db: DbOrTx,
-  input: { sessionId: string; values: SessionInput; actor: Actor },
+  input: { sessionId: string; values: SessionInput; areas: Areas; actor: Actor },
 ): Promise<void> {
   const session = await lockSession(db, input.sessionId)
   requireEditable(session, 'non si può più modificare')
+  const fields = EDITABLE_FIELDS.filter(field => input.values[field] !== session[field])
+  // Famiglie changes places, deadline and notes; any other field that differs is refused, and nothing is saved.
+  if (!isGeneral(input.areas) && fields.some(field => !(FAMILY_SESSION_FIELDS as readonly string[]).includes(field))) {
+    throw outsideAreas('Puoi cambiare solo i posti per le famiglie, il termine per rispondere e le note interne')
+  }
   const held = slotSummary(session.familySlots, await participationsOf(db, session.id)).held
   if (input.values.familySlots < held) {
     throw new DomainError(
@@ -776,7 +794,6 @@ export async function updateSession(
   if (input.values.contractDocumentId !== session.contractDocumentId) {
     await assertContract(db, input.values.contractDocumentId)
   }
-  const fields = EDITABLE_FIELDS.filter(field => input.values[field] !== session[field])
   if (!fields.length) return
   await db.update(campSessions).set(input.values).where(eq(campSessions.id, session.id))
   if (fields.includes('startDate') || fields.includes('endDate')) await reopenSessionAvailability(db, session.id)
@@ -800,12 +817,19 @@ export async function updateSession(
 export async function transitionSession(
   db: DbOrTx,
   ctx: EmailContext,
-  input: { sessionId: string; to: SessionStatus; actor: Actor; now?: Date },
+  input: { sessionId: string; to: SessionStatus; areas: Areas; actor: Actor; now?: Date },
 ): Promise<{ from: SessionStatus; to: SessionStatus; emails: EmailMessage[] }> {
   const now = input.now ?? new Date()
   const session = await lockSession(db, input.sessionId)
   const from = session.status
   const to = input.to
+  if (!sessionMoveAllowed(input.areas, to, session.endDate, todayIso(now))) {
+    throw outsideAreas(
+      to === 'completed' && hasArea(input.areas, 'family')
+        ? 'Puoi segnare la sessione come conclusa dopo il suo ultimo giorno'
+        : 'Questo passaggio di stato non è tra le tue aree',
+    )
+  }
   if (!canTransition(from, to)) {
     throw new DomainError(
       409,

@@ -1,4 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm'
+import { SYSTEM } from '../../server/domain/admin-areas'
 import { describe, expect, it } from 'vitest'
 import { listFamilies } from '../../server/domain/families'
 import { sessionFamiliesOf } from '../../server/domain/sessions'
@@ -30,7 +31,7 @@ import {
 const db = useTestDb()
 const ctx = { appUrl: 'http://localhost:3080' }
 const userIds = async (query: Partial<UserListQuery> = {}) =>
-  (await listUsers(db, { page: 1, pageSize: 50, ...query })).items.map(user => user.id)
+  (await listUsers(db, { page: 1, pageSize: 50, ...query }, SYSTEM)).items.map(user => user.id)
 
 describe('family account to the administration', () => {
   it('keeps the account and deletes the family with all it holds', async () => {
@@ -58,7 +59,13 @@ describe('family account to the administration', () => {
     const releaseFile = await makeFile(db, { ownerUserId: user.id })
     const [release] = await db
       .insert(t.documents)
-      .values({ title: 'Liberatoria', category: 'contract', fileId: releaseFile.id, familyId: family.id })
+      .values({
+        title: 'Liberatoria',
+        category: 'contract',
+        fileId: releaseFile.id,
+        familyId: family.id,
+        area: 'family',
+      })
       .returning()
     await db.insert(t.documentViews).values({ documentId: document.id, userId: user.id })
     const token = await issueToken(db, user.id, 'invite')
@@ -227,7 +234,7 @@ describe('deleting an account', () => {
     const convocations = await db.select().from(t.sessionStaff).where(eq(t.sessionStaff.userId, user.id))
     expect(convocations.map(row => [row.sessionId, row.status])).toEqual([[open.id, 'cancelled']])
     expect((await staffList(db)).map(person => person.userId)).toEqual([colleague.user.id])
-    const tab = await sessionStaffData(db, open.id)
+    const tab = await sessionStaffData(db, open.id, SYSTEM)
     expect(tab.convocations.map(c => c.userId)).toEqual([colleague.user.id])
     const [training] = await trainingOptionsWithPeople(db)
     expect(training!.people.map(person => person.userId)).toEqual([colleague.user.id])
@@ -350,7 +357,7 @@ describe('deleting an account', () => {
     }
 
     expect((await sessionFamiliesOf(db, past.id)).participations.map(p => p.familyId)).toEqual([came.family.id])
-    expect((await sessionStaffData(db, past.id)).convocations.map(c => c.userId)).toEqual([accepted.user.id])
+    expect((await sessionStaffData(db, past.id, SYSTEM)).convocations.map(c => c.userId)).toEqual([accepted.user.id])
   })
 
   it('a deleted family does not move to the administration: its data stay', async () => {
