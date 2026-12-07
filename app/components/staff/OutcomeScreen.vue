@@ -59,10 +59,7 @@ async function send() {
     <template #body>
       <UForm :id="formId" :schema="staffOutcomeSchema" :state="state" class="space-y-4" @submit="send">
         <div class="space-y-1 text-sm">
-          <p>
-            <span class="font-semibold text-muted">Oggetto:</span>
-            <span class="text-highlighted">{{ outcome.subject }}</span>
-          </p>
+          <p class="text-highlighted"><span class="font-semibold text-muted">Oggetto:</span> {{ outcome.subject }}</p>
           <p><span class="font-semibold text-muted">Inizio:</span> «Ciao {{ firstName }},»</p>
         </div>
         <UFormField label="Messaggio" name="message" help="Puoi modificarlo." required>

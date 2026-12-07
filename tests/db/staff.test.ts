@@ -25,7 +25,7 @@ import {
 } from '../../server/domain/staff'
 import type { Db } from '../../server/domain/db'
 import { automaticEmailDefinition } from '../../shared/utils/automatic-emails'
-import { makeAdmin, makeDocument, makeSession, makeStaff, t, useTestDb } from './helpers'
+import { makeAdmin, makeDocument, makeSession, makeStaff, overlapping, t, useTestDb } from './helpers'
 
 const db = useTestDb()
 /** A profile that never asked to reopen its availability. */
@@ -66,8 +66,11 @@ async function logOutcome(
   user: { id: string; email: string },
   template: 'staff.approved' | 'staff.rejected',
   status: 'simulated' | 'failed',
+  sentAt: Date | null = null,
 ) {
-  await db.insert(t.emailLog).values({ template, toEmail: user.email, toUserId: user.id, subject: 'Esito', status })
+  await db
+    .insert(t.emailLog)
+    .values({ template, toEmail: user.email, toUserId: user.id, subject: 'Esito', status, sentAt })
 }
 
 async function convocation(id: string) {
@@ -278,7 +281,8 @@ describe('review', () => {
     ).rejects.toMatchObject({ statusCode: 409 })
 
     // Approved before the outcome went with the decision: nothing left yet.
-    const { user } = await makeStaff(db, 'approved')
+    const appliedAt = new Date()
+    const { user } = await makeStaff(db, 'approved', { appliedAt })
     const [approved] = await staffOutcomeEmails(db, ctx, {
       userId: user.id,
       message: '<p>la tua candidatura è stata accettata.</p><p>A presto &lt;al&gt; camp.</p>',
@@ -296,7 +300,7 @@ describe('review', () => {
     })
 
     // Not delivered: it can be sent again.
-    const other = await makeStaff(db, 'rejected')
+    const other = await makeStaff(db, 'rejected', { appliedAt })
     await logOutcome(other.user, 'staff.rejected', 'failed')
     const [rejected] = await staffOutcomeEmails(db, ctx, { userId: other.user.id, message: 'Grazie.', actor })
     expect(rejected!.template).toBe('staff.rejected')
@@ -307,9 +311,53 @@ describe('review', () => {
     ).rejects.toMatchObject({ statusCode: 409 })
   })
 
+  it('«Comunica l’esito» refuses a second request while the first is sending', async () => {
+    const actor = { userId: (await makeAdmin(db)).id }
+    const { user } = await makeStaff(db, 'approved', { appliedAt: new Date() })
+    await staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })
+    // Committed, not in the log yet: deliver() writes it after the commit.
+    await expect(staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('già stato comunicato'),
+    })
+    // Then it fails for good: it can be sent again.
+    await logOutcome(user, 'staff.approved', 'failed')
+    expect(await staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })).toHaveLength(1)
+    // No answer from the provider: it may have left, so not again.
+    await logOutcome(user, 'staff.approved', 'failed', new Date())
+    await expect(staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })).rejects.toMatchObject({
+      statusCode: 409,
+    })
+  })
+
+  it('«Comunica l’esito» leaves once with two requests at once', async () => {
+    const actor = { userId: (await makeAdmin(db)).id }
+    const { user } = await makeStaff(db, 'rejected', { appliedAt: new Date() })
+    const input = { userId: user.id, message: 'Grazie.', actor }
+    // The second waits for the lock on the profile, then sees the outcome the first committed.
+    let refused: unknown
+    await overlapping(
+      db,
+      tx => staffOutcomeEmails(tx, ctx, input),
+      () => db.transaction(tx => staffOutcomeEmails(tx, ctx, input)).catch((error: unknown) => (refused = error)),
+    )
+    expect(refused).toMatchObject({ statusCode: 409, message: expect.stringContaining('già stato comunicato') })
+    expect(await auditActions(user.id)).toEqual(['staff.outcome_sent'])
+  })
+
+  it('no outcome for a person invited as already approved, who never applied', async () => {
+    const actor = { userId: (await makeAdmin(db)).id }
+    const { user } = await makeStaff(db, 'approved')
+    expect((await staffDetail(db, user.id)).outcome).toMatchObject({ template: null, defaultMessage: '' })
+    await expect(staffOutcomeEmails(db, ctx, { userId: user.id, message: 'Ciao', actor })).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('invitata già approvata'),
+    })
+  })
+
   it('the detail shows the notes, the proposed message and when the outcome was sent', async () => {
     const admin = await makeAdmin(db)
-    const { user } = await makeStaff(db, 'applied')
+    const { user } = await makeStaff(db, 'applied', { appliedAt: new Date() })
     await changeStaffStatus(db, ctx, {
       userId: user.id,
       status: 'approved',
@@ -319,8 +367,17 @@ describe('review', () => {
     let detail = await staffDetail(db, user.id)
     expect(detail.reviewNotes).toBe('Nota interna')
     expect(detail.reviewedByName).toBe('Giulia Conte')
-    // Until the handler delivers it, the outcome has not left.
-    expect(detail.outcome).toMatchObject({ template: 'staff.approved', sentAt: null })
+    // Committed, not in the log yet: it is leaving, nothing to propose (the server would refuse it).
+    expect(detail.outcome).toMatchObject({
+      template: 'staff.approved',
+      sentAt: expect.any(String),
+      queued: true,
+      defaultMessage: '',
+    })
+    // It fails for good: «Comunica l’esito» proposes it.
+    await logOutcome(user, 'staff.approved', 'failed')
+    detail = await staffDetail(db, user.id)
+    expect(detail.outcome).toMatchObject({ sentAt: null, queued: false })
     expect(detail.outcome.defaultMessage.length).toBeGreaterThan(20)
 
     await logOutcome(user, 'staff.approved', 'simulated')

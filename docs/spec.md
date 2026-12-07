@@ -222,7 +222,8 @@ decision**: approving (one person or «Approva le selezionate», one email each)
 says how many emails leave. Deactivating and reactivating send nothing. A disabled account receives nothing. One
 outcome per decision: «Comunica l’esito», with a message the administration can edit, is offered only while the
 outcome of the current status never left (a decision taken before the email went with it, or one not delivered),
-and the server refuses it once it has. Until approved, a staff member cannot give
+never to a person invited as already approved, who never applied; the server refuses it once it has left, or while
+another request is sending it. Until approved, a staff member cannot give
 availability or receive convocations. The administration can move a person to the other team from their page
 (audited).
 

@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeEach } from 'vitest'
 import * as t from '../../server/db/schema'
-import { createDb, type Db } from '../../server/domain/db'
+import { createDb, type Db, type Tx } from '../../server/domain/db'
 import { truncateAll } from '../../server/domain/seed'
 import type { StaffStatus } from '../../shared/utils/constants'
 import { TEST_URL } from './url'
@@ -61,9 +61,16 @@ export async function makeFamily(db: Db, values: Partial<typeof t.families.$infe
   return { user, family: family! }
 }
 
-export async function makeStaff(db: Db, status: StaffStatus = 'approved') {
+export async function makeStaff(
+  db: Db,
+  status: StaffStatus = 'approved',
+  values: Partial<typeof t.staffProfiles.$inferInsert> = {},
+) {
   const user = await makeUser(db, { role: 'staff' })
-  const [profile] = await db.insert(t.staffProfiles).values({ userId: user.id, status }).returning()
+  const [profile] = await db
+    .insert(t.staffProfiles)
+    .values({ userId: user.id, status, ...values })
+    .returning()
   return { user, profile: profile! }
 }
 
@@ -108,4 +115,25 @@ export async function makeDocument(db: Db, values: Partial<typeof t.documents.$i
     .values({ title: 'Documento di prova', category: 'contract', fileId: file.id, ...values })
     .returning()
   return document!
+}
+
+/**
+ * Two requests at once: `second` starts when `first` has done its work in a transaction, which commits a moment later.
+ * The pool of the tests has two connections, so `second` really waits for the locks `first` holds.
+ */
+export async function overlapping(db: Db, first: (tx: Tx) => Promise<unknown>, second: () => Promise<unknown>) {
+  let worked!: () => void
+  let commit!: () => void
+  const done = new Promise<void>(resolve => (worked = resolve))
+  const held = new Promise<void>(resolve => (commit = resolve))
+  const one = db.transaction(async tx => {
+    await first(tx)
+    worked()
+    await held
+  })
+  await Promise.race([done, one])
+  const two = second()
+  await new Promise(resolve => setTimeout(resolve, 80))
+  commit()
+  await Promise.all([one, two])
 }
