@@ -23,6 +23,21 @@ export interface Lodging {
 /** GET /api/admin/lodgings: with the sessions that place a family or the staff in it. */
 export interface LodgingListItem extends Lodging {
   sessions: number
+  /** How many photos it has. */
+  photos: number
+}
+
+/** A photo of a lodging, in its order: the image opens from GET /api/files/:fileId. */
+export interface LodgingPhoto {
+  id: string
+  fileId: string
+  /** Also the text of the image for who cannot see it; without one, «Foto 2 di …». */
+  caption: string | null
+}
+
+/** The lodging a family has in a session, once the layout is shown to the families: how it is made, its photos. */
+export interface FamilyLodging extends Lodging {
+  photos: LodgingPhoto[]
 }
 
 /** A family holding a place in the session, with what the Alloggi tab needs to place it. */
@@ -53,6 +68,8 @@ export interface SessionLodgingStaff {
 export interface SessionLodgingsDto {
   /** Assignments change while the session is not completed nor cancelled. */
   editable: boolean
+  /** Since when the families see their lodging (ISO instant); null while the layout is being made. */
+  sharedAt: string | null
   lodgings: Lodging[]
   families: SessionLodgingFamily[]
   staff: SessionLodgingStaff[]

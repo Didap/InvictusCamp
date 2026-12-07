@@ -21,7 +21,10 @@ import { changedKeys } from '../utils/plain'
 import {
   requiredResidence,
   zBirthDate,
+  zExportFormat,
   zFiscalCode,
+  zListQuery,
+  zOptionalDay,
   zOptionalText,
   zProvince,
   zRequiredText,
@@ -144,8 +147,8 @@ export function countsTowardNeeded(person: { team: StaffTeam; role: StaffRole | 
 
 /**
  * The moves of the administration on a profile. A decision on an application (applied → approved or
- * rejected, rejected → approved) is a review; approved ⇄ inactive stops or resumes the convocations.
- * None of them sends an email: the outcome leaves only from "Comunica l’esito".
+ * rejected, rejected → approved) is a review, and sends its outcome email (`staff.approved` / `staff.rejected`);
+ * approved ⇄ inactive stops or resumes the convocations, without emails.
  */
 export const STAFF_STATUS_MOVES: Record<StaffStatus, readonly StaffStatus[]> = {
   registered: [],
@@ -188,8 +191,12 @@ export type StaffRoleInput = z.infer<typeof staffRoleInputSchema>
 export const staffRoleCreateSchema = staffRoleInputSchema.extend({ team: zStaffTeam })
 export type StaffRoleCreateInput = z.infer<typeof staffRoleCreateSchema>
 
-/** POST /api/admin/training, PUT /api/admin/training/:id: a training proposed in «Formazione». */
-export const trainingOptionSchema = z.object({ title: zRequiredText(120), description: zOptionalText(500) })
+/** POST /api/admin/training, PUT /api/admin/training/:id: a training proposed in «Formazione», its date optional. */
+export const trainingOptionSchema = z.object({
+  title: zRequiredText(120),
+  description: zOptionalText(500),
+  date: zOptionalDay,
+})
 export type TrainingOptionInput = z.infer<typeof trainingOptionSchema>
 
 /** PUT /api/staff/training/:id: interested or not. */
@@ -231,6 +238,24 @@ export const availabilityConfirmSchema = z.object({ sessionIds: z.array(zUuid).m
 
 /** GET /api/admin/staff?team=&sessionId=: one team, and whether each person gave availability for that session. */
 export const staffListQuerySchema = z.object({ team: zStaffTeam.optional(), sessionId: zUuid.optional() })
+
+/** The tabs of the list of a team: applications to review, approved people, everyone. */
+export const STAFF_LIST_TABS = ['review', 'approved', 'all'] as const
+export type StaffListTab = (typeof STAFF_LIST_TABS)[number]
+
+/** How the list of a team is narrowed (shared/utils/staff-list.ts): the same on the page and in its export. */
+export const staffListFiltersSchema = z.object({
+  tab: z.enum(STAFF_LIST_TABS).default('all'),
+  q: zListQuery.shape.q,
+  role: zStaffRole.optional(),
+  age: z.enum(STAFF_AGE_FILTERS.map(filter => filter.value)).optional(),
+  /** Who can come to at least one session not started yet (`any`), to none, or to the session with this id. */
+  availability: z.union([z.enum(['any', 'none']), zUuid]).optional(),
+})
+export type StaffListFilters = z.output<typeof staffListFiltersSchema>
+
+/** GET /api/admin/staff/export: the list of a team as the page shows it, as Excel or PDF. */
+export const staffExportQuerySchema = staffListFiltersSchema.extend({ team: zStaffTeam, format: zExportFormat })
 
 /** GET /api/admin/convocations?sessionId= */
 export const sessionStaffQuerySchema = z.object({ sessionId: zUuid })

@@ -2,13 +2,15 @@
 import type { SelectMenuItem } from '@nuxt/ui'
 import type { SessionLodgingFamily, SessionLodgingStaff, SessionLodgingsDto } from '#shared/types/lodgings'
 import { enumLabel, enumMeta, OF_TEAM, STAFF_TEAMS, type StaffTeam } from '#shared/utils/constants'
-import { andList, NO_CARDS, plural } from '#shared/utils/format'
+import { todayIso } from '#shared/utils/dates'
+import { andList, formatDay, NO_CARDS, plural } from '#shared/utils/format'
 import { featureLabels, groupByLocation, lodgingLine, lodgingName, placeGuests } from '#shared/utils/lodgings'
 
 // The Alloggi tab of a session (docs/spec.md 3.11): each titolare holding a place gets a lodging of the
 // layout, chosen by its size and needs, and so does each member of the staff and v-team (several in one
 // lodging, never with a family); below, the layout of the session lodging by lodging. Saving a choice sends
-// no email.
+// no email. Once the layout is final, «Mostra l’alloggio alle famiglie» lets each family see its own, with the
+// photos, in its sessions.
 const props = defineProps<{ sessionId: string }>()
 
 const api = useApi()
@@ -117,6 +119,27 @@ const assignFamily = (family: SessionLodgingFamily, value: string | null | undef
   assign(family, family.id, value)
 const assignStaff = (person: SessionLodgingStaff, value: string | null | undefined) =>
   assign(person, `staff/${person.id}`, value)
+
+const sharing = ref(false)
+/** Shows the families their lodging, or hides it again while the layout changes. No email. */
+async function share(shared: boolean) {
+  sharing.value = true
+  try {
+    const url: string = `/api/admin/sessions/${props.sessionId}/lodgings/shared`
+    data.value = await api<SessionLodgingsDto>(url, { method: 'PUT', body: { shared } })
+    notifySuccess(shared ? 'Le famiglie vedono il loro alloggio' : 'Le famiglie non vedono più l’alloggio')
+  } catch (error) {
+    notifyError(error, 'Modifica non salvata')
+  } finally {
+    sharing.value = false
+  }
+}
+const sharedDescription = computed(() => {
+  const since = data.value?.sharedAt
+  return since
+    ? `Acceso dal ${formatDay(todayIso(new Date(since)), 'long')}: ogni famiglia con un alloggio lo vede, con le foto, nella sua pagina Sessioni, e se lo cambi vede subito quello nuovo. Non parte nessuna email.`
+    : 'Spento: le famiglie non vedono ancora l’alloggio. Accendilo quando lo schema è definitivo: ognuna vede il suo, con le foto e le note dell’alloggio, nella sua pagina Sessioni. Non parte nessuna email.'
+})
 </script>
 
 <template>
@@ -184,6 +207,17 @@ const assignStaff = (person: SessionLodgingStaff, value: string | null | undefin
           description="Gli alloggi restano qui per lo storico e non si possono più cambiare."
           class="mb-6"
         />
+
+        <div class="mb-6 rounded-lg border border-default bg-elevated p-4">
+          <USwitch
+            :model-value="!!data.sharedAt"
+            label="Mostra l’alloggio alle famiglie"
+            :description="sharedDescription"
+            :disabled="!data.editable || sharing"
+            :loading="sharing"
+            @update:model-value="share"
+          />
+        </div>
 
         <UEmpty
           v-if="!data.families.length"

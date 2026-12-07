@@ -87,4 +87,21 @@ describe('canteen', () => {
     expect(pdf.filename).toBe('mensa-sessione-di-prova-21-06-2027.pdf')
     expect(sniffMimeType(pdf.data)).toBe('application/pdf')
   })
+
+  it('counts staff and v-team from the first convocation, never once cancelled or with the account disabled', async () => {
+    const session = await makeSession(db, { status: 'confirmed' })
+    const { user: draft } = await makeStaff(db)
+    const { user: volunteer, profile } = await makeStaff(db)
+    await db.update(t.staffProfiles).set({ team: 'volunteer' }).where(eq(t.staffProfiles.id, profile.id))
+    const { user: cancelled } = await makeStaff(db)
+    const { user: disabled } = await makeStaff(db)
+    await db.update(t.users).set({ status: 'disabled' }).where(eq(t.users.id, disabled.id))
+    await db.insert(t.sessionStaff).values([
+      { sessionId: session.id, userId: draft.id, status: 'draft' },
+      { sessionId: session.id, userId: volunteer.id, status: 'accepted' },
+      { sessionId: session.id, userId: cancelled.id, status: 'cancelled' },
+      { sessionId: session.id, userId: disabled.id, status: 'accepted' },
+    ])
+    expect(await canteenOf(db, session.id)).toMatchObject({ total: 2, familyPeople: 0, staff: 1, volunteers: 1 })
+  })
 })

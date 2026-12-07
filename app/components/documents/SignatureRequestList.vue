@@ -20,9 +20,17 @@ function who(row: SignatureRequestRow): string {
   return row.person.familyName ? `${row.person.familyName} (${row.person.name})` : row.person.name
 }
 
-/** Their family, or the team they are in. */
-function groupOf({ person }: SignatureRequestRow): string {
-  return person.familyName ?? (person.team ? enumLabel('staffTeam', person.team) : enumLabel('userRole', person.role))
+/** Who signs a family's release without an account: by the link of their email, or their card since removed. */
+function withoutAccount({ person }: SignatureRequestRow): string {
+  return person.cardRemoved ? 'scheda tolta' : 'senza account'
+}
+
+/** Their family, or the team they are in (who signs without an account says so), and their email when there is one. */
+function groupOf(row: SignatureRequestRow): string {
+  const { person } = row
+  const group =
+    person.familyName ?? (person.team ? enumLabel('staffTeam', person.team) : enumLabel('userRole', person.role))
+  return [person.withoutAccount ? `${group}, ${withoutAccount(row)}` : group, person.email].filter(Boolean).join(' · ')
 }
 
 async function remind(row: SignatureRequestRow) {
@@ -125,16 +133,18 @@ const columns = computed<TableColumn<SignatureRequestRow>[]>(() => [
     >
       <template #person-cell="{ row }">
         <p class="font-semibold text-highlighted">{{ row.original.person.name }}</p>
-        <p class="text-sm text-muted">
-          {{ groupOf(row.original) }} ·
-          {{ row.original.person.email }}
-        </p>
+        <p class="text-sm text-muted">{{ groupOf(row.original) }}</p>
       </template>
       <template #document-cell="{ row }">
         <ULink :to="`/admin/risorse/${row.original.document.id}`" class="font-semibold text-primary hover:underline">
           {{ row.original.document.title }}
         </ULink>
-        <p class="text-sm text-muted">{{ enumLabel('documentCategory', row.original.document.category) }}</p>
+        <p class="text-sm text-muted">
+          {{ enumLabel('documentCategory', row.original.document.category)
+          }}<template v-if="row.original.person.withoutAccount">
+            · {{ row.original.person.name }}, {{ withoutAccount(row.original) }}</template
+          >
+        </p>
       </template>
       <template #status-cell="{ row }">
         <DocumentsSignatureStatusBadge
@@ -181,11 +191,16 @@ const columns = computed<TableColumn<SignatureRequestRow>[]>(() => [
         <div class="min-w-0 flex-1 space-y-1.5">
           <template v-if="show === 'person'">
             <p class="font-semibold break-words text-highlighted">{{ row.person.name }}</p>
-            <p class="text-sm break-words text-muted">{{ groupOf(row) }} · {{ row.person.email }}</p>
+            <p class="text-sm break-words text-muted">{{ groupOf(row) }}</p>
           </template>
-          <ULink v-else :to="`/admin/risorse/${row.document.id}`" class="block font-semibold text-primary">
-            {{ row.document.title }}
-          </ULink>
+          <template v-else>
+            <ULink :to="`/admin/risorse/${row.document.id}`" class="block font-semibold text-primary">
+              {{ row.document.title }}
+            </ULink>
+            <p v-if="row.person.withoutAccount" class="text-sm break-words text-muted">
+              {{ row.person.name }}, {{ withoutAccount(row) }}
+            </p>
+          </template>
           <DocumentsSignatureStatusBadge
             :status="row.status"
             :requires-signature="row.document.requiresSignature"

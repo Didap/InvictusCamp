@@ -28,6 +28,9 @@ export interface SignatureProgress {
   signed: number
 }
 
+/** Who a document the gestionale prepares is for: a family (its release) or one person of staff or v-team (its sheet). */
+export type DocumentOwner = 'family' | 'staff'
+
 /** GET /api/admin/documents (and ?sessionId=, where the progress counts the requests of that session). */
 export interface DocumentListItem {
   id: string
@@ -42,6 +45,11 @@ export interface DocumentListItem {
   audiences: DocumentAudience[]
   /** A family's release or a staff sheet, prepared by the gestionale: never changed by hand. */
   generated: boolean
+  /**
+   * Whose it is, when the gestionale prepared it: a family's release or the sheet of a staff or v-team member. From
+   * the document itself: an archived one has its requests cancelled, so nobody in `audiences`.
+   */
+  owner: DocumentOwner | null
   /** The teams that see it in «Risorse», and how: to accept or to consult. Null: only who it is assigned to. */
   visibility: ResourceVisibility | null
   staffResource: StaffResourceMode | null
@@ -58,7 +66,8 @@ export interface ViewSummary {
 
 /** Someone in the log of a resource. */
 export interface ResourcePerson {
-  userId: string
+  /** Their account, their card (signing their release without one) or, the card removed, the request. */
+  id: string
   name: string
   email: string
   role: Extract<UserRole, 'family' | 'staff'>
@@ -116,12 +125,17 @@ export interface DocumentOptions {
 
 /** The person of a request, as the administration sees it. */
 export interface SignaturePerson {
+  /** Their account, their card or (the card removed) the request. */
   id: string
   name: string
   email: string
   role: UserRole
   team: StaffTeam | null
   familyName: string | null
+  /** An adult of the family who signs their own release by the link of their email (name and email of the card). */
+  withoutAccount: boolean
+  /** Their card was removed after the request: the name is the one typed in the signature, no email. */
+  cardRemoved: boolean
 }
 
 /** One request in the tables of the administration (document page, account page). */
@@ -151,6 +165,8 @@ export interface SignatureRequestRow {
 /** GET /api/admin/documents/:id */
 export interface DocumentDetail extends Omit<DocumentListItem, 'audiences' | 'views'> {
   description: string | null
+  /** The family of a release, whose page it links to. */
+  familyId: string | null
   /** Its PDF, or (a link) its address: exactly one of the two. */
   file: (FileDto & { sha256: string }) | null
   url: string | null
@@ -248,10 +264,12 @@ export interface SignaturePage {
   signedName: string | null
   /** Where the code is sent. */
   email: string
-  /** The full name of the account, as a hint for the typed name. */
+  /** The full name of the account (signing without one, of the card), as a hint for the typed name. */
   accountName: string
   /** The last code sent, while it can still be used. */
   code: SignatureCodeState | null
+  /** A release of a person: signed after ticking the boxes of RELEASE_APPROVALS, not the one of the reading. */
+  release: boolean
 }
 
 export interface SignatureCodeState {

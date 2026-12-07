@@ -113,7 +113,7 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Premi «Conferma i dati». Il gestionale prepara una scheda per ogni persona che hai indicato.',
           'Apri «Componenti» e completa ogni scheda con «Compila»: nome, cognome, data di nascita, genere, parentela, luogo di nascita e codice fiscale. «Compila» resta finché una scheda ha domande a cui rispondere, anche la tua.',
           'In ogni scheda carica il documento di identità con «Carica il documento di identità».',
-          'Quando le schede sono complete, in «Documenti» trovi la liberatoria: firmala (vedi «Firmare un documento»).',
+          'Quando le schede sono complete, in «Documenti» trovi le liberatorie: firma la tua e quelle di chi firmi tu (vedi «Firmare un documento»). Gli altri adulti firmano la loro con il link che arriva all’email della loro scheda.',
         ],
       },
       {
@@ -155,6 +155,11 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Sì, quando vuoi: apri «Dati della famiglia», correggi e premi «Salva le modifiche». Se cambiano le persone della famiglia, la liberatoria si rifà e va firmata di nuovo.',
       },
       {
+        question: 'Chi firma la liberatoria degli altri adulti della famiglia?',
+        answer:
+          'La firmano loro, senza account: nella loro scheda scrivi email e telefono e, quando la scheda è completa, ricevono un’email con il link per leggerla e firmarla. In «Documenti», sotto «Chi firma da sé», vedi a che punto sono e puoi mandare di nuovo il link. Tu firmi la liberatoria dei minori e di chi segui come tutore o amministratore di sostegno.',
+      },
+      {
         question: 'Come cambio la persona di riferimento o il tipo di una scheda?',
         answer:
           'La persona di riferimento la indichiamo noi, di solito è chi ha creato l’account: per cambiarla scrivici. Il tipo di scheda (adulto, ragazzo o ragazza con patologie o senza) si sceglie quando aggiungi una persona e poi non cambia: se è sbagliato, rimuovi la scheda in «Componenti» e aggiungi di nuovo la persona.',
@@ -171,7 +176,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Dove vedo l’alloggio e il gruppo della mia famiglia?',
         answer:
-          'Li organizziamo noi e prima della sessione non compaiono nel gestionale. Finita la sessione li ritrovi nelle sessioni passate, in fondo a «Sessioni».',
+          'Li organizziamo noi. Quando lo schema degli alloggi è pronto, in «Sessioni» trovi il tuo alloggio nella scheda della sessione, con le foto. Il gruppo non compare prima della sessione: finita la sessione ritrovi gruppo e alloggio nelle sessioni passate, in fondo a «Sessioni».',
       },
       CHANGE_ACCOUNT,
       CODE,
@@ -191,7 +196,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/staff/documenti':
         'I documenti obbligatori (CV e documento d’identità), quelli da firmare, come la tua scheda o il contratto di una sessione, e quelli che carichi tu, tutti in PDF.',
       '/staff/formazione':
-        'Le formazioni che proponiamo: spunta quelle che ti interessano, ogni spunta si salva da sola.',
+        'Le formazioni che proponiamo, con la data indicativa quando c’è: spunta quelle che ti interessano, ogni spunta si salva da sola.',
       '/staff/risorse':
         'I documenti e i link che ti chiediamo di leggere e accettare, come il regolamento, e quelli da consultare.',
       ...COMMON_AREAS,
@@ -303,7 +308,8 @@ export const GUIDES: Record<UserRole, Guide> = {
       '/admin/v-team': 'Come lo staff, per i volontari del v-team.',
       '/admin/moduli':
         'Le domande che compilano famiglie, staff e v-team, un modulo per ognuno: da qui le aggiungi, le togli e le cambi.',
-      '/admin/formazione': 'Le formazioni che proponi a staff e v-team, e chi è interessato a ognuna.',
+      '/admin/formazione':
+        'Le formazioni che proponi a staff e v-team, con una data indicativa se vuoi, e chi è interessato a ognuna.',
       '/admin/risorse':
         'PDF e link per staff, v-team e famiglie: scegli chi li vede, li assegni da firmare o da leggere e guardi chi li ha aperti.',
       '/admin/comunicazioni':
@@ -333,7 +339,7 @@ export const GUIDES: Record<UserRole, Guide> = {
           'La Panoramica ti dice quante candidature aspettano, per lo staff e per il v-team.',
           'Apri la persona da «Staff» o «V-team»: il CV è in «Documenti personali».',
           'In «Stato» premi «Approva la candidatura» o «Non selezionare»: approvata, la persona entra nell’area staff. Le note interne la persona non le vede mai.',
-          'L’email con l’esito non parte da sola: la mandi tu quando vuoi, con un messaggio che puoi cambiare.',
+          'L’email con l’esito parte da sola appena approvi o non selezioni la candidatura, anche con «Approva le selezionate». Il testo lo cambi in Comunicazioni › Automatiche.',
         ],
       },
       {
@@ -359,14 +365,15 @@ export const GUIDES: Record<UserRole, Guide> = {
         steps: [
           'In «Risorse» premi «Aggiungi una risorsa» e scegli se è un PDF o un link.',
           'Sotto «Chi la vede» scegli «Staff e v-team», «Solo staff», «Solo v-team (volontari)» o «Solo famiglie»: la trovano subito nelle loro «Risorse», da consultare.',
-          'Per chiedere a tutti di leggerla, nella sua pagina scegli «Da leggere e accettare»: prima di inviare ti dice quante email partono.',
-          'Nella stessa pagina, sotto «Visualizzazioni», vedi chi l’ha aperta, quando e quante volte, e chi ancora non l’ha fatto.',
+          'Per chiedere a tutti di leggerla, nella sua pagina premi «Cambia» accanto a «Chi la vede» e scegli «Da leggere e accettare»: prima di inviare ti dice quante email partono.',
+          'Nella stessa pagina, sotto «Visualizzazioni», vedi chi l’ha aperta, quando e quante volte, e chi ancora non l’ha fatto. Per una risorsa da firmare o da leggere premi prima «Mostra chi l’ha aperta».',
+          'Le liberatorie e le schede personali le trovi in «Risorse», nel link «Liberatorie e schede personali», e nella pagina di ogni famiglia o persona.',
         ],
       },
       {
         title: 'Alloggi, gruppi e mensa di una sessione',
         steps: [
-          'Alloggi: inserisci una volta i posti letto in «Alloggi». Nella scheda «Alloggi» della sessione dai un alloggio a ogni famiglia e alle persone dello staff; «Genera PDF dello schema» lo prepara da stampare.',
+          'Alloggi: inserisci una volta i posti letto in «Alloggi», con le foto di ogni alloggio. Nella scheda «Alloggi» della sessione dai un alloggio a ogni famiglia e alle persone dello staff; «Genera PDF dello schema» lo prepara da stampare. Quando lo schema è definitivo accendi «Mostra l’alloggio alle famiglie»: ognuna vede il suo, con le foto, senza email.',
           'Gruppi: nella scheda «Gruppi», «Dividi le famiglie senza gruppo» le distribuisce fra Giallo, Rosso e Blu. Poi le sposti trascinandole e scegli chi guida ogni gruppo.',
           'Mensa: la scheda «Mensa» conta i pasti e raccoglie allergie e alimentazione. «Genera PDF per il fornitore» prepara il foglio per chi cucina.',
         ],
@@ -389,6 +396,14 @@ export const GUIDES: Record<UserRole, Guide> = {
           'Premi «Importa»: un’email già in anagrafica non entra due volte. Non parte nessuna email.',
         ],
       },
+      {
+        title: 'Mandare un elenco di famiglie, staff o v-team',
+        steps: [
+          'In «Famiglie», «Staff» o «V-team» scegli i filtri: per esempio la regione Toscana.',
+          'Premi «Esporta» e scegli «Excel», per lavorarci in un foglio di calcolo, o «PDF», da stampare o inviare.',
+          'Il file ha le persone dell’elenco con i contatti, mai i dati sanitari, la valutazione o le note interne. Ogni esportazione resta registrata.',
+        ],
+      },
     ],
     faqs: [
       {
@@ -408,12 +423,12 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Chi vede i dati sulla salute?',
         answer:
-          'Nel gestionale solo gli admin, oltre alla famiglia o alla persona interessata. Le risposte sulla salute si leggono nella pagina della famiglia, in quella di ogni persona dello staff e nella scheda «Mensa» della sessione, e ogni volta la lettura resta registrata, come quando apri un certificato o una diagnosi. L’elenco delle famiglie mostra solo le età dei ragazzi con patologia o disabilità, il CSV nemmeno quelle. Il PDF e il CSV della mensa riportano le esigenze alimentari con i nomi: mandali solo a chi deve averli, e così i certificati caricati dalle famiglie.',
+          'Nel gestionale solo gli admin, oltre alla famiglia o alla persona interessata. Le risposte sulla salute si leggono nella pagina della famiglia, in quella di ogni persona dello staff e nella scheda «Mensa» della sessione, e ogni volta la lettura resta registrata, come quando apri un certificato o una diagnosi. L’elenco delle famiglie mostra solo le età dei ragazzi con patologia o disabilità, l’Excel e il PDF dell’elenco nemmeno quelle. Il PDF e il CSV della mensa riportano le esigenze alimentari con i nomi: mandali solo a chi deve averli, e così i certificati caricati dalle famiglie.',
       },
       {
         question: 'Come vedo chi ha aperto una risorsa?',
         answer:
-          'Nella sua pagina, sotto «Visualizzazioni»: persona per persona, con la prima e l’ultima volta, oppure tutte le aperture in ordine di tempo. Sotto «Chi manca» trovi chi non l’ha ancora aperta. Le aperture dell’amministrazione non contano.',
+          'Nella sua pagina, sotto «Visualizzazioni»: persona per persona, con la prima e l’ultima volta, oppure tutte le aperture in ordine di tempo. Sotto «Chi manca» trovi chi non l’ha ancora aperta. Per una risorsa da firmare o da leggere premi prima «Mostra chi l’ha aperta». Le aperture dell’amministrazione non contano.',
       },
       {
         question: 'Se cambio chi vede una risorsa, cosa succede?',
@@ -454,6 +469,11 @@ export const GUIDES: Record<UserRole, Guide> = {
         question: 'Posso rendere obbligatoria una domanda collegata?',
         answer:
           'Sì: spunta «Risposta obbligatoria quando compare» nella domanda, oppure apri il suo menu e premi «Rendi obbligatoria». Vale solo per chi la vede: se la risposta da cui dipende è un’altra, non si chiede. Nell’anteprima, «Prova a salvare» ti mostra cosa manca.',
+      },
+      {
+        question: 'Come chiedo un documento, per esempio un attestato?',
+        answer:
+          'Nelle schede dei componenti, dello staff o del v-team aggiungi una domanda con il tipo di risposta «Caricamento di un file» e scegli il tipo di documento: attestato o titolo, documento d’identità, altro. Per chiederlo solo a chi ce l’ha, crea prima «Hai l’attestato HACCP?» (Sì o no) e dal suo menu premi «Aggiungi una domanda collegata». Il file finisce tra i Documenti della persona con la domanda come titolo, e lo apri dalla sua scheda; nel PDF della scheda di staff e v-team c’è il nome del file. Nelle schede dei componenti serve il consenso ai dati sulla salute, come per le altre risposte, e ogni apertura resta registrata. Non si chiede nei dati della famiglia, nel questionario né tra i dati sulla salute dello staff.',
       },
       {
         question: 'Come cambio il testo della liberatoria?',

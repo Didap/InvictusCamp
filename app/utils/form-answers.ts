@@ -1,12 +1,27 @@
-import type { FormAnswer, FormAnswers, FormQuestion } from '#shared/types/forms'
+import type { AnswerFiles, FormAnswer, FormAnswers, FormQuestion } from '#shared/types/forms'
 import { OTHER, fitAnswers } from '#shared/utils/forms'
+
+/**
+ * The file questions of a form being filled in (FamiliesFormFileField): where a file chosen goes, and the files the
+ * answers point to, which an upload adds to. Without `endpoint` (the preview of the editor) nothing is uploaded.
+ */
+export interface FormFiles {
+  /** POST, multipart: `file`, `question` and the `fields`; it answers with the document, `{ id, file }`. */
+  endpoint?: string
+  /** Read when a file is sent: what the page knows then. */
+  fields?: () => Record<string, string | null | undefined>
+  /** What it takes, when not PDF, JPG and PNG: the staff's documents are PDF only. */
+  accept?: string
+  description?: string
+  known: AnswerFiles
+}
 
 /** What helps to answer a question comes before the answer, with the line breaks it was written with. */
 export const QUESTION_UI = { label: 'whitespace-pre-wrap', description: 'mb-2 max-w-prose whitespace-pre-wrap' }
 
 /** The inputs of a form, one record per kind of field: every input gets a value of its own type. */
 export interface AnswerFields {
-  /** Texts, dates, times, and single choices (the id of the option, or OTHER). */
+  /** Texts, dates, times, files (the id of the document), and single choices (the id of the option, or OTHER). */
   texts: Record<string, string>
   choices: Record<string, string[]>
   yesNo: Record<string, boolean | undefined>

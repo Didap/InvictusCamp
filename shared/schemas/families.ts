@@ -3,6 +3,7 @@
 // answers are right, the form says (shared/utils/forms.ts).
 import { z } from 'zod'
 import type { MemberHealth } from '../types/families'
+import { MEMBER_FORMS } from '../types/forms'
 import {
   FAMILY_FORM_STATUSES,
   GUEST_AGE,
@@ -20,6 +21,7 @@ import {
   blankAsMissing,
   zBirthDate,
   zEmail,
+  zExportFormat,
   zFiscalCode,
   zOptionalText,
   zListQuery,
@@ -34,7 +36,7 @@ import {
   zText,
   zUuid,
 } from './common'
-import { zFormAnswers } from './questionnaires'
+import { formFileSchema, zFormAnswers } from './questionnaires'
 
 /** Family name, residence and phone, as the administration edits them on the family's behalf. */
 export const familyProfileSchema = z.object({
@@ -295,6 +297,17 @@ export const familyDocumentSchema = z.object({
 })
 export type FamilyDocumentInput = z.output<typeof familyDocumentSchema>
 
+/**
+ * A file chosen for a question of the card of a member (POST /api/family/members/file): the form of the card, the
+ * member when the card is already there, and the first name typed, for the title of the document ({nome}).
+ */
+export const memberFileSchema = formFileSchema.extend({
+  form: z.enum(MEMBER_FORMS, { error: 'Modulo non trovato' }),
+  memberId: z.preprocess(blankAsMissing, zUuid.optional()),
+  name: zText(100).optional(),
+})
+export type MemberFileInput = z.output<typeof memberFileSchema>
+
 /** Documents that carry health data, uploaded before 04/12/2026 with the consent: withdrawing it deletes them. */
 export const HEALTH_DOCUMENT_CATEGORIES: readonly PersonalDocumentCategory[] = ['medical_certificate', 'diagnosis']
 
@@ -324,7 +337,7 @@ export const GUEST_AGE_FILTERS = [
 /** The members filter stops here: the last choice is «6 o più». */
 export const MEMBERS_FILTER_MAX = 6
 
-/** GET /api/admin/families (and its CSV export). */
+/** GET /api/admin/families, and its export. */
 export const adminFamilyListQuerySchema = zListQuery.extend({
   formStatus: z.enum(FAMILY_FORM_STATUSES).optional(),
   province: z.string().trim().toUpperCase().max(40).optional(),
@@ -340,6 +353,9 @@ export const adminFamilyListQuerySchema = zListQuery.extend({
   order: z.enum(['asc', 'desc']).default('asc'),
 })
 export type AdminFamilyListQuery = z.output<typeof adminFamilyListQuerySchema>
+
+/** GET /api/admin/families/export: the families of the list with its filters and order, as Excel or PDF. */
+export const adminFamilyExportQuerySchema = adminFamilyListQuerySchema.extend({ format: zExportFormat })
 
 /** PUT /api/admin/families/:id/notes */
 export const adminNotesSchema = z.object({ adminNotes: zText(5000) })

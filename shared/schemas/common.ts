@@ -94,18 +94,31 @@ export const zWebAddress = z
 /** A day that exists, YYYY-MM-DD: 2027-02-30 is refused here, not by the database. */
 export const zIsoDay = z.string().refine(isIsoDay, { error: 'Data non valida' })
 
+/** Optional day: an empty date field becomes null. */
+export const zOptionalDay = z
+  .union([zIsoDay, z.literal('')])
+  .nullish()
+  .transform(value => value || null)
+
 export const zUuid = z.uuid()
 
 /** A token from an email link. */
 export const zToken = z.string().min(20).max(200)
 
+/** The longest search of a list: the search field of a page that filters by itself stops there too. */
+export const SEARCH_MAX = 200
+
 /** Pagination and search for admin lists. */
 export const zListQuery = z.object({
-  q: z.string().trim().max(200).optional(),
+  q: z.string().trim().max(SEARCH_MAX).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
 })
 export type ListQuery = z.infer<typeof zListQuery>
+
+/** The file of an exported list: «Excel», a CSV that Excel in Italian opens as it is, or a PDF. */
+export const zExportFormat = z.enum(['csv', 'pdf']).default('csv')
+export type ExportFormat = z.output<typeof zExportFormat>
 
 /** The most ids a query takes: the names of the people a message was written for. */
 export const ID_LIST_MAX = 200

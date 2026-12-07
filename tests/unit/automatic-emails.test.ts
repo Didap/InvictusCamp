@@ -46,7 +46,9 @@ describe('the catalog of automatic emails', () => {
       expect(email.template).toBe(key)
       expect(email.switchedOff).toBeUndefined()
       expect(email.sessionId).toBeNull()
-      expect(Boolean(email.sensitive)).toBe(key.startsWith('auth.') || key === 'signature.otp')
+      expect(Boolean(email.sensitive)).toBe(
+        key.startsWith('auth.') || key.startsWith('release.self') || key === 'signature.otp',
+      )
     }
   })
 })

@@ -91,6 +91,29 @@ export type MemberRelationship = (typeof MEMBER_RELATIONSHIPS)[number]
 export const MEMBER_KINDS = ['adult', 'young'] as const
 export type MemberKind = (typeof MEMBER_KINDS)[number]
 
+/**
+ * The two releases of the Fondazione (docs/spec.md 3.8): `adult` who signs for themselves (the holder), `guardian` the
+ * holder for a minor or for whom they represent as guardian (cardSigner).
+ */
+export const RELEASE_KINDS = ['adult', 'guardian'] as const
+export type ReleaseKind = (typeof RELEASE_KINDS)[number]
+
+/** The boxes ticked before the code, for each signature of the Fondazione's form (server/domain/signatures.ts): kept here, away from the texts, for the signing page. */
+export const RELEASE_APPROVALS = [
+  { id: 'privacy', label: 'Ho letto l’informativa privacy e presto i consensi spuntati nel documento' },
+  { id: 'image', label: 'Confermo la scelta sull’uso dell’immagine indicata nel documento' },
+  { id: 'declaration', label: 'Ho letto tutto il modulo, ne ho compreso il contenuto e ne accetto le condizioni' },
+  {
+    id: 'clauses',
+    label: 'Approvo specificamente le clausole elencate nell’ultimo articolo (artt. 1341 e 1342 del Codice civile)',
+  },
+] as const
+export type ReleaseApproval = (typeof RELEASE_APPROVALS)[number]['id']
+export const RELEASE_APPROVAL_IDS = RELEASE_APPROVALS.map(approval => approval.id) as [
+  ReleaseApproval,
+  ...ReleaseApproval[],
+]
+
 /** A member's gender, as the family says it. */
 export const MEMBER_GENDERS = ['male', 'female', 'other'] as const
 export type MemberGender = (typeof MEMBER_GENDERS)[number]
@@ -171,7 +194,7 @@ export const PERSONAL_DOCUMENT_CATEGORIES = [
 export type PersonalDocumentCategory = (typeof PERSONAL_DOCUMENT_CATEGORIES)[number]
 
 /** What a stored file is for; decides who may download it (server/utils/files.ts). */
-export const FILE_PURPOSES = ['personal_document', 'cv', 'document', 'signed_copy'] as const
+export const FILE_PURPOSES = ['personal_document', 'cv', 'document', 'signed_copy', 'lodging_photo'] as const
 export type FilePurpose = (typeof FILE_PURPOSES)[number]
 
 /** The longest body of an automatic email, and of the outcome of a candidacy proposed from one: of its HTML. */
@@ -221,9 +244,21 @@ export const FORM_QUESTION_TYPES = [
   'number',
   'date',
   'time',
+  'file',
   'info',
 ] as const
 export type FormQuestionType = (typeof FORM_QUESTION_TYPES)[number]
+
+/**
+ * What a file uploaded as an answer becomes among the person's documents (a question of kind `file`): the
+ * administration picks it in the question.
+ */
+export const FORM_FILE_CATEGORIES = [
+  'certification',
+  'id_document',
+  'other',
+] as const satisfies readonly PersonalDocumentCategory[]
+export type FormFileCategory = (typeof FORM_FILE_CATEGORIES)[number]
 
 /** How a condition of a form compares an answer (shared/utils/forms.ts). */
 export const FORM_RULE_OPS = ['is', 'not', 'atLeast', 'atMost', 'answered', 'empty'] as const
@@ -464,6 +499,11 @@ const convocationStatus: Record<ConvocationStatus, EnumMeta> = {
   cancelled: { label: 'Annullata', icon: 'i-lucide-ban', color: 'error' },
 }
 
+const releaseKind: Record<ReleaseKind, EnumMeta> = {
+  adult: { label: 'Maggiorenni', icon: 'i-lucide-user', color: 'neutral' },
+  guardian: { label: 'Minori e persone con tutore', icon: 'i-lucide-users', color: 'neutral' },
+}
+
 const memberRelationship: Record<MemberRelationship, EnumMeta> = {
   parent: { label: 'Genitore', icon: 'i-lucide-user', color: 'neutral' },
   sibling: { label: 'Fratello/Sorella', icon: 'i-lucide-users', color: 'neutral' },
@@ -592,6 +632,12 @@ const formQuestionType: Record<FormQuestionType, EnumMeta> = {
   number: { label: 'Numero', icon: 'i-lucide-hash', color: 'neutral', description: 'Solo un numero.' },
   date: { label: 'Data', icon: 'i-lucide-calendar', color: 'neutral', description: 'Un giorno dal calendario.' },
   time: { label: 'Orario', icon: 'i-lucide-clock', color: 'neutral', description: 'Un’ora del giorno.' },
+  file: {
+    label: 'Caricamento di un file',
+    icon: 'i-lucide-file-up',
+    color: 'neutral',
+    description: 'Un documento da caricare, per esempio un attestato.',
+  },
   info: {
     label: 'Testo da leggere',
     icon: 'i-lucide-info',
@@ -665,6 +711,7 @@ export const ENUM_META = {
   staffAvailability,
   convocationStatus,
   memberRelationship,
+  releaseKind,
   memberKind,
   memberGender,
   familyFormStatus,

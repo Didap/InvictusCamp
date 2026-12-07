@@ -24,16 +24,7 @@
       <!-- On a phone the side panel is hidden: the Fondazione's notice comes here, above the link. -->
       <footer class="flex flex-col gap-3 pb-5 sm:flex-row sm:items-end sm:justify-between lg:justify-end">
         <IcFoundationNotice class="lg:hidden" />
-        <!-- In a new tab, as in the forms: leaving one half filled would lose it. Only technical cookies: no banner. -->
-        <UButton
-          to="/privacy#cookie"
-          target="_blank"
-          color="neutral"
-          variant="link"
-          label="Privacy e cookie"
-          trailing-icon="i-lucide-arrow-up-right"
-          class="shrink-0 self-start px-0 sm:self-auto pointer-coarse:min-h-11"
-        />
+        <IcPrivacyLink class="shrink-0 self-start sm:self-auto" />
       </footer>
     </div>
   </div>

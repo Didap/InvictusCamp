@@ -54,7 +54,7 @@ export function safeHref(value: string): string | null {
 }
 
 export const isRichParent = (node: RichNode): node is RichParent => 'children' in node
-const isInline = (node: RichNode) => 'text' in node || node.tag === 'br' || MARKS.includes(node.tag)
+export const isInline = (node: RichNode) => 'text' in node || node.tag === 'br' || MARKS.includes(node.tag)
 
 /** The blocks of a formatted text. Reads any HTML and keeps only what TAGS lists. */
 export function parseRichText(html: string): RichNode[] {

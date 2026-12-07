@@ -1,13 +1,9 @@
-// Plain text PDFs: a title, paragraphs and headings that wrap, a footer, on as many A4 pages as they need. The
-// demo documents of the seed, the families' releases and the sheets of a session (sessionPdf: canteen,
-// lodgings, groups, programme); the WinAnsi and wrapping helpers serve the signed copies (signatures.ts) and the
-// personal sheet of the staff (staff-sheet-pdf.ts) too.
+// Plain text PDFs: a title, paragraphs and headings that wrap, a footer, on as many A4 pages as they need. Only the
+// demo documents of the seed: every document the gestionale makes is a document-pdf.ts. newPdf, the WinAnsi and
+// wrapping helpers serve the signed copies (signatures.ts) and the personal sheet (staff-sheet-pdf.ts) too.
 // Explicit imports only.
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib'
 import { LOCALE } from '../../shared/utils/constants'
-import { todayIso, type DayRange } from '../../shared/utils/dates'
-import { formatDay, formatDayRange } from '../../shared/utils/format'
-import { sessionFileName } from './csv'
 
 const PAGE: [number, number] = [595.28, 841.89]
 const MARGIN = 56
@@ -99,26 +95,11 @@ export async function newPdf(title: string): Promise<PDFDocument> {
   return pdf
 }
 
-/**
- * A paragraph (a line break in it starts a new line); a heading (13 pt, bold, space above); a bold label that
- * stays with the paragraph after it.
- */
-export type PdfBlock = string | { heading: string } | { label: string }
+/** The lowest line a paragraph starts on, and the space after it. */
+const PARAGRAPH = { room: 80, after: 10 }
 
-// `room`: the lowest line a block starts on. A heading keeps a label and a line under it on its page, a
-// label a line: neither ends a page.
-const STYLES = {
-  paragraph: { size: SIZE, before: 0, after: 10, room: 80 },
-  heading: { size: 13, before: 8, after: 4, room: 130 },
-  label: { size: SIZE, before: 0, after: 0, room: 100 },
-}
-
-function blockOf(block: PdfBlock): [keyof typeof STYLES, string] {
-  if (typeof block === 'string') return ['paragraph', block]
-  return 'heading' in block ? ['heading', block.heading] : ['label', block.label]
-}
-
-export async function textPdf(title: string, blocks: PdfBlock[], footer: string): Promise<Uint8Array> {
+/** Paragraphs (a line break in one starts a new line) under a title, a footer on each page. */
+export async function textPdf(title: string, paragraphs: string[], footer: string): Promise<Uint8Array> {
   const pdf = await newPdf(title)
   const font = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
@@ -128,40 +109,18 @@ export async function textPdf(title: string, blocks: PdfBlock[], footer: string)
   page.drawText('Invictus Camp', { x: MARGIN, y: TOP, size: SIZE, font: bold, color: rgb(0.114, 0.373, 0.69) })
   page.drawText(toWinAnsi(bold, title), { x: MARGIN, y: 748, size: 17, font: bold, color: rgb(0.12, 0.11, 0.1) })
   let y = 712
-  for (const block of blocks) {
-    const [kind, text] = blockOf(block)
-    const style = STYLES[kind]
-    const face = kind === 'paragraph' ? font : bold
-    y -= style.before
-    for (const line of blockLines(face, text, style.size, WIDTH)) {
-      if (y < style.room) {
+  for (const text of paragraphs) {
+    for (const line of blockLines(font, text, SIZE, WIDTH)) {
+      if (y < PARAGRAPH.room) {
         drawFooter()
         page = pdf.addPage(PAGE)
         y = TOP
       }
-      page.drawText(line, { x: MARGIN, y, size: style.size, font: face })
-      y -= style.size + 5
+      page.drawText(line, { x: MARGIN, y, size: SIZE, font })
+      y -= SIZE + 5
     }
-    y -= style.after
+    y -= PARAGRAPH.after
   }
   drawFooter()
   return pdf.save()
-}
-
-/**
- * A PDF about a session, the twin of sessionCsv: its title and dates first, then the blocks; at the foot
- * what the reader should know and the day it was made.
- */
-export async function sessionPdf(
-  session: DayRange & { title: string },
-  file: { prefix: string; title: string; blocks: PdfBlock[]; notice: string },
-): Promise<{ filename: string; data: Uint8Array }> {
-  return {
-    filename: sessionFileName(session, file.prefix, 'pdf'),
-    data: await textPdf(
-      file.title,
-      [`${session.title}, ${formatDayRange(session.startDate, session.endDate, 'long')}.`, ...file.blocks],
-      `${file.notice} Aggiornato al ${formatDay(todayIso(), 'numeric')}.`,
-    ),
-  }
 }

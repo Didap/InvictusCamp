@@ -195,8 +195,8 @@ describe('the contacts of the accounts', () => {
     await db.update(t.staffProfiles).set({ team: 'volunteer' }).where(eq(t.staffProfiles.userId, volunteer.user.id))
     await confirmAddress(db, candidate.user.id)
     expect(await emails()).toEqual([])
-    await approveApplications(db, { userIds: [candidate.user.id], actor })
-    await changeStaffStatus(db, { userId: volunteer.user.id, status: 'approved', actor })
+    await approveApplications(db, ctx, { userIds: [candidate.user.id], actor })
+    await changeStaffStatus(db, ctx, { userId: volunteer.user.id, status: 'approved', actor })
     const byEmail = new Map((await list()).items.map(item => [item.email, item.kind]))
     expect(byEmail).toEqual(
       new Map([

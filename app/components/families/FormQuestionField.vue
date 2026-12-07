@@ -2,11 +2,16 @@
 import type { FormQuestion } from '#shared/types/forms'
 import { YES_NO_ITEMS } from '#shared/utils/constants'
 import { OTHER, OTHER_LABEL, TEXT_MAX, pickLimits, scaleOf } from '#shared/utils/forms'
-import { QUESTION_UI, type AnswerFields } from '~/utils/form-answers'
+import { QUESTION_UI, type AnswerFields, type FormFiles } from '~/utils/form-answers'
 
 // One question of a form the administration builds, inside a UForm that shows its error by question id.
-// `fields` is filled in place.
-const props = defineProps<{ question: FormQuestion; fields: AnswerFields; text?: (value: string) => string }>()
+// `fields` is filled in place; `files`, those of the file questions, too.
+const props = defineProps<{
+  question: FormQuestion
+  fields: AnswerFields
+  text?: (value: string) => string
+  files?: FormFiles
+}>()
 
 const say = (value: string | undefined) => (value && props.text ? props.text(value) : value)
 const label = computed(() => say(props.question.label) ?? '')
@@ -143,6 +148,12 @@ const columns = computed(() =>
     />
     <UInput v-else-if="question.type === 'date'" v-model="fields.texts[question.id]" type="date" class="w-48" />
     <UInput v-else-if="question.type === 'time'" v-model="fields.texts[question.id]" type="time" class="w-36" />
+    <FamiliesFormFileField
+      v-else-if="question.type === 'file'"
+      v-model="fields.texts[question.id]"
+      :question="question"
+      :files="files"
+    />
     <UInputNumber
       v-else-if="question.type === 'number'"
       v-model="fields.numbers[question.id]"

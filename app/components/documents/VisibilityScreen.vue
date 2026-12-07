@@ -5,10 +5,12 @@ import { plural } from '#shared/utils/format'
 import { sameContent } from '#shared/utils/plain'
 import { VISIBILITY_TEXT } from '#shared/utils/resources'
 
-// Who sees a resource in «Risorse» (docs/spec.md 3.6): one team, both, the families, or only who it is assigned to; and
-// whether they only consult it or have to accept it. The choices are saved together: when that asks people (emails) or
-// cancels what others still had to answer, a dry run counts them and the confirmation says it first.
+// Who sees a resource in «Risorse» (docs/spec.md 3.6), from «Cambia» on its page: one team, both, the families, or
+// only who it is assigned to; and whether they only consult it or have to accept it. The choices are saved together:
+// when that asks people (emails) or cancels what others still had to answer, a dry run counts them and the
+// confirmation says it first. v-model:open; emits `changed` after a save, and closes.
 const props = defineProps<{ document: DocumentDetail }>()
+const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ changed: [] }>()
 
 const api = useApi()
@@ -30,36 +32,12 @@ const choice = reactive({
   visibility: NOBODY as ResourceVisibility | typeof NOBODY,
   mode: 'consult' as StaffResourceMode,
 })
-function reset() {
+/** Each time it opens, from the resource as it is. */
+watch(open, value => {
+  if (!value) return
   choice.visibility = props.document.visibility ?? NOBODY
   choice.mode = props.document.staffResource ?? 'consult'
-}
-/** The buttons go away with the change: the focus goes back to the choices. */
-const choices = useTemplateRef<HTMLElement>('choices')
-async function focusChoices() {
-  await nextTick()
-  choices.value?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
-}
-let saved = false
-// One source each: another action that only refreshes the page leaves the choice as it is.
-watch(
-  [
-    () => props.document.id,
-    () => props.document.visibility,
-    () => props.document.staffResource,
-    () => props.document.archivedAt,
-  ],
-  () => {
-    reset()
-    if (saved) focusChoices()
-    saved = false
-  },
-  { immediate: true },
-)
-function cancel() {
-  reset()
-  focusChoices()
-}
+})
 
 const next = computed(() => {
   const visibility = choice.visibility === NOBODY ? null : choice.visibility
@@ -67,14 +45,16 @@ const next = computed(() => {
 })
 const othersSeeIt = computed(() => next.value.visibility !== props.document.visibility)
 const dirty = computed(() => othersSeeIt.value || next.value.mode !== props.document.staffResource)
-const archived = computed(() => Boolean(props.document.archivedAt))
-useLeaveGuard(dirty, 'a chi vede la risorsa')
 
 const saving = ref(false)
 let asking = false
 async function save() {
   // Not «saving» until it is confirmed: the button keeps the focus, for when the confirmation is refused.
   if (asking) return
+  if (!dirty.value) {
+    open.value = false
+    return
+  }
   asking = true
   const url: string = `/api/admin/documents/${props.document.id}/staff-resource`
   const body = { ...next.value }
@@ -86,7 +66,7 @@ async function save() {
     saving.value = true
     const result = await api<VisibilityResult>(url, { method: 'PUT', body })
     notifySuccess(done(), outcome(result))
-    saved = true
+    open.value = false
     emit('changed')
   } catch (error) {
     notifyError(error)
@@ -155,46 +135,32 @@ function outcome({ asked, cancelled }: VisibilityResult): string | undefined {
 </script>
 
 <template>
-  <IcSection
+  <IcScreen
+    v-model:open="open"
     title="Chi la vede"
     description="La trovano nella loro pagina «Risorse». Chi la riceve con «Assegna» la vede comunque."
+    :values="next"
   >
-    <div ref="choices" class="grid gap-8 lg:grid-cols-2">
-      <URadioGroup
-        v-model="choice.visibility"
-        :items="visibilityItems"
-        :disabled="archived"
-        legend="Visibilità"
-        :ui="{ legend: 'mb-2 font-semibold' }"
-      />
-      <URadioGroup
-        v-if="next.visibility"
-        v-model="choice.mode"
-        :items="modeItems"
-        :disabled="archived"
-        legend="Cosa ne fanno"
-        :ui="{ legend: 'mb-2 font-semibold' }"
-      />
-    </div>
-    <div v-if="dirty" class="mt-6 flex flex-wrap items-center gap-3">
-      <!-- Not primary: the action of the page is «Assegna». -->
-      <UButton
-        icon="i-lucide-check"
-        color="neutral"
-        label="Salva"
-        :loading="saving"
-        class="pointer-coarse:min-h-11"
-        @click="save"
-      />
-      <UButton
-        color="neutral"
-        variant="outline"
-        label="Annulla"
-        :disabled="saving"
-        class="pointer-coarse:min-h-11"
-        @click="cancel"
-      />
-      <p class="text-sm text-muted" aria-live="polite">La modifica vale quando salvi.</p>
-    </div>
-  </IcSection>
+    <template #body>
+      <div class="grid gap-8 sm:grid-cols-2">
+        <URadioGroup
+          v-model="choice.visibility"
+          :items="visibilityItems"
+          legend="Visibilità"
+          :ui="{ legend: 'mb-2 font-semibold' }"
+        />
+        <URadioGroup
+          v-if="next.visibility"
+          v-model="choice.mode"
+          :items="modeItems"
+          legend="Cosa ne fanno"
+          :ui="{ legend: 'mb-2 font-semibold' }"
+        />
+      </div>
+      <div class="mt-8 flex flex-wrap justify-end gap-2">
+        <IcScreenCancel />
+        <UButton icon="i-lucide-check" label="Salva" :loading="saving" @click="save" />
+      </div>
+    </template>
+  </IcScreen>
 </template>
