@@ -13,18 +13,21 @@
 import { randomUUID } from 'node:crypto'
 import { and, asc, desc, eq, gte, inArray, isNotNull, like, lt, or, sql, type SQL } from 'drizzle-orm'
 import type { EmailDeparture, EmailQueueOverview, EmailQuotaSummary } from '../../shared/types/communications'
-import {
-  EMAIL_DAILY_LIMIT,
-  EMAIL_ORDINARY_LIMIT,
-  TIME_ZONE,
-  WAITING_ACCESS_TEMPLATES,
-  type EmailStatus,
-} from '../../shared/utils/constants'
+import { EMAIL_DAILY_LIMIT, EMAIL_ORDINARY_LIMIT, TIME_ZONE, type EmailStatus } from '../../shared/utils/constants'
 import { addDays, todayIso } from '../../shared/utils/dates'
 import { contacts, emailLog, mailingOptOuts, users } from '../db/schema'
+import { ACCESS_LINK_TEMPLATES } from '../emails/auth'
+import { SELF_RELEASE_KEYS } from '../emails/signatures'
 import type { EmailMessage } from '../emails/types'
 import { emailArea } from './admin-areas'
 import type { Db, DbOrTx, Tx } from './db'
+
+/**
+ * The access emails that can wait in the queue: their link is never stored, so they are written again when they
+ * leave, with a fresh one (server/domain/access-emails.ts). A signature code cannot: it lasts minutes, and who asked
+ * for it is waiting on the page.
+ */
+const WAITING_ACCESS_TEMPLATES: readonly string[] = [...ACCESS_LINK_TEMPLATES, ...SELF_RELEASE_KEYS]
 
 const QUEUE_ITEMS_SHOWN = 100
 const isMailing = isNotNull(emailLog.contactId)
@@ -38,15 +41,13 @@ const ACCOUNT_DISABLED = 'Account eliminato mentre l’email era in coda: non è
 const UNSUBSCRIBED = 'Il contatto ha chiesto di non ricevere messaggi mentre l’email era in coda: non è partita.'
 const CONTACT_DELETED = 'Contatto eliminato mentre l’email era in coda: non è partita.'
 const WITHDRAWN = 'Ritirata prima di partire: non è stata inviata.'
-/** Why an access email was withdrawn as soon as it came: the same one was already waiting. */
-export const ALREADY_WAITING = 'Un’email uguale era già in coda: parte quella, con un link nuovo.'
 /** Why an access email of the queue did not leave: when its turn came, nobody needed it any more. */
 export const ACCESS_NOT_NEEDED =
   'Non è partita: quando è arrivato il suo turno non serviva più (email già confermata, account eliminato o firma chiusa).'
 
 /** Whether an email with this template is an access email that waits in the queue (WAITING_ACCESS_TEMPLATES). */
 export function isWaitingAccess(template: string): boolean {
-  return (WAITING_ACCESS_TEMPLATES as readonly string[]).includes(template)
+  return WAITING_ACCESS_TEMPLATES.includes(template)
 }
 
 /** Whether a message can wait in the queue when the day has no room: all but the signature codes. */
@@ -75,6 +76,11 @@ export interface EmailOutcome {
   uncertain?: boolean
 }
 
+/** What happened to an email of a round: a send, or one of the queue that did not leave after all. */
+export type RecordedOutcome = Omit<EmailOutcome, 'status'> & {
+  status: EmailOutcome['status'] | 'withdrawn' | 'disabled'
+}
+
 /**
  * What a provider error means for one email. No status code: the answer was lost and it may have left.
  * A temporary problem (quota, key, outage) puts the email back in the queue; anything else is a refusal of that
@@ -90,23 +96,17 @@ export function providerRefusal(
   return { id, status: temporary && canWait(item) ? 'queued' : 'failed', error: error.message }
 }
 
-function romeClock(now: Date) {
-  const [hour = 0, minute = 0] = new Intl.DateTimeFormat('en-GB', {
-    timeZone: TIME_ZONE,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  })
-    .format(now)
-    .split(':')
-    .map(Number)
-  return { hour, minute }
-}
+const ROME_TIME = new Intl.DateTimeFormat('en-GB', {
+  timeZone: TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
 
-const isLastMinute = (now: Date) => {
-  const { hour, minute } = romeClock(now)
-  return hour === 23 && minute === 59
-}
+/** The time in Italy, "23:59". */
+const romeTime = (date: Date) => ROME_TIME.format(date)
+
+const isLastMinute = (now: Date) => romeTime(now) === '23:59'
 
 /** How far the day's count may go for a new message that leaves at once: a message to contacts always waits. */
 function directCeiling(message: EmailMessage): number {
@@ -114,21 +114,12 @@ function directCeiling(message: EmailMessage): number {
   return message.contactId ? 0 : EMAIL_ORDINARY_LIMIT
 }
 
-/** How many of the queue leave now: the access emails while the day has room, the others only at 23:59, in order. */
-function roomFor(queue: QueueSize, used: number, lastMinute: boolean): QueueSize {
-  let free = Math.max(0, EMAIL_DAILY_LIMIT - used)
-  const take = (count: number) => {
-    const taken = Math.min(count, free)
-    free -= taken
-    return taken
-  }
-  const access = take(queue.access)
-  if (!lastMinute) return { access, ordinary: 0, mailing: 0 }
-  const ordinary = take(queue.ordinary)
-  return { access, ordinary, mailing: take(queue.mailing) }
+/**
+ * How many of the queue leave now, in its order: the access emails while the day has room, the others only at 23:59.
+ */
+function roomFor(queue: QueueSize, used: number, now: Date): number {
+  return Math.min(Math.max(0, EMAIL_DAILY_LIMIT - used), isLastMinute(now) ? queue.access + queue.rest : queue.access)
 }
-
-const queueTotal = ({ access, ordinary, mailing }: QueueSize) => access + ordinary + mailing
 
 /** The start of Resend's quota day, which is a UTC calendar day. */
 function quotaDayStart(now: Date): Date {
@@ -140,9 +131,7 @@ const nextQuotaDay = (now: Date) => new Date(quotaDayStart(now).getTime() + 24 *
 
 /** When the count restarts, in Italian time: "01:00", or "02:00" in summer. */
 export function emailQuotaResetTime(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('it-IT', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit' }).format(
-    nextQuotaDay(now),
-  )
+  return romeTime(nextQuotaDay(now))
 }
 
 async function usedToday(db: DbOrTx, now: Date): Promise<number> {
@@ -154,31 +143,33 @@ export async function queuedCount(db: DbOrTx, seen?: SQL): Promise<number> {
   return db.$count(emailLog, and(eq(emailLog.status, 'queued'), seen))
 }
 
-/** How many emails wait, of each kind. */
+/** How many emails wait: the access emails, which leave as soon as there is room, and the rest, which waits for 23:59. */
 export interface QueueSize {
   access: number
-  ordinary: number
-  mailing: number
+  rest: number
 }
 
 async function queueSize(db: DbOrTx): Promise<QueueSize> {
   const [row] = await db
     .select({
       access: sql<number>`count(*) filter (where ${isAccess})`.mapWith(Number),
-      ordinary: sql<number>`count(*) filter (where not ${isAccess} and not ${isMailing})`.mapWith(Number),
-      mailing: sql<number>`count(*) filter (where ${isMailing})`.mapWith(Number),
+      rest: sql<number>`count(*) filter (where not ${isAccess})`.mapWith(Number),
     })
     .from(emailLog)
     .where(eq(emailLog.status, 'queued'))
   return row!
 }
 
-/** Whether a round of the queue has anything to do. */
-export async function hasQueueWork(db: DbOrTx): Promise<boolean> {
+/**
+ * Whether a round of the queue has anything to do: a send to close, or an email that may leave now (an access email
+ * at any time, the others at 23:59). It runs every 30 seconds, also while a long list waits for the night.
+ */
+export async function hasQueueWork(db: DbOrTx, now: Date = new Date()): Promise<boolean> {
+  const queued = eq(emailLog.status, 'queued')
   const [row] = await db
     .select({ id: emailLog.id })
     .from(emailLog)
-    .where(inArray(emailLog.status, ['queued', 'sending']))
+    .where(or(eq(emailLog.status, 'sending'), isLastMinute(now) ? queued : and(queued, isAccess)))
     .limit(1)
   return Boolean(row)
 }
@@ -207,12 +198,15 @@ const logColumns = (message: EmailMessage) => ({
  * Two access emails that would be the same once written again: one waiting is enough. A release link is the same for
  * its request whether it is the first or a reminder.
  */
-const accessKey = (email: { template: string; toUserId?: string | null; signatureRequestId?: string | null }) =>
+const accessKey = (email: Pick<EmailMessage, 'template' | 'toUserId' | 'signatureRequestId'>) =>
   email.signatureRequestId ? `release|${email.signatureRequestId}` : `${email.template}|${email.toUserId ?? ''}`
 
-/** The access emails already waiting, when some of the messages may join them. */
+/** The access emails already waiting for the accounts and releases of these messages. */
 async function waitingAccess(tx: Tx, messages: EmailMessage[]): Promise<Set<string>> {
-  if (!messages.some(message => message.sensitive && isWaitingAccess(message.template))) return new Set()
+  const links = messages.filter(message => message.sensitive && isWaitingAccess(message.template))
+  const requestIds = links.flatMap(message => message.signatureRequestId ?? [])
+  const userIds = links.flatMap(message => (message.signatureRequestId ? [] : (message.toUserId ?? [])))
+  if (!requestIds.length && !userIds.length) return new Set()
   const rows = await tx
     .select({
       template: emailLog.template,
@@ -220,7 +214,16 @@ async function waitingAccess(tx: Tx, messages: EmailMessage[]): Promise<Set<stri
       signatureRequestId: emailLog.signatureRequestId,
     })
     .from(emailLog)
-    .where(and(eq(emailLog.status, 'queued'), isAccess))
+    .where(
+      and(
+        eq(emailLog.status, 'queued'),
+        isAccess,
+        or(
+          requestIds.length ? inArray(emailLog.signatureRequestId, requestIds) : undefined,
+          userIds.length ? inArray(emailLog.toUserId, userIds) : undefined,
+        ),
+      ),
+    )
   return new Set(rows.map(accessKey))
 }
 
@@ -248,7 +251,8 @@ async function keptContacts(tx: Tx, messages: EmailMessage[]): Promise<Set<strin
 /**
  * Decides the fate of new messages and records them: `toSend` have their place in today's limit, the others wait in
  * the queue (an access email without its link, written again when it leaves; one the same as an access email already
- * waiting is withdrawn), and a signature code over the limit is refused.
+ * waiting joins it, with no row of its own), and a signature code over the limit is refused. `waitingLinks`: how many
+ * of those that wait are access emails, which leave as soon as the count restarts.
  */
 export async function claimEmailSlots(db: Db, messages: EmailMessage[], now: Date = new Date()) {
   return db.transaction(async tx => {
@@ -259,23 +263,28 @@ export async function claimEmailSlots(db: Db, messages: EmailMessage[], now: Dat
       waitingAccess(tx, messages),
     ])
     let used = before
+    let joined = 0
     const full = `Limite di ${EMAIL_DAILY_LIMIT} email al giorno raggiunto: il conteggio riparte alle ${emailQuotaResetTime(now)}.`
-    const plan = messages.map((message): { id: string; message: EmailMessage; status: EmailStatus; error?: string } => {
+    type Planned = { id: string; message: EmailMessage; status: EmailStatus; error?: string }
+    const plan = messages.flatMap((message): Planned[] => {
       const id = randomUUID()
       if (message.contactId && !kept.has(message.contactId)) {
-        return { id, message: { ...message, contactId: null }, status: 'withdrawn', error: CONTACT_DELETED }
+        return [{ id, message: { ...message, contactId: null }, status: 'withdrawn', error: CONTACT_DELETED }]
       }
       if (used < directCeiling(message)) {
         used++
-        return { id, message, status: 'sending' }
+        return [{ id, message, status: 'sending' }]
       }
-      if (!canWait(message)) return { id, message, status: 'failed', error: full }
+      if (!canWait(message)) return [{ id, message, status: 'failed', error: full }]
       if (message.sensitive) {
         const key = accessKey(message)
-        if (waiting.has(key)) return { id, message, status: 'withdrawn', error: ALREADY_WAITING }
+        if (waiting.has(key)) {
+          joined++
+          return []
+        }
         waiting.add(key)
       }
-      return { id, message, status: 'queued' }
+      return [{ id, message, status: 'queued' }]
     })
     for (const part of chunks(plan)) {
       await tx.insert(emailLog).values(
@@ -292,9 +301,11 @@ export async function claimEmailSlots(db: Db, messages: EmailMessage[], now: Dat
     const toSend: EmailToSend[] = plan
       .filter(item => item.status === 'sending')
       .map(({ id, message }) => ({ ...message, id }))
+    const queued = plan.filter(item => item.status === 'queued')
     return {
       toSend,
-      queued: plan.filter(item => item.status === 'queued').length,
+      queued: queued.length + joined,
+      waitingLinks: queued.filter(item => item.message.sensitive).length + joined,
       refused: plan.filter(item => item.status === 'failed').length,
     }
   })
@@ -306,11 +317,10 @@ export async function claimEmailSlots(db: Db, messages: EmailMessage[], now: Dat
  * its text: who sends it writes it again (server/domain/access-emails.ts).
  */
 export async function claimQueuedEmails(db: Db, now: Date = new Date()): Promise<EmailToSend[]> {
-  const lastMinute = isLastMinute(now)
   return db.transaction(async tx => {
     await lockQuota(tx)
     const [queue, used] = await Promise.all([queueSize(tx), usedToday(tx, now)])
-    const size = queueTotal(roomFor(queue, used, lastMinute))
+    const size = roomFor(queue, used, now)
     if (!size) return []
     const rows = await tx
       .select({
@@ -380,26 +390,11 @@ export async function claimQueuedEmails(db: Db, now: Date = new Date()): Promise
 }
 
 /**
- * Closes the emails of the queue that did not leave after all, giving back their place: an access email nobody needed
- * any more when its turn came, or one whose automatic email was switched off meanwhile.
+ * Writes how each email of a round went. Only what really left, or may have, keeps its place in the limit: a refused,
+ * simulated or withdrawn email gives it back (an access email nobody needed any more when its turn came, or one whose
+ * automatic email was switched off meanwhile), and one going back to the queue keeps its text.
  */
-export async function dropQueuedEmails(
-  db: Db,
-  dropped: { id: string; status: 'withdrawn' | 'disabled'; error: string }[],
-) {
-  if (!dropped.length) return
-  await db.transaction(async tx => {
-    for (const { id, status, error } of dropped) {
-      await tx.update(emailLog).set({ status, error, textBody: null, sentAt: null }).where(eq(emailLog.id, id))
-    }
-  })
-}
-
-/**
- * Writes how each send went. Only what really left, or may have, keeps its place in the limit: a
- * refused or simulated email gives it back, and one going back to the queue keeps its text.
- */
-export async function recordEmailOutcomes(db: Db, outcomes: EmailOutcome[]) {
+export async function recordEmailOutcomes(db: Db, outcomes: RecordedOutcome[]) {
   if (!outcomes.length) return
   await db.transaction(async tx => {
     for (const { id, status, providerId, error, uncertain } of outcomes) {
@@ -516,7 +511,7 @@ export function planDepartures(queue: QueueSize, used: number, now: Date): Email
   // Each 23:59 falls in Resend's day of its date. Just after midnight Resend is still on yesterday's day: tonight's
   // round shares its day only with the access emails that leave when the count restarts.
   const taken = today === now.toISOString().slice(0, 10) ? [used + accessNow, accessLater] : [accessLater]
-  let left = queue.ordinary + queue.mailing
+  let left = queue.rest
   for (let round = 0, day = today; left > 0; round++, day = addDays(day, 1)) {
     const count = Math.min(left, Math.max(0, EMAIL_DAILY_LIMIT - (taken[round] ?? 0)))
     add(day, round === 0 && isLastMinute(now) ? 'now' : 'last', count)
@@ -531,7 +526,7 @@ export async function getEmailQuota(db: Db, now: Date = new Date()): Promise<Ema
   return {
     used,
     ordinaryLeft: Math.max(0, EMAIL_ORDINARY_LIMIT - used),
-    queued: queueTotal(queue),
+    queued: queue.access + queue.rest,
     departures: planDepartures(queue, used, now),
     resetTime: emailQuotaResetTime(now),
   }
@@ -553,10 +548,7 @@ export async function getEmailQueue(db: Db, now: Date = new Date(), seen?: SQL):
   const ranked = db
     .select({
       id: emailLog.id,
-      position:
-        sql<number>`(row_number() over (order by ${isAccess} desc, ${isMailing}, ${emailLog.createdAt}, ${emailLog.id}) - 1)::int`.as(
-          'position',
-        ),
+      position: sql<number>`(row_number() over (order by ${sql.join(QUEUE_ORDER, sql`, `)}) - 1)::int`.as('position'),
     })
     .from(emailLog)
     .where(eq(emailLog.status, 'queued'))

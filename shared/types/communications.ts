@@ -90,6 +90,13 @@ export interface DeliveryReport {
   queued: number
   /** Not sent: their automatic email is switched off (Comunicazioni › Automatiche). */
   disabled: number
+  /** An access link among them waits in the queue: it leaves at this time («01:00»), when the count restarts. */
+  later?: string
+}
+
+/** What an endpoint that sends an access link answers: `later`, when the link waits in the queue, the time it leaves. */
+export interface AccessLinkResult {
+  later?: string
 }
 
 /**

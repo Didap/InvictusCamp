@@ -14,10 +14,12 @@ const sending = ref<string | null>(null)
 
 function stateText(release: SelfSignedReleaseDto): string {
   if (release.status === 'signed') return `Firmata da ${release.name} il ${formatDateTime(release.signedAt)}`
-  if (release.linkWaiting) {
+  if (release.link === 'waiting') {
     return `Da firmare da ${release.name}: l’email con il link a ${release.email} è in coda e parte stanotte`
   }
-  if (release.linkFailed) return `Da firmare da ${release.name}: l’email con il link a ${release.email} non è partita`
+  if (release.link === 'failed') {
+    return `Da firmare da ${release.name}: l’email con il link a ${release.email} non è partita`
+  }
   return `Da firmare da ${release.name}: link inviato a ${release.email} il ${formatDateTime(release.linkSentAt)}`
 }
 
@@ -32,11 +34,8 @@ async function resend(release: SelfSignedReleaseDto) {
   const url: string = `/api/family/releases/${release.id}/resend`
   try {
     const { later } = await api<RemindResult>(url, { method: 'POST' })
-    if (later) {
-      notifySuccess('Link in coda', `Oggi abbiamo finito le email che possiamo mandare: parte alle ${later}.`)
-    } else {
-      notifySuccess('Link inviato', `Email inviata a ${release.email}.`)
-    }
+    if (later) notifySuccess('Link in coda', linkWaitsNote(later))
+    else notifySuccess('Link inviato', `Email inviata a ${release.email}.`)
   } catch (error) {
     notifyError(error, 'Link non inviato')
   } finally {
@@ -62,7 +61,7 @@ async function resend(release: SelfSignedReleaseDto) {
           <p class="font-semibold break-words text-highlighted">{{ release.title }}</p>
           <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
             <DocumentsSignatureStatusBadge :status="release.status" requires-signature />
-            <span class="break-words" :class="{ 'font-semibold text-warning': release.linkFailed }">{{
+            <span class="break-words" :class="{ 'font-semibold text-warning': release.link === 'failed' }">{{
               stateText(release)
             }}</span>
           </div>
@@ -70,8 +69,8 @@ async function resend(release: SelfSignedReleaseDto) {
         <UButton
           v-if="release.status === 'pending'"
           icon="i-lucide-send"
-          :color="release.linkFailed ? 'primary' : 'neutral'"
-          :variant="release.linkFailed ? 'solid' : 'outline'"
+          :color="release.link === 'failed' ? 'primary' : 'neutral'"
+          :variant="release.link === 'failed' ? 'solid' : 'outline'"
           label="Manda di nuovo il link"
           :loading="sending === release.id"
           class="justify-center sm:shrink-0"

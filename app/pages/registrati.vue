@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { registerFamilySchema } from '#shared/schemas/auth'
+import type { AccessLinkResult } from '#shared/types/communications'
 import { todayIso } from '#shared/utils/dates'
 
 definePageMeta({ layout: 'auth' })
@@ -23,7 +24,7 @@ const later = ref<string>()
 async function onSubmit() {
   loading.value = true
   try {
-    const result = await $fetch<{ email: string; later?: string }>('/api/auth/register-family', {
+    const result = await $fetch<AccessLinkResult & { email: string }>('/api/auth/register-family', {
       method: 'POST',
       body: state,
     })

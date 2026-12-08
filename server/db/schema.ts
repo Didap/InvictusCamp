@@ -1011,6 +1011,9 @@ export const emailLog = pgTable(
     index('email_log_communication_idx').on(t.communicationId),
     index('email_log_session_idx').on(t.sessionId),
     index('email_log_contact_idx').on(t.contactId),
+    index('email_log_signature_request_idx')
+      .on(t.signatureRequestId)
+      .where(sql`${t.signatureRequestId} is not null`),
     index('email_log_area_idx').on(t.area, t.createdAt),
     check('email_log_area', sql`${t.area} in (${sqlList(ADMIN_AREAS)})`),
   ],

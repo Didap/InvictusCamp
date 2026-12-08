@@ -5,9 +5,9 @@ import {
   canSendAccessEmail,
   claimEmailSlots,
   claimQueuedEmails,
-  dropQueuedEmails,
   emailQuotaResetTime,
   getEmailQueue,
+  hasQueueWork,
   planDepartures,
   providerRefusal,
   recordEmailOutcomes,
@@ -211,10 +211,17 @@ describe('access emails that find the day full', () => {
     const [anna, bruno] = [await unconfirmed(), await unconfirmed()]
     await fullMonday()
     await claimEmailSlots(db, messages(1), MONDAY_10)
-    expect(await claimEmailSlots(db, [confirmation(anna)], MONDAY_10)).toMatchObject({ toSend: [], queued: 1 })
-    // Asked again while it waits: one is enough, and it leaves with a fresh link anyway.
-    expect(await claimEmailSlots(db, [confirmation(anna)], MONDAY_10)).toMatchObject({ queued: 0, refused: 0 })
-    expect(await statusCount('withdrawn')).toBe(1)
+    expect(await claimEmailSlots(db, [confirmation(anna)], MONDAY_10)).toMatchObject({
+      toSend: [],
+      queued: 1,
+      waitingLinks: 1,
+    })
+    // Asked again while it waits: it joins the one waiting, which leaves with a fresh link anyway.
+    expect(await claimEmailSlots(db, [confirmation(anna)], MONDAY_10)).toMatchObject({
+      queued: 1,
+      waitingLinks: 1,
+      refused: 0,
+    })
     await claimEmailSlots(db, [confirmation(bruno)], MONDAY_10)
 
     const waiting = await db
@@ -227,6 +234,7 @@ describe('access emails that find the day full', () => {
         [bruno.id, null, null],
       ]),
     )
+    expect(waiting).toHaveLength(2)
     const queue = await getEmailQueue(db, MONDAY_10)
     expect(queue.items.map(item => item.template)).toEqual(['auth.verify_email', 'auth.verify_email', 'communication'])
     expect(queue.departures).toEqual([
@@ -238,7 +246,13 @@ describe('access emails that find the day full', () => {
   it('leave as soon as the count restarts, the others only at 23:59', async () => {
     const anna = await unconfirmed()
     await fullMonday()
-    await claimEmailSlots(db, [...messages(1), confirmation(anna)], MONDAY_10)
+    await claimEmailSlots(db, messages(1), MONDAY_10)
+    await db.update(t.emailLog).set({ status: 'sent' }).where(eq(t.emailLog.status, 'sending'))
+    // A round of the queue has nothing to do by day while only the others wait.
+    expect(await hasQueueWork(db, MONDAY_21)).toBe(false)
+    expect(await hasQueueWork(db, MONDAY_2359)).toBe(true)
+    await claimEmailSlots(db, [confirmation(anna)], MONDAY_10)
+    expect(await hasQueueWork(db, MONDAY_21)).toBe(true)
     expect(await claimQueuedEmails(db, MONDAY_21)).toHaveLength(0)
     expect(await claimQueuedEmails(db, TUESDAY_0100)).toMatchObject([
       { template: 'auth.verify_email', toUserId: anna.id, to: anna.email, html: '', text: '' },
@@ -276,7 +290,7 @@ describe('access emails that find the day full', () => {
     await claimEmailSlots(db, [confirmation(anna)], MONDAY_10)
     const [item] = await claimQueuedEmails(db, TUESDAY_0100)
     expect((await getEmailQueue(db, TUESDAY_0100)).used).toBe(1)
-    await dropQueuedEmails(db, [{ id: item!.id, status: 'withdrawn', error: 'non serve più' }])
+    await recordEmailOutcomes(db, [{ id: item!.id, status: 'withdrawn', error: 'non serve più' }])
     expect((await getEmailQueue(db, TUESDAY_0100)).used).toBe(0)
     expect(await statusCount('withdrawn')).toBe(1)
   })
@@ -343,7 +357,7 @@ describe('the day of the limit follows Resend (UTC)', () => {
   })
 
   it('just after midnight plans tonight with all its places free, and the waiting links at 01:00', () => {
-    expect(planDepartures({ access: 2, ordinary: 30, mailing: 0 }, 100, TUESDAY_0030)).toEqual([
+    expect(planDepartures({ access: 2, rest: 30 }, 100, TUESDAY_0030)).toEqual([
       { day: '2026-11-24', time: 'reset', count: 2 },
       { day: '2026-11-24', time: 'last', count: 30 },
     ])
@@ -352,7 +366,7 @@ describe('the day of the limit follows Resend (UTC)', () => {
 
 describe('planDepartures', () => {
   it('spreads a long queue over the nights, with all the places of each day', () => {
-    expect(planDepartures({ access: 0, ordinary: 230, mailing: 0 }, 100, MONDAY_10)).toEqual([
+    expect(planDepartures({ access: 0, rest: 230 }, 100, MONDAY_10)).toEqual([
       { day: '2026-11-24', time: 'last', count: 100 },
       { day: '2026-11-25', time: 'last', count: 100 },
       { day: '2026-11-26', time: 'last', count: 30 },
@@ -360,7 +374,7 @@ describe('planDepartures', () => {
   })
 
   it('sends the waiting links first: now while the day has room, the others when the count restarts', () => {
-    expect(planDepartures({ access: 3, ordinary: 10, mailing: 5 }, 98, MONDAY_10)).toEqual([
+    expect(planDepartures({ access: 3, rest: 15 }, 98, MONDAY_10)).toEqual([
       { day: '2026-11-23', time: 'now', count: 2 },
       { day: '2026-11-24', time: 'reset', count: 1 },
       { day: '2026-11-24', time: 'last', count: 15 },
@@ -368,11 +382,11 @@ describe('planDepartures', () => {
   })
 
   it('tonight takes what the day left, and at 23:59 it is now', () => {
-    expect(planDepartures({ access: 0, ordinary: 80, mailing: 0 }, 40, MONDAY_21)).toEqual([
+    expect(planDepartures({ access: 0, rest: 80 }, 40, MONDAY_21)).toEqual([
       { day: '2026-11-23', time: 'last', count: 60 },
       { day: '2026-11-24', time: 'last', count: 20 },
     ])
-    expect(planDepartures({ access: 0, ordinary: 10, mailing: 0 }, 40, MONDAY_2359)).toEqual([
+    expect(planDepartures({ access: 0, rest: 10 }, 40, MONDAY_2359)).toEqual([
       { day: '2026-11-23', time: 'now', count: 10 },
     ])
   })

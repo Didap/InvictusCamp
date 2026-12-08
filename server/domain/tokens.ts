@@ -1,22 +1,15 @@
 // One-time tokens of the links sent by email. Only the SHA-256 is stored; the raw token travels in the
 // email and nowhere else. A new token of the same purpose retires the older ones.
 import { and, eq, gt, isNull } from 'drizzle-orm'
-import type { TokenPurpose } from '../../shared/utils/constants'
+import { LINK_VALIDITY_HOURS, type TokenPurpose } from '../../shared/utils/constants'
 import { authTokens } from '../db/schema'
 import { randomToken, sha256 } from './crypto'
 import type { DbOrTx } from './db'
 
 const HOUR = 60 * 60 * 1000
 
-/**
- * How long a link lasts from when its email leaves. Generous: on a day with no room left an email waits in the queue
- * and arrives the next night (server/domain/email-quota.ts), and who reads it in the morning still needs the time.
- */
-export const TOKEN_TTL_MS: Record<TokenPurpose, number> = {
-  invite: 7 * 24 * HOUR,
-  verify_email: 7 * 24 * HOUR,
-  reset_password: 24 * HOUR,
-}
+/** How long a link lasts from when it is made, which is when its email leaves (LINK_VALIDITY_HOURS). */
+const ttlMs = (purpose: TokenPurpose) => LINK_VALIDITY_HOURS[purpose] * HOUR
 
 /** The pending tokens of an account stop working: all of them, or those of one purpose. */
 export async function expireTokens(
@@ -45,7 +38,7 @@ export async function issueToken(db: DbOrTx, userId: string, purpose: TokenPurpo
     userId,
     purpose,
     tokenHash: sha256(token),
-    expiresAt: new Date(now.getTime() + TOKEN_TTL_MS[purpose]),
+    expiresAt: new Date(now.getTime() + ttlMs(purpose)),
   })
   return token
 }

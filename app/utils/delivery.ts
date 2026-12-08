@@ -1,5 +1,18 @@
-import type { DeliveryReport } from '#shared/types/communications'
+import type { AccessLinkResult, DeliveryReport } from '#shared/types/communications'
 import { plural } from '#shared/utils/format'
+
+/** The sentence for an access link that waits in the queue: the day's emails are over, it leaves at `later`. */
+export function linkWaitsNote(later: string): string {
+  return `Oggi abbiamo finito le email che possiamo mandare: parte alle ${later}.`
+}
+
+/** «Non è arrivata?»: asks for the confirmation link of `email` again and says so. Returns when it leaves, if it waits. */
+export async function resendVerification(email: string): Promise<string | undefined> {
+  const { later } = await $fetch<AccessLinkResult>('/api/auth/resend-verification', { method: 'POST', body: { email } })
+  if (later) notifySuccess('Link in coda', linkWaitsNote(later))
+  else notifySuccess('Link inviato', `Controlla la casella di ${email}, anche nella posta indesiderata.`)
+  return later
+}
 
 /** The sentence for the emails held back by a switched-off automatic email, or ''. */
 export function emailsOffNote(count: number | undefined): string {

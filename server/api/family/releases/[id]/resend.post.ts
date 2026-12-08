@@ -1,5 +1,4 @@
 import type { RemindResult } from '#shared/types/documents'
-import { emailQuotaResetTime } from '~~/server/domain/email-quota'
 import { resendSelfSignedRelease } from '~~/server/domain/releases'
 
 /**
@@ -23,5 +22,5 @@ export default defineEventHandler(async (event): Promise<RemindResult> => {
   if (report.failed) {
     throw createError({ statusCode: 502, message: 'Non sono riuscito a mandare l’email. Riprova tra poco.' })
   }
-  return { emails: messages.length, later: report.queued ? emailQuotaResetTime() : undefined }
+  return { emails: messages.length, later: report.later }
 })

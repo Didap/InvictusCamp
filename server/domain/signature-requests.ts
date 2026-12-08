@@ -1,7 +1,7 @@
 // Assigning a document to people. Used by the documents area (assign to users, roles, a session) and
 // by the staff area (the contract of a session after a convocation is accepted). Idempotent: an
 // existing request is kept as it is; a cancelled one is reopened for the session asking now.
-import { and, eq, exists, inArray, sql, type SQL } from 'drizzle-orm'
+import { and, eq, exists, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { SESSION_EDITABLE_STATUSES } from '../../shared/utils/session-status'
 import { campSessions, documents, families, familyMembers, sessionStaff, signatureRequests, users } from '../db/schema'
 import { documentRequestEmail, selfReleaseEmail } from '../emails/signatures'
@@ -133,7 +133,15 @@ export async function signatureRequestEmails(
     .leftJoin(familyMembers, eq(familyMembers.id, signatureRequests.memberId))
     .leftJoin(families, eq(families.userId, users.id))
     .innerJoin(documents, eq(documents.id, signatureRequests.documentId))
-    .where(and(inArray(signatureRequests.id, requestIds), eq(signatureRequests.status, 'pending')))
+    // Pending and in force: a document archived meanwhile (a release replaced, a link that waited in the queue) has
+    // nothing to sign any more.
+    .where(
+      and(
+        inArray(signatureRequests.id, requestIds),
+        eq(signatureRequests.status, 'pending'),
+        isNull(documents.archivedAt),
+      ),
+    )
   return rows
     .filter(row => row.accountStatus !== 'disabled' && row.email)
     .map(row => {

@@ -1,7 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { registerStaffSchema } from '#shared/schemas/auth'
 import { verifyEmailEmail } from '../../emails/auth'
-import { emailQuotaResetTime } from '../../domain/email-quota'
 import { issueToken } from '../../domain/tokens'
 
 /**
@@ -64,7 +63,7 @@ export default defineEventHandler(async event => {
     data: { role: 'staff' },
   })
   // With the day's emails over, the link waits in the queue: the page says when it leaves.
-  return { ok: true, email: user.email, later: report.queued ? emailQuotaResetTime() : undefined }
+  return { ok: true, email: user.email, later: report.later }
 })
 
 function duplicateEmail() {

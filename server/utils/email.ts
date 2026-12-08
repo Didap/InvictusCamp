@@ -7,7 +7,6 @@ import {
   canSendAccessEmail,
   claimEmailSlots,
   claimQueuedEmails,
-  dropQueuedEmails,
   EMAIL_OFF,
   emailQuotaResetTime,
   hasQueueWork,
@@ -19,6 +18,7 @@ import {
   recoverInterruptedEmails,
   type EmailOutcome,
   type EmailToSend,
+  type RecordedOutcome,
 } from '../domain/email-quota'
 import { loadEmailSettings } from '../domain/automatic-emails'
 import type { DbOrTx } from '../domain/db'
@@ -144,7 +144,7 @@ async function dispatch(items: EmailToSend[]): Promise<EmailOutcome[]> {
   return outcomes
 }
 
-async function record(outcomes: EmailOutcome[]) {
+async function record(outcomes: RecordedOutcome[]) {
   try {
     await recordEmailOutcomes(useDb(), outcomes)
   } catch (error) {
@@ -180,6 +180,8 @@ export async function deliver(input: EmailMessage | EmailMessage[]): Promise<Del
   }
   report.queued = claim.queued
   report.failed = claim.refused
+  // An access link that waits leaves as soon as the count restarts: the page that asked for it says when.
+  if (claim.waitingLinks) report.later = emailQuotaResetTime()
   const outcomes = await dispatch(claim.toSend)
   for (const outcome of outcomes) report[outcome.status]++
   await record(outcomes)
@@ -187,45 +189,44 @@ export async function deliver(input: EmailMessage | EmailMessage[]): Promise<Del
 }
 
 /**
- * The access emails of a round of the queue, written again with a fresh link (theirs is never stored): `dropped` when
- * nobody needs them any more or their automatic email was switched off, `retry` when they could not be written now.
+ * A round of the queue, with its access emails written again with a fresh link (theirs is never stored). `closed`: the
+ * access emails that do not leave now, because nobody needs them any more, their automatic email was switched off, or
+ * they could not be written (back in the queue).
  */
 async function rewriteAccessEmails(items: EmailToSend[]) {
   const ready: EmailToSend[] = []
-  const dropped: Parameters<typeof dropQueuedEmails>[1] = []
-  const retry: EmailOutcome[] = []
-  if (!items.some(item => isWaitingAccess(item.template))) return { ready: items, dropped, retry }
+  const closed: RecordedOutcome[] = []
   const db = useDb()
-  const ctx = await emailContext(db)
+  let ctx: EmailContext | undefined
   for (const item of items) {
     if (!isWaitingAccess(item.template)) {
       ready.push(item)
       continue
     }
     try {
+      ctx ??= await emailContext(db)
       const message = await rewriteAccessEmail(db, ctx, item)
-      if (!message) dropped.push({ id: item.id, status: 'withdrawn', error: ACCESS_NOT_NEEDED })
-      else if (message.switchedOff) dropped.push({ id: item.id, status: 'disabled', error: EMAIL_OFF })
+      if (!message) closed.push({ id: item.id, status: 'withdrawn', error: ACCESS_NOT_NEEDED })
+      else if (message.switchedOff) closed.push({ id: item.id, status: 'disabled', error: EMAIL_OFF })
       else ready.push({ ...message, id: item.id })
     } catch (error) {
       logEmailError('link di accesso non preparato', error)
-      retry.push({ id: item.id, status: 'queued', error: 'Link non preparato: riprova al prossimo giro della coda.' })
+      closed.push({ id: item.id, status: 'queued', error: 'Link non preparato: riparte al prossimo giro della coda.' })
     }
   }
-  return { ready, dropped, retry }
+  return { ready, closed }
 }
 
 /** One round of the queue: closes interrupted sends, then sends what fits now. Returns how many left. */
 export async function drainEmailQueue(now: Date = new Date()): Promise<number> {
   const db = useDb()
-  if (!(await hasQueueWork(db))) return 0
+  if (!(await hasQueueWork(db, now))) return 0
   await recoverInterruptedEmails(db, now)
   if (now.getTime() < queuePausedUntil) return 0
   const claimed = await claimQueuedEmails(db, now)
   if (!claimed.length) return 0
-  const { ready, dropped, retry } = await rewriteAccessEmails(claimed)
-  await dropQueuedEmails(db, dropped).catch(error => logEmailError('registro non aggiornato', error))
-  const outcomes = [...retry, ...(await dispatch(ready))]
+  const { ready, closed } = await rewriteAccessEmails(claimed)
+  const outcomes: RecordedOutcome[] = [...closed, ...(await dispatch(ready))]
   await record(outcomes)
   if (outcomes.some(outcome => outcome.status === 'queued' || outcome.uncertain)) {
     queuePausedUntil = now.getTime() + QUEUE_PAUSE_MS

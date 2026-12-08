@@ -21,7 +21,7 @@ import {
 } from '../../server/domain/releases'
 import { signatureLinkPath, signatureLinkToken } from '../../server/domain/signature-links'
 import { rewriteAccessEmail } from '../../server/domain/access-emails'
-import { ALREADY_WAITING, claimEmailSlots } from '../../server/domain/email-quota'
+import { claimEmailSlots } from '../../server/domain/email-quota'
 import {
   accountSignatureRows,
   assignDocument,
@@ -428,8 +428,10 @@ describe('who signs their own release without an account', () => {
     )
     expect(await claimEmailSlots(db, [his, { ...his, template: 'release.self_reminder' }])).toMatchObject({
       toSend: [],
-      queued: 1,
+      waitingLinks: 2,
     })
+    const rows = await db.select().from(t.emailLog).where(eq(t.emailLog.signatureRequestId, request.id))
+    expect(rows.map(row => [row.status, row.html, row.textBody])).toEqual([['queued', null, null]])
 
     const waiting = { template: 'release.self', signatureRequestId: request.id }
     const message = await rewriteAccessEmail(db, ctx, waiting)
@@ -459,32 +461,29 @@ describe('who signs their own release without an account', () => {
         title: 'Liberatoria · Marco Rossi',
         status: 'pending',
         linkSentAt: request.requestedAt.toISOString(),
-        linkFailed: false,
+        link: 'sent',
         signedAt: null,
       }),
     ])
     // The email with the link was refused: the holder is told, until one leaves.
-    const logged = (status: 'failed' | 'simulated' | 'queued' | 'withdrawn', minutes: number, error?: string) =>
+    const logged = (status: 'failed' | 'simulated' | 'queued', minutes: number) =>
       db.insert(t.emailLog).values({
         template: 'release.self',
         toEmail: ADULT_RELEASE_DATA.email,
         subject: 'La tua liberatoria per Invictus Camp',
         status,
-        error,
         createdAt: new Date(request.requestedAt.getTime() + minutes * 60_000),
       })
     await logged('failed', 1)
-    expect((await selfSignedReleases(db, family.id))[0]).toMatchObject({ linkFailed: true })
+    expect((await selfSignedReleases(db, family.id))[0]).toMatchObject({ link: 'failed' })
     await logged('simulated', 2)
     expect((await selfSignedReleases(db, family.id))[0]).toMatchObject({
-      linkWaiting: false,
-      linkFailed: false,
+      link: 'sent',
       linkSentAt: new Date(request.requestedAt.getTime() + 2 * 60_000).toISOString(),
     })
-    // The day's emails were over: it waits in the queue, also when the one asked again meanwhile is withdrawn.
+    // The day's emails were over: it waits in the queue.
     await logged('queued', 3)
-    await logged('withdrawn', 4, ALREADY_WAITING)
-    expect((await selfSignedReleases(db, family.id))[0]).toMatchObject({ linkWaiting: true, linkFailed: false })
+    expect((await selfSignedReleases(db, family.id))[0]).toMatchObject({ link: 'waiting' })
     // The account page of the family lists his request too, with his name and email.
     const rows = await accountSignatureRows(db, user.id, SYSTEM)
     expect(rows.map(row => [row.person.email, row.person.withoutAccount])).toEqual(

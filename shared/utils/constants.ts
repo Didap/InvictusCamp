@@ -29,6 +29,17 @@ export type UserStatus = (typeof USER_STATUSES)[number]
 export const TOKEN_PURPOSES = ['invite', 'verify_email', 'reset_password'] as const
 export type TokenPurpose = (typeof TOKEN_PURPOSES)[number]
 
+/**
+ * How long the link of an access email lasts, in hours, from when its email leaves (server/domain/tokens.ts).
+ * Generous: on a day with no room left the email waits in the queue and arrives at night, and who reads it in the
+ * morning still needs the time.
+ */
+export const LINK_VALIDITY_HOURS: Record<TokenPurpose, number> = {
+  invite: 7 * 24,
+  verify_email: 7 * 24,
+  reset_password: 24,
+}
+
 /** Life of a camp session. Leaving `draft` sends the invitations to the families (docs/spec.md, 3.1). */
 export const SESSION_STATUSES = ['draft', 'inviting', 'confirmed', 'completed', 'cancelled'] as const
 export type SessionStatus = (typeof SESSION_STATUSES)[number]

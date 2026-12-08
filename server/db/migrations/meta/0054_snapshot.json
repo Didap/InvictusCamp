@@ -1,5 +1,5 @@
 {
-  "id": "8cafad8f-2101-42b1-8b0d-b280bf568bbf",
+  "id": "217e4f47-9156-40a9-9609-3e0cea3c4ad6",
   "prevId": "a5832561-b388-4460-9430-afd6a9ef0bbc",
   "version": "7",
   "dialect": "postgresql",
@@ -1560,6 +1560,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "email_log_signature_request_idx": {
+          "name": "email_log_signature_request_idx",
+          "columns": [
+            {
+              "expression": "signature_request_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"email_log\".\"signature_request_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}

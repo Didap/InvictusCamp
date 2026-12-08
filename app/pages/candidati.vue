@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { z } from 'zod'
 import { registerStaffSchema } from '#shared/schemas/auth'
+import type { AccessLinkResult } from '#shared/types/communications'
 import { MAX_UPLOAD_BYTES } from '#shared/utils/constants'
 import { fileTooBig } from '#shared/utils/format'
 import { teamOfSlug } from '#shared/utils/routes'
@@ -48,7 +49,7 @@ async function onSubmit() {
   form.append('privacy', String(state.privacy))
   loading.value = true
   try {
-    const result = await $fetch<{ email: string; later?: string }>('/api/auth/register-staff', {
+    const result = await $fetch<AccessLinkResult & { email: string }>('/api/auth/register-staff', {
       method: 'POST',
       body: form,
     })

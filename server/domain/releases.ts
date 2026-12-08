@@ -27,7 +27,6 @@ import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { cardChecks, cardChecksByFamily, type Actor } from './families'
 import { documentPdf } from './document-pdf'
-import { ALREADY_WAITING } from './email-quota'
 import { signatureRequestEmails } from './signature-requests'
 import { createGeneratedDocument, remindRequests, setDocumentArchived } from './signatures'
 
@@ -263,7 +262,6 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
           to: emailLog.toEmail,
           requestId: emailLog.signatureRequestId,
           status: emailLog.status,
-          error: emailLog.error,
           at: emailLog.createdAt,
         })
         .from(emailLog)
@@ -280,16 +278,10 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
         .orderBy(desc(emailLog.createdAt))
     : []
   return rows.map(row => {
-    // The emails of this request (by its address, for those written before the log knew the request), but the ones
-    // withdrawn as soon as they came because the same link was already waiting in the queue.
-    const ofRequest = sent.filter(
-      email =>
-        (email.requestId ? email.requestId === row.id : email.to === row.email) &&
-        email.at >= row.requestedAt &&
-        email.error !== ALREADY_WAITING,
+    // The last email of this request: by the request, or by its address for those logged before the log knew it.
+    const last = sent.find(
+      email => (email.requestId ? email.requestId === row.id : email.to === row.email) && email.at >= row.requestedAt,
     )
-    const last = ofRequest[0]
-    const linkWaiting = last?.status === 'queued'
     return {
       id: row.id,
       name: fullName(row),
@@ -297,8 +289,7 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
       title: row.title,
       status: row.status === 'signed' ? 'signed' : 'pending',
       linkSentAt: (last?.at ?? row.remindedAt ?? row.requestedAt).toISOString(),
-      linkWaiting,
-      linkFailed: !!last && NOT_LEFT.has(last.status),
+      link: last?.status === 'queued' ? 'waiting' : last && NOT_LEFT.has(last.status) ? 'failed' : 'sent',
       signedAt: row.signedAt?.toISOString() ?? null,
     }
   })

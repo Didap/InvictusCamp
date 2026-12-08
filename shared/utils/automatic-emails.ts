@@ -3,6 +3,7 @@
 // switch an email off; server/emails/automatic.ts renders them, deliver() honours the switch.
 // Copy rules (DESIGN.md, Voice): plain Italian, short sentences, the "tu" form, no em dashes.
 import { EMAIL_BODY_MAX, GUEST_AGE, type ParticipationKind, type ParticipationStatus } from './constants'
+import { linkValidity } from './format'
 import { FIELD, textFields } from './plain-text'
 import { editNodes, type RichNode } from './rich-text'
 
@@ -100,7 +101,7 @@ function invite(intro: string): EmailTexts {
     subject: 'Il tuo accesso al gestionale di Invictus Camp',
     preheader: 'Scegli la tua password per entrare nel gestionale.',
     title: 'Il tuo accesso al gestionale',
-    body: paragraphs(intro, 'Per entrare scegli la tua password. Il link vale 7 giorni.'),
+    body: paragraphs(intro, `Per entrare scegli la tua password. Il link vale ${linkValidity('invite')}.`),
     actionLabel: 'Scegli la password',
     footnote: 'Se non aspettavi questo invito, puoi ignorare questa email.',
   })
@@ -583,7 +584,7 @@ export const AUTOMATIC_EMAILS = {
       title: 'Conferma il tuo indirizzo email',
       body: paragraphs(
         'grazie per la registrazione al gestionale di Invictus Camp.',
-        'Conferma il tuo indirizzo email per entrare. Il link vale 7 giorni.',
+        `Conferma il tuo indirizzo email per entrare. Il link vale ${linkValidity('verify_email')}.`,
       ),
       actionLabel: 'Conferma l’indirizzo',
       footnote: 'Se non hai chiesto tu la registrazione, ignora questa email: senza conferma l’account non si attiva.',
@@ -601,7 +602,7 @@ export const AUTOMATIC_EMAILS = {
       preheader: 'Il link per scegliere una nuova password.',
       title: 'Reimposta la tua password',
       body: paragraphs(
-        'abbiamo ricevuto una richiesta per reimpostare la password del tuo account. Il link vale 24 ore.',
+        `abbiamo ricevuto una richiesta per reimpostare la password del tuo account. Il link vale ${linkValidity('reset_password')}.`,
       ),
       actionLabel: 'Scegli una nuova password',
       footnote: 'Se non hai chiesto tu di cambiare la password, ignora questa email: quella attuale resta valida.',

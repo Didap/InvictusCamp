@@ -5,7 +5,7 @@ import {
   MAX_UPLOAD_BYTES,
   type UserRole,
 } from '#shared/utils/constants'
-import { formatBytes } from '#shared/utils/format'
+import { formatBytes, linkValidity } from '#shared/utils/format'
 import { ACCOUNT_ITEM, PRIVACY_ITEM } from '#shared/utils/nav'
 
 // The guide of each role (/guida): what each section of the menu is for, the common tasks step by step and
@@ -62,8 +62,7 @@ const READ_RESOURCE: GuideHowTo = {
 
 const PASSWORD: GuideFaq = {
   question: 'Non ricordo la password',
-  answer:
-    'Nella pagina di accesso premi «Password dimenticata?» e scrivi la tua email: ti mandiamo un link per sceglierne una nuova. Il link vale 24 ore.',
+  answer: `Nella pagina di accesso premi «Password dimenticata?» e scrivi la tua email: ti mandiamo un link per sceglierne una nuova. Il link vale ${linkValidity('reset_password')}.`,
 }
 
 const NO_EMAIL: GuideFaq = {
