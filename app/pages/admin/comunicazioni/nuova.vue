@@ -19,14 +19,7 @@ import type {
   EmailPreview,
   MessageTemplate,
 } from '#shared/types/communications'
-import {
-  CONTACT_KINDS,
-  EMAIL_DAILY_LIMIT,
-  EMAIL_MAILING_LIMIT,
-  EMAIL_MAILING_LAST_LIMIT,
-  STAFF_TEAMS,
-  type DocumentArea,
-} from '#shared/utils/constants'
+import { CONTACT_KINDS, EMAIL_ORDINARY_LIMIT, STAFF_TEAMS, type DocumentArea } from '#shared/utils/constants'
 import { TEAM_SLUG } from '#shared/utils/routes'
 import { plural } from '#shared/utils/format'
 import {
@@ -251,14 +244,15 @@ async function send() {
     const names = fresh.recipients.map(person => person.name || person.email)
     const who = names.length <= 3 ? names.join(', ') : fresh.label
     const quota = await api<EmailQuotaSummary>('/api/admin/email-log/quota')
-    const leavingNow = Math.min(fresh.count, mailing.value ? quota.mailingLeft : quota.ordinaryLeft)
+    // Messages to contacts always wait for 23:59; the others leave at once while the day has room for them.
+    const leavingNow = mailing.value ? 0 : Math.min(fresh.count, quota.ordinaryLeft)
+    const waiting = fresh.count - leavingNow
     const limit = mailing.value
-      ? `Ai contatti partono al massimo ${EMAIL_MAILING_LIMIT} email di giorno e, alle 23:59, fino a ${EMAIL_MAILING_LAST_LIMIT} in tutto`
-      : `Limite di ${EMAIL_DAILY_LIMIT} email al giorno`
-    const limitNote =
-      leavingNow < fresh.count
-        ? ` ${limit}: ${leavingNow} subito, ${fresh.count - leavingNow} in coda con partenza automatica.`
-        : ''
+      ? 'I messaggi ai contatti partono alle 23:59, con le email avanzate dalla giornata'
+      : `Di giorno ne partono al massimo ${EMAIL_ORDINARY_LIMIT}, le altre restano per i link di accesso`
+    const limitNote = waiting
+      ? ` ${limit}: ${leavingNow ? `${leavingNow} subito, ` : ''}${waiting} in coda alle 23:59.`
+      : ''
     const ok = await confirm({
       title: `Invierai ${emails}`,
       description: `Destinatari: ${who}. ${fresh.count === 1 ? 'Riceve' : 'Ognuno riceve'} «${fillMessageFields(state.subject, messageFieldValues(fresh.recipients[0]?.firstName, chosenSession.value)).trim()}» al proprio indirizzo.${limitNote} Dopo l’invio il messaggio non si può ritirare.`,

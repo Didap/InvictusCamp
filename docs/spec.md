@@ -605,8 +605,8 @@ availability or receive convocations. The administration can move a person to th
   name, the code to the email of the card (the same limits; per request, not per account), the certificate page with
   the name and email of the card. The signed copy is a file of the family's account. In Documenti the holder sees
   each of these releases («Da firmare da Marco Rossi», «Firmata da Marco Rossi il…») and can send the link again
-  («Manda di nuovo il link», one email, at most 3 an hour; when the last email with the link did not leave, over the
-  daily limit, the page says so), never sign it; the administration sees the person with
+  («Manda di nuovo il link», one email, at most 3 an hour; when the email with the link waits in the queue, over the
+  daily limit, or did not leave, the page says so), never sign it; the administration sees the person with
   the name and email of the card, «senza account», among the requests of the release and on the page of the family.
   A card removed archives its release and cancels what is still to sign; what was signed stays (the request loses
   the card, at most one of account and card), and where the signer is shown it is the name typed in the signature,
@@ -962,13 +962,24 @@ general one.
 
 **Daily limit.** At most 100 emails leave per day (`server/domain/email-quota.ts`), the quota of Resend's free plan.
 Resend counts a UTC day, so the count restarts at 01:00 Italian time (02:00 in summer). If Resend refuses for its own
-quota (received emails count there too, and the plan also stops at 3,000 a month), ordinary emails go back in the
-queue. Ordinary emails use the first 80; the others wait in the queue (`email_log`, status `queued`), in order, and leave by themselves
-from 8:00 to 20:00. The messages to contacts (3.7) come after all the others and by day use only the first 50, so a list
-of hundreds, which takes days, never holds up an invitation or a document; at 23:59 they go up to 80,
-never into the places of the access emails. The last 20 are kept for access emails (`sensitive`: links and codes), which expire and so never
-wait: over 100 they are recorded as failed. At 23:59 whatever is left of the day goes to the queue. The admin sees
-today's count, the expected departures and the queue in Comunicazioni, and the queue size in the Panoramica.
+quota (received emails count there too, and the plan also stops at 3,000 a month), the emails go back in the
+queue. Every email leaves at once or waits in the queue (`email_log`, status `queued`) and leaves by itself, so that the
+places of the day go first to who is waiting for a link (on 8 December 2026 a mailing took 50 places at 8:00 and four
+families were left without their confirmation link):
+- access emails with a link (`sensitive`: confirmation, password, invitation, the release of who signs without an
+  account) leave at once up to 100; over it they wait at the head of the queue and leave as soon as the count restarts.
+  Their link is never stored: the queue keeps who and what (`to_user_id`, `signature_request_id`) and writes the email
+  again when it leaves, with a fresh link (`server/domain/access-emails.ts`), or withdraws it when nobody needs it any
+  more. One the same as an access email already waiting is withdrawn. Links last from when the email leaves, and long
+  enough for an email that arrives at night: 7 days the confirmation and the invitation, 24 hours the password;
+- a signature code lasts 10 minutes and its person waits on the page, so it never waits: over 100 the page says when to
+  ask again;
+- ordinary emails leave at once up to 50, so that 50 stay for the access emails; over it they wait;
+- the messages to contacts (3.7) always wait.
+
+Except the access emails, the queue leaves only at 23:59 Italian time, with whatever is left of the day up to 100: the
+ordinary emails first, then the messages to contacts. The admin sees today's count, the expected departures and the
+queue in Comunicazioni, and the queue size in the Panoramica.
 
 | Template | When | To |
 |---|---|---|

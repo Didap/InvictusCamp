@@ -229,7 +229,7 @@ export async function familyReleases(
 const selfSignedOf = (familyId: string) =>
   and(eq(familyMembers.familyId, familyId), isNull(documents.archivedAt), ne(signatureRequests.status, 'cancelled'))
 
-/** An email with the link that never left: refused over the daily limit (access emails do not wait), or taken back. */
+/** An email with the link that never left: refused, taken back, or its automatic email switched off. */
 const NOT_LEFT = new Set(['failed', 'withdrawn', 'disabled'])
 
 /**
@@ -273,7 +273,10 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
         .orderBy(desc(emailLog.createdAt))
     : []
   return rows.map(row => {
-    const last = sent.find(email => email.to === row.email && email.at >= row.requestedAt)
+    const ofRequest = sent.filter(email => email.to === row.email && email.at >= row.requestedAt)
+    const last = ofRequest[0]
+    // Over the daily limit the link waits in the queue; one asked again meanwhile is withdrawn, the first still waits.
+    const linkWaiting = ofRequest.some(email => email.status === 'queued')
     return {
       id: row.id,
       name: fullName(row),
@@ -281,7 +284,8 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
       title: row.title,
       status: row.status === 'signed' ? 'signed' : 'pending',
       linkSentAt: (last?.at ?? row.remindedAt ?? row.requestedAt).toISOString(),
-      linkFailed: last ? NOT_LEFT.has(last.status) : false,
+      linkWaiting,
+      linkFailed: !linkWaiting && !!last && NOT_LEFT.has(last.status),
       signedAt: row.signedAt?.toISOString() ?? null,
     }
   })

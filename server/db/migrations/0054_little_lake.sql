@@ -1,0 +1,2 @@
+ALTER TABLE "email_log" ADD COLUMN "signature_request_id" uuid;--> statement-breakpoint
+ALTER TABLE "email_log" ADD CONSTRAINT "email_log_signature_request_id_signature_requests_id_fk" FOREIGN KEY ("signature_request_id") REFERENCES "public"."signature_requests"("id") ON DELETE set null ON UPDATE no action;

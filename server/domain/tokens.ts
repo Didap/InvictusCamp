@@ -8,10 +8,14 @@ import type { DbOrTx } from './db'
 
 const HOUR = 60 * 60 * 1000
 
+/**
+ * How long a link lasts from when its email leaves. Generous: on a day with no room left an email waits in the queue
+ * and arrives the next night (server/domain/email-quota.ts), and who reads it in the morning still needs the time.
+ */
 export const TOKEN_TTL_MS: Record<TokenPurpose, number> = {
   invite: 7 * 24 * HOUR,
-  verify_email: 48 * HOUR,
-  reset_password: 1 * HOUR,
+  verify_email: 7 * 24 * HOUR,
+  reset_password: 24 * HOUR,
 }
 
 /** The pending tokens of an account stop working: all of them, or those of one purpose. */

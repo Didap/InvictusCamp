@@ -94,7 +94,7 @@ async function resendInvite(user: UserListItem) {
 async function sendReset(user: UserListItem) {
   const ok = await confirm({
     title: 'Invii il link per la password?',
-    description: `Partirà 1 email a ${user.email} con il link per scegliere una nuova password, valido un’ora. Finché non la cambia, la password attuale resta valida.`,
+    description: `Partirà 1 email a ${user.email} con il link per scegliere una nuova password, valido 24 ore. Finché non la cambia, la password attuale resta valida.`,
     confirmLabel: 'Invia il link',
   })
   if (ok) {

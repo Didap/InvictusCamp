@@ -37,6 +37,7 @@ const state = reactive({
 })
 const loading = ref(false)
 const sentTo = ref<string | null>(null)
+const later = ref<string>()
 
 async function onSubmit() {
   if (!state.cv) return
@@ -47,8 +48,12 @@ async function onSubmit() {
   form.append('privacy', String(state.privacy))
   loading.value = true
   try {
-    const result = await $fetch<{ email: string }>('/api/auth/register-staff', { method: 'POST', body: form })
+    const result = await $fetch<{ email: string; later?: string }>('/api/auth/register-staff', {
+      method: 'POST',
+      body: form,
+    })
     sentTo.value = result.email
+    later.value = result.later
   } catch (error) {
     notifyError(error, 'Candidatura non inviata')
   } finally {
@@ -58,7 +63,7 @@ async function onSubmit() {
 </script>
 
 <template>
-  <IcEmailSent v-if="sentTo" :email="sentTo" />
+  <IcEmailSent v-if="sentTo" :email="sentTo" :later="later" />
   <div v-else>
     <h1 class="text-2xl font-bold text-highlighted">{{ title }}</h1>
     <p class="mt-2 text-muted">Crea il tuo account, carica il tuo CV e attendi il nostro riscontro. Grazie!</p>

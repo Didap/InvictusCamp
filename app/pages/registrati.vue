@@ -18,15 +18,17 @@ const state = reactive({
 const today = todayIso()
 const loading = ref(false)
 const sentTo = ref<string | null>(null)
+const later = ref<string>()
 
 async function onSubmit() {
   loading.value = true
   try {
-    const result = await $fetch<{ email: string }>('/api/auth/register-family', {
+    const result = await $fetch<{ email: string; later?: string }>('/api/auth/register-family', {
       method: 'POST',
       body: state,
     })
     sentTo.value = result.email
+    later.value = result.later
   } catch (error) {
     notifyError(error, 'Registrazione non riuscita')
   } finally {
@@ -38,7 +40,7 @@ const contact = useContact(true)
 </script>
 
 <template>
-  <IcEmailSent v-if="sentTo" :email="sentTo" />
+  <IcEmailSent v-if="sentTo" :email="sentTo" :later="later" />
   <div v-else>
     <h1 class="text-2xl font-bold text-highlighted">Crea l’account della tua famiglia</h1>
 

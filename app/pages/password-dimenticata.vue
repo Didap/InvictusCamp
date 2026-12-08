@@ -7,11 +7,13 @@ useHead({ title: 'Password dimenticata · Invictus Camp' })
 const state = reactive({ email: '' })
 const loading = ref(false)
 const sent = ref(false)
+const later = ref<string>()
 
 async function onSubmit() {
   loading.value = true
   try {
-    await $fetch('/api/auth/forgot-password', { method: 'POST', body: state })
+    const result = await $fetch<{ later?: string }>('/api/auth/forgot-password', { method: 'POST', body: state })
+    later.value = result.later
     sent.value = true
   } catch (error) {
     notifyError(error)
@@ -27,7 +29,11 @@ async function onSubmit() {
     <template v-if="sent">
       <p class="mt-3 text-muted">
         Se <strong class="text-highlighted">{{ state.email }}</strong> ha un account, riceverai un link per scegliere
-        una nuova password. Il link vale un’ora.
+        una nuova password.
+        <template v-if="later">
+          Oggi abbiamo finito le email che possiamo mandare: il link parte alle {{ later }}.
+        </template>
+        Il link vale 24 ore.
       </p>
       <UButton class="mt-8" to="/accedi" color="neutral" variant="outline" label="Torna all’accesso" />
     </template>

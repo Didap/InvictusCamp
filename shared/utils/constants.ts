@@ -216,17 +216,26 @@ export type EmailStatus = (typeof EMAIL_STATUSES)[number]
 
 /** The most emails that may leave in one day, whatever they are: Resend's free plan, on a UTC day. */
 export const EMAIL_DAILY_LIMIT = 100
-/** Kept for access emails (links, codes) until 23:59, when what is left goes to the queue. */
-export const EMAIL_ACCESS_RESERVE = 20
-/** Ordinary emails leave up to here; over it they wait in the queue. */
+/**
+ * Kept by day for access emails (links, codes): who signs up or signs waits for them. On 8 December 2026 they were
+ * 50 in a day, when a mailing had taken half of the places and four families were left without their link.
+ */
+export const EMAIL_ACCESS_RESERVE = 50
+/** Ordinary emails leave at once up to here; over it they wait in the queue until 23:59. */
 export const EMAIL_ORDINARY_LIMIT = EMAIL_DAILY_LIMIT - EMAIL_ACCESS_RESERVE
-/** The messages to the contacts of the «Anagrafica» stop here by day, so a long list never holds up the others. */
-export const EMAIL_MAILING_LIMIT = 50
-/** And here at 23:59: a list that takes days must not eat the places of the access emails every night. */
-export const EMAIL_MAILING_LAST_LIMIT = EMAIL_ORDINARY_LIMIT
-/** The queue leaves between these hours, plus one last round at 23:59. */
-export const EMAIL_QUEUE_START_HOUR = 8
-export const EMAIL_QUEUE_END_HOUR = 20
+/**
+ * The access emails that can wait in the queue: their link is never stored, so they are written again when they leave,
+ * with a fresh one. A signature code cannot: it lasts minutes, and who asked for it is waiting on the page.
+ */
+export const WAITING_ACCESS_TEMPLATES = [
+  'auth.verify_email',
+  'auth.reset_password',
+  'auth.invite_family',
+  'auth.invite_staff',
+  'auth.invite_admin',
+  'release.self',
+  'release.self_reminder',
+] as const
 
 /** What a block of the week programme is (docs/spec.md 3.10). `staff` blocks are not shown to families. */
 export const PROGRAMME_BLOCK_KINDS = [

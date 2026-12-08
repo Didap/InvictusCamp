@@ -52,6 +52,7 @@ export default defineEventHandler(async event => {
     .catch(error => {
       throw isUniqueViolation(error) ? duplicateEmail() : error
     })
+  const later = await accessEmailLater()
   await deliver(
     verifyEmailEmail(await emailContext(), { to: user.email, toUserId: user.id, firstName: user.firstName, token }),
   )
@@ -62,7 +63,8 @@ export default defineEventHandler(async event => {
     entityId: user.id,
     data: { role: 'staff' },
   })
-  return { ok: true, email: user.email }
+  // With the day's emails over, the link waits in the queue: the page says when it leaves.
+  return { ok: true, email: user.email, later }
 })
 
 function duplicateEmail() {

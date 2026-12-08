@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RemindResult } from '#shared/types/documents'
 import type { SelfSignedReleaseDto } from '#shared/types/families'
 import { formatDateTime } from '#shared/utils/format'
 
@@ -13,6 +14,9 @@ const sending = ref<string | null>(null)
 
 function stateText(release: SelfSignedReleaseDto): string {
   if (release.status === 'signed') return `Firmata da ${release.name} il ${formatDateTime(release.signedAt)}`
+  if (release.linkWaiting) {
+    return `Da firmare da ${release.name}: l’email con il link a ${release.email} è in coda e parte stanotte`
+  }
   if (release.linkFailed) return `Da firmare da ${release.name}: l’email con il link a ${release.email} non è partita`
   return `Da firmare da ${release.name}: link inviato a ${release.email} il ${formatDateTime(release.linkSentAt)}`
 }
@@ -27,8 +31,12 @@ async function resend(release: SelfSignedReleaseDto) {
   sending.value = release.id
   const url: string = `/api/family/releases/${release.id}/resend`
   try {
-    await api(url, { method: 'POST' })
-    notifySuccess('Link inviato', `Email inviata a ${release.email}.`)
+    const { later } = await api<RemindResult>(url, { method: 'POST' })
+    if (later) {
+      notifySuccess('Link in coda', `Oggi abbiamo finito le email che possiamo mandare: parte alle ${later}.`)
+    } else {
+      notifySuccess('Link inviato', `Email inviata a ${release.email}.`)
+    }
   } catch (error) {
     notifyError(error, 'Link non inviato')
   } finally {

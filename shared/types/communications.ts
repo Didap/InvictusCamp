@@ -92,10 +92,13 @@ export interface DeliveryReport {
   disabled: number
 }
 
-/** When a group of queued emails is expected to leave: right away, when the queue opens, or at 23:59. */
+/**
+ * When a group of queued emails is expected to leave: right away, when the count restarts (the access emails that
+ * found the day full), or at 23:59.
+ */
 export interface EmailDeparture {
   day: IsoDay
-  time: 'now' | 'opening' | 'last'
+  time: 'now' | 'reset' | 'last'
 }
 
 /** A queued email, in order of departure. */
@@ -112,10 +115,8 @@ export interface EmailQueueItem {
 /** GET /api/admin/email-log/quota: today's count against the limit and the expected departures. */
 export interface EmailQuotaSummary {
   used: number
-  /** How many more ordinary emails can leave today before the queue starts. */
+  /** How many more ordinary emails can leave today before the queue starts; the messages to contacts always wait. */
   ordinaryLeft: number
-  /** The same for the messages to contacts, which have fewer places. */
-  mailingLeft: number
   queued: number
   departures: (EmailDeparture & { count: number })[]
   /** When the count restarts, in Italian time: Resend's day is UTC, so "01:00" or "02:00" in summer. */

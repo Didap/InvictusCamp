@@ -54,8 +54,12 @@ async function onSubmit() {
 
 async function resend() {
   try {
-    await $fetch('/api/auth/resend-verification', { method: 'POST', body: { email: state.email } })
-    notifySuccess('Link inviato', `Controlla la casella di ${state.email}, anche nella posta indesiderata.`)
+    const { later } = await $fetch<{ later?: string }>('/api/auth/resend-verification', {
+      method: 'POST',
+      body: { email: state.email },
+    })
+    if (later) notifySuccess('Link in coda', `Oggi abbiamo finito le email che possiamo mandare: parte alle ${later}.`)
+    else notifySuccess('Link inviato', `Controlla la casella di ${state.email}, anche nella posta indesiderata.`)
   } catch (error) {
     notifyError(error)
   }

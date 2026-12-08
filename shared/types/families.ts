@@ -276,7 +276,9 @@ export interface SelfSignedReleaseDto {
   status: 'pending' | 'signed'
   /** When the link last left (the first email or a reminder): the request's dates while the log has none. */
   linkSentAt: string
-  /** The last email with the link did not leave (the daily limit, a refusal): to send again. */
+  /** The email with the link waits in the queue (the day's emails were over): it leaves when the count restarts. */
+  linkWaiting: boolean
+  /** The last email with the link did not leave (a refusal): to send again. */
   linkFailed: boolean
   signedAt: string | null
 }

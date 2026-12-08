@@ -990,6 +990,11 @@ export const emailLog = pgTable(
      */
     contactId: uuid().references((): AnyPgColumn => contacts.id, { onDelete: 'set null' }),
     /**
+     * The release that an email to who signs it without an account opens: its link is not stored, so while it waits
+     * in the queue this is what writes it again when it leaves.
+     */
+    signatureRequestId: uuid().references(() => signatureRequests.id, { onDelete: 'set null' }),
+    /**
      * The area of the administration whose log shows it (server/domain/admin-areas.ts, R6), written when it leaves:
      * it stays when the account goes or the contact changes kind.
      */

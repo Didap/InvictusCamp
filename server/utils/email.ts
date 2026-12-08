@@ -1,12 +1,17 @@
 import { Resend } from 'resend'
 import type { DeliveryReport } from '#shared/types/communications'
 import { unsubscribeMailPath } from '#shared/utils/routes'
+import { rewriteAccessEmail } from '../domain/access-emails'
 import {
+  ACCESS_NOT_NEEDED,
   canSendAccessEmail,
   claimEmailSlots,
   claimQueuedEmails,
+  dropQueuedEmails,
+  EMAIL_OFF,
   emailQuotaResetTime,
   hasQueueWork,
+  isWaitingAccess,
   providerRefusal,
   recordDisabled,
   recordEmailOutcomes,
@@ -45,8 +50,8 @@ export async function emailContext(db: DbOrTx = useDb()): Promise<EmailContext> 
 }
 
 /**
- * Before an access email the person asks for (a code, a link): access emails never wait in the queue, so with the day's
- * limit reached it answers 503 and says when `then` (what they can do, «chiedere il codice») works again.
+ * Before a signature code: a code cannot wait in the queue (it lasts minutes), so with the day's limit reached it
+ * answers 503 and says when `then` (what they can do, «chiedere il codice») works again.
  */
 export async function requireAccessEmailRoom(then: string): Promise<void> {
   if (await canSendAccessEmail(useDb())) return
@@ -54,6 +59,14 @@ export async function requireAccessEmailRoom(then: string): Promise<void> {
     statusCode: 503,
     message: `Abbiamo raggiunto il limite giornaliero di email. Puoi ${then} dopo le ${emailQuotaResetTime()}.`,
   })
+}
+
+/**
+ * When an access link asked for now would leave, if the day has no more room: the time the count restarts («01:00»),
+ * for the page to say so. It is the same for everyone, so it reveals nothing about the address.
+ */
+export async function accessEmailLater(): Promise<string | undefined> {
+  return (await canSendAccessEmail(useDb())) ? undefined : emailQuotaResetTime()
 }
 
 /** The app's address and whether replies are read: for the written messages and the examples, which read no saved texts. */
@@ -141,9 +154,9 @@ async function record(outcomes: EmailOutcome[]) {
 
 /**
  * Sends the messages within the daily limit (domain/email-quota) and records every one in email_log:
- * what does not fit waits in the queue, an access email over the limit is recorded as failed, an email
- * switched off in Comunicazioni › Automatiche is recorded as disabled. Never throws. Call it after the
- * transaction that produced the messages has committed.
+ * what does not fit waits in the queue (an access link too, written again when it leaves), a signature code over the
+ * limit is recorded as failed, an email switched off in Comunicazioni › Automatiche is recorded as disabled. Never
+ * throws. Call it after the transaction that produced the messages has committed.
  */
 export async function deliver(input: EmailMessage | EmailMessage[]): Promise<DeliveryReport> {
   const all = Array.isArray(input) ? input : [input]
@@ -173,15 +186,46 @@ export async function deliver(input: EmailMessage | EmailMessage[]): Promise<Del
   return report
 }
 
+/**
+ * The access emails of a round of the queue, written again with a fresh link (theirs is never stored): `dropped` when
+ * nobody needs them any more or their automatic email was switched off, `retry` when they could not be written now.
+ */
+async function rewriteAccessEmails(items: EmailToSend[]) {
+  const ready: EmailToSend[] = []
+  const dropped: Parameters<typeof dropQueuedEmails>[1] = []
+  const retry: EmailOutcome[] = []
+  if (!items.some(item => isWaitingAccess(item.template))) return { ready: items, dropped, retry }
+  const db = useDb()
+  const ctx = await emailContext(db)
+  for (const item of items) {
+    if (!isWaitingAccess(item.template)) {
+      ready.push(item)
+      continue
+    }
+    try {
+      const message = await rewriteAccessEmail(db, ctx, item)
+      if (!message) dropped.push({ id: item.id, status: 'withdrawn', error: ACCESS_NOT_NEEDED })
+      else if (message.switchedOff) dropped.push({ id: item.id, status: 'disabled', error: EMAIL_OFF })
+      else ready.push({ ...message, id: item.id })
+    } catch (error) {
+      logEmailError('link di accesso non preparato', error)
+      retry.push({ id: item.id, status: 'queued', error: 'Link non preparato: riprova al prossimo giro della coda.' })
+    }
+  }
+  return { ready, dropped, retry }
+}
+
 /** One round of the queue: closes interrupted sends, then sends what fits now. Returns how many left. */
 export async function drainEmailQueue(now: Date = new Date()): Promise<number> {
   const db = useDb()
   if (!(await hasQueueWork(db))) return 0
   await recoverInterruptedEmails(db, now)
   if (now.getTime() < queuePausedUntil) return 0
-  const items = await claimQueuedEmails(db, now)
-  if (!items.length) return 0
-  const outcomes = await dispatch(items)
+  const claimed = await claimQueuedEmails(db, now)
+  if (!claimed.length) return 0
+  const { ready, dropped, retry } = await rewriteAccessEmails(claimed)
+  await dropQueuedEmails(db, dropped).catch(error => logEmailError('registro non aggiornato', error))
+  const outcomes = [...retry, ...(await dispatch(ready))]
   await record(outcomes)
   if (outcomes.some(outcome => outcome.status === 'queued' || outcome.uncertain)) {
     queuePausedUntil = now.getTime() + QUEUE_PAUSE_MS

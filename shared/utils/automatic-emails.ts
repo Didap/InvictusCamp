@@ -583,7 +583,7 @@ export const AUTOMATIC_EMAILS = {
       title: 'Conferma il tuo indirizzo email',
       body: paragraphs(
         'grazie per la registrazione al gestionale di Invictus Camp.',
-        'Conferma il tuo indirizzo email per entrare. Il link vale 48 ore.',
+        'Conferma il tuo indirizzo email per entrare. Il link vale 7 giorni.',
       ),
       actionLabel: 'Conferma l’indirizzo',
       footnote: 'Se non hai chiesto tu la registrazione, ignora questa email: senza conferma l’account non si attiva.',
@@ -601,7 +601,7 @@ export const AUTOMATIC_EMAILS = {
       preheader: 'Il link per scegliere una nuova password.',
       title: 'Reimposta la tua password',
       body: paragraphs(
-        'abbiamo ricevuto una richiesta per reimpostare la password del tuo account. Il link vale un’ora.',
+        'abbiamo ricevuto una richiesta per reimpostare la password del tuo account. Il link vale 24 ore.',
       ),
       actionLabel: 'Scegli una nuova password',
       footnote: 'Se non hai chiesto tu di cambiare la password, ignora questa email: quella attuale resta valida.',
