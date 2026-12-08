@@ -21,6 +21,7 @@ import {
 } from '../../server/domain/releases'
 import { signatureLinkPath, signatureLinkToken } from '../../server/domain/signature-links'
 import { rewriteAccessEmail } from '../../server/domain/access-emails'
+import { ALREADY_WAITING, claimEmailSlots } from '../../server/domain/email-quota'
 import {
   accountSignatureRows,
   assignDocument,
@@ -417,7 +418,19 @@ describe('who signs their own release without an account', () => {
   })
 
   it('waits in the queue without its link and is written again when it leaves, while still to sign', async () => {
-    const { request } = await withMarco()
+    const { request, emails } = await withMarco()
+    const his = emails.find(email => email.to === ADULT_RELEASE_DATA.email)!
+    // A full day: the link and a reminder of it asked meanwhile wait as one.
+    const code = { to: 'c@example.it', template: 'signature.otp', subject: 'Codice', html: 'h', text: 't' }
+    await claimEmailSlots(
+      db,
+      Array.from({ length: 100 }, () => ({ ...code, sensitive: true })),
+    )
+    expect(await claimEmailSlots(db, [his, { ...his, template: 'release.self_reminder' }])).toMatchObject({
+      toSend: [],
+      queued: 1,
+    })
+
     const waiting = { template: 'release.self', signatureRequestId: request.id }
     const message = await rewriteAccessEmail(db, ctx, waiting)
     expect(message).toMatchObject({ to: ADULT_RELEASE_DATA.email, template: 'release.self', sensitive: true })
@@ -425,6 +438,11 @@ describe('who signs their own release without an account', () => {
     expect(await rewriteAccessEmail(db, ctx, { ...waiting, template: 'release.self_reminder' })).toMatchObject({
       template: 'release.self_reminder',
     })
+    // No longer in force, archived or cancelled: it does not leave.
+    const release = eq(t.documents.id, request.documentId)
+    await db.update(t.documents).set({ archivedAt: new Date() }).where(release)
+    expect(await rewriteAccessEmail(db, ctx, waiting)).toBeNull()
+    await db.update(t.documents).set({ archivedAt: null }).where(release)
     await db.update(t.signatureRequests).set({ status: 'cancelled' }).where(eq(t.signatureRequests.id, request.id))
     expect(await rewriteAccessEmail(db, ctx, waiting)).toBeNull()
   })
@@ -446,12 +464,13 @@ describe('who signs their own release without an account', () => {
       }),
     ])
     // The email with the link was refused: the holder is told, until one leaves.
-    const logged = (status: 'failed' | 'simulated' | 'queued' | 'withdrawn', minutes: number) =>
+    const logged = (status: 'failed' | 'simulated' | 'queued' | 'withdrawn', minutes: number, error?: string) =>
       db.insert(t.emailLog).values({
         template: 'release.self',
         toEmail: ADULT_RELEASE_DATA.email,
         subject: 'La tua liberatoria per Invictus Camp',
         status,
+        error,
         createdAt: new Date(request.requestedAt.getTime() + minutes * 60_000),
       })
     await logged('failed', 1)
@@ -464,7 +483,7 @@ describe('who signs their own release without an account', () => {
     })
     // The day's emails were over: it waits in the queue, also when the one asked again meanwhile is withdrawn.
     await logged('queued', 3)
-    await logged('withdrawn', 4)
+    await logged('withdrawn', 4, ALREADY_WAITING)
     expect((await selfSignedReleases(db, family.id))[0]).toMatchObject({ linkWaiting: true, linkFailed: false })
     // The account page of the family lists his request too, with his name and email.
     const rows = await accountSignatureRows(db, user.id, SYSTEM)

@@ -5,7 +5,8 @@
 // - access emails (links: confirmation, password, invitation, release) leave at once up to 100; over it they wait at
 //   the head of the queue and leave as soon as there is room, written again with a fresh link, which is never
 //   stored. A signature code cannot wait (it lasts minutes): over 100 it is refused, and the page says when to ask;
-// - ordinary emails leave at once up to 50, so that 50 stay for the access emails; over it they wait;
+// - ordinary emails leave at once up to 50, so that 50 stay for the access emails; over it they wait. A new one leaves
+//   at once also when older ones wait for 23:59: what was left over yesterday must not hold up a whole day;
 // - the messages to the contacts of the «Anagrafica» (`contact_id`) always wait.
 // Except the access emails, the queue leaves only at 23:59 Italian time, with whatever is left of the day up to 100:
 // the ordinary emails first, then the messages to contacts.
@@ -37,7 +38,8 @@ const ACCOUNT_DISABLED = 'Account eliminato mentre l’email era in coda: non è
 const UNSUBSCRIBED = 'Il contatto ha chiesto di non ricevere messaggi mentre l’email era in coda: non è partita.'
 const CONTACT_DELETED = 'Contatto eliminato mentre l’email era in coda: non è partita.'
 const WITHDRAWN = 'Ritirata prima di partire: non è stata inviata.'
-const ALREADY_WAITING = 'Un’email uguale era già in coda: parte quella, con un link nuovo.'
+/** Why an access email was withdrawn as soon as it came: the same one was already waiting. */
+export const ALREADY_WAITING = 'Un’email uguale era già in coda: parte quella, con un link nuovo.'
 /** Why an access email of the queue did not leave: when its turn came, nobody needed it any more. */
 export const ACCESS_NOT_NEEDED =
   'Non è partita: quando è arrivato il suo turno non serviva più (email già confermata, account eliminato o firma chiusa).'
@@ -201,9 +203,12 @@ const logColumns = (message: EmailMessage) => ({
   signatureRequestId: message.signatureRequestId ?? null,
 })
 
-/** Two access emails that would be the same once written again: one waiting is enough. */
+/**
+ * Two access emails that would be the same once written again: one waiting is enough. A release link is the same for
+ * its request whether it is the first or a reminder.
+ */
 const accessKey = (email: { template: string; toUserId?: string | null; signatureRequestId?: string | null }) =>
-  `${email.template}|${email.toUserId ?? ''}|${email.signatureRequestId ?? ''}`
+  email.signatureRequestId ? `release|${email.signatureRequestId}` : `${email.template}|${email.toUserId ?? ''}`
 
 /** The access emails already waiting, when some of the messages may join them. */
 async function waitingAccess(tx: Tx, messages: EmailMessage[]): Promise<Set<string>> {
@@ -382,9 +387,12 @@ export async function dropQueuedEmails(
   db: Db,
   dropped: { id: string; status: 'withdrawn' | 'disabled'; error: string }[],
 ) {
-  for (const { id, status, error } of dropped) {
-    await db.update(emailLog).set({ status, error, textBody: null, sentAt: null }).where(eq(emailLog.id, id))
-  }
+  if (!dropped.length) return
+  await db.transaction(async tx => {
+    for (const { id, status, error } of dropped) {
+      await tx.update(emailLog).set({ status, error, textBody: null, sentAt: null }).where(eq(emailLog.id, id))
+    }
+  })
 }
 
 /**

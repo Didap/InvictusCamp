@@ -266,6 +266,8 @@ describe('access emails that find the day full', () => {
     })
     const gone = await makeUser(db, { status: 'disabled', passwordHash: 'hash' })
     expect(await rewriteAccessEmail(db, ctx, { ...reset, toUserId: gone.id })).toBeNull()
+    // An invitation whose password was chosen meanwhile does not become a reset link nobody asked for.
+    expect(await rewriteAccessEmail(db, ctx, { template: 'auth.invite_family', toUserId: anna.id })).toBeNull()
   })
 
   it('give back their place when they do not leave after all', async () => {

@@ -1,4 +1,5 @@
 import type { RemindResult } from '#shared/types/documents'
+import { emailQuotaResetTime } from '~~/server/domain/email-quota'
 import { resendSelfSignedRelease } from '~~/server/domain/releases'
 
 /**
@@ -10,7 +11,7 @@ export default defineEventHandler(async (event): Promise<RemindResult> => {
   const { user, family } = await requireFamily(event)
   const requestId = requireUuidParam(event, 'id')
   rateLimit(`release-link:${requestId}`, 3, 60 * 60_000)
-  const [later, ctx] = await Promise.all([accessEmailLater(), emailContext()])
+  const ctx = await emailContext()
   const messages = await useDb().transaction(tx =>
     resendSelfSignedRelease(tx, ctx, {
       familyId: family.id,
@@ -22,5 +23,5 @@ export default defineEventHandler(async (event): Promise<RemindResult> => {
   if (report.failed) {
     throw createError({ statusCode: 502, message: 'Non sono riuscito a mandare l’email. Riprova tra poco.' })
   }
-  return { emails: messages.length, later }
+  return { emails: messages.length, later: report.queued ? emailQuotaResetTime() : undefined }
 })

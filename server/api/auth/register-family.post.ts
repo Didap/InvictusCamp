@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { registerFamilySchema } from '#shared/schemas/auth'
 import { familyNameOf } from '#shared/utils/format'
 import { verifyEmailEmail } from '../../emails/auth'
+import { emailQuotaResetTime } from '../../domain/email-quota'
 import { insertHolderCard } from '../../domain/families'
 import { issueToken } from '../../domain/tokens'
 
@@ -47,8 +48,7 @@ export default defineEventHandler(async event => {
     .catch(error => {
       throw isUniqueViolation(error) ? duplicateEmail() : error
     })
-  const later = await accessEmailLater()
-  await deliver(
+  const report = await deliver(
     verifyEmailEmail(await emailContext(), { to: user.email, toUserId: user.id, firstName: user.firstName, token }),
   )
   await audit(event, {
@@ -59,7 +59,7 @@ export default defineEventHandler(async event => {
     data: { role: 'family' },
   })
   // With the day's emails over, the link waits in the queue: the page says when it leaves.
-  return { ok: true, email: user.email, later }
+  return { ok: true, email: user.email, later: report.queued ? emailQuotaResetTime() : undefined }
 })
 
 function duplicateEmail() {

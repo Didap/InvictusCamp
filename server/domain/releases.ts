@@ -27,6 +27,7 @@ import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { cardChecks, cardChecksByFamily, type Actor } from './families'
 import { documentPdf } from './document-pdf'
+import { ALREADY_WAITING } from './email-quota'
 import { signatureRequestEmails } from './signature-requests'
 import { createGeneratedDocument, remindRequests, setDocumentArchived } from './signatures'
 
@@ -258,7 +259,13 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
   const since = pending.map(row => row.requestedAt).sort((a, b) => a.getTime() - b.getTime())[0]
   const sent = since
     ? await db
-        .select({ to: emailLog.toEmail, status: emailLog.status, at: emailLog.createdAt })
+        .select({
+          to: emailLog.toEmail,
+          requestId: emailLog.signatureRequestId,
+          status: emailLog.status,
+          error: emailLog.error,
+          at: emailLog.createdAt,
+        })
         .from(emailLog)
         .where(
           and(
@@ -273,10 +280,16 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
         .orderBy(desc(emailLog.createdAt))
     : []
   return rows.map(row => {
-    const ofRequest = sent.filter(email => email.to === row.email && email.at >= row.requestedAt)
+    // The emails of this request (by its address, for those written before the log knew the request), but the ones
+    // withdrawn as soon as they came because the same link was already waiting in the queue.
+    const ofRequest = sent.filter(
+      email =>
+        (email.requestId ? email.requestId === row.id : email.to === row.email) &&
+        email.at >= row.requestedAt &&
+        email.error !== ALREADY_WAITING,
+    )
     const last = ofRequest[0]
-    // Over the daily limit the link waits in the queue; one asked again meanwhile is withdrawn, the first still waits.
-    const linkWaiting = ofRequest.some(email => email.status === 'queued')
+    const linkWaiting = last?.status === 'queued'
     return {
       id: row.id,
       name: fullName(row),
@@ -285,7 +298,7 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
       status: row.status === 'signed' ? 'signed' : 'pending',
       linkSentAt: (last?.at ?? row.remindedAt ?? row.requestedAt).toISOString(),
       linkWaiting,
-      linkFailed: !linkWaiting && !!last && NOT_LEFT.has(last.status),
+      linkFailed: !!last && NOT_LEFT.has(last.status),
       signedAt: row.signedAt?.toISOString() ?? null,
     }
   })
