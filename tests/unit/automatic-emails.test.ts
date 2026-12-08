@@ -45,7 +45,7 @@ describe('the catalog of automatic emails', () => {
       const email = exampleEmail(ctx, key, recipient)
       expect(email.template).toBe(key)
       expect(email.switchedOff).toBeUndefined()
-      expect(email.sessionId).toBeNull()
+      expect(email).toMatchObject({ sessionId: null, signatureRequestId: null })
       expect(Boolean(email.sensitive)).toBe(
         key.startsWith('auth.') || key.startsWith('release.self') || key === 'signature.otp',
       )

@@ -10,7 +10,7 @@ export default defineEventHandler(async (event): Promise<DeliveryReport> => {
   const key = requireAutomaticEmailKey(event)
   requireArea(admin.adminAreas, automaticEmailArea(key))
   const texts = await parseBody(event, emailTextsDraftSchema)
-  return deliver(
-    exampleEmail(appEmailContext(), key, { to: admin.email, toUserId: admin.id, firstName: admin.firstName }, texts),
-  )
+  const recipient = { to: admin.email, toUserId: admin.id, firstName: admin.firstName }
+  // Its link or code is an example: the log keeps it, and waiting in the queue it never becomes a real link.
+  return deliver({ ...exampleEmail(appEmailContext(), key, recipient, texts), sensitive: false })
 })

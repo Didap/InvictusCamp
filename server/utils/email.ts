@@ -10,6 +10,7 @@ import {
   EMAIL_OFF,
   emailQuotaResetTime,
   hasQueueWork,
+  isLastMinute,
   isWaitingAccess,
   providerRefusal,
   recordDisabled,
@@ -217,19 +218,22 @@ async function rewriteAccessEmails(items: EmailToSend[]) {
   return { ready, closed }
 }
 
-/** One round of the queue: closes interrupted sends, then sends what fits now. Returns how many left. */
+/**
+ * One round of the queue: closes interrupted sends, then sends what fits now. Returns how many left. A pause after a
+ * provider problem never skips the 23:59 round, the only one for most of the queue.
+ */
 export async function drainEmailQueue(now: Date = new Date()): Promise<number> {
   const db = useDb()
   if (!(await hasQueueWork(db, now))) return 0
   await recoverInterruptedEmails(db, now)
-  if (now.getTime() < queuePausedUntil) return 0
+  if (now.getTime() < queuePausedUntil && !isLastMinute(now)) return 0
   const claimed = await claimQueuedEmails(db, now)
   if (!claimed.length) return 0
   const { ready, closed } = await rewriteAccessEmails(claimed)
-  const outcomes: RecordedOutcome[] = [...closed, ...(await dispatch(ready))]
-  await record(outcomes)
-  if (outcomes.some(outcome => outcome.status === 'queued' || outcome.uncertain)) {
+  const sent = await dispatch(ready)
+  await record([...closed, ...sent])
+  if (sent.some(outcome => outcome.status === 'queued' || outcome.uncertain)) {
     queuePausedUntil = now.getTime() + QUEUE_PAUSE_MS
   }
-  return outcomes.filter(outcome => outcome.status === 'sent' || outcome.status === 'simulated').length
+  return sent.filter(outcome => outcome.status === 'sent' || outcome.status === 'simulated').length
 }

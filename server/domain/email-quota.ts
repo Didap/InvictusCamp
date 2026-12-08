@@ -41,6 +41,7 @@ const ACCOUNT_DISABLED = 'Account eliminato mentre l’email era in coda: non è
 const UNSUBSCRIBED = 'Il contatto ha chiesto di non ricevere messaggi mentre l’email era in coda: non è partita.'
 const CONTACT_DELETED = 'Contatto eliminato mentre l’email era in coda: non è partita.'
 const WITHDRAWN = 'Ritirata prima di partire: non è stata inviata.'
+const SUPERSEDED = 'Non è partita: nel frattempo è partita un’email uguale con un link più recente.'
 /** Why an access email of the queue did not leave: when its turn came, nobody needed it any more. */
 export const ACCESS_NOT_NEEDED =
   'Non è partita: quando è arrivato il suo turno non serviva più (email già confermata, account eliminato o firma chiusa).'
@@ -106,7 +107,8 @@ const ROME_TIME = new Intl.DateTimeFormat('en-GB', {
 /** The time in Italy, "23:59". */
 const romeTime = (date: Date) => ROME_TIME.format(date)
 
-const isLastMinute = (now: Date) => romeTime(now) === '23:59'
+/** The minute of the night round: 23:59 Italian time, the only one in which the rest of the queue leaves. */
+export const isLastMinute = (now: Date) => romeTime(now) === '23:59'
 
 /** How far the day's count may go for a new message that leaves at once: a message to contacts always waits. */
 function directCeiling(message: EmailMessage): number {
@@ -201,14 +203,16 @@ const logColumns = (message: EmailMessage) => ({
 const accessKey = (email: Pick<EmailMessage, 'template' | 'toUserId' | 'signatureRequestId'>) =>
   email.signatureRequestId ? `release|${email.signatureRequestId}` : `${email.template}|${email.toUserId ?? ''}`
 
-/** The access emails already waiting for the accounts and releases of these messages. */
-async function waitingAccess(tx: Tx, messages: EmailMessage[]): Promise<Set<string>> {
+/** The access emails already waiting for the accounts and releases of these messages: their ids, by key. */
+async function waitingAccess(tx: Tx, messages: EmailMessage[]): Promise<Map<string, string[]>> {
+  const waiting = new Map<string, string[]>()
   const links = messages.filter(message => message.sensitive && isWaitingAccess(message.template))
   const requestIds = links.flatMap(message => message.signatureRequestId ?? [])
   const userIds = links.flatMap(message => (message.signatureRequestId ? [] : (message.toUserId ?? [])))
-  if (!requestIds.length && !userIds.length) return new Set()
+  if (!requestIds.length && !userIds.length) return waiting
   const rows = await tx
     .select({
+      id: emailLog.id,
       template: emailLog.template,
       toUserId: emailLog.toUserId,
       signatureRequestId: emailLog.signatureRequestId,
@@ -224,7 +228,8 @@ async function waitingAccess(tx: Tx, messages: EmailMessage[]): Promise<Set<stri
         ),
       ),
     )
-  return new Set(rows.map(accessKey))
+  for (const row of rows) waiting.set(accessKey(row), [...(waiting.get(accessKey(row)) ?? []), row.id])
+  return waiting
 }
 
 /** A message can go to thousands of contacts: rows are written a few hundred at a time (65535 parameters at most). */
@@ -251,8 +256,9 @@ async function keptContacts(tx: Tx, messages: EmailMessage[]): Promise<Set<strin
 /**
  * Decides the fate of new messages and records them: `toSend` have their place in today's limit, the others wait in
  * the queue (an access email without its link, written again when it leaves; one the same as an access email already
- * waiting joins it, with no row of its own), and a signature code over the limit is refused. `waitingLinks`: how many
- * of those that wait are access emails, which leave as soon as the count restarts.
+ * waiting joins it, with no row of its own), and a signature code over the limit is refused. An access email that
+ * leaves at once withdraws the same one still waiting, whose fresh link would retire the one just sent.
+ * `waitingLinks`: how many of those that wait are access emails, which leave as soon as the count restarts.
  */
 export async function claimEmailSlots(db: Db, messages: EmailMessage[], now: Date = new Date()) {
   return db.transaction(async tx => {
@@ -264,6 +270,7 @@ export async function claimEmailSlots(db: Db, messages: EmailMessage[], now: Dat
     ])
     let used = before
     let joined = 0
+    const superseded: string[] = []
     const full = `Limite di ${EMAIL_DAILY_LIMIT} email al giorno raggiunto: il conteggio riparte alle ${emailQuotaResetTime(now)}.`
     type Planned = { id: string; message: EmailMessage; status: EmailStatus; error?: string }
     const plan = messages.flatMap((message): Planned[] => {
@@ -271,21 +278,28 @@ export async function claimEmailSlots(db: Db, messages: EmailMessage[], now: Dat
       if (message.contactId && !kept.has(message.contactId)) {
         return [{ id, message: { ...message, contactId: null }, status: 'withdrawn', error: CONTACT_DELETED }]
       }
+      const key = message.sensitive ? accessKey(message) : null
       if (used < directCeiling(message)) {
         used++
+        if (key) superseded.push(...(waiting.get(key) ?? []))
         return [{ id, message, status: 'sending' }]
       }
       if (!canWait(message)) return [{ id, message, status: 'failed', error: full }]
-      if (message.sensitive) {
-        const key = accessKey(message)
+      if (key) {
         if (waiting.has(key)) {
           joined++
           return []
         }
-        waiting.add(key)
+        waiting.set(key, [])
       }
       return [{ id, message, status: 'queued' }]
     })
+    if (superseded.length) {
+      await tx
+        .update(emailLog)
+        .set({ status: 'withdrawn', error: SUPERSEDED, textBody: null })
+        .where(and(inArray(emailLog.id, superseded), eq(emailLog.status, 'queued')))
+    }
     for (const part of chunks(plan)) {
       await tx.insert(emailLog).values(
         part.map(({ id, message, status, error }) => ({

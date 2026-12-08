@@ -263,6 +263,7 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
           requestId: emailLog.signatureRequestId,
           status: emailLog.status,
           at: emailLog.createdAt,
+          sentAt: emailLog.sentAt,
         })
         .from(emailLog)
         .where(
@@ -288,7 +289,8 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
       email: row.email ?? '',
       title: row.title,
       status: row.status === 'signed' ? 'signed' : 'pending',
-      linkSentAt: (last?.at ?? row.remindedAt ?? row.requestedAt).toISOString(),
+      // When it left: a link that waited in the queue left after it was asked for.
+      linkSentAt: (last?.sentAt ?? last?.at ?? row.remindedAt ?? row.requestedAt).toISOString(),
       link: last?.status === 'queued' ? 'waiting' : last && NOT_LEFT.has(last.status) ? 'failed' : 'sent',
       signedAt: row.signedAt?.toISOString() ?? null,
     }

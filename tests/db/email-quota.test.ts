@@ -261,6 +261,16 @@ describe('access emails that find the day full', () => {
     expect(await claimQueuedEmails(db, TUESDAY_2359)).toMatchObject([{ template: 'communication' }])
   })
 
+  it('give way to the same one asked again once there is room, which leaves at once', async () => {
+    const anna = await unconfirmed()
+    await fullMonday()
+    await claimEmailSlots(db, [confirmation(anna)], MONDAY_10)
+    // Asked again after the count restarted: this one leaves, and the old copy would retire its link.
+    expect(await claimEmailSlots(db, [confirmation(anna)], TUESDAY_0100)).toMatchObject({ queued: 0 })
+    expect(await statusCount('queued')).toBe(0)
+    expect(await statusCount('withdrawn')).toBe(1)
+  })
+
   it('are written again with a fresh link when they leave, or not at all when nobody needs them', async () => {
     const anna = await unconfirmed()
     const message = await rewriteAccessEmail(db, ctx, { template: 'auth.verify_email', toUserId: anna.id })

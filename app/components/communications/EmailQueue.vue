@@ -22,8 +22,8 @@ const laterCount = computed(() =>
     <UIcon name="i-lucide-circle-check" class="size-6 text-success" />
     <p class="mt-2 font-medium text-highlighted">Nessuna email in coda</p>
     <p class="mx-auto mt-1 max-w-prose text-sm text-muted">
-      Quando un invio supera il limite di {{ EMAIL_DAILY_LIMIT }} email al giorno, quelle in più compaiono qui e partono
-      da sole.
+      Le email che non partono subito compaiono qui e partono da sole: quelle oltre le {{ EMAIL_ORDINARY_LIMIT }} del
+      giorno e i messaggi ai contatti dell’anagrafica.
     </p>
   </div>
 

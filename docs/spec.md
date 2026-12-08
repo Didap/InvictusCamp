@@ -60,7 +60,7 @@ Everyone: `/account`, `/firma/:requestId`, `/guida` (3.15), `/privacy` (3.17, op
 
 - A family registers at `/registrati` (family name, referent with birth date, email, phone, password, privacy):
   user `family`, a `families` row and the referent as first member (an adult, born with the birth date); an
-  email confirms the address (48 h).
+  email confirms the address (7 days, `LINK_VALIDITY_HOURS`).
   Sign-in is refused until the address is confirmed. The "Partecipa" or "Iscriviti" button of the camp's
   website links here. Once in, the first thing to do is the family data (3.8).
 - A staff member applies at `/candidati` with name, surname, email, phone, password and the CV as PDF: user
@@ -72,7 +72,7 @@ Everyone: `/account`, `/firma/:requestId`, `/guida` (3.15), `/privacy` (3.17, op
   invitation email (7 days). Choosing the password activates the account. For a family the invitation also
   creates the `families` row; for staff the profile (`registered`, or `approved` when the administration
   says so).
-- Password reset by email (1 hour). Changing the password closes the sessions on other devices.
+- Password reset by email (24 hours). Changing the password closes the sessions on other devices.
 - «Elimina l’account» (from the menu of its row in `/admin/utenti`, of the family page, of the staff page), never your
   own nor the last administrator. The confirmation says first what happens, which the server decides:
   - **nothing to keep** (no session that reached it, as a family invited or as staff with a convocation sent, also

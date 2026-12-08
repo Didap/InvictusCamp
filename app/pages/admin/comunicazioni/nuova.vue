@@ -248,10 +248,10 @@ async function send() {
     const leavingNow = mailing.value ? 0 : Math.min(fresh.count, quota.ordinaryLeft)
     const waiting = fresh.count - leavingNow
     const limit = mailing.value
-      ? 'I messaggi ai contatti partono alle 23:59, con le email avanzate dalla giornata'
+      ? 'I messaggi ai contatti aspettano la notte'
       : `Di giorno ne partono al massimo ${EMAIL_ORDINARY_LIMIT}, le altre restano per i link di accesso`
     const limitNote = waiting
-      ? ` ${limit}: ${leavingNow ? `${leavingNow} subito, ` : ''}${waiting} in coda alle 23:59.`
+      ? ` ${limit}: ${leavingNow ? `${leavingNow} subito, ` : ''}${waiting} in coda, che partono dalle 23:59 con le email avanzate dalla giornata e, quelle che non trovano posto, le notti seguenti.`
       : ''
     const ok = await confirm({
       title: `Invierai ${emails}`,
