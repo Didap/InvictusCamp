@@ -379,6 +379,20 @@
       "when": 1796461330365,
       "tag": "0053_admin_areas",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796768545527,
+      "tag": "0054_email_log_signature_request",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796768561738,
+      "tag": "0055_testo_durata_link",
+      "breakpoints": true
     }
   ]
 }

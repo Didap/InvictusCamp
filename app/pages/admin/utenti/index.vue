@@ -4,7 +4,7 @@ import { USER_LIST_SORTS, type UserListSort } from '#shared/schemas/users'
 import type { Paginated } from '#shared/types/api'
 import type { UserListItem } from '#shared/types/users'
 import { OF_TEAM, type UserStatus } from '#shared/utils/constants'
-import { formatDateTime, fullName, plural } from '#shared/utils/format'
+import { formatDateTime, fullName, linkValidity, plural } from '#shared/utils/format'
 import { teamPath } from '#shared/utils/routes'
 
 // Every account (docs/spec.md, 3.1): search, filter by role and status, sort by name, role, status or
@@ -85,7 +85,7 @@ async function run(action: string, success: string, description?: string) {
 async function resendInvite(user: UserListItem) {
   const ok = await confirm({
     title: 'Invii di nuovo l’invito?',
-    description: `Partirà 1 email a ${user.email} con un nuovo link per scegliere la password, valido 7 giorni. Il link precedente smette di funzionare.`,
+    description: `Partirà 1 email a ${user.email} con un nuovo link per scegliere la password, valido ${linkValidity('invite')}. Il link precedente smette di funzionare.`,
     confirmLabel: 'Invia l’invito',
   })
   if (ok) await run(`/api/admin/users/${user.id}/invite`, 'Invito inviato', user.email)
@@ -94,7 +94,7 @@ async function resendInvite(user: UserListItem) {
 async function sendReset(user: UserListItem) {
   const ok = await confirm({
     title: 'Invii il link per la password?',
-    description: `Partirà 1 email a ${user.email} con il link per scegliere una nuova password, valido un’ora. Finché non la cambia, la password attuale resta valida.`,
+    description: `Partirà 1 email a ${user.email} con il link per scegliere una nuova password, valido ${linkValidity('reset_password')}. Finché non la cambia, la password attuale resta valida.`,
     confirmLabel: 'Invia il link',
   })
   if (ok) {

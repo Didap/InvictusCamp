@@ -990,6 +990,11 @@ export const emailLog = pgTable(
      */
     contactId: uuid().references((): AnyPgColumn => contacts.id, { onDelete: 'set null' }),
     /**
+     * The release that an email to who signs it without an account opens: its link is not stored, so while it waits
+     * in the queue this is what writes it again when it leaves.
+     */
+    signatureRequestId: uuid().references(() => signatureRequests.id, { onDelete: 'set null' }),
+    /**
      * The area of the administration whose log shows it (server/domain/admin-areas.ts, R6), written when it leaves:
      * it stays when the account goes or the contact changes kind.
      */
@@ -1006,6 +1011,9 @@ export const emailLog = pgTable(
     index('email_log_communication_idx').on(t.communicationId),
     index('email_log_session_idx').on(t.sessionId),
     index('email_log_contact_idx').on(t.contactId),
+    index('email_log_signature_request_idx')
+      .on(t.signatureRequestId)
+      .where(sql`${t.signatureRequestId} is not null`),
     index('email_log_area_idx').on(t.area, t.createdAt),
     check('email_log_area', sql`${t.area} in (${sqlList(ADMIN_AREAS)})`),
   ],

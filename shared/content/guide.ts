@@ -1,14 +1,11 @@
 import {
   EMAIL_ACCESS_RESERVE,
   EMAIL_DAILY_LIMIT,
-  EMAIL_MAILING_LIMIT,
   EMAIL_ORDINARY_LIMIT,
-  EMAIL_QUEUE_END_HOUR,
-  EMAIL_QUEUE_START_HOUR,
   MAX_UPLOAD_BYTES,
   type UserRole,
 } from '#shared/utils/constants'
-import { formatBytes } from '#shared/utils/format'
+import { formatBytes, linkValidity } from '#shared/utils/format'
 import { ACCOUNT_ITEM, PRIVACY_ITEM } from '#shared/utils/nav'
 
 // The guide of each role (/guida): what each section of the menu is for, the common tasks step by step and
@@ -65,8 +62,7 @@ const READ_RESOURCE: GuideHowTo = {
 
 const PASSWORD: GuideFaq = {
   question: 'Non ricordo la password',
-  answer:
-    'Nella pagina di accesso premi «Password dimenticata?» e scrivi la tua email: ti mandiamo un link per sceglierne una nuova. Il link vale un’ora.',
+  answer: `Nella pagina di accesso premi «Password dimenticata?» e scrivi la tua email: ti mandiamo un link per sceglierne una nuova. Il link vale ${linkValidity('reset_password')}.`,
 }
 
 const NO_EMAIL: GuideFaq = {
@@ -418,7 +414,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       },
       {
         question: 'Perché un’email non è ancora partita?',
-        answer: `Al giorno partono al massimo ${EMAIL_DAILY_LIMIT} email. Le email normali usano le prime ${EMAIL_ORDINARY_LIMIT}, i messaggi ai contatti dell’anagrafica le prime ${EMAIL_MAILING_LIMIT}, per ultimi: quelle in più restano in coda e partono da sole appena si può, fra le ${EMAIL_QUEUE_START_HOUR} e le ${EMAIL_QUEUE_END_HOUR}, più un ultimo giro alle 23:59. Le ultime ${EMAIL_ACCESS_RESERVE} sono tenute per i link di accesso e i codici. Il registro in «Comunicazioni» dice lo stato di ogni email.`,
+        answer: `Al giorno partono al massimo ${EMAIL_DAILY_LIMIT} email. Di giorno le email normali partono subito fino a ${EMAIL_ORDINARY_LIMIT}: le altre ${EMAIL_ACCESS_RESERVE} sono tenute per i link di accesso e i codici, che servono a famiglie e staff per entrare e firmare. Quelle in più, e i messaggi ai contatti dell’anagrafica, restano in coda e partono da sole alle 23:59 con le email avanzate dalla giornata. Un link di accesso che non trova posto parte appena riparte il conteggio, di notte, con un link nuovo. Il registro in «Comunicazioni» dice lo stato di ogni email.`,
       },
       {
         question: 'Chi vede i dati sulla salute?',

@@ -5,12 +5,14 @@ import {
   ADULT_AGE,
   enumLabel,
   GUEST_AGE,
+  LINK_VALIDITY_HOURS,
   LOCALE,
   TIME_ZONE,
   type GuestAgeStatus,
   type MemberKind,
   type MemberGender,
   type MemberRelationship,
+  type TokenPurpose,
 } from './constants'
 import { ageOn, daysBetween, todayIso, type IsoDay } from './dates'
 
@@ -271,6 +273,12 @@ export function andList(items: string[]): string {
 
 export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`
+}
+
+/** «7 giorni», «24 ore»: how long the link of an access email lasts (LINK_VALIDITY_HOURS), for the texts that say it. */
+export function linkValidity(purpose: TokenPurpose): string {
+  const hours = LINK_VALIDITY_HOURS[purpose]
+  return hours < 48 ? `${hours} ore` : `${hours / 24} giorni`
 }
 
 /** The town of a residence: "74024 Maruggio (TA)", what is missing left out. */

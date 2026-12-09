@@ -65,7 +65,7 @@ export function documentRequestEmail(
  */
 export function selfReleaseEmail(ctx: EmailContext, input: DocumentEmailInput & { familyName: string }): EmailMessage {
   const url = signatureLink(ctx, input.requestId)
-  return automaticEmail(ctx, SELF_RELEASE_KEYS[input.reminder ? 1 : 0], {
+  const message = automaticEmail(ctx, SELF_RELEASE_KEYS[input.reminder ? 1 : 0], {
     to: input.to,
     toUserId: input.toUserId,
     values: { nome: input.firstName, documento: input.documentTitle, famiglia: surnameOf(input.familyName) },
@@ -75,6 +75,7 @@ export function selfReleaseEmail(ctx: EmailContext, input: DocumentEmailInput & 
     sensitive: true,
     devNote: url,
   })
+  return { ...message, signatureRequestId: input.requestId }
 }
 
 export function signatureOtpEmail(

@@ -18,9 +18,16 @@ const INVITE_TEMPLATE = {
   staff: 'auth.invite_staff',
 } as const satisfies Record<UserRole, string>
 
+/** The emails with the link that lets an account in: what waits in the queue when the day is full. */
+export const ACCESS_LINK_TEMPLATES = [
+  'auth.verify_email',
+  'auth.reset_password',
+  ...Object.values(INVITE_TEMPLATE),
+] as const
+
 function accessEmail(
   ctx: EmailContext,
-  key: 'auth.verify_email' | 'auth.reset_password' | (typeof INVITE_TEMPLATE)[UserRole],
+  key: (typeof ACCESS_LINK_TEMPLATES)[number],
   input: Recipient,
   url: string,
 ): EmailMessage {

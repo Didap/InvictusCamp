@@ -229,7 +229,7 @@ export async function familyReleases(
 const selfSignedOf = (familyId: string) =>
   and(eq(familyMembers.familyId, familyId), isNull(documents.archivedAt), ne(signatureRequests.status, 'cancelled'))
 
-/** An email with the link that never left: refused over the daily limit (access emails do not wait), or taken back. */
+/** An email with the link that never left: refused, taken back, or its automatic email switched off. */
 const NOT_LEFT = new Set(['failed', 'withdrawn', 'disabled'])
 
 /**
@@ -258,7 +258,13 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
   const since = pending.map(row => row.requestedAt).sort((a, b) => a.getTime() - b.getTime())[0]
   const sent = since
     ? await db
-        .select({ to: emailLog.toEmail, status: emailLog.status, at: emailLog.createdAt })
+        .select({
+          to: emailLog.toEmail,
+          requestId: emailLog.signatureRequestId,
+          status: emailLog.status,
+          at: emailLog.createdAt,
+          sentAt: emailLog.sentAt,
+        })
         .from(emailLog)
         .where(
           and(
@@ -273,15 +279,19 @@ export async function selfSignedReleases(db: DbOrTx, familyId: string): Promise<
         .orderBy(desc(emailLog.createdAt))
     : []
   return rows.map(row => {
-    const last = sent.find(email => email.to === row.email && email.at >= row.requestedAt)
+    // The last email of this request: by the request, or by its address for those logged before the log knew it.
+    const last = sent.find(
+      email => (email.requestId ? email.requestId === row.id : email.to === row.email) && email.at >= row.requestedAt,
+    )
     return {
       id: row.id,
       name: fullName(row),
       email: row.email ?? '',
       title: row.title,
       status: row.status === 'signed' ? 'signed' : 'pending',
-      linkSentAt: (last?.at ?? row.remindedAt ?? row.requestedAt).toISOString(),
-      linkFailed: last ? NOT_LEFT.has(last.status) : false,
+      // When it left: a link that waited in the queue left after it was asked for.
+      linkSentAt: (last?.sentAt ?? last?.at ?? row.remindedAt ?? row.requestedAt).toISOString(),
+      link: last?.status === 'queued' ? 'waiting' : last && NOT_LEFT.has(last.status) ? 'failed' : 'sent',
       signedAt: row.signedAt?.toISOString() ?? null,
     }
   })

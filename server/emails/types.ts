@@ -39,6 +39,8 @@ export interface EmailMessage {
   area?: AdminArea
   /** Carries an access link or a code: its HTML is not kept in email_log. */
   sensitive?: boolean
+  /** The release an email to who signs it without an account opens: what writes it again if it waits in the queue. */
+  signatureRequestId?: string | null
   /** Printed in the dev console when the email is simulated (the link or code of an access email). */
   devNote?: string
   /** Its automatic email is switched off: deliver() records it as disabled and does not send it. */

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { inviteUserSchema, type InviteUserInput } from '#shared/schemas/users'
 import type { AdminArea, UserRole } from '#shared/utils/constants'
+import { linkValidity } from '#shared/utils/format'
 
 // "Invita una persona" (docs/spec.md, 3.1): the account waits for its password; the invitation link
 // lasts 7 days. A family gets its record, staff the profile with the starting status chosen here.
@@ -83,7 +84,7 @@ async function onSubmit() {
     v-model:open="open"
     :values="state"
     title="Invita una persona"
-    description="Partirà 1 email con il link per scegliere la password. Il link vale 7 giorni."
+    :description="`Partirà 1 email con il link per scegliere la password. Il link vale ${linkValidity('invite')}.`"
   >
     <template #body>
       <UForm :schema="inviteUserSchema" :state="state" class="space-y-5" @submit="onSubmit">

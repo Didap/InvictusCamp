@@ -406,7 +406,7 @@ export async function setAdminAreas(
 }
 
 /**
- * Sends a link to choose a new password (1 hour); to an account that never chose one, a fresh
+ * Sends a link to choose a new password (LINK_VALIDITY_HOURS); to an account that never chose one, a fresh
  * invitation instead. Refused for deleted accounts.
  */
 export async function sendPasswordReset(

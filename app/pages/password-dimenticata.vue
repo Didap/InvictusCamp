@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { forgotPasswordSchema } from '#shared/schemas/auth'
+import type { AccessLinkResult } from '#shared/types/communications'
+import { linkValidity } from '#shared/utils/format'
 
 definePageMeta({ layout: 'auth' })
 useHead({ title: 'Password dimenticata · Invictus Camp' })
@@ -7,11 +9,13 @@ useHead({ title: 'Password dimenticata · Invictus Camp' })
 const state = reactive({ email: '' })
 const loading = ref(false)
 const sent = ref(false)
+const later = ref<string>()
 
 async function onSubmit() {
   loading.value = true
   try {
-    await $fetch('/api/auth/forgot-password', { method: 'POST', body: state })
+    const result = await $fetch<AccessLinkResult>('/api/auth/forgot-password', { method: 'POST', body: state })
+    later.value = result.later
     sent.value = true
   } catch (error) {
     notifyError(error)
@@ -27,7 +31,9 @@ async function onSubmit() {
     <template v-if="sent">
       <p class="mt-3 text-muted">
         Se <strong class="text-highlighted">{{ state.email }}</strong> ha un account, riceverai un link per scegliere
-        una nuova password. Il link vale un’ora.
+        una nuova password.
+        <template v-if="later">{{ linkWaitsNote(later) }}</template>
+        Il link vale {{ linkValidity('reset_password') }}.
       </p>
       <UButton class="mt-8" to="/accedi" color="neutral" variant="outline" label="Torna all’accesso" />
     </template>

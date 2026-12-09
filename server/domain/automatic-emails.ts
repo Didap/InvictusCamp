@@ -247,8 +247,8 @@ export function exampleEmail(
 ): EmailMessage {
   // Never switched off; written with the texts given (the other emails' texts are not read).
   const context = { ...ctx, off: undefined, texts: texts ? { [key]: texts } : ctx.texts }
-  // The example session does not exist: the log row of a test belongs to no session.
-  return { ...EXAMPLES[key](context, recipient), sessionId: null }
+  // The example session and release do not exist: the log row of a test belongs to no session nor request.
+  return { ...EXAMPLES[key](context, recipient), sessionId: null, signatureRequestId: null }
 }
 
 /**

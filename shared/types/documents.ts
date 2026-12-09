@@ -246,6 +246,8 @@ export interface VisibilityResult {
 /** POST /api/admin/documents/:id/remind, POST /api/admin/signatures/:id/remind */
 export interface RemindResult {
   emails: number
+  /** An access link that found the day's emails over waits in the queue: the time it leaves («01:00»). */
+  later?: string
 }
 
 /** GET /api/signatures: the documents of the signed-in account. */

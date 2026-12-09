@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import { emailTemplateLabel } from '#shared/schemas/communications'
 import type { EmailQueueOverview } from '#shared/types/communications'
-import {
-  EMAIL_DAILY_LIMIT,
-  EMAIL_MAILING_LAST_LIMIT,
-  EMAIL_MAILING_LIMIT,
-  EMAIL_ORDINARY_LIMIT,
-  EMAIL_QUEUE_END_HOUR,
-  EMAIL_QUEUE_START_HOUR,
-} from '#shared/utils/constants'
+import { EMAIL_ACCESS_RESERVE, EMAIL_DAILY_LIMIT, EMAIL_ORDINARY_LIMIT } from '#shared/utils/constants'
 import { formatDateTime, plural } from '#shared/utils/format'
 
 // The queue at a glance: when the waiting emails leave and who receives them, in order. It loads only
@@ -29,8 +22,8 @@ const laterCount = computed(() =>
     <UIcon name="i-lucide-circle-check" class="size-6 text-success" />
     <p class="mt-2 font-medium text-highlighted">Nessuna email in coda</p>
     <p class="mx-auto mt-1 max-w-prose text-sm text-muted">
-      Quando un invio supera il limite di {{ EMAIL_DAILY_LIMIT }} email al giorno, quelle in più compaiono qui e partono
-      da sole.
+      Le email che non partono subito compaiono qui e partono da sole: quelle oltre le {{ EMAIL_ORDINARY_LIMIT }} del
+      giorno e i messaggi ai contatti dell’anagrafica.
     </p>
   </div>
 
@@ -38,12 +31,11 @@ const laterCount = computed(() =>
     <section aria-labelledby="queue-plan-title">
       <h2 id="queue-plan-title" class="font-medium text-highlighted">Quando partono</h2>
       <p class="mt-1 text-sm text-muted">
-        Ogni giorno partono fino a {{ EMAIL_ORDINARY_LIMIT }} email dalle {{ EMAIL_QUEUE_START_HOUR }} alle
-        {{ EMAIL_QUEUE_END_HOUR }}; i messaggi ai contatti dell’anagrafica partono per ultimi e si fermano a
-        {{ EMAIL_MAILING_LIMIT }}. Alle 23:59 parte anche quello che resta, fino a {{ EMAIL_DAILY_LIMIT }} ({{
-          EMAIL_MAILING_LAST_LIMIT
-        }}
-        per i messaggi ai contatti).
+        Di giorno le email partono subito fino a {{ EMAIL_ORDINARY_LIMIT }}: le altre {{ EMAIL_ACCESS_RESERVE }} restano
+        per i link di accesso e i codici di famiglie e staff. Quello che non trova posto aspetta qui e parte alle 23:59,
+        con le email avanzate dalla giornata, fino a {{ EMAIL_DAILY_LIMIT }}: prima le email normali, poi i messaggi ai
+        contatti dell’anagrafica, che partono sempre a quell’ora. Un link di accesso in coda parte per primo, appena
+        riparte il conteggio, alle {{ queue.resetTime }}, e con un link nuovo.
       </p>
       <ol class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <li
@@ -51,7 +43,7 @@ const laterCount = computed(() =>
           :key="`${departure.day}-${departure.time}`"
           class="rounded-lg border border-default bg-elevated p-4"
         >
-          <p class="text-sm text-muted">{{ departureLabel(departure) }}</p>
+          <p class="text-sm text-muted">{{ departureLabel(departure, queue.resetTime) }}</p>
           <p class="mt-1 text-xl font-semibold text-highlighted tabular-nums">
             {{ plural(departure.count, 'email', 'email') }}
           </p>
@@ -85,7 +77,12 @@ const laterCount = computed(() =>
               {{ emailTemplateLabel(item.template) }} · in coda dal {{ formatDateTime(item.createdAt) }}
             </p>
           </div>
-          <UBadge color="warning" variant="subtle" icon="i-lucide-clock" :label="departureLabel(item.departure)" />
+          <UBadge
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-clock"
+            :label="departureLabel(item.departure, queue.resetTime)"
+          />
         </li>
       </ol>
       <p v-if="queue.queued > queue.items.length" class="mt-2 text-sm text-muted">
