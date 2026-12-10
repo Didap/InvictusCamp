@@ -1325,16 +1325,14 @@ function familyListWhere(query: AdminFamilyListQuery): SQL | undefined {
 }
 
 function familyListOrder(query: AdminFamilyListQuery): SQL[] {
-  const direction = query.order === 'desc' ? desc : asc
   const column = {
     name: families.name,
     city: families.city,
     members: memberCountSql,
     submittedAt: families.formSubmittedAt,
   }[query.sort]
-  // The application is the data sent the first time: who has not sent them yet comes last, whichever the direction.
-  const unsentLast = query.sort === 'submittedAt' ? [asc(isNull(families.formSubmittedAt))] : []
-  return [...unsentLast, direction(column), asc(families.name), asc(families.id)]
+  // A missing value (no city, data not sent yet) comes last whichever the direction; `order` is 'asc' or 'desc'.
+  return [sql`${column} ${sql.raw(query.order)} nulls last`, asc(families.name), asc(families.id)]
 }
 
 /** The latest session (by start date) each family is in, selected, invited or confirmed. */
@@ -1371,7 +1369,6 @@ export async function listFamilies(db: DbOrTx, query: AdminFamilyListQuery): Pro
         region: families.region,
         formStatus: families.formStatus,
         formSubmittedAt: families.formSubmittedAt,
-        createdAt: families.createdAt,
         memberCount: memberCountSql,
         referent: {
           userId: users.id,
@@ -1407,7 +1404,6 @@ export async function listFamilies(db: DbOrTx, query: AdminFamilyListQuery): Pro
   const items: FamilyListItem[] = rows.map(row => ({
     ...row,
     formSubmittedAt: iso(row.formSubmittedAt),
-    createdAt: row.createdAt.toISOString(),
     lastSession: latest.get(row.id) ?? null,
     fragileAges: ages.get(row.id) ?? [],
   }))
