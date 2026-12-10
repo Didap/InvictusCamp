@@ -116,7 +116,30 @@ const SELECT_UI = { content: 'min-w-fit' }
 // ─── Table ───
 const UButton = resolveComponent('UButton')
 
-function sortHeader(label: string, key: FamilyListSort) {
+// The sortable columns: the header and, for the menu below xl where the list has no headers, each direction in words.
+const SORTS: Record<FamilyListSort, { label: string; asc: string; desc: string }> = {
+  name: { label: 'Famiglia', asc: 'dalla A alla Z', desc: 'dalla Z alla A' },
+  city: { label: 'Città', asc: 'dalla A alla Z', desc: 'dalla Z alla A' },
+  members: { label: 'Componenti', asc: 'dal minore', desc: 'dal maggiore' },
+  submittedAt: { label: 'Candidatura', asc: 'dalla prima', desc: "dall'ultima" },
+}
+const SORT_ITEMS = FAMILY_LIST_SORTS.flatMap(key =>
+  (['asc', 'desc'] as const).map(direction => ({
+    label: `${SORTS[key].label}, ${SORTS[key][direction]}`,
+    value: `${key}:${direction}`,
+  })),
+)
+const sortChoice = computed({
+  get: () => `${sort.value}:${order.value}`,
+  set: (value: string) => {
+    if (value === sortChoice.value) return
+    const [key, direction] = value.split(':')
+    setQuery({ sort: key, order: direction })
+  },
+})
+
+function sortHeader(key: FamilyListSort) {
+  const { label } = SORTS[key]
   return () => {
     const active = sort.value === key
     const next = active && order.value === 'asc' ? 'desc' : 'asc'
@@ -137,12 +160,12 @@ function sortHeader(label: string, key: FamilyListSort) {
 }
 
 const columns: TableColumn<FamilyListItem>[] = [
-  { accessorKey: 'name', header: sortHeader('Famiglia', 'name') },
+  { accessorKey: 'name', header: sortHeader('name') },
   { id: 'referent', header: 'Referente famiglia' },
-  { accessorKey: 'city', header: sortHeader('Città', 'city') },
-  { accessorKey: 'memberCount', header: sortHeader('Componenti', 'members') },
+  { accessorKey: 'city', header: sortHeader('city') },
+  { accessorKey: 'memberCount', header: sortHeader('members') },
   { id: 'fragileAges', header: 'Ragazzi con fragilità' },
-  { accessorKey: 'formStatus', header: sortHeader('Candidatura', 'submittedAt') },
+  { accessorKey: 'formStatus', header: sortHeader('submittedAt') },
   { id: 'lastSession', header: 'Ultima sessione' },
   { id: 'whatsapp', header: () => h('span', { class: 'sr-only' }, 'WhatsApp') },
 ]
@@ -210,6 +233,9 @@ const inviteAction = computed(() =>
       </UFormField>
       <UFormField label="Età dei ragazzi con disabilità" class="sm:col-span-2">
         <USelect v-model="ageFilter" :items="ageItems" value-key="value" :ui="SELECT_UI" class="w-full" />
+      </UFormField>
+      <UFormField label="Ordina per" class="xl:hidden">
+        <USelect v-model="sortChoice" :items="SORT_ITEMS" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
     </div>
 
