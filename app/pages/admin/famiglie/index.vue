@@ -116,7 +116,30 @@ const SELECT_UI = { content: 'min-w-fit' }
 // ─── Table ───
 const UButton = resolveComponent('UButton')
 
-function sortHeader(label: string, key: FamilyListSort) {
+// The sortable columns: the header and, for the menu below xl where the list has no headers, each direction in words.
+const SORTS: Record<FamilyListSort, { label: string; asc: string; desc: string }> = {
+  name: { label: 'Famiglia', asc: 'dalla A alla Z', desc: 'dalla Z alla A' },
+  city: { label: 'Città', asc: 'dalla A alla Z', desc: 'dalla Z alla A' },
+  members: { label: 'Componenti', asc: 'dal minore', desc: 'dal maggiore' },
+  submittedAt: { label: 'Candidatura', asc: 'dalla prima', desc: "dall'ultima" },
+}
+type SortChoice = `${FamilyListSort}:${'asc' | 'desc'}`
+const SORT_ITEMS = FAMILY_LIST_SORTS.flatMap(key =>
+  (['asc', 'desc'] as const).map(direction => ({
+    label: `${SORTS[key].label}, ${SORTS[key][direction]}`,
+    value: `${key}:${direction}` as SortChoice,
+  })),
+)
+const sortChoice = computed({
+  get: (): SortChoice => `${sort.value}:${order.value}`,
+  set: (value: SortChoice) => {
+    const [key, direction] = value.split(':')
+    setQuery({ sort: key, order: direction })
+  },
+})
+
+function sortHeader(key: FamilyListSort) {
+  const { label } = SORTS[key]
   return () => {
     const active = sort.value === key
     const next = active && order.value === 'asc' ? 'desc' : 'asc'
@@ -136,33 +159,13 @@ function sortHeader(label: string, key: FamilyListSort) {
   }
 }
 
-// Below xl the list has no headers: the same orders, from a menu.
-type SortChoice = `${FamilyListSort}:${'asc' | 'desc'}`
-const SORT_ITEMS: { label: string; value: SortChoice }[] = [
-  { label: 'Famiglia, dalla A alla Z', value: 'name:asc' },
-  { label: 'Famiglia, dalla Z alla A', value: 'name:desc' },
-  { label: 'Candidatura, dalla più vecchia', value: 'submittedAt:asc' },
-  { label: 'Candidatura, dalla più recente', value: 'submittedAt:desc' },
-  { label: 'Città, dalla A alla Z', value: 'city:asc' },
-  { label: 'Città, dalla Z alla A', value: 'city:desc' },
-  { label: 'Componenti, dalle famiglie più piccole', value: 'members:asc' },
-  { label: 'Componenti, dalle famiglie più numerose', value: 'members:desc' },
-]
-const sortChoice = computed({
-  get: (): SortChoice => `${sort.value}:${order.value}`,
-  set: (value: SortChoice) => {
-    const [key, direction] = value.split(':')
-    setQuery({ sort: key, order: direction })
-  },
-})
-
 const columns: TableColumn<FamilyListItem>[] = [
-  { accessorKey: 'name', header: sortHeader('Famiglia', 'name') },
+  { accessorKey: 'name', header: sortHeader('name') },
   { id: 'referent', header: 'Referente famiglia' },
-  { accessorKey: 'city', header: sortHeader('Città', 'city') },
-  { accessorKey: 'memberCount', header: sortHeader('Componenti', 'members') },
+  { accessorKey: 'city', header: sortHeader('city') },
+  { accessorKey: 'memberCount', header: sortHeader('members') },
   { id: 'fragileAges', header: 'Ragazzi con fragilità' },
-  { accessorKey: 'formStatus', header: sortHeader('Candidatura', 'submittedAt') },
+  { accessorKey: 'formStatus', header: sortHeader('submittedAt') },
   { id: 'lastSession', header: 'Ultima sessione' },
   { id: 'whatsapp', header: () => h('span', { class: 'sr-only' }, 'WhatsApp') },
 ]
@@ -237,7 +240,7 @@ const inviteAction = computed(() =>
       <p class="text-sm text-muted" aria-live="polite">
         {{ plural(total, 'famiglia', 'famiglie') }}{{ filtersActive ? ' con questi filtri' : '' }}
       </p>
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex w-full flex-wrap items-center gap-3 sm:w-auto">
         <UButton
           v-if="filtersActive"
           label="Azzera i filtri"
@@ -246,15 +249,17 @@ const inviteAction = computed(() =>
           variant="ghost"
           @click="resetFilters"
         />
-        <USelect
-          v-model="sortChoice"
-          :items="SORT_ITEMS"
-          value-key="value"
-          icon="i-lucide-arrow-up-down"
-          aria-label="Ordina per"
-          :ui="SELECT_UI"
-          class="xl:hidden"
-        />
+        <div v-if="items.length" class="flex w-full items-center gap-2 sm:w-auto xl:hidden">
+          <label for="family-sort" class="text-sm text-muted">Ordina per</label>
+          <USelect
+            id="family-sort"
+            v-model="sortChoice"
+            :items="SORT_ITEMS"
+            value-key="value"
+            :ui="SELECT_UI"
+            class="min-w-0 flex-1 sm:w-64 sm:flex-none"
+          />
+        </div>
       </div>
     </div>
 
