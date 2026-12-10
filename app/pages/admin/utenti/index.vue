@@ -6,6 +6,7 @@ import type { UserListItem } from '#shared/types/users'
 import { OF_TEAM, type UserStatus } from '#shared/utils/constants'
 import { formatDateTime, fullName, linkValidity, plural } from '#shared/utils/format'
 import { teamPath } from '#shared/utils/routes'
+import type { SortLabel } from '~/composables/useListSort'
 
 // Every account (docs/spec.md, 3.1): search, filter by role and status, sort by name, role, status or
 // last sign-in (on the server: the list comes a page at a time), invite a person, send the invitation
@@ -181,37 +182,32 @@ function actionsFor(user: UserListItem): DropdownMenuItem[][] {
   return [open, access, state].filter(group => group.length)
 }
 
-const UButton = resolveComponent('UButton')
-
-/** A column header that sorts the whole list (like /admin/famiglie): a second click reverses it. */
-function sortHeader(label: string, key: UserListSort) {
-  return () => {
-    const active = sort.value === key
-    const next = active && order.value === 'asc' ? 'desc' : 'asc'
-    return h(UButton, {
-      color: 'neutral',
-      variant: 'ghost',
-      label,
-      trailingIcon: active
-        ? order.value === 'asc'
-          ? 'i-lucide-arrow-up'
-          : 'i-lucide-arrow-down'
-        : 'i-lucide-arrow-up-down',
-      class: '-mx-2.5 font-semibold',
-      'aria-label': `${label}: ordina in ordine ${next === 'asc' ? 'crescente' : 'decrescente'}`,
-      onClick: () => {
-        sort.value = key
-        order.value = next
-      },
-    })
-  }
+// The headers sort the whole list, and below md, where the list has no headers, the «Ordina per» menu. Roles and
+// statuses go in the order of their enum.
+const SORTS: Record<UserListSort, SortLabel> = {
+  name: { label: 'Persona', asc: 'dalla A alla Z', desc: 'dalla Z alla A' },
+  role: { label: 'Ruolo', asc: "prima l'amministrazione", desc: 'prima lo staff' },
+  status: { label: 'Stato', asc: 'prima gli invitati', desc: 'invitati in fondo' },
+  lastLogin: { label: 'Ultimo accesso', asc: 'dal più vecchio', desc: 'dal più recente' },
 }
+const {
+  header: sortHeader,
+  items: sortItems,
+  choice: sortChoice,
+} = useListSort(SORTS, {
+  sort,
+  order,
+  set: (key, direction) => {
+    sort.value = key
+    order.value = direction
+  },
+})
 
 const columns: TableColumn<UserListItem>[] = [
-  { id: 'person', header: sortHeader('Persona', 'name') },
-  { accessorKey: 'role', header: sortHeader('Ruolo', 'role') },
-  { accessorKey: 'status', header: sortHeader('Stato', 'status') },
-  { accessorKey: 'lastLoginAt', header: sortHeader('Ultimo accesso', 'lastLogin') },
+  { id: 'person', header: sortHeader('name') },
+  { accessorKey: 'role', header: sortHeader('role') },
+  { accessorKey: 'status', header: sortHeader('status') },
+  { accessorKey: 'lastLoginAt', header: sortHeader('lastLogin') },
   { id: 'actions', header: () => h('span', { class: 'sr-only' }, 'Azioni') },
 ]
 </script>
@@ -232,6 +228,13 @@ const columns: TableColumn<UserListItem>[] = [
       />
       <USelect v-model="role" :items="roleItems" aria-label="Ruolo" class="w-full sm:w-48" />
       <USelect v-model="status" :items="statusItems" aria-label="Stato" class="w-full sm:w-48" />
+      <USelect
+        v-model="sortChoice"
+        :items="sortItems"
+        icon="i-lucide-arrow-up-down"
+        aria-label="Ordina per"
+        class="w-full sm:w-72 md:hidden"
+      />
       <USwitch v-model="showDeleted" label="Mostra gli eliminati" />
       <p class="text-sm text-muted sm:ms-auto" aria-live="polite">
         {{ plural(data?.total ?? 0, 'account', 'account') }}
