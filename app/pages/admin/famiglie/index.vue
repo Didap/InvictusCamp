@@ -123,16 +123,16 @@ const SORTS: Record<FamilyListSort, { label: string; asc: string; desc: string }
   members: { label: 'Componenti', asc: 'dal minore', desc: 'dal maggiore' },
   submittedAt: { label: 'Candidatura', asc: 'dalla prima', desc: "dall'ultima" },
 }
-type SortChoice = `${FamilyListSort}:${'asc' | 'desc'}`
 const SORT_ITEMS = FAMILY_LIST_SORTS.flatMap(key =>
   (['asc', 'desc'] as const).map(direction => ({
     label: `${SORTS[key].label}, ${SORTS[key][direction]}`,
-    value: `${key}:${direction}` as SortChoice,
+    value: `${key}:${direction}`,
   })),
 )
 const sortChoice = computed({
-  get: (): SortChoice => `${sort.value}:${order.value}`,
-  set: (value: SortChoice) => {
+  get: () => `${sort.value}:${order.value}`,
+  set: (value: string) => {
+    if (value === sortChoice.value) return
     const [key, direction] = value.split(':')
     setQuery({ sort: key, order: direction })
   },
@@ -234,33 +234,23 @@ const inviteAction = computed(() =>
       <UFormField label="Età dei ragazzi con disabilità" class="sm:col-span-2">
         <USelect v-model="ageFilter" :items="ageItems" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
+      <UFormField label="Ordina per" class="xl:hidden">
+        <USelect v-model="sortChoice" :items="SORT_ITEMS" value-key="value" :ui="SELECT_UI" class="w-full" />
+      </UFormField>
     </div>
 
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-muted" aria-live="polite">
         {{ plural(total, 'famiglia', 'famiglie') }}{{ filtersActive ? ' con questi filtri' : '' }}
       </p>
-      <div class="flex w-full flex-wrap items-center gap-3 sm:w-auto">
-        <UButton
-          v-if="filtersActive"
-          label="Azzera i filtri"
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          @click="resetFilters"
-        />
-        <div v-if="items.length" class="flex w-full items-center gap-2 sm:w-auto xl:hidden">
-          <label for="family-sort" class="text-sm text-muted">Ordina per</label>
-          <USelect
-            id="family-sort"
-            v-model="sortChoice"
-            :items="SORT_ITEMS"
-            value-key="value"
-            :ui="SELECT_UI"
-            class="min-w-0 flex-1 sm:w-64 sm:flex-none"
-          />
-        </div>
-      </div>
+      <UButton
+        v-if="filtersActive"
+        label="Azzera i filtri"
+        icon="i-lucide-x"
+        color="neutral"
+        variant="ghost"
+        @click="resetFilters"
+      />
     </div>
 
     <UEmpty
