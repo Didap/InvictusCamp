@@ -778,16 +778,15 @@ describe('administration', () => {
     expect((await listFamilies(db, query({ q: '100%' }))).total).toBe(0)
     const sorted = await listFamilies(db, query({ sort: 'members', order: 'desc' }))
     expect(sorted.items[0]!.id).toBe(rossi.family.id)
-    // By application, the data sent: who has not sent them comes last, whichever the direction.
-    const sentOn = (familyId: string, formSubmittedAt: Date | null) =>
+    // By application, the data sent the first time: Rossi, still a draft, comes last whichever the direction.
+    const sentOn = (familyId: string, at: string) =>
       db
         .update(t.families)
-        .set({ formSubmittedAt, formStatus: formSubmittedAt ? 'submitted' : 'draft' })
+        .set({ formStatus: 'submitted', formSubmittedAt: new Date(at) })
         .where(eq(t.families.id, familyId))
-    await sentOn(rossi.family.id, null)
-    await sentOn(bianchi.family.id, new Date('2026-11-05T10:00:00Z'))
+    await sentOn(bianchi.family.id, '2026-11-05T10:00:00Z')
     expect(await ids({ sort: 'submittedAt', order: 'desc' })).toEqual([bianchi.family.id, rossi.family.id])
-    await sentOn(rossi.family.id, new Date('2026-11-02T10:00:00Z'))
+    await sentOn(rossi.family.id, '2026-11-02T10:00:00Z')
     expect(await ids({ sort: 'submittedAt' })).toEqual([rossi.family.id, bianchi.family.id])
     expect(await ids({ sort: 'submittedAt', order: 'desc' })).toEqual([bianchi.family.id, rossi.family.id])
     const paged = await listFamilies(db, query({ pageSize: '1', page: '2' }))

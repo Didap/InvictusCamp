@@ -9,9 +9,9 @@ docs/BUILD.md who builds what. Data model: `server/db/schema.ts`; enumerations: 
 - **Titolare** (`kind: slot`): a family holding one of the places of a session.
 - **Riserva** (`kind: reserve`): a family waiting, in `reserveRank` order, for a place to free up.
 - **Invito**: a family is asked to confirm or decline its place. Sent when the session changes status.
-- **Candidatura**: a person's application to the staff. **Staff approvato**: an accepted application. In the
-  families list (`/admin/famiglie`) it is the family data sent the first time (`formSubmittedAt`): the column
-  «Candidatura» shows the day and sorts by it, the families that have not sent them last in either order.
+- **Candidatura**: a person's application to the staff. **Staff approvato**: an accepted application.
+- **Candidatura (famiglia)**: the family data sent the first time (`formSubmittedAt`). The families list
+  (`/admin/famiglie`) shows its date and time and sorts by it; the families that have not sent their data come last.
 - **Squadra**: the staff side has two teams, **Staff** and **V-team** (volunteers), each with its roles.
 - **Disponibilità**: a staff or v-team member says «Sono disponibile» for a whole session (never part of it).
 - **Convocazione**: a staff member called to a session. **Confermata** = accepted and, if the session
