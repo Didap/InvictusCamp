@@ -10,7 +10,7 @@ import {
 import type { FamilyListItem, FamilyListResponse } from '#shared/types/families'
 import type { FormDto } from '#shared/types/forms'
 import { everyOption, formQuestions } from '#shared/utils/forms'
-import { formatAges, formatDayRange, fullName, plural } from '#shared/utils/format'
+import { formatAges, formatDateTime, formatDayRange, fullName, plural } from '#shared/utils/format'
 
 // The families of the camp for the administration: search, filters (questionnaire, region and province,
 // members, young people with a condition: how many, of which type, how old), sortable columns. The only
@@ -142,7 +142,7 @@ const columns: TableColumn<FamilyListItem>[] = [
   { accessorKey: 'city', header: sortHeader('Città', 'city') },
   { accessorKey: 'memberCount', header: sortHeader('Componenti', 'members') },
   { id: 'fragileAges', header: 'Ragazzi con fragilità' },
-  { accessorKey: 'formStatus', header: 'Dati della famiglia' },
+  { accessorKey: 'formStatus', header: sortHeader('Candidatura', 'submittedAt') },
   { id: 'lastSession', header: 'Ultima sessione' },
   { id: 'whatsapp', header: () => h('span', { class: 'sr-only' }, 'WhatsApp') },
 ]
@@ -274,6 +274,9 @@ const inviteAction = computed(() =>
         </template>
         <template #formStatus-cell="{ row }">
           <IcStatusBadge kind="familyFormStatus" :value="row.original.formStatus" />
+          <p v-if="row.original.formSubmittedAt" class="mt-1 text-sm text-muted">
+            {{ formatDateTime(row.original.formSubmittedAt) }}
+          </p>
         </template>
         <template #lastSession-cell="{ row }">
           <template v-if="row.original.lastSession">
@@ -309,7 +312,12 @@ const inviteAction = computed(() =>
                 {{ plural(family.memberCount, 'componente', 'componenti')
                 }}{{ family.lastSession ? ` · ${family.lastSession.title}` : '' }}
               </p>
-              <IcStatusBadge kind="familyFormStatus" :value="family.formStatus" />
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <IcStatusBadge kind="familyFormStatus" :value="family.formStatus" />
+                <span v-if="family.formSubmittedAt" class="text-sm text-muted">
+                  Candidatura del {{ formatDateTime(family.formSubmittedAt) }}
+                </span>
+              </div>
             </div>
             <UIcon name="i-lucide-chevron-right" class="mt-1 size-5 shrink-0 text-dimmed" aria-hidden="true" />
           </NuxtLink>

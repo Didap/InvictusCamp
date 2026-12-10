@@ -1330,9 +1330,11 @@ function familyListOrder(query: AdminFamilyListQuery): SQL[] {
     name: families.name,
     city: families.city,
     members: memberCountSql,
-    createdAt: families.createdAt,
+    submittedAt: families.formSubmittedAt,
   }[query.sort]
-  return [direction(column), asc(families.name), asc(families.id)]
+  // The application is the data sent the first time: who has not sent them yet comes last, whichever the direction.
+  const unsentLast = query.sort === 'submittedAt' ? [asc(isNull(families.formSubmittedAt))] : []
+  return [...unsentLast, direction(column), asc(families.name), asc(families.id)]
 }
 
 /** The latest session (by start date) each family is in, selected, invited or confirmed. */

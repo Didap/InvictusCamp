@@ -313,7 +313,7 @@ export const HEALTH_DOCUMENT_CATEGORIES: readonly PersonalDocumentCategory[] = [
 
 // ─── Administration ─────────────────────────────────────────────────────────────────────────────────
 
-export const FAMILY_LIST_SORTS = ['name', 'city', 'members', 'createdAt'] as const
+export const FAMILY_LIST_SORTS = ['name', 'city', 'members', 'submittedAt'] as const
 export type FamilyListSort = (typeof FAMILY_LIST_SORTS)[number]
 
 /**
