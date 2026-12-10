@@ -6,6 +6,7 @@ import type { UserListItem } from '#shared/types/users'
 import { OF_TEAM, type UserStatus } from '#shared/utils/constants'
 import { formatDateTime, fullName, linkValidity, plural } from '#shared/utils/format'
 import { teamPath } from '#shared/utils/routes'
+import type { SortLabel, SortOrder } from '~/composables/useListSort'
 
 // Every account (docs/spec.md, 3.1): search, filter by role and status, sort by name, role, status or
 // last sign-in (on the server: the list comes a page at a time), invite a person, send the invitation
@@ -25,11 +26,16 @@ const role = ref(fromQuery(route.query.role))
 const status = ref(fromQuery(route.query.status))
 const showDeleted = ref(route.query.deleted === '1')
 const page = ref(Number(route.query.page) || 1)
-const sort = ref<UserListSort>(USER_LIST_SORTS.find(value => value === route.query.sort) ?? ('name' as const))
-const order = ref<'asc' | 'desc'>(route.query.order === 'desc' ? 'desc' : 'asc')
+// Column and direction change together: one write, one request.
+const sorting = ref<{ sort: UserListSort; order: SortOrder }>({
+  sort: USER_LIST_SORTS.find(value => value === route.query.sort) ?? 'name',
+  order: route.query.order === 'desc' ? 'desc' : 'asc',
+})
+const sort = computed(() => sorting.value.sort)
+const order = computed(() => sorting.value.order)
 const search = refDebounced(q, 300)
 
-watch([search, role, status, showDeleted, sort, order], () => {
+watch([search, role, status, showDeleted, sorting], () => {
   page.value = 1
 })
 const query = computed(() => ({
@@ -181,37 +187,27 @@ function actionsFor(user: UserListItem): DropdownMenuItem[][] {
   return [open, access, state].filter(group => group.length)
 }
 
-const UButton = resolveComponent('UButton')
-
-/** A column header that sorts the whole list (like /admin/famiglie): a second click reverses it. */
-function sortHeader(label: string, key: UserListSort) {
-  return () => {
-    const active = sort.value === key
-    const next = active && order.value === 'asc' ? 'desc' : 'asc'
-    return h(UButton, {
-      color: 'neutral',
-      variant: 'ghost',
-      label,
-      trailingIcon: active
-        ? order.value === 'asc'
-          ? 'i-lucide-arrow-up'
-          : 'i-lucide-arrow-down'
-        : 'i-lucide-arrow-up-down',
-      class: '-mx-2.5 font-semibold',
-      'aria-label': `${label}: ordina in ordine ${next === 'asc' ? 'crescente' : 'decrescente'}`,
-      onClick: () => {
-        sort.value = key
-        order.value = next
-      },
-    })
-  }
+// The headers sort the whole list, and below md, where the list has no headers, the «Ordina per» menu. The server
+// sorts roles and statuses by their key (admin, family, staff; active, disabled, invited), so by their label too.
+const SORTS: Record<UserListSort, SortLabel> = {
+  name: { label: 'Persona', asc: 'dalla A alla Z', desc: 'dalla Z alla A' },
+  role: { label: 'Ruolo', asc: "prima l'amministrazione", desc: 'prima lo staff' },
+  status: { label: 'Stato', asc: 'prima gli attivi', desc: 'prima gli invitati' },
+  lastLogin: { label: 'Ultimo accesso', asc: 'dal più vecchio', desc: 'dal più recente' },
 }
+const { sortHeader, sortItems, sortChoice } = useListSort(SORTS, {
+  sort,
+  order,
+  set: (key, direction) => {
+    sorting.value = { sort: key, order: direction }
+  },
+})
 
 const columns: TableColumn<UserListItem>[] = [
-  { id: 'person', header: sortHeader('Persona', 'name') },
-  { accessorKey: 'role', header: sortHeader('Ruolo', 'role') },
-  { accessorKey: 'status', header: sortHeader('Stato', 'status') },
-  { accessorKey: 'lastLoginAt', header: sortHeader('Ultimo accesso', 'lastLogin') },
+  { id: 'person', header: sortHeader('name') },
+  { accessorKey: 'role', header: sortHeader('role') },
+  { accessorKey: 'status', header: sortHeader('status') },
+  { accessorKey: 'lastLoginAt', header: sortHeader('lastLogin') },
   { id: 'actions', header: () => h('span', { class: 'sr-only' }, 'Azioni') },
 ]
 </script>
@@ -232,6 +228,14 @@ const columns: TableColumn<UserListItem>[] = [
       />
       <USelect v-model="role" :items="roleItems" aria-label="Ruolo" class="w-full sm:w-48" />
       <USelect v-model="status" :items="statusItems" aria-label="Stato" class="w-full sm:w-48" />
+      <UFormField
+        label="Ordina per"
+        orientation="horizontal"
+        :ui="{ container: 'min-w-0 flex-1' }"
+        class="w-full sm:w-auto md:hidden"
+      >
+        <USelect v-model="sortChoice" :items="sortItems" class="w-full sm:w-64" />
+      </UFormField>
       <USwitch v-model="showDeleted" label="Mostra gli eliminati" />
       <p class="text-sm text-muted sm:ms-auto" aria-live="polite">
         {{ plural(data?.total ?? 0, 'account', 'account') }}

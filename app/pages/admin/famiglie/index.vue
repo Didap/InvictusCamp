@@ -9,6 +9,7 @@ import {
 } from '#shared/schemas/families'
 import type { FamilyListItem, FamilyListResponse } from '#shared/types/families'
 import type { FormDto } from '#shared/types/forms'
+import type { SortLabel } from '~/composables/useListSort'
 import { everyOption, formQuestions } from '#shared/utils/forms'
 import { formatAges, formatDateTime, formatDayRange, fullName, plural } from '#shared/utils/format'
 
@@ -114,50 +115,18 @@ const membersItems = allOf(
 const SELECT_UI = { content: 'min-w-fit' }
 
 // ─── Table ───
-const UButton = resolveComponent('UButton')
-
-// The sortable columns: the header and, for the menu below xl where the list has no headers, each direction in words.
-const SORTS: Record<FamilyListSort, { label: string; asc: string; desc: string }> = {
+// The headers, and below xl, where the list has no headers, the «Ordina per» menu.
+const SORTS: Record<FamilyListSort, SortLabel> = {
   name: { label: 'Famiglia', asc: 'dalla A alla Z', desc: 'dalla Z alla A' },
   city: { label: 'Città', asc: 'dalla A alla Z', desc: 'dalla Z alla A' },
   members: { label: 'Componenti', asc: 'dal minore', desc: 'dal maggiore' },
   submittedAt: { label: 'Candidatura', asc: 'dalla prima', desc: "dall'ultima" },
 }
-const SORT_ITEMS = FAMILY_LIST_SORTS.flatMap(key =>
-  (['asc', 'desc'] as const).map(direction => ({
-    label: `${SORTS[key].label}, ${SORTS[key][direction]}`,
-    value: `${key}:${direction}`,
-  })),
-)
-const sortChoice = computed({
-  get: () => `${sort.value}:${order.value}`,
-  set: (value: string) => {
-    if (value === sortChoice.value) return
-    const [key, direction] = value.split(':')
-    setQuery({ sort: key, order: direction })
-  },
+const { sortHeader, sortItems, sortChoice } = useListSort(SORTS, {
+  sort,
+  order,
+  set: (key, direction) => setQuery({ sort: key, order: direction }),
 })
-
-function sortHeader(key: FamilyListSort) {
-  const { label } = SORTS[key]
-  return () => {
-    const active = sort.value === key
-    const next = active && order.value === 'asc' ? 'desc' : 'asc'
-    return h(UButton, {
-      color: 'neutral',
-      variant: 'ghost',
-      label,
-      trailingIcon: active
-        ? order.value === 'asc'
-          ? 'i-lucide-arrow-up'
-          : 'i-lucide-arrow-down'
-        : 'i-lucide-arrow-up-down',
-      class: '-mx-2.5 font-semibold',
-      'aria-label': `${label}: ordina in ordine ${next === 'asc' ? 'crescente' : 'decrescente'}`,
-      onClick: () => setQuery({ sort: key, order: next }),
-    })
-  }
-}
 
 const columns: TableColumn<FamilyListItem>[] = [
   { accessorKey: 'name', header: sortHeader('name') },
@@ -235,7 +204,7 @@ const inviteAction = computed(() =>
         <USelect v-model="ageFilter" :items="ageItems" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
       <UFormField label="Ordina per" class="xl:hidden">
-        <USelect v-model="sortChoice" :items="SORT_ITEMS" value-key="value" :ui="SELECT_UI" class="w-full" />
+        <USelect v-model="sortChoice" :items="sortItems" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
     </div>
 

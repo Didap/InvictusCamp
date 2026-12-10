@@ -440,8 +440,8 @@ export function containsPattern(text: string): string {
 }
 
 /**
- * The order of the accounts page: the chosen column (roles and statuses in the order of their enum,
- * never signed in last), then by name, so that pages never overlap.
+ * The order of the accounts page: the chosen column (roles and statuses by their key, alphabetically: admin, family,
+ * staff; active, disabled, invited; never signed in last), then by name, so that pages never overlap.
  */
 function userListOrder(query: UserListQuery): SQL[] {
   const direction = query.order === 'desc' ? desc : asc
