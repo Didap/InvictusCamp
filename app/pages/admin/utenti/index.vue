@@ -182,19 +182,15 @@ function actionsFor(user: UserListItem): DropdownMenuItem[][] {
   return [open, access, state].filter(group => group.length)
 }
 
-// The headers sort the whole list, and below md, where the list has no headers, the «Ordina per» menu. Roles and
-// statuses go in the order of their enum.
+// The headers sort the whole list, and below md, where the list has no headers, the «Ordina per» menu. The server
+// sorts roles and statuses by their key (admin, family, staff; active, disabled, invited).
 const SORTS: Record<UserListSort, SortLabel> = {
   name: { label: 'Persona', asc: 'dalla A alla Z', desc: 'dalla Z alla A' },
   role: { label: 'Ruolo', asc: "prima l'amministrazione", desc: 'prima lo staff' },
-  status: { label: 'Stato', asc: 'prima gli invitati', desc: 'invitati in fondo' },
+  status: { label: 'Stato', asc: 'prima gli attivi', desc: 'prima gli invitati' },
   lastLogin: { label: 'Ultimo accesso', asc: 'dal più vecchio', desc: 'dal più recente' },
 }
-const {
-  header: sortHeader,
-  items: sortItems,
-  choice: sortChoice,
-} = useListSort(SORTS, {
+const { sortHeader, sortItems, sortChoice } = useListSort(SORTS, {
   sort,
   order,
   set: (key, direction) => {
@@ -228,13 +224,10 @@ const columns: TableColumn<UserListItem>[] = [
       />
       <USelect v-model="role" :items="roleItems" aria-label="Ruolo" class="w-full sm:w-48" />
       <USelect v-model="status" :items="statusItems" aria-label="Stato" class="w-full sm:w-48" />
-      <USelect
-        v-model="sortChoice"
-        :items="sortItems"
-        icon="i-lucide-arrow-up-down"
-        aria-label="Ordina per"
-        class="w-full sm:w-72 md:hidden"
-      />
+      <div class="flex w-full items-center gap-2 sm:w-auto md:hidden">
+        <label for="user-sort" class="shrink-0 text-sm text-muted">Ordina per</label>
+        <USelect id="user-sort" v-model="sortChoice" :items="sortItems" class="min-w-0 flex-1 sm:w-64 sm:flex-none" />
+      </div>
       <USwitch v-model="showDeleted" label="Mostra gli eliminati" />
       <p class="text-sm text-muted sm:ms-auto" aria-live="polite">
         {{ plural(data?.total ?? 0, 'account', 'account') }}

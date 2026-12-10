@@ -371,3 +371,12 @@ describe('deleting an account', () => {
     expect(await db.select().from(t.families).where(eq(t.families.id, family.id))).toHaveLength(1)
   })
 })
+
+describe('the accounts list', () => {
+  it('sorts the statuses by their key, as the «Ordina per» menu says: active first, or invited first', async () => {
+    const active = await makeUser(db, { lastName: 'Zeta' })
+    const invited = await makeUser(db, { status: 'invited', lastName: 'Alfa' })
+    expect(await userIds({ sort: 'status', order: 'asc' })).toEqual([active.id, invited.id])
+    expect(await userIds({ sort: 'status', order: 'desc' })).toEqual([invited.id, active.id])
+  })
+})

@@ -18,7 +18,7 @@ export function useListSort<K extends string>(
   labels: Record<K, SortLabel>,
   state: { sort: Readonly<Ref<K>>; order: Readonly<Ref<SortOrder>>; set: (sort: K, order: SortOrder) => void },
 ) {
-  function header(key: K) {
+  function sortHeader(key: K) {
     const { label } = labels[key]
     return () => {
       const active = state.sort.value === key
@@ -39,20 +39,20 @@ export function useListSort<K extends string>(
     }
   }
 
-  const items = (Object.keys(labels) as K[]).flatMap(key =>
+  const sortItems = (Object.keys(labels) as K[]).flatMap(key =>
     (['asc', 'desc'] as const).map(direction => ({
       label: `${labels[key].label}, ${labels[key][direction]}`,
       value: `${key}:${direction}`,
     })),
   )
-  const choice = computed({
+  const sortChoice = computed({
     get: () => `${state.sort.value}:${state.order.value}`,
     set: (value: string) => {
-      if (value === choice.value) return
+      if (value === sortChoice.value) return
       const [key, direction] = value.split(':') as [K, SortOrder]
       state.set(key, direction)
     },
   })
 
-  return { header, items, choice }
+  return { sortHeader, sortItems, sortChoice }
 }

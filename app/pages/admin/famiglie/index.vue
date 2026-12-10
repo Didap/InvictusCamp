@@ -122,11 +122,11 @@ const SORTS: Record<FamilyListSort, SortLabel> = {
   members: { label: 'Componenti', asc: 'dal minore', desc: 'dal maggiore' },
   submittedAt: { label: 'Candidatura', asc: 'dalla prima', desc: "dall'ultima" },
 }
-const {
-  header: sortHeader,
-  items: sortItems,
-  choice: sortChoice,
-} = useListSort(SORTS, { sort, order, set: (key, direction) => setQuery({ sort: key, order: direction }) })
+const { sortHeader, sortItems, sortChoice } = useListSort(SORTS, {
+  sort,
+  order,
+  set: (key, direction) => setQuery({ sort: key, order: direction }),
+})
 
 const columns: TableColumn<FamilyListItem>[] = [
   { accessorKey: 'name', header: sortHeader('name') },
