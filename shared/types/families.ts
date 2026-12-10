@@ -52,7 +52,6 @@ export interface FamilyListItem {
   phone: string | null
   /** The latest session the family is in (selected, invited or confirmed). */
   lastSession: FamilySessionRef | null
-  createdAt: string
 }
 
 /** GET /api/admin/families */
