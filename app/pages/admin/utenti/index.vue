@@ -6,7 +6,7 @@ import type { UserListItem } from '#shared/types/users'
 import { OF_TEAM, type UserStatus } from '#shared/utils/constants'
 import { formatDateTime, fullName, linkValidity, plural } from '#shared/utils/format'
 import { teamPath } from '#shared/utils/routes'
-import type { SortLabel } from '~/composables/useListSort'
+import type { SortLabel, SortOrder } from '~/composables/useListSort'
 
 // Every account (docs/spec.md, 3.1): search, filter by role and status, sort by name, role, status or
 // last sign-in (on the server: the list comes a page at a time), invite a person, send the invitation
@@ -26,11 +26,16 @@ const role = ref(fromQuery(route.query.role))
 const status = ref(fromQuery(route.query.status))
 const showDeleted = ref(route.query.deleted === '1')
 const page = ref(Number(route.query.page) || 1)
-const sort = ref<UserListSort>(USER_LIST_SORTS.find(value => value === route.query.sort) ?? ('name' as const))
-const order = ref<'asc' | 'desc'>(route.query.order === 'desc' ? 'desc' : 'asc')
+// Column and direction change together: one write, one request.
+const sorting = ref<{ sort: UserListSort; order: SortOrder }>({
+  sort: USER_LIST_SORTS.find(value => value === route.query.sort) ?? 'name',
+  order: route.query.order === 'desc' ? 'desc' : 'asc',
+})
+const sort = computed(() => sorting.value.sort)
+const order = computed(() => sorting.value.order)
 const search = refDebounced(q, 300)
 
-watch([search, role, status, showDeleted, sort, order], () => {
+watch([search, role, status, showDeleted, sorting], () => {
   page.value = 1
 })
 const query = computed(() => ({
@@ -183,7 +188,7 @@ function actionsFor(user: UserListItem): DropdownMenuItem[][] {
 }
 
 // The headers sort the whole list, and below md, where the list has no headers, the «Ordina per» menu. The server
-// sorts roles and statuses by their key (admin, family, staff; active, disabled, invited).
+// sorts roles and statuses by their key (admin, family, staff; active, disabled, invited), so by their label too.
 const SORTS: Record<UserListSort, SortLabel> = {
   name: { label: 'Persona', asc: 'dalla A alla Z', desc: 'dalla Z alla A' },
   role: { label: 'Ruolo', asc: "prima l'amministrazione", desc: 'prima lo staff' },
@@ -194,8 +199,7 @@ const { sortHeader, sortItems, sortChoice } = useListSort(SORTS, {
   sort,
   order,
   set: (key, direction) => {
-    sort.value = key
-    order.value = direction
+    sorting.value = { sort: key, order: direction }
   },
 })
 
@@ -224,10 +228,14 @@ const columns: TableColumn<UserListItem>[] = [
       />
       <USelect v-model="role" :items="roleItems" aria-label="Ruolo" class="w-full sm:w-48" />
       <USelect v-model="status" :items="statusItems" aria-label="Stato" class="w-full sm:w-48" />
-      <div class="flex w-full items-center gap-2 sm:w-auto md:hidden">
-        <label for="user-sort" class="shrink-0 text-sm text-muted">Ordina per</label>
-        <USelect id="user-sort" v-model="sortChoice" :items="sortItems" class="min-w-0 flex-1 sm:w-64 sm:flex-none" />
-      </div>
+      <UFormField
+        label="Ordina per"
+        orientation="horizontal"
+        :ui="{ container: 'min-w-0 flex-1' }"
+        class="w-full sm:w-auto md:hidden"
+      >
+        <USelect v-model="sortChoice" :items="sortItems" class="w-full sm:w-64" />
+      </UFormField>
       <USwitch v-model="showDeleted" label="Mostra gli eliminati" />
       <p class="text-sm text-muted sm:ms-auto" aria-live="polite">
         {{ plural(data?.total ?? 0, 'account', 'account') }}

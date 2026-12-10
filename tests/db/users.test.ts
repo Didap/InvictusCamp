@@ -373,10 +373,15 @@ describe('deleting an account', () => {
 })
 
 describe('the accounts list', () => {
-  it('sorts the statuses by their key, as the «Ordina per» menu says: active first, or invited first', async () => {
+  it('sorts roles and statuses by their key, as the «Ordina per» menu says', async () => {
     const active = await makeUser(db, { lastName: 'Zeta' })
-    const invited = await makeUser(db, { status: 'invited', lastName: 'Alfa' })
-    expect(await userIds({ sort: 'status', order: 'asc' })).toEqual([active.id, invited.id])
-    expect(await userIds({ sort: 'status', order: 'desc' })).toEqual([invited.id, active.id])
+    const invited = await makeUser(db, { status: 'invited', role: 'staff', lastName: 'Alfa' })
+    const admin = await makeUser(db, { role: 'admin', lastName: 'Media' })
+    // «Stato, prima gli attivi» / «prima gli invitati».
+    expect(await userIds({ sort: 'status', order: 'asc' })).toEqual([admin.id, active.id, invited.id])
+    expect((await userIds({ sort: 'status', order: 'desc' }))[0]).toBe(invited.id)
+    // «Ruolo, prima l'amministrazione» / «prima lo staff».
+    expect(await userIds({ sort: 'role', order: 'asc' })).toEqual([admin.id, active.id, invited.id])
+    expect(await userIds({ sort: 'role', order: 'desc' })).toEqual([invited.id, active.id, admin.id])
   })
 })
