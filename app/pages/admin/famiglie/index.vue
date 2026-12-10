@@ -136,6 +136,26 @@ function sortHeader(label: string, key: FamilyListSort) {
   }
 }
 
+// Below xl the list has no headers: the same orders, from a menu.
+type SortChoice = `${FamilyListSort}:${'asc' | 'desc'}`
+const SORT_ITEMS: { label: string; value: SortChoice }[] = [
+  { label: 'Famiglia, dalla A alla Z', value: 'name:asc' },
+  { label: 'Famiglia, dalla Z alla A', value: 'name:desc' },
+  { label: 'Candidatura, dalla più vecchia', value: 'submittedAt:asc' },
+  { label: 'Candidatura, dalla più recente', value: 'submittedAt:desc' },
+  { label: 'Città, dalla A alla Z', value: 'city:asc' },
+  { label: 'Città, dalla Z alla A', value: 'city:desc' },
+  { label: 'Componenti, dalle famiglie più piccole', value: 'members:asc' },
+  { label: 'Componenti, dalle famiglie più numerose', value: 'members:desc' },
+]
+const sortChoice = computed({
+  get: (): SortChoice => `${sort.value}:${order.value}`,
+  set: (value: SortChoice) => {
+    const [key, direction] = value.split(':')
+    setQuery({ sort: key, order: direction })
+  },
+})
+
 const columns: TableColumn<FamilyListItem>[] = [
   { accessorKey: 'name', header: sortHeader('Famiglia', 'name') },
   { id: 'referent', header: 'Referente famiglia' },
@@ -217,14 +237,25 @@ const inviteAction = computed(() =>
       <p class="text-sm text-muted" aria-live="polite">
         {{ plural(total, 'famiglia', 'famiglie') }}{{ filtersActive ? ' con questi filtri' : '' }}
       </p>
-      <UButton
-        v-if="filtersActive"
-        label="Azzera i filtri"
-        icon="i-lucide-x"
-        color="neutral"
-        variant="ghost"
-        @click="resetFilters"
-      />
+      <div class="flex flex-wrap items-center gap-3">
+        <UButton
+          v-if="filtersActive"
+          label="Azzera i filtri"
+          icon="i-lucide-x"
+          color="neutral"
+          variant="ghost"
+          @click="resetFilters"
+        />
+        <USelect
+          v-model="sortChoice"
+          :items="SORT_ITEMS"
+          value-key="value"
+          icon="i-lucide-arrow-up-down"
+          aria-label="Ordina per"
+          :ui="SELECT_UI"
+          class="xl:hidden"
+        />
+      </div>
     </div>
 
     <UEmpty
