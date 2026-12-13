@@ -148,7 +148,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         question: 'Posso cambiare i dati della famiglia dopo averli confermati?',
         answer:
-          'Sì, quando vuoi: apri «Dati della famiglia», correggi e premi «Salva le modifiche». Se cambia un dato scritto nelle liberatorie (una persona, l’indirizzo, un telefono, i contatti per le emergenze, le foto) o il tuo nome o telefono nell’account, le liberatorie interessate si rifanno e vanno firmate di nuovo, anche se le avevi già firmate.',
+          'Sì, quando vuoi: apri «Dati della famiglia», correggi e premi «Salva le modifiche». Se cambia un dato scritto nelle liberatorie (una persona, un nome, l’indirizzo, un telefono, i contatti per le emergenze, la scelta sulle foto), anche dalla pagina del tuo account, le liberatorie interessate si rifanno e vanno firmate di nuovo, anche se le avevi già firmate.',
       },
       {
         question: 'Chi firma la liberatoria degli altri adulti della famiglia?',
