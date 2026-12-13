@@ -97,9 +97,8 @@ async function remove(member: OwnFamilyMember) {
   })
   if (!ok) return
   try {
-    const done = await saveWithReleases(query =>
-      api(`/api/family/members/${member.id}`, { method: 'DELETE', query }).then(() => true),
-    )
+    const url: string = `/api/family/members/${member.id}`
+    const done = await saveWithReleases(query => api(url, { method: 'DELETE', query }).then(() => true))
     if (!done) return
     notifySuccess('Componente rimosso', title(member))
     await refresh()

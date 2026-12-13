@@ -186,10 +186,12 @@ export async function familyReleases(
       memberId: documents.memberId,
       digest: documents.sourceDigest,
       title: documents.title,
-      signed: sql<boolean>`exists (${db
-        .select({ one: sql`1` })
+      // Signed, and whether by who signs their own (without an account): null while not signed.
+      signedBySelf: sql<boolean | null>`(${db
+        .select({ self: sql`${signatureRequests.userId} is null` })
         .from(signatureRequests)
-        .where(and(eq(signatureRequests.documentId, documents.id), eq(signatureRequests.status, 'signed')))})`,
+        .where(and(eq(signatureRequests.documentId, documents.id), eq(signatureRequests.status, 'signed')))
+        .limit(1)})`,
     })
     .from(documents)
     .where(and(eq(documents.familyId, family.id), isNull(documents.archivedAt)))
@@ -199,11 +201,14 @@ export async function familyReleases(
   const signedChoice = input.renewWith ? 'redo' : (input.signed ?? 'redo')
   const releases = current.flatMap(release => {
     if (!release.memberId) return []
-    const data = plan.get(release.memberId)?.data
+    const planned = plan.get(release.memberId)
+    const data = planned?.data
     const [dataPart, textPart] = release.digest?.split('.') ?? []
     const renewed = input.renewWith && data?.kind === input.renewWith.kind && textPart !== input.renewWith.digest
     const digest = data && dataDigest(data)
-    const state = data && dataPart === digest && !renewed ? 'same' : data && release.signed ? 'signed' : 'gone'
+    // Kept only for the same signer: one who now signs their own, or no longer, needs a release of their own.
+    const keepable = textPart !== undefined && planned?.selfSigned === release.signedBySelf
+    const state = data && dataPart === digest && !renewed ? 'same' : data && keepable ? 'signed' : 'gone'
     return [{ ...release, memberId: release.memberId, state, newDigest: `${digest}.${textPart}` }]
   })
   const changedSigned = releases.filter(release => release.state === 'signed')

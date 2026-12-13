@@ -276,6 +276,19 @@ describe('releases', () => {
     expect((await ids()).includes(annas.id)).toBe(false)
   })
 
+  it('already signed are not kept when who signs them changes', async () => {
+    const { family, input } = await makeRossi()
+    const marco = await addMarco(family.id)
+    await familyReleases(db, input)
+    const marcos = (await inForce(family.id)).find(release => release.memberId === marco.id)!
+    await db.update(t.signatureRequests).set({ status: 'signed' }).where(eq(t.signatureRequests.documentId, marcos.id))
+
+    // Marco's birth date was wrong, he is a minor: the holder signs his release, so it is made again without asking.
+    await db.update(t.familyMembers).set({ birthDate: '2012-01-01' }).where(eq(t.familyMembers.id, marco.id))
+    expect(await familyReleases(db, { ...input, signed: 'ask' })).toHaveLength(1)
+    expect((await inForce(family.id)).map(release => release.id)).not.toContain(marcos.id)
+  })
+
   it('are signed only with the four boxes ticked, written in the audit', async () => {
     const { user, family, input } = await makeRossi()
     await familyReleases(db, input)

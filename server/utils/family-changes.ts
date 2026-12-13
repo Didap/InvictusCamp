@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3'
+import { signedReleasesQuerySchema } from '#shared/schemas/releases'
 import type { DbOrTx } from '../domain/db'
 import { guestAgeNotice } from '../domain/families'
 import { familyReleases, type SignedReleases } from '../domain/releases'
@@ -25,6 +26,6 @@ export async function familyChanged(
  * given (server/domain/releases.ts).
  */
 export function signedReleasesChoice(event: H3Event): SignedReleases {
-  const { firmate } = getQuery(event)
+  const { firmate } = parseQuery(event, signedReleasesQuerySchema)
   return firmate === 'mantieni' ? 'keep' : firmate === 'rifai' ? 'redo' : 'ask'
 }

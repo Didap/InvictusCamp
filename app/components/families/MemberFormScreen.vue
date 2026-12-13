@@ -181,10 +181,10 @@ async function save() {
       : {}),
   }
   try {
-    const memberId = props.member?.id
+    const url: string = props.member ? `/api/family/members/${props.member.id}` : ''
     const done = await saveWithReleases(query =>
-      (memberId
-        ? api(`/api/family/members/${memberId}`, { method: 'PATCH', body, query })
+      (url
+        ? api(url, { method: 'PATCH', body, query })
         : api('/api/family/members', { method: 'POST', body, query })
       ).then(() => true),
     )

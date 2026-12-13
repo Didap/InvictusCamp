@@ -5,6 +5,9 @@ import { readRichText } from '../utils/rich-text'
 import { zRequiredText } from './common'
 
 const zRevision = z.number().int().min(0)
+
+/** `?firmate=` of the family's saves: keep or redo its releases already signed that the change touches. */
+export const signedReleasesQuerySchema = z.object({ firmate: z.enum(['mantieni', 'rifai']).optional() })
 const zKind = z.enum(RELEASE_KINDS)
 
 /** The formatted text of a release of its kind, kept as the editor keeps it (shared/utils/rich-text.ts). */

@@ -19,7 +19,8 @@ const emit = defineEmits<{ close: [SignedReleasesChoice | null] }>()
         <li v-for="title in titles" :key="title">{{ title }}</li>
       </ul>
       <p class="text-muted mt-3 text-sm">
-        Se le mantieni restano firmate e valide come sono, con i dati di quando le hai firmate.
+        Se le mantieni restano firmate e valide come sono, con i dati di quando le hai firmate. Se le firmi di nuovo,
+        partono {{ plural(titles.length, 'email', 'email') }} per firmarle, una per liberatoria.
       </p>
     </template>
     <template #footer>
