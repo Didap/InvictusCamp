@@ -98,8 +98,8 @@ async function remove(member: OwnFamilyMember) {
   if (!ok) return
   try {
     const url: string = `/api/family/members/${member.id}`
-    const done = await saveWithReleases(query => api(url, { method: 'DELETE', query }).then(() => true))
-    if (!done) return
+    const removed = await saveWithReleases(query => api(url, { method: 'DELETE', query }).then(() => true))
+    if (!removed) return
     notifySuccess('Componente rimosso', title(member))
     await refresh()
   } catch (error) {

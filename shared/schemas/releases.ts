@@ -6,6 +6,8 @@ import { zRequiredText } from './common'
 
 const zRevision = z.number().int().min(0)
 
+/** The reason of the 409 of a family's save that touches releases already signed (server/domain/releases.ts). */
+export const SIGNED_RELEASES_REASON = 'releases_signed'
 /** `?firmate=` of the family's saves: keep or redo its releases already signed that the change touches. */
 export const signedReleasesQuerySchema = z.object({ firmate: z.enum(['mantieni', 'rifai']).optional() })
 const zKind = z.enum(RELEASE_KINDS)

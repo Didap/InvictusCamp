@@ -36,8 +36,10 @@ async function saveProfile() {
   savingProfile.value = true
   try {
     const body = { ...profile, phone: profile.phone || null }
-    const done = await saveWithReleases(query => api('/api/account', { method: 'PATCH', body, query }).then(() => true))
-    if (!done) return
+    const saved = await saveWithReleases(query =>
+      api('/api/account', { method: 'PATCH', body, query }).then(() => true),
+    )
+    if (!saved) return
     await Promise.all([refresh(), refreshSession()])
     notifySuccess('Dati salvati')
   } catch (error) {

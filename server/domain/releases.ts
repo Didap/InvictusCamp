@@ -13,7 +13,7 @@ import { FOUNDATION } from '../../shared/content/foundation'
 import { EMERGENCY_CONTACTS, PHOTO_USES, type PhotoUse } from '../../shared/content/family-form'
 import { releaseBlocks, releaseTitle, type ReleaseInput } from '../../shared/content/release'
 import { DEFAULT_RELEASE_TEXTS } from '../../shared/content/release-texts'
-import type { ReleaseTextSaveValues } from '../../shared/schemas/releases'
+import { SIGNED_RELEASES_REASON, type ReleaseTextSaveValues } from '../../shared/schemas/releases'
 import type { ReleaseTextDto, SelfSignedReleaseDto } from '../../shared/types/families'
 import type { ReleaseKind } from '../../shared/utils/constants'
 import { cardSigner, formatTown, fullName, isCardToComplete } from '../../shared/utils/format'
@@ -155,7 +155,6 @@ function releasePlan(family: Family, cards: Card[]): Map<string, Planned> {
  * as they are, or refuse the change (409, reason `releases_signed`, with their titles) so the family decides.
  */
 export type SignedReleases = 'redo' | 'keep' | 'ask'
-export const SIGNED_RELEASES_REASON = 'releases_signed'
 
 /**
  * Prepares (or redoes) the release of each person whose data is complete; returns the emails asking to sign them.

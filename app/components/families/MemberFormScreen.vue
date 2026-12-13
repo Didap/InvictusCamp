@@ -181,19 +181,16 @@ async function save() {
       : {}),
   }
   try {
-    const url: string = props.member ? `/api/family/members/${props.member.id}` : ''
-    const done = await saveWithReleases(query =>
-      (url
-        ? api(url, { method: 'PATCH', body, query })
-        : api('/api/family/members', { method: 'POST', body, query })
-      ).then(() => true),
+    const url: string = props.member ? `/api/family/members/${props.member.id}` : '/api/family/members'
+    // One type for both answers: the typed $fetch of the two methods would be too deep to compare.
+    const saved = await saveWithReleases(query =>
+      (props.member ? api(url, { method: 'PATCH', body, query }) : api(url, { method: 'POST', body, query })).then(
+        () => true,
+      ),
     )
-    if (!done) return
-    if (props.member) {
-      notifySuccess(toFill.value ? 'Scheda compilata' : 'Dati salvati', fullName(state))
-    } else {
-      notifySuccess('Componente aggiunto')
-    }
+    if (!saved) return
+    if (props.member) notifySuccess(toFill.value ? 'Scheda compilata' : 'Dati salvati', fullName(state))
+    else notifySuccess('Componente aggiunto')
     open.value = false
     emit('saved')
   } catch (error) {

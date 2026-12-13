@@ -20,7 +20,7 @@ export async function accountChanged(
   tx: DbOrTx,
   user: { id: string; role: string },
   actor: Actor,
-  signed: SignedReleases = 'redo',
+  signed?: SignedReleases,
 ) {
   if (user.role === 'staff') return staffSheetChanged(tx, user.id, actor)
   if (user.role !== 'family') return []

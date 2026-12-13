@@ -12,7 +12,7 @@ export async function familyChanged(
   tx: DbOrTx,
   family: { id: string; ageNoticeAt: Date | null },
   actor: { userId: string; ip: string | null },
-  signed: SignedReleases = 'redo',
+  signed?: SignedReleases,
 ) {
   const ctx = await emailContext(tx)
   return [
