@@ -477,13 +477,24 @@ export async function withdrawQueuedEmails(
   return rows.length
 }
 
-/** Takes back the emails still waiting that ask to sign or read these requests: their link is in the text. */
+/**
+ * Takes back the emails still waiting that ask to sign or read these requests: their link is in the text, or, for
+ * the links of who signs without an account (kept without text), the request is on the row.
+ */
 export async function withdrawRequestEmails(db: DbOrTx, requestIds: readonly string[]): Promise<void> {
   if (!requestIds.length) return
   await db
     .update(emailLog)
     .set({ status: 'withdrawn', error: WITHDRAWN, textBody: null })
-    .where(and(eq(emailLog.status, 'queued'), or(...requestIds.map(id => like(emailLog.textBody, `%/firma/${id}%`)))))
+    .where(
+      and(
+        eq(emailLog.status, 'queued'),
+        or(
+          inArray(emailLog.signatureRequestId, [...requestIds]),
+          ...requestIds.map(id => like(emailLog.textBody, `%/firma/${id}%`)),
+        ),
+      ),
+    )
 }
 
 /** Takes back the messages still waiting for these contacts, before they are deleted (their link would stop working). */

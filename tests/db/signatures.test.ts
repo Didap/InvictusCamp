@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { SYSTEM } from '../../server/domain/admin-areas'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { afterAll, describe, expect, it } from 'vitest'
 import { sha256 } from '../../server/domain/crypto'
@@ -289,6 +289,39 @@ describe('the signature code', () => {
   })
 })
 
+/** Two emails waiting for this request, by link and by request (without text), and one for another request. */
+async function queuedFor(user: { id: string; email: string }, requestId: string) {
+  const waiting = (values: Partial<typeof t.emailLog.$inferInsert>) => ({
+    template: 'signature.request',
+    toEmail: user.email,
+    toUserId: user.id,
+    subject: 'Documento da firmare',
+    html: '<p>firma</p>',
+    status: 'queued' as const,
+    ...values,
+  })
+  const rows = await db
+    .insert(t.emailLog)
+    .values([
+      waiting({ textBody: `${ctx.appUrl}/firma/${requestId}` }),
+      waiting({ signatureRequestId: requestId }),
+      waiting({ textBody: `${ctx.appUrl}/firma/00000000-0000-0000-0000-000000000000` }),
+    ])
+    .returning({ id: t.emailLog.id })
+  return async () => {
+    const statuses = await db
+      .select({ id: t.emailLog.id, status: t.emailLog.status })
+      .from(t.emailLog)
+      .where(
+        inArray(
+          t.emailLog.id,
+          rows.map(row => row.id),
+        ),
+      )
+    return rows.map(row => statuses.find(status => status.id === row.id)?.status)
+  }
+}
+
 describe('signing', () => {
   it('stores the hash, the signed copy and the audit, and sends the confirmation', async () => {
     const { user, request, data, document } = await pendingRequest()
@@ -320,6 +353,14 @@ describe('signing', () => {
     expect(audit).toHaveLength(1)
     expect(audit[0]!.data).toMatchObject({ documentId: document.id, sha256: sha256(data) })
     expect(JSON.stringify(audit[0]!.data)).not.toContain(code)
+  })
+
+  it('takes back the emails still waiting that ask to sign it', async () => {
+    const { user, request } = await pendingRequest()
+    const statuses = await queuedFor(user, request.id)
+    const { code } = await issueSignatureCode(db, ctx, { requestId: request.id, userId: user.id })
+    expect(await sign(request.id, user.id, code)).toMatchObject({ ok: true })
+    expect(await statuses()).toEqual(['withdrawn', 'withdrawn', 'queued'])
   })
 
   it('refuses a second signature', async () => {
@@ -377,9 +418,11 @@ describe('signing', () => {
     await expect(issueSignatureCode(db, ctx, { requestId: request.id, userId: user.id })).rejects.toMatchObject({
       statusCode: 409,
     })
+    const statuses = await queuedFor(user, request.id)
     await confirmReading(db, uploads, { requestId: request.id, userId: user.id, ip: null, userAgent: null })
     const page = await signaturePage(db, request.id, { userId: user.id })
     expect(page.status).toBe('signed')
+    expect(await statuses()).toEqual(['withdrawn', 'withdrawn', 'queued'])
     await expect(ensureSignedCopy(db, uploads, request.id)).rejects.toMatchObject({ statusCode: 404 })
   })
 
