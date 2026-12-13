@@ -322,6 +322,30 @@ describe('signing', () => {
     expect(JSON.stringify(audit[0]!.data)).not.toContain(code)
   })
 
+  it('takes back the emails still waiting that ask to sign it', async () => {
+    const { user, request } = await pendingRequest()
+    const waiting = (requestId: string) => ({
+      template: 'signature.request',
+      toEmail: user.email,
+      toUserId: user.id,
+      subject: 'Documento da firmare',
+      html: '<p>firma</p>',
+      textBody: `${ctx.appUrl}/firma/${requestId}`,
+      status: 'queued' as const,
+    })
+    const [mine, other] = await db
+      .insert(t.emailLog)
+      .values([waiting(request.id), waiting('00000000-0000-0000-0000-000000000000')])
+      .returning({ id: t.emailLog.id })
+    const { code } = await issueSignatureCode(db, ctx, { requestId: request.id, userId: user.id })
+    expect(await sign(request.id, user.id, code)).toMatchObject({ ok: true })
+
+    const status = async (id: string) =>
+      (await db.select({ status: t.emailLog.status }).from(t.emailLog).where(eq(t.emailLog.id, id)))[0]?.status
+    expect(await status(mine!.id)).toBe('withdrawn')
+    expect(await status(other!.id)).toBe('queued')
+  })
+
   it('refuses a second signature', async () => {
     const { user, request } = await pendingRequest()
     const { code } = await issueSignatureCode(db, ctx, { requestId: request.id, userId: user.id })

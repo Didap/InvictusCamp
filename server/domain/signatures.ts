@@ -1035,6 +1035,8 @@ export async function signRequest(
     await deleteStoredFile(db, uploadsDir, copy.id)
     throw fail(409, 'Hai già firmato questo documento')
   }
+  // Signed: an email still waiting that asks to sign it would only confuse who already did.
+  await withdrawRequestEmails(db, [request.id])
   await writeAudit(db, {
     actorUserId: request.userId,
     action: 'signature.sign',
@@ -1091,6 +1093,7 @@ export async function confirmReading(
     .where(and(eq(signatureRequests.id, request.id), eq(signatureRequests.status, 'pending')))
     .returning({ id: signatureRequests.id })
   if (!row) throw fail(409, 'Hai già confermato la lettura di questo documento')
+  await withdrawRequestEmails(db, [request.id])
   await writeAudit(db, {
     actorUserId: request.userId,
     action: 'signature.read',
