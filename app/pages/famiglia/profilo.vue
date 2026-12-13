@@ -23,6 +23,7 @@ import { focusFirstError } from '~/utils/errors'
 // composition never goes below the cards filled in (the inputs stop at them): that person leaves by
 // removing their card.
 const api = useApi()
+const saveWithReleases = useSignedReleases()
 const [{ data: profile, refresh: refreshProfile }, { data: form, error: formError, refresh: refreshForm }] =
   await Promise.all([
     useApiFetch<FamilyProfileDto>('/api/family/profile'),
@@ -158,15 +159,11 @@ async function save() {
   const firstTime = !submitted.value
   saving.value = true
   try {
-    const result = await api<FamilyDataResult>('/api/family/profile', {
-      method: 'PUT',
-      body: {
-        ...state,
-        guests: guestsToSend(),
-        answers: answers(),
-        formRevision: form.value?.revision,
-      },
-    })
+    const body = { ...state, guests: guestsToSend(), answers: answers(), formRevision: form.value?.revision }
+    const result = await saveWithReleases(query =>
+      api<FamilyDataResult>('/api/family/profile', { method: 'PUT', body, query }),
+    )
+    if (!result) return
     profile.value = result.profile
     loadGuestNames()
     state.healthConsent = false

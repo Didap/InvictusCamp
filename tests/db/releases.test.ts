@@ -241,6 +241,41 @@ describe('releases', () => {
     expect(await familyReleases(db, input)).toEqual([])
   })
 
+  it('already signed, when their data changes, are asked about, kept as they are or made again', async () => {
+    const { family, anna, input } = await makeRossi()
+    await addChild(family.id)
+    await familyReleases(db, input)
+    const annas = (await inForce(family.id)).find(release => release.memberId === anna.id)!
+    await db.update(t.signatureRequests).set({ status: 'signed' }).where(eq(t.signatureRequests.documentId, annas.id))
+    const photos = (photoUse: string) =>
+      db
+        .update(t.families)
+        .set({ formAnswers: { photoUse, ...CONTACTS } })
+        .where(eq(t.families.id, family.id))
+    const ids = async () => (await inForce(family.id)).map(release => release.id).sort()
+    const before = await ids()
+
+    // Asked: refused with the titles of the signed ones, and nothing done.
+    await photos('promotional')
+    await expect(familyReleases(db, { ...input, signed: 'ask' })).rejects.toMatchObject({
+      statusCode: 409,
+      data: { reason: 'releases_signed', titles: ['Liberatoria · Anna Rossi'] },
+    })
+    expect(await ids()).toEqual(before)
+
+    // Kept: Anna's stays signed, Luca's (not signed) is made again; the next change of nothing asks nothing.
+    expect(await familyReleases(db, { ...input, signed: 'keep' })).toHaveLength(1)
+    expect((await ids()).includes(annas.id)).toBe(true)
+    expect(await familyReleases(db, { ...input, signed: 'ask' })).toEqual([])
+    const [kept] = await db.select().from(t.auditLog).where(eq(t.auditLog.action, 'family.release_kept'))
+    expect(kept!.data).toMatchObject({ documentId: annas.id, memberId: anna.id })
+
+    // Made again: the signed one is archived and both are asked to sign.
+    await photos('private')
+    expect(await familyReleases(db, { ...input, signed: 'redo' })).toHaveLength(2)
+    expect((await ids()).includes(annas.id)).toBe(false)
+  })
+
   it('are signed only with the four boxes ticked, written in the audit', async () => {
     const { user, family, input } = await makeRossi()
     await familyReleases(db, input)

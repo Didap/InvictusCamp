@@ -148,6 +148,7 @@ const relationshipLabel = computed(() => {
 /** {nome} in the questions is who the card is about. */
 const personal = (value: string) => withName(value, state.firstName)
 const api = useApi()
+const saveWithReleases = useSignedReleases()
 const saving = ref(false)
 
 /** A card with something still to fill in: the one made from the family data, or with questions to answer. */
@@ -180,11 +181,17 @@ async function save() {
       : {}),
   }
   try {
+    const memberId = props.member?.id
+    const done = await saveWithReleases(query =>
+      (memberId
+        ? api(`/api/family/members/${memberId}`, { method: 'PATCH', body, query })
+        : api('/api/family/members', { method: 'POST', body, query })
+      ).then(() => true),
+    )
+    if (!done) return
     if (props.member) {
-      await api(`/api/family/members/${props.member.id}`, { method: 'PATCH', body })
       notifySuccess(toFill.value ? 'Scheda compilata' : 'Dati salvati', fullName(state))
     } else {
-      await api('/api/family/members', { method: 'POST', body })
       notifySuccess('Componente aggiunto')
     }
     open.value = false

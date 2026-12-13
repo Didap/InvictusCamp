@@ -12,7 +12,7 @@ export default defineEventHandler(async (event): Promise<AccountDto> => {
       .set({ firstName: input.firstName, lastName: input.lastName, phone: input.phone || null })
       .where(eq(tables.users.id, current.id))
       .returning()
-    return { user: user!, emails: await accountChanged(tx, user!, actor) }
+    return { user: user!, emails: await accountChanged(tx, user!, actor, signedReleasesChoice(event)) }
   })
   await deliver(emails)
   const session = await getUserSession(event)

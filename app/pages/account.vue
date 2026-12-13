@@ -6,6 +6,7 @@ import type { AdminArea, UserRole } from '#shared/utils/constants'
 import { formatDateTime } from '#shared/utils/format'
 
 const api = useApi()
+const saveWithReleases = useSignedReleases()
 const { fetch: refreshSession, user, session } = useUserSession()
 /** An admin's areas (docs/spec.md 3.18): read only here, the general area changes them. */
 const adminAreas = computed(() =>
@@ -34,7 +35,9 @@ const savingProfile = ref(false)
 async function saveProfile() {
   savingProfile.value = true
   try {
-    await api('/api/account', { method: 'PATCH', body: { ...profile, phone: profile.phone || null } })
+    const body = { ...profile, phone: profile.phone || null }
+    const done = await saveWithReleases(query => api('/api/account', { method: 'PATCH', body, query }).then(() => true))
+    if (!done) return
     await Promise.all([refresh(), refreshSession()])
     notifySuccess('Dati salvati')
   } catch (error) {
