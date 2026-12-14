@@ -1,8 +1,8 @@
 // Gives a tag of the families (`family_tags`, by name) to the families whose account has one of the emails of a list
 // (one per line, e.g. a column of the camp's sheet), in the name of an administrator (audited per family). Families
-// that already have it stay as they are. Emails without an active family account are written to --unmatched, never
-// printed, and wait in `family_tag_emails`: the tag goes to the family when the account is made. Without --apply it
-// only counts.
+// that already have it stay as they are. Emails without a family account are written to --unmatched, never printed;
+// those without any account wait in `family_tag_emails`, and the tag goes to the family when the account is made.
+// Without --apply it only counts.
 //
 //   node --env-file-if-exists=.env scripts/tag-families.mjs <emails.txt> --tag "Già venuta"
 //     [--unmatched <file>] [--apply --by <email of an administrator>]
@@ -57,13 +57,30 @@ try {
       where lower(u.email) in ${tx(emails)} and u.status <> 'disabled'`
     const found = new Set(rows.map(row => row.email))
     const missing = emails.filter(email => !found.has(email))
+    // Only an email with no account at all can still make one (registration or invitation); the others (deleted
+    // accounts, staff, administrators) are only counted.
+    const accounts = new Set(
+      missing.length
+        ? (await tx`select lower(email) as email from users where lower(email) in ${tx(missing)}`).map(row => row.email)
+        : [],
+    )
+    const waiting = missing.filter(email => !accounts.has(email))
     const toTag = rows.filter(row => !row.has)
-    // The emails without a family wait for it: the tag goes to the family when the account is made.
-    if (values.apply && missing.length) {
-      await tx`insert into family_tag_emails ${tx(missing.map(email => ({ email, tag_id: tag.id })))} on conflict do nothing`
+    const adminId = values.apply && (waiting.length || toTag.length) ? await activeAdmin(tx, values.by) : null
+    // The emails without an account wait for it: the tag goes to the family when the account is made.
+    if (adminId && waiting.length) {
+      const queued = await tx`
+        insert into family_tag_emails ${tx(waiting.map(email => ({ email, tag_id: tag.id })))}
+        on conflict do nothing returning email`
+      await tx`insert into audit_log ${tx({
+        actor_user_id: adminId,
+        action: 'family_tag.waiting',
+        entity_type: 'family_tag',
+        entity_id: tag.id,
+        data: tx.json({ emails: queued.length }),
+      })}`
     }
-    if (values.apply && toTag.length) {
-      const adminId = await activeAdmin(tx, values.by)
+    if (adminId && toTag.length) {
       const tagged = await tx`
         update families set tags = tags || jsonb_build_array(${tag.id}::text), updated_at = now()
         where id in ${tx(toTag.map(row => row.id))} returning id, tags`
@@ -77,14 +94,15 @@ try {
         })),
       )}`
     }
-    return { missing, toTag: toTag.length, already: rows.length - toTag.length }
+    return { missing, waiting: waiting.length, toTag: toTag.length, already: rows.length - toTag.length }
   })
   if (values.unmatched) writeFileSync(values.unmatched, result.missing.join('\n') + '\n')
   console.log(
     `${emails.length} emails: ${result.toTag} families ${values.apply ? 'tagged' : 'to tag'}, ` +
-      `${result.already} already tagged, ${result.missing.length} without an active family account` +
-      (values.apply ? ' (the tag waits for their account)' : '') +
-      (values.unmatched ? ` (in ${values.unmatched})` : ''),
+      `${result.already} already tagged, ${result.waiting} without an account ` +
+      `(${values.apply ? 'the tag waits for it' : 'the tag would wait for it'}), ` +
+      `${result.missing.length - result.waiting} with an account that is not an active family` +
+      (values.unmatched ? `; all without a family in ${values.unmatched}` : ''),
   )
 } catch (error) {
   console.error(`tag-families: ${error instanceof Error ? error.message : error}`)

@@ -94,9 +94,15 @@ describe('family tags', () => {
     const audits = await db.select().from(t.auditLog).where(eq(t.auditLog.entityId, family!.id))
     expect(audits.find(row => row.action === 'family.tags')).toMatchObject({ actorUserId: null })
 
-    // Nothing waiting: nothing changes. Deleting a tag takes it off the waiting list too.
+    // Nothing waiting: nothing changes. A tag waiting later adds to those the family has.
     await giveWaitingTags(db, family!.id, 'rossi@test.local')
     expect(await tagsOf(family!.id)).toEqual([came])
+    const other = await createFamilyTag(db, { name: unique('Altro'), color: 'neutral' }, actor)
+    await db.insert(t.familyTagEmails).values({ email: 'rossi@test.local', tagId: other })
+    await giveWaitingTags(db, family!.id, 'Rossi@test.local')
+    expect(await tagsOf(family!.id)).toEqual([came, other])
+    await deleteFamilyTag(db, other, actor)
+    // Deleting a tag takes it off the waiting list too.
     await db.insert(t.familyTagEmails).values({ email: 'bianchi@test.local', tagId: came })
     await deleteFamilyTag(db, came, actor)
     expect(await db.select().from(t.familyTagEmails).where(eq(t.familyTagEmails.tagId, came))).toEqual([])
