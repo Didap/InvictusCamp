@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ITALIAN_REGIONS, type ItalianRegion } from '../utils/constants'
+import { ITALIAN_REGIONS, STAFF_TAG_COLORS, type ItalianRegion } from '../utils/constants'
 import { isIsoDay, todayIso } from '../utils/dates'
 import { storable } from '../utils/plain'
 
@@ -204,3 +204,7 @@ export const zFiscalCode = z
       .min(1, { error: 'Campo obbligatorio' })
       .refine(isFiscalCode, { error: 'Codice fiscale non valido: controlla le 16 lettere e cifre' }),
   )
+
+/** A tag of the administration, of staff («Valutazione») or of the families: a name and a colour. */
+export const tagInputSchema = z.object({ name: zRequiredText(40), color: z.enum(STAFF_TAG_COLORS) })
+export type TagInput = z.infer<typeof tagInputSchema>

@@ -11,7 +11,6 @@ import {
   MEMBER_KINDS,
   MEMBER_RELATIONSHIPS,
   PERSONAL_DOCUMENT_CATEGORIES,
-  STAFF_TAG_COLORS,
   type FamilyFormStatus,
   type MemberKind,
   type PersonalDocumentCategory,
@@ -32,6 +31,8 @@ import {
   zProvince,
   zRegion,
   requiredResidence,
+  tagInputSchema,
+  type TagInput,
   zRequiredPhone,
   zRequiredText,
   zText,
@@ -364,14 +365,14 @@ export type AdminFamilyListQuery = z.output<typeof adminFamilyListQuerySchema>
 export const adminFamilyExportQuerySchema = adminFamilyListQuerySchema.extend({ format: zExportFormat })
 
 /** The most tags a family can have. */
-export const FAMILY_TAGS_MAX = 20
+const FAMILY_TAGS_MAX = 20
 
 /** PUT /api/admin/families/:id/tags: tags of `family_tags`, never shown to the family. */
 export const familyTagsSchema = z.object({ tags: z.array(zUuid).max(FAMILY_TAGS_MAX) })
 
 /** POST /api/admin/families/tags, PUT /api/admin/families/tags/:id: a tag of the families. */
-export const familyTagInputSchema = z.object({ name: zRequiredText(40), color: z.enum(STAFF_TAG_COLORS) })
-export type FamilyTagInput = z.infer<typeof familyTagInputSchema>
+export const familyTagInputSchema = tagInputSchema
+export type FamilyTagInput = TagInput
 
 /** PUT /api/admin/families/:id/notes */
 export const adminNotesSchema = z.object({ adminNotes: zText(5000) })

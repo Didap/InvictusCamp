@@ -22,6 +22,8 @@ import { formQuestions, hasOptions, ruleChoices, takesAnswer } from '../utils/fo
 import { changedKeys } from '../utils/plain'
 import {
   requiredResidence,
+  tagInputSchema,
+  type TagInput,
   zBirthDate,
   zExportFormat,
   zFiscalCode,
@@ -205,8 +207,8 @@ export type TrainingOptionInput = z.infer<typeof trainingOptionSchema>
 export const trainingInterestSchema = z.object({ interested: z.boolean() })
 
 /** POST /api/admin/staff/tags, PUT /api/admin/staff/tags/:id: a tag of the «Valutazione». */
-export const staffTagInputSchema = z.object({ name: zRequiredText(40), color: z.enum(STAFF_TAG_COLORS) })
-export type StaffTagInput = z.infer<typeof staffTagInputSchema>
+export const staffTagInputSchema = tagInputSchema
+export type StaffTagInput = TagInput
 
 /** The filter of /admin/staff by age: years at today, from the birth date of the application. */
 export const STAFF_AGE_FILTERS = [

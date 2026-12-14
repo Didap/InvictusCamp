@@ -59,18 +59,18 @@ try {
     const toTag = rows.filter(row => !row.has)
     if (values.apply && toTag.length) {
       const adminId = await activeAdmin(tx, values.by)
-      for (const row of toTag) {
-        const [after] = await tx`
-          update families set tags = tags || jsonb_build_array(${tag.id}::text), updated_at = now()
-          where id = ${row.id} returning tags`
-        await tx`insert into audit_log ${tx({
+      const tagged = await tx`
+        update families set tags = tags || jsonb_build_array(${tag.id}::text), updated_at = now()
+        where id in ${tx(toTag.map(row => row.id))} returning id, tags`
+      await tx`insert into audit_log ${tx(
+        tagged.map(row => ({
           actor_user_id: adminId,
           action: 'family.tags',
           entity_type: 'family',
           entity_id: row.id,
-          data: tx.json({ added: tag.id, to: after.tags, import: true }),
-        })}`
-      }
+          data: tx.json({ added: tag.id, to: row.tags, import: true }),
+        })),
+      )}`
     }
     return { missing, toTag: toTag.length, already: rows.length - toTag.length }
   })
