@@ -104,6 +104,7 @@ import {
 import { guestAgeEmail } from '../emails/families'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
+import { hasFamilyTag } from './family-tags'
 import { SYSTEM } from './admin-areas'
 import { notDeleted, type DbOrTx } from './db'
 import { FEEDBACK_REMINDER_DAYS, ownResponse, questionnaireOpen } from './feedback'
@@ -1321,6 +1322,10 @@ function familyListWhere(query: AdminFamilyListQuery): SQL | undefined {
         : sql`${memberCountSql} = ${query.members}`,
     )
   }
+  if (query.tag) {
+    const holds = hasFamilyTag(query.tag.replace(/^!/, ''))
+    conditions.push(query.tag.startsWith('!') ? not(holds) : holds)
+  }
   return and(...conditions)
 }
 
@@ -1378,6 +1383,7 @@ export async function listFamilies(db: DbOrTx, query: AdminFamilyListQuery): Pro
           status: users.status,
         },
         phone: familyPhoneSql,
+        tags: families.tags,
       })
       .from(families)
       .innerJoin(users, eq(users.id, families.userId))
@@ -1495,6 +1501,7 @@ export async function adminFamilyDetail(db: DbOrTx, familyId: string): Promise<A
     privacyConsentAt: iso(family.privacyConsentAt),
     healthDataConsentAt: iso(family.healthDataConsentAt),
     adminNotes: family.adminNotes,
+    tags: family.tags,
     createdAt: family.createdAt.toISOString(),
     referent: {
       ...referent,

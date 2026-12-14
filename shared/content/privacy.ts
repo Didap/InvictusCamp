@@ -24,7 +24,7 @@ interface PrivacySection {
   blocks: PrivacyBlock[]
 }
 
-export const PRIVACY_UPDATED = '2026-12-04'
+export const PRIVACY_UPDATED = '2026-12-14'
 
 const CONTACTS: PrivacyDetail[] = [
   { label: 'Email', text: CONTROLLER.email, href: `mailto:${CONTROLLER.email}` },
@@ -138,7 +138,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Partecipazione',
-            text: 'Inviti, risposte e motivo di un’eventuale rinuncia, posto o riserva, alloggio, gruppo di attività e note organizzative interne.',
+            text: 'Inviti, risposte e motivo di un’eventuale rinuncia, posto o riserva, alloggio, gruppo di attività, note organizzative interne ed etichette di chi organizza il camp (per esempio se la famiglia è già venuta).',
           },
           {
             label: 'Questionario di fine sessione',

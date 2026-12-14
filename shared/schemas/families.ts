@@ -31,6 +31,8 @@ import {
   zProvince,
   zRegion,
   requiredResidence,
+  tagInputSchema,
+  type TagInput,
   zRequiredPhone,
   zRequiredText,
   zText,
@@ -349,6 +351,11 @@ export const adminFamilyListQuerySchema = zListQuery.extend({
   ageRange: z.enum(GUEST_AGE_FILTERS.map(filter => filter.value)).optional(),
   /** Members of the family; MEMBERS_FILTER_MAX means that many or more. */
   members: z.coerce.number().int().min(1).max(MEMBERS_FILTER_MAX).optional(),
+  /** A tag of `family_tags`: its id for the families that have it, `!` and its id for those that do not. */
+  tag: z
+    .string()
+    .regex(/^!?[0-9a-f-]{36}$/i)
+    .optional(),
   sort: z.enum(FAMILY_LIST_SORTS).default('name'),
   order: z.enum(['asc', 'desc']).default('asc'),
 })
@@ -356,6 +363,16 @@ export type AdminFamilyListQuery = z.output<typeof adminFamilyListQuerySchema>
 
 /** GET /api/admin/families/export: the families of the list with its filters and order, as Excel or PDF. */
 export const adminFamilyExportQuerySchema = adminFamilyListQuerySchema.extend({ format: zExportFormat })
+
+/** The most tags a family can have. */
+const FAMILY_TAGS_MAX = 20
+
+/** PUT /api/admin/families/:id/tags: tags of `family_tags`, never shown to the family. */
+export const familyTagsSchema = z.object({ tags: z.array(zUuid).max(FAMILY_TAGS_MAX) })
+
+/** POST /api/admin/families/tags, PUT /api/admin/families/tags/:id: a tag of the families. */
+export const familyTagInputSchema = tagInputSchema
+export type FamilyTagInput = TagInput
 
 /** PUT /api/admin/families/:id/notes */
 export const adminNotesSchema = z.object({ adminNotes: zText(5000) })

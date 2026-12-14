@@ -197,10 +197,32 @@ export const families = pgTable(
     ageNoticeAt: timestamp(tz),
     /** Internal notes of the administration; never shown to the family. */
     adminNotes: text(),
+    /** Ids of `family_tags`: labels of the administration (e.g. «Già venuta»), never shown to the family. */
+    tags: jsonb().$type<string[]>().notNull().default([]),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   t => [uniqueIndex('families_user_key').on(t.userId)],
+)
+
+/**
+ * The tags of the families (e.g. «Già venuta»): created by the administration, given to families in
+ * `families.tags`, a filter of the list, never shown to the family.
+ */
+export const familyTags = pgTable(
+  'family_tags',
+  {
+    id: pk(),
+    name: text().notNull(),
+    color: text().$type<StaffTagColor>().notNull().default('neutral'),
+    position: integer().notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    uniqueIndex('family_tags_name_key').on(sql`lower(${t.name})`),
+    check('family_tags_color', sql`${t.color} in (${sqlList(STAFF_TAG_COLORS)})`),
+  ],
 )
 
 /**
