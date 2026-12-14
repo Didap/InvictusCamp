@@ -20,7 +20,17 @@ import { formatAges, formatDateTime, formatDayRange, fullName, plural } from '#s
 // Excel or PDF, without even those ages. Filters live in the query string, so the back button returns to the same list.
 const PAGE_SIZE = 25
 const ALL = 'all'
-const FILTER_KEYS = ['q', 'formStatus', 'region', 'province', 'members', 'disability', 'condition', 'ageRange'] as const
+const FILTER_KEYS = [
+  'q',
+  'formStatus',
+  'region',
+  'province',
+  'members',
+  'disability',
+  'condition',
+  'ageRange',
+  'tag',
+] as const
 
 const route = useRoute()
 const router = useRouter()
@@ -83,6 +93,7 @@ const disabilityFilter = filterModel('disability')
 const conditionFilter = filterModel('condition')
 const ageFilter = filterModel('ageRange')
 const membersFilter = filterModel('members')
+const tagFilter = filterModel('tag')
 
 const formStatusItems = [
   { value: ALL, label: 'Tutti' },
@@ -111,6 +122,19 @@ const membersItems = allOf(
   })),
   'Tutti',
 )
+/** The tags of the administration: the families that have one, or that do not (e.g. never came). */
+const { tags, tagsOf } = useFamilyTags()
+const tagFilterItems = computed(() =>
+  allOf(
+    tags.value.flatMap(tag => [
+      { value: tag.id, label: tag.name },
+      { value: `!${tag.id}`, label: `Senza «${tag.name}»` },
+    ]),
+    'Tutte',
+  ),
+)
+const tagsOpen = ref(false)
+
 /** The menu as wide as its longest choice, not as the field: every choice reads whole. */
 const SELECT_UI = { content: 'min-w-fit' }
 
@@ -160,6 +184,15 @@ const inviteAction = computed(() =>
   <IcPage title="Famiglie" width="wide">
     <template #actions>
       <UButton
+        icon="i-lucide-tags"
+        color="neutral"
+        variant="outline"
+        aria-label="Gestisci i tag"
+        @click="tagsOpen = true"
+      >
+        <span class="hidden sm:inline">Tag</span>
+      </UButton>
+      <UButton
         to="/admin/famiglie/liberatoria"
         icon="i-lucide-file-pen-line"
         color="neutral"
@@ -202,6 +235,9 @@ const inviteAction = computed(() =>
       </UFormField>
       <UFormField label="Età dei ragazzi con disabilità" class="sm:col-span-2">
         <USelect v-model="ageFilter" :items="ageItems" value-key="value" :ui="SELECT_UI" class="w-full" />
+      </UFormField>
+      <UFormField label="Tag" class="sm:col-span-2">
+        <USelect v-model="tagFilter" :items="tagFilterItems" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
       <UFormField label="Ordina per" class="xl:hidden">
         <USelect v-model="sortChoice" :items="sortItems" value-key="value" :ui="SELECT_UI" class="w-full" />
@@ -251,6 +287,7 @@ const inviteAction = computed(() =>
           <ULink :to="`/admin/famiglie/${row.original.id}`" class="font-semibold text-primary hover:underline">
             {{ row.original.name }}
           </ULink>
+          <StaffTags :tags="tagsOf(row.original.tags)" label="Tag" class="mt-1" />
         </template>
         <template #referent-cell="{ row }">
           {{ fullName(row.original.referent) }}
@@ -297,6 +334,7 @@ const inviteAction = computed(() =>
           >
             <div class="min-w-0 flex-1 space-y-1">
               <p class="font-semibold text-primary">{{ family.name }}</p>
+              <StaffTags :tags="tagsOf(family.tags)" label="Tag" />
               <p class="text-sm text-muted">
                 {{ [fullName(family.referent), place(family), family.region].filter(Boolean).join(' · ') }}
               </p>
@@ -329,6 +367,7 @@ const inviteAction = computed(() =>
         />
       </div>
     </template>
+    <FamiliesTagsScreen v-model:open="tagsOpen" @deleted="refresh" />
     <UsersInviteScreen v-if="!general" v-model:open="inviteOpen" :roles="['family']" @invited="refresh" />
   </IcPage>
 </template>

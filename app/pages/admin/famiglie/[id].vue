@@ -136,6 +136,31 @@ async function onDataSaved() {
   await refresh()
 }
 
+// ─── Tag: saved at every change ───
+const { tags } = useFamilyTags()
+const tagItems = computed(() => tags.value.map(tag => ({ label: tag.name, value: tag.id, chip: { color: tag.color } })))
+const tagsOpen = ref(false)
+// The menu shows the choice at once and the saves go one after the other, so quick picks build on each other and
+// the last one wins on the server too.
+const savingTags = ref(false)
+let tagSaves: Promise<unknown> = Promise.resolve()
+function saveTags(ids: string[]) {
+  if (!family.value) return
+  family.value = { ...family.value, tags: ids }
+  savingTags.value = true
+  const url: string = `/api/admin/families/${family.value.id}/tags`
+  const save = tagSaves
+    .then(() => api<{ tags: string[] }>(url, { method: 'PUT', body: { tags: ids } }))
+    .catch(async error => {
+      notifyError(error, 'Tag non salvati')
+      await refresh()
+    })
+  tagSaves = save
+  save.finally(() => {
+    if (tagSaves === save) savingTags.value = false
+  })
+}
+
 // ─── Note interne ───
 const notes = reactive({ adminNotes: '' })
 watch(
@@ -302,6 +327,31 @@ async function saveNotes() {
 
       <IcSection title="Firme" description="Le risorse assegnate alla famiglia, da firmare o da leggere.">
         <DocumentsUserSignatures :user-id="family.referent.userId" />
+      </IcSection>
+
+      <IcSection title="Tag" description="La famiglia non li vede mai.">
+        <div class="flex max-w-prose flex-wrap items-end gap-3">
+          <UFormField label="Tag della famiglia" class="min-w-0 flex-1 basis-64">
+            <USelectMenu
+              :model-value="family.tags"
+              :items="tagItems"
+              value-key="value"
+              multiple
+              placeholder="Nessun tag"
+              :loading="savingTags"
+              class="w-full"
+              @update:model-value="value => saveTags(value as string[])"
+            />
+          </UFormField>
+          <UButton
+            label="Gestisci i tag"
+            icon="i-lucide-tags"
+            color="neutral"
+            variant="ghost"
+            @click="tagsOpen = true"
+          />
+        </div>
+        <FamiliesTagsScreen v-model:open="tagsOpen" @deleted="refresh" />
       </IcSection>
 
       <IcSection title="Note interne" description="La famiglia non le vede mai.">

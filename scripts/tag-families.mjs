@@ -1,0 +1,88 @@
+// Gives a tag of the families (`family_tags`, by name) to the families whose account has one of the emails of a list
+// (one per line, e.g. a column of the camp's sheet), in the name of an administrator (audited per family). Families
+// that already have it stay as they are; emails without a family account are written to --unmatched, never printed.
+// Without --apply it only counts.
+//
+//   node --env-file-if-exists=.env scripts/tag-families.mjs <emails.txt> --tag "Già venuta"
+//     [--unmatched <file>] [--apply --by <email of an administrator>]
+//
+// Prints a few lines and exits 0 or 1.
+import { readFileSync, writeFileSync } from 'node:fs'
+import { parseArgs } from 'node:util'
+import postgres from 'postgres'
+import { activeAdmin, failer } from './lib/admin.mjs'
+
+const fail = failer('tag-families')
+let args
+try {
+  args = parseArgs({
+    allowPositionals: true,
+    options: {
+      tag: { type: 'string' },
+      unmatched: { type: 'string' },
+      apply: { type: 'boolean' },
+      by: { type: 'string' },
+    },
+  })
+} catch (error) {
+  fail(error.message)
+}
+const { values, positionals } = args
+const [file] = positionals
+if (!file) fail('name the file with the emails, one per line')
+if (!values.tag) fail('--tag needs the name of a tag of the families')
+if (values.apply && !values.by) fail('--apply needs --by <email of an administrator>')
+
+const emails = [
+  ...new Set(
+    readFileSync(file, 'utf8')
+      .split(/\r?\n/)
+      .map(line => line.replace(/^"|"$/g, '').trim().toLowerCase())
+      .filter(line => line.includes('@')),
+  ),
+]
+if (!emails.length) fail(`no email in ${file}`)
+
+const url = process.env.DATABASE_URL
+if (!url) fail('DATABASE_URL is not set')
+const sql = postgres(url, { max: 1, onnotice: () => {} })
+try {
+  const result = await sql.begin(async tx => {
+    const [tag] = await tx`select id from family_tags where lower(name) = lower(${values.tag})`
+    if (!tag) throw new Error(`no tag of the families named «${values.tag}»`)
+    const rows = await tx`
+      select f.id, lower(u.email) as email, f.tags @> jsonb_build_array(${tag.id}::text) as has
+      from families f join users u on u.id = f.user_id
+      where lower(u.email) in ${tx(emails)} and u.status <> 'disabled'`
+    const found = new Set(rows.map(row => row.email))
+    const missing = emails.filter(email => !found.has(email))
+    const toTag = rows.filter(row => !row.has)
+    if (values.apply && toTag.length) {
+      const adminId = await activeAdmin(tx, values.by)
+      for (const row of toTag) {
+        const [after] = await tx`
+          update families set tags = tags || jsonb_build_array(${tag.id}::text), updated_at = now()
+          where id = ${row.id} returning tags`
+        await tx`insert into audit_log ${tx({
+          actor_user_id: adminId,
+          action: 'family.tags',
+          entity_type: 'family',
+          entity_id: row.id,
+          data: tx.json({ added: tag.id, to: after.tags, import: true }),
+        })}`
+      }
+    }
+    return { missing, toTag: toTag.length, already: rows.length - toTag.length }
+  })
+  if (values.unmatched) writeFileSync(values.unmatched, result.missing.join('\n') + '\n')
+  console.log(
+    `${emails.length} emails: ${result.toTag} families ${values.apply ? 'tagged' : 'to tag'}, ` +
+      `${result.already} already tagged, ${result.missing.length} without a family account` +
+      (values.unmatched ? ` (in ${values.unmatched})` : ''),
+  )
+} catch (error) {
+  console.error(`tag-families: ${error instanceof Error ? error.message : error}`)
+  process.exitCode = 1
+} finally {
+  await sql.end()
+}

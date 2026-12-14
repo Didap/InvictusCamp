@@ -16,6 +16,7 @@ import type {
   PersonalDocumentCategory,
   ReleaseKind,
   SessionStatus,
+  StaffTagColor,
   UserStatus,
 } from '../utils/constants'
 
@@ -52,6 +53,16 @@ export interface FamilyListItem {
   phone: string | null
   /** The latest session the family is in (selected, invited or confirmed). */
   lastSession: FamilySessionRef | null
+  /** Ids of `family_tags`, never shown to the family. */
+  tags: string[]
+}
+
+/** A tag of the families, with how many have it. */
+export interface FamilyTagDto {
+  id: string
+  name: string
+  color: StaffTagColor
+  families: number
 }
 
 /** GET /api/admin/families */
@@ -214,6 +225,8 @@ export interface AdminFamilyDetail {
   healthDataConsentAt: string | null
   /** Internal notes of the administration; never sent to the family. */
   adminNotes: string | null
+  /** Ids of `family_tags`, never sent to the family. */
+  tags: string[]
   createdAt: string
   referent: {
     userId: string
