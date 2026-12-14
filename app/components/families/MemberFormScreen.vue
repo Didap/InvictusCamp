@@ -148,6 +148,7 @@ const relationshipLabel = computed(() => {
 /** {nome} in the questions is who the card is about. */
 const personal = (value: string) => withName(value, state.firstName)
 const api = useApi()
+const saveWithReleases = useSignedReleases()
 const saving = ref(false)
 
 /** A card with something still to fill in: the one made from the family data, or with questions to answer. */
@@ -180,13 +181,16 @@ async function save() {
       : {}),
   }
   try {
-    if (props.member) {
-      await api(`/api/family/members/${props.member.id}`, { method: 'PATCH', body })
-      notifySuccess(toFill.value ? 'Scheda compilata' : 'Dati salvati', fullName(state))
-    } else {
-      await api('/api/family/members', { method: 'POST', body })
-      notifySuccess('Componente aggiunto')
-    }
+    const url: string = props.member ? `/api/family/members/${props.member.id}` : '/api/family/members'
+    // One type for both answers: the typed $fetch of the two methods would be too deep to compare.
+    const saved = await saveWithReleases(query =>
+      (props.member ? api(url, { method: 'PATCH', body, query }) : api(url, { method: 'POST', body, query })).then(
+        () => true,
+      ),
+    )
+    if (!saved) return
+    if (props.member) notifySuccess(toFill.value ? 'Scheda compilata' : 'Dati salvati', fullName(state))
+    else notifySuccess('Componente aggiunto')
     open.value = false
     emit('saved')
   } catch (error) {

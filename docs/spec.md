@@ -593,7 +593,11 @@ availability or receive convocations. The administration can move a person to th
   phone and email of their card), who takes part (name, birth, codice fiscale), the emergency
   contacts and the choice on photos; never health data. When those data change (the family's or the
   administration's edits, the holder's from `/account`), a new release with the text in force replaces it: the old
-  one is archived and its pending signature cancelled; a card no longer complete archives its release until it is,
+  one is archived and its pending signature cancelled. A change of the family's own (data, cards, `/account`) that
+  touches a release already signed is refused first (409, `releases_signed`, with the titles) and the family chooses
+  (`?firmate=mantieni|rifai`, 14/12/2026): kept, the signed release stays in force as it is and takes the new data as
+  its own (audited `family.release_kept`), unless who signs it changes; the administration's edits and the
+  renewals redo it. A card no longer complete archives its release until it is,
   a card removed archives it for good. A release is never assigned to anyone else nor restored once archived. The
   release of before (one per family, no person) stays in force until each person has theirs, who signs alone too.
 - **Signing without an account** (04/12/2026): the request of who signs their own release is of their card

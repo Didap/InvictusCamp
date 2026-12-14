@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import type { DbOrTx } from '../domain/db'
-import { familyReleases } from '../domain/releases'
+import { familyReleases, type SignedReleases } from '../domain/releases'
 import type { Actor } from '../domain/staff'
 import { staffSheetDocument } from '../domain/staff-sheets'
 
@@ -16,7 +16,12 @@ export async function staffSheetChanged(tx: DbOrTx, userId: string, actor: Actor
  * After an account's name or phone changes (/account): they are in the staff sheet, and the holder's in the
  * family's releases (who signs them). Returns the emails to deliver after the commit.
  */
-export async function accountChanged(tx: DbOrTx, user: { id: string; role: string }, actor: Actor) {
+export async function accountChanged(
+  tx: DbOrTx,
+  user: { id: string; role: string },
+  actor: Actor,
+  signed?: SignedReleases,
+) {
   if (user.role === 'staff') return staffSheetChanged(tx, user.id, actor)
   if (user.role !== 'family') return []
   const [family] = await tx
@@ -24,6 +29,6 @@ export async function accountChanged(tx: DbOrTx, user: { id: string; role: strin
     .from(tables.families)
     .where(eq(tables.families.userId, user.id))
   return family
-    ? familyReleases(tx, { familyId: family.id, ctx: await emailContext(tx), uploadsDir: uploadsDir(), actor })
+    ? familyReleases(tx, { familyId: family.id, ctx: await emailContext(tx), uploadsDir: uploadsDir(), actor, signed })
     : []
 }

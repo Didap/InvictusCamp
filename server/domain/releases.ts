@@ -13,7 +13,7 @@ import { FOUNDATION } from '../../shared/content/foundation'
 import { EMERGENCY_CONTACTS, PHOTO_USES, type PhotoUse } from '../../shared/content/family-form'
 import { releaseBlocks, releaseTitle, type ReleaseInput } from '../../shared/content/release'
 import { DEFAULT_RELEASE_TEXTS } from '../../shared/content/release-texts'
-import type { ReleaseTextSaveValues } from '../../shared/schemas/releases'
+import { SIGNED_RELEASES_REASON, type ReleaseTextSaveValues } from '../../shared/schemas/releases'
 import type { ReleaseTextDto, SelfSignedReleaseDto } from '../../shared/types/families'
 import type { ReleaseKind } from '../../shared/utils/constants'
 import { cardSigner, formatTown, fullName, isCardToComplete } from '../../shared/utils/format'
@@ -151,9 +151,17 @@ function releasePlan(family: Family, cards: Card[]): Map<string, Planned> {
 }
 
 /**
+ * What to do with the releases already signed whose data changed: redo them and ask to sign again, keep them signed
+ * as they are, or refuse the change (409, reason `releases_signed`, with their titles) so the family decides.
+ */
+export type SignedReleases = 'redo' | 'keep' | 'ask'
+
+/**
  * Prepares (or redoes) the release of each person whose data is complete; returns the emails asking to sign them.
  * A release in force stays while the data of its person is the same, whatever its text; in a renewal (`renewWith`,
- * the text in force of a kind) a release of that kind stays only if it is written with that text too.
+ * the text in force of a kind) a release of that kind stays only if it is written with that text too. A signed one
+ * whose data changed follows `signed` (redone by default); kept, it takes the new data as its own, so it is not
+ * asked about again.
  */
 export async function familyReleases(
   db: DbOrTx,
@@ -163,6 +171,7 @@ export async function familyReleases(
     uploadsDir: string
     actor: { userId: string; ip?: string | null }
     renewWith?: Template
+    signed?: SignedReleases
   },
 ): Promise<EmailMessage[]> {
   // Locked: two saves at once would both see the releases in force and both make new ones.
@@ -171,18 +180,61 @@ export async function familyReleases(
   const cards = await cardChecks(db, family.id)
   const plan = releasePlan(family, cards)
   const current = await db
-    .select({ id: documents.id, memberId: documents.memberId, digest: documents.sourceDigest })
+    .select({
+      id: documents.id,
+      memberId: documents.memberId,
+      digest: documents.sourceDigest,
+      title: documents.title,
+      // Signed, and whether by who signs their own (without an account): null while not signed.
+      signedBySelf: sql<boolean | null>`(${db
+        .select({ self: sql`${signatureRequests.userId} is null` })
+        .from(signatureRequests)
+        .where(and(eq(signatureRequests.documentId, documents.id), eq(signatureRequests.status, 'signed')))
+        .limit(1)})`,
+    })
     .from(documents)
     .where(and(eq(documents.familyId, family.id), isNull(documents.archivedAt)))
   if (!plan.size && !current.length) return []
 
-  const inForce = new Set<string>()
-  for (const release of current) {
-    if (!release.memberId) continue
-    const data = plan.get(release.memberId)?.data
+  // A renewal asks to sign the new text: nothing signed on the old one is kept.
+  const signedChoice = input.renewWith ? 'redo' : (input.signed ?? 'redo')
+  const releases = current.flatMap(release => {
+    if (!release.memberId) return []
+    const planned = plan.get(release.memberId)
+    const data = planned?.data
     const [dataPart, textPart] = release.digest?.split('.') ?? []
     const renewed = input.renewWith && data?.kind === input.renewWith.kind && textPart !== input.renewWith.digest
-    if (data && dataPart === dataDigest(data) && !renewed) inForce.add(release.memberId)
+    const digest = data && dataDigest(data)
+    // Kept only for the same signer: one who now signs their own, or no longer, needs a release of their own.
+    const keepable = textPart !== undefined && planned?.selfSigned === release.signedBySelf
+    const state = data && dataPart === digest && !renewed ? 'same' : data && keepable ? 'signed' : 'gone'
+    return [{ ...release, memberId: release.memberId, state, newDigest: `${digest}.${textPart}` }]
+  })
+  const changedSigned = releases.filter(release => release.state === 'signed')
+  if (changedSigned.length && signedChoice === 'ask') {
+    throw new DomainError(
+      409,
+      'Questa modifica cambia dati scritti in liberatorie già firmate: scegli se mantenere le firme o firmarle di nuovo.',
+      { reason: SIGNED_RELEASES_REASON, titles: changedSigned.map(release => release.title) },
+    )
+  }
+
+  const inForce = new Set<string>()
+  for (const release of releases) {
+    if (release.state === 'same') inForce.add(release.memberId)
+    else if (release.state === 'signed' && signedChoice === 'keep') {
+      // Kept signed as it is: it now stands for the data of its person, so the next change does not ask again.
+      await db.update(documents).set({ sourceDigest: release.newDigest }).where(eq(documents.id, release.id))
+      await writeAudit(db, {
+        actorUserId: input.actor.userId,
+        action: 'family.release_kept',
+        entityType: 'family',
+        entityId: family.id,
+        data: { documentId: release.id, memberId: release.memberId },
+        ip: input.actor.ip ?? null,
+      })
+      inForce.add(release.memberId)
+    }
     // The release no longer matches its person: it goes, and a new one comes once the data is complete.
     else await setDocumentArchived(db, { documentId: release.id, archived: true, areas: SYSTEM, actor: input.actor })
   }

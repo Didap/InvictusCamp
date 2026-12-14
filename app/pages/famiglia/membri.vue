@@ -15,6 +15,7 @@ import {
 // The members of the family. Health details (disability) only after the explicit consent, which the
 // family gives or withdraws at the bottom of the page (docs/spec.md, 3.8).
 const api = useApi()
+const saveWithReleases = useSignedReleases()
 const confirm = useConfirm()
 const { data, refresh } = await useApiFetch<FamilyMembersResponse>('/api/family/members')
 
@@ -96,7 +97,9 @@ async function remove(member: OwnFamilyMember) {
   })
   if (!ok) return
   try {
-    await api(`/api/family/members/${member.id}`, { method: 'DELETE' })
+    const url: string = `/api/family/members/${member.id}`
+    const removed = await saveWithReleases(query => api(url, { method: 'DELETE', query }).then(() => true))
+    if (!removed) return
     notifySuccess('Componente rimosso', title(member))
     await refresh()
   } catch (error) {
