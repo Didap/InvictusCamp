@@ -134,6 +134,11 @@ const tagFilterItems = computed(() =>
   ),
 )
 const tagsOpen = ref(false)
+/** A deleted tag leaves the families that had it; the list stops filtering by it. */
+function onTagDeleted(id: string) {
+  if (queryValue('tag')?.replace(/^!/, '') === id) setQuery({ tag: undefined })
+  else refresh()
+}
 
 /** The menu as wide as its longest choice, not as the field: every choice reads whole. */
 const SELECT_UI = { content: 'min-w-fit' }
@@ -367,7 +372,7 @@ const inviteAction = computed(() =>
         />
       </div>
     </template>
-    <FamiliesTagsScreen v-model:open="tagsOpen" @deleted="refresh" />
+    <FamiliesTagsScreen v-model:open="tagsOpen" @deleted="onTagDeleted" />
     <UsersInviteScreen v-if="!general" v-model:open="inviteOpen" :roles="['family']" @invited="refresh" />
   </IcPage>
 </template>

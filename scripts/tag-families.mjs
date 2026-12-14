@@ -1,6 +1,6 @@
 // Gives a tag of the families (`family_tags`, by name) to the families whose account has one of the emails of a list
 // (one per line, e.g. a column of the camp's sheet), in the name of an administrator (audited per family). Families
-// that already have it stay as they are; emails without a family account are written to --unmatched, never printed.
+// that already have it stay as they are; emails without an active family account are written to --unmatched, never printed.
 // Without --apply it only counts.
 //
 //   node --env-file-if-exists=.env scripts/tag-families.mjs <emails.txt> --tag "Già venuta"
@@ -48,7 +48,7 @@ if (!url) fail('DATABASE_URL is not set')
 const sql = postgres(url, { max: 1, onnotice: () => {} })
 try {
   const result = await sql.begin(async tx => {
-    const [tag] = await tx`select id from family_tags where lower(name) = lower(${values.tag})`
+    const [tag] = await tx`select id from family_tags where lower(name) = lower(${values.tag}) for share`
     if (!tag) throw new Error(`no tag of the families named «${values.tag}»`)
     const rows = await tx`
       select f.id, lower(u.email) as email, f.tags @> jsonb_build_array(${tag.id}::text) as has
@@ -77,7 +77,7 @@ try {
   if (values.unmatched) writeFileSync(values.unmatched, result.missing.join('\n') + '\n')
   console.log(
     `${emails.length} emails: ${result.toTag} families ${values.apply ? 'tagged' : 'to tag'}, ` +
-      `${result.already} already tagged, ${result.missing.length} without a family account` +
+      `${result.already} already tagged, ${result.missing.length} without an active family account` +
       (values.unmatched ? ` (in ${values.unmatched})` : ''),
   )
 } catch (error) {

@@ -7,7 +7,7 @@ import { plural } from '#shared/utils/format'
 // A name is saved when the field is left; deleting takes the tag away from every family that has it.
 const open = defineModel<boolean>('open', { default: false })
 /** A tag was deleted: the families that had it changed. Names refresh by themselves (useFamilyTags). */
-const emit = defineEmits<{ deleted: [] }>()
+const emit = defineEmits<{ deleted: [id: string] }>()
 
 const api = useApi()
 const confirm = useConfirm()
@@ -30,10 +30,12 @@ watch(open, value => {
   refresh()
 })
 
-const busy = ref(false)
+/** Changes on their way: the controls wait for all of them. */
+const running = ref(0)
+const busy = computed(() => running.value > 0)
 /** Runs a change and reloads the tags; false when it failed (the error is shown). */
 async function run(action: () => Promise<unknown>, success: string): Promise<boolean> {
-  busy.value = true
+  running.value++
   try {
     await action()
     notifySuccess(success)
@@ -43,15 +45,16 @@ async function run(action: () => Promise<unknown>, success: string): Promise<boo
     return false
   } finally {
     await refresh()
-    busy.value = false
+    running.value--
   }
 }
 
 function save(tag: FamilyTagDto, color = tag.color) {
-  const name = (names.value[tag.id] ?? '').trim()
+  // An emptied name goes back to the saved one; a colour picked meanwhile is saved with it.
+  let name = (names.value[tag.id] ?? '').trim()
   if (!name) {
     names.value[tag.id] = tag.name
-    return
+    name = tag.name
   }
   if (name === tag.name && color === tag.color) return
   const url: string = `/api/admin/families/tags/${tag.id}`
@@ -71,7 +74,7 @@ async function remove(tag: FamilyTagDto) {
   })
   if (!ok) return
   const url: string = `/api/admin/families/tags/${tag.id}`
-  if (await run(() => api<{ ok: true }>(url, { method: 'DELETE' }), 'Tag eliminato')) emit('deleted')
+  if (await run(() => api<{ ok: true }>(url, { method: 'DELETE' }), 'Tag eliminato')) emit('deleted', tag.id)
 }
 
 const fresh = reactive({ name: '', color: 'neutral' as StaffTagColor })

@@ -141,17 +141,22 @@ const { tags } = useFamilyTags()
 const tagItems = computed(() => tags.value.map(tag => ({ label: tag.name, value: tag.id, chip: { color: tag.color } })))
 const tagsOpen = ref(false)
 // The menu shows the choice at once and the saves go one after the other, so quick picks build on each other and
-// the last one wins on the server too.
+// the last one wins on the server too. A failed save drops the ones queued after it (they built on it) and reloads.
 const savingTags = ref(false)
 let tagSaves: Promise<unknown> = Promise.resolve()
+let tagFailures = 0
 function saveTags(ids: string[]) {
   if (!family.value) return
   family.value = { ...family.value, tags: ids }
   savingTags.value = true
   const url: string = `/api/admin/families/${family.value.id}/tags`
+  const failures = tagFailures
   const save = tagSaves
-    .then(() => api<{ tags: string[] }>(url, { method: 'PUT', body: { tags: ids } }))
+    .then(() =>
+      failures === tagFailures ? api<{ tags: string[] }>(url, { method: 'PUT', body: { tags: ids } }) : undefined,
+    )
     .catch(async error => {
+      tagFailures++
       notifyError(error, 'Tag non salvati')
       await refresh()
     })
@@ -351,7 +356,7 @@ async function saveNotes() {
             @click="tagsOpen = true"
           />
         </div>
-        <FamiliesTagsScreen v-model:open="tagsOpen" @deleted="refresh" />
+        <FamiliesTagsScreen v-model:open="tagsOpen" @deleted="() => refresh()" />
       </IcSection>
 
       <IcSection title="Note interne" description="La famiglia non le vede mai.">
