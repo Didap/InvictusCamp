@@ -226,6 +226,23 @@ export const familyTags = pgTable(
 )
 
 /**
+ * Tags waiting for a family that has no account yet, by email (lowercase): e.g. the families of the past camps from
+ * the camp's sheet (scripts/tag-families.mjs). When an account with that email gets its family (registration or
+ * invitation) the tags are given and the rows go (server/domain/family-tags.ts).
+ */
+export const familyTagEmails = pgTable(
+  'family_tag_emails',
+  {
+    email: text().notNull(),
+    tagId: uuid()
+      .notNull()
+      .references(() => familyTags.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  t => [primaryKey({ columns: [t.email, t.tagId] })],
+)
+
+/**
  * A form of the families the administration builds, one row per key (FORM_KEYS): family data, members' cards,
  * end-of-session questionnaire (server/domain/questionnaires.ts). No row: the form of the code
  * (shared/content/forms.ts).

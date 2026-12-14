@@ -104,7 +104,7 @@ import {
 import { guestAgeEmail } from '../emails/families'
 import type { EmailContext, EmailMessage } from '../emails/types'
 import { writeAudit } from './audit'
-import { hasFamilyTag } from './family-tags'
+import { giveWaitingTags, hasFamilyTag } from './family-tags'
 import { SYSTEM } from './admin-areas'
 import { notDeleted, type DbOrTx } from './db'
 import { FEEDBACK_REMINDER_DAYS, ownResponse, questionnaireOpen } from './feedback'
@@ -736,15 +736,17 @@ export async function setMemberReferent(
 }
 
 /**
- * The card of the account holder, which every family is born with (registration, invitation): the first adult and a
- * referent, who signs their own release. One per family (`family_members.userId`).
+ * What every family is born with (registration, invitation, accepting one): the card of the account holder, the first
+ * adult and a referent who signs their own release (one per family, `family_members.userId`), and the tags waiting
+ * for the account's email.
  */
-export async function insertHolderCard(
+export async function setUpNewFamily(
   db: DbOrTx,
   familyId: string,
-  user: { id: string; firstName: string; lastName: string },
+  user: { id: string; email: string; firstName: string; lastName: string },
   birthDate: string | null = null,
 ): Promise<void> {
+  await giveWaitingTags(db, familyId, user.email)
   await db.insert(familyMembers).values({
     familyId,
     firstName: user.firstName,

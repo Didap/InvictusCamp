@@ -138,7 +138,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Partecipazione',
-            text: 'Inviti, risposte e motivo di un’eventuale rinuncia, posto o riserva, alloggio, gruppo di attività, note organizzative interne ed etichette di chi organizza il camp (per esempio se la famiglia è già venuta).',
+            text: 'Inviti, risposte e motivo di un’eventuale rinuncia, posto o riserva, alloggio, gruppo di attività, note organizzative interne ed etichette di chi organizza il camp (per esempio se la famiglia è già venuta: per le famiglie delle edizioni passate le teniamo pronte, con la sola email, finché non crei l’account).',
           },
           {
             label: 'Questionario di fine sessione',

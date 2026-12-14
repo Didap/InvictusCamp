@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { listFamilies } from '../../server/domain/families'
+import { inviteUser } from '../../server/domain/users'
 import {
   createFamilyTag,
   deleteFamilyTag,
@@ -72,5 +73,29 @@ describe('family tags', () => {
     expect(await tagsOf(rossi.family.id)).toEqual([other])
     await deleteFamilyTag(db, other, actor)
     expect(await tagsOf(rossi.family.id)).toEqual([])
+  })
+
+  it('wait for an email until its family exists, then go to it once', async () => {
+    const actor = { userId: (await makeAdmin(db)).id }
+    const came = await createFamilyTag(db, { name: unique('Venuta'), color: 'success' }, actor)
+    await db.insert(t.familyTagEmails).values({ email: 'rossi@test.local', tagId: came })
+
+    // The invitation (as the registration) makes the family, which gets the tag; the email stops waiting.
+    const { user } = await inviteUser(
+      db,
+      { appUrl: 'https://gestionale.test' },
+      { role: 'family', email: 'rossi@test.local', firstName: 'Anna', lastName: 'Rossi' },
+      actor,
+    )
+    const [family] = await db.select().from(t.families).where(eq(t.families.userId, user.id))
+    expect(family!.tags).toEqual([came])
+    expect(await db.select().from(t.familyTagEmails).where(eq(t.familyTagEmails.tagId, came))).toEqual([])
+    const audits = await db.select().from(t.auditLog).where(eq(t.auditLog.entityId, family!.id))
+    expect(audits.find(row => row.action === 'family.tags')).toMatchObject({ actorUserId: null })
+
+    // Deleting a tag takes it off the waiting list too.
+    await db.insert(t.familyTagEmails).values({ email: 'bianchi@test.local', tagId: came })
+    await deleteFamilyTag(db, came, actor)
+    expect(await db.select().from(t.familyTagEmails).where(eq(t.familyTagEmails.tagId, came))).toEqual([])
   })
 })
