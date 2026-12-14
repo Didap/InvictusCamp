@@ -51,20 +51,18 @@ try {
   const result = await sql.begin(async tx => {
     const [tag] = await tx`select id from family_tags where lower(name) = lower(${values.tag}) for share`
     if (!tag) throw new Error(`no tag of the families named «${values.tag}»`)
-    const rows = await tx`
-      select f.id, lower(u.email) as email, f.tags @> jsonb_build_array(${tag.id}::text) as has
-      from families f join users u on u.id = f.user_id
-      where lower(u.email) in ${tx(emails)} and u.status <> 'disabled'`
+    // Each email of the list with its account, if any, and its family, if the account is an active family's.
+    const accounts = await tx`
+      select lower(u.email) as email, f.id, f.tags @> jsonb_build_array(${tag.id}::text) as has
+      from users u left join families f on f.user_id = u.id and u.status <> 'disabled'
+      where lower(u.email) in ${tx(emails)}`
+    const rows = accounts.filter(row => row.id)
+    const known = new Set(accounts.map(row => row.email))
     const found = new Set(rows.map(row => row.email))
     const missing = emails.filter(email => !found.has(email))
     // Only an email with no account at all can still make one (registration or invitation); the others (deleted
     // accounts, staff, administrators) are only counted.
-    const accounts = new Set(
-      missing.length
-        ? (await tx`select lower(email) as email from users where lower(email) in ${tx(missing)}`).map(row => row.email)
-        : [],
-    )
-    const waiting = missing.filter(email => !accounts.has(email))
+    const waiting = missing.filter(email => !known.has(email))
     const toTag = rows.filter(row => !row.has)
     const adminId = values.apply && (waiting.length || toTag.length) ? await activeAdmin(tx, values.by) : null
     // The emails without an account wait for it: the tag goes to the family when the account is made.

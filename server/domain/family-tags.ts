@@ -106,26 +106,23 @@ export async function setFamilyTags(
 }
 
 /**
- * The tags waiting for this email (`family_tag_emails`, e.g. the families of the past camps) go to its family, added
- * to the ones it has, and leave the waiting list. Audited without an actor: nobody chose them now.
+ * The tags waiting for this email (`family_tag_emails`, e.g. the families of the past camps) go to its family, just
+ * created (setUpNewFamily), and leave the waiting list. Audited without an actor: nobody chose them now.
  */
 export async function giveWaitingTags(db: DbOrTx, familyId: string, email: string): Promise<void> {
   const waiting = await db
     .delete(familyTagEmails)
-    .where(eq(familyTagEmails.email, email.trim().toLowerCase()))
+    .where(eq(familyTagEmails.email, email))
     .returning({ tagId: familyTagEmails.tagId })
   if (!waiting.length) return
-  const [before] = await db.select({ tags: families.tags }).from(families).where(eq(families.id, familyId))
-  if (!before) return
-  const tags = [...new Set([...before.tags, ...waiting.map(row => row.tagId)])]
-  if (tags.length === before.tags.length) return
+  const tags = waiting.map(row => row.tagId)
   await db.update(families).set({ tags }).where(eq(families.id, familyId))
   await writeAudit(db, {
     actorUserId: null,
     action: 'family.tags',
     entityType: 'family',
     entityId: familyId,
-    data: { from: before.tags, to: tags, waiting: true },
+    data: { from: [], to: tags, waiting: true },
     ip: null,
   })
 }

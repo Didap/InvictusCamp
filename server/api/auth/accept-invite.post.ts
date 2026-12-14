@@ -3,8 +3,7 @@ import { acceptInviteSchema } from '#shared/schemas/auth'
 import { familyNameOf } from '#shared/utils/format'
 import { ROLE_HOME } from '#shared/utils/routes'
 import { enterRegistry } from '../../domain/contacts'
-import { insertHolderCard } from '../../domain/families'
-import { giveWaitingTags } from '../../domain/family-tags'
+import { setUpNewFamily } from '../../domain/families'
 import { consumeToken } from '../../domain/tokens'
 
 /** The invited user chooses a password: the account becomes active and signs in. */
@@ -35,10 +34,7 @@ export default defineEventHandler(async event => {
         .onConflictDoNothing()
         .returning({ id: tables.families.id })
       // Like the invitation's: the holder's card, who signs their own release.
-      if (created) {
-        await insertHolderCard(tx, created.id, user)
-        await giveWaitingTags(tx, created.id, user.email)
-      }
+      if (created) await setUpNewFamily(tx, created.id, user)
       await tx
         .update(tables.families)
         .set({ privacyConsentAt: sql`coalesce(${tables.families.privacyConsentAt}, now())` })

@@ -9,7 +9,6 @@ import { inviteUser } from '../../server/domain/users'
 import {
   createFamilyTag,
   deleteFamilyTag,
-  giveWaitingTags,
   listFamilyTags,
   setFamilyTags,
   updateFamilyTag,
@@ -85,7 +84,7 @@ describe('family tags', () => {
     const { user } = await inviteUser(
       db,
       { appUrl: 'https://gestionale.test' },
-      { role: 'family', email: 'Rossi@test.local', firstName: 'Anna', lastName: 'Rossi' },
+      { role: 'family', email: 'rossi@test.local', firstName: 'Anna', lastName: 'Rossi' },
       actor,
     )
     const [family] = await db.select().from(t.families).where(eq(t.families.userId, user.id))
@@ -94,14 +93,6 @@ describe('family tags', () => {
     const audits = await db.select().from(t.auditLog).where(eq(t.auditLog.entityId, family!.id))
     expect(audits.find(row => row.action === 'family.tags')).toMatchObject({ actorUserId: null })
 
-    // Nothing waiting: nothing changes. A tag waiting later adds to those the family has.
-    await giveWaitingTags(db, family!.id, 'rossi@test.local')
-    expect(await tagsOf(family!.id)).toEqual([came])
-    const other = await createFamilyTag(db, { name: unique('Altro'), color: 'neutral' }, actor)
-    await db.insert(t.familyTagEmails).values({ email: 'rossi@test.local', tagId: other })
-    await giveWaitingTags(db, family!.id, 'Rossi@test.local')
-    expect(await tagsOf(family!.id)).toEqual([came, other])
-    await deleteFamilyTag(db, other, actor)
     // Deleting a tag takes it off the waiting list too.
     await db.insert(t.familyTagEmails).values({ email: 'bianchi@test.local', tagId: came })
     await deleteFamilyTag(db, came, actor)
