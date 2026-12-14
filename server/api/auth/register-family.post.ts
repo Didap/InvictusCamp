@@ -3,6 +3,7 @@ import { registerFamilySchema } from '#shared/schemas/auth'
 import { familyNameOf } from '#shared/utils/format'
 import { verifyEmailEmail } from '../../emails/auth'
 import { insertHolderCard } from '../../domain/families'
+import { giveWaitingTags } from '../../domain/family-tags'
 import { issueToken } from '../../domain/tokens'
 
 /** A family signs up by itself; it signs in after confirming its address. */
@@ -42,6 +43,7 @@ export default defineEventHandler(async event => {
         .returning({ id: tables.families.id })
       // The person who signs up is the first member and the referent of the family.
       await insertHolderCard(tx, family!.id, user!, input.birthDate)
+      await giveWaitingTags(tx, family!.id, user!.email)
       return { user: user!, token: await issueToken(tx, user!.id, 'verify_email') }
     })
     .catch(error => {

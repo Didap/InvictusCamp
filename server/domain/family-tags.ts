@@ -5,7 +5,7 @@
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import type { FamilyTagInput } from '../../shared/schemas/families'
 import type { FamilyTagDto } from '../../shared/types/families'
-import { families, familyTags, users } from '../db/schema'
+import { families, familyTagEmails, familyTags, users } from '../db/schema'
 import { writeAudit } from './audit'
 import { isUniqueViolation, notDeleted, type DbOrTx } from './db'
 import { httpError, type Actor } from './users'
@@ -103,6 +103,28 @@ export async function setFamilyTags(
     ip: input.actor.ip ?? null,
   })
   return tags
+}
+
+/**
+ * The tags waiting for this email (`family_tag_emails`, e.g. the families of the past camps) go to the family just
+ * created for it, and leave the waiting list. Audited without an actor: nobody chose them now.
+ */
+export async function giveWaitingTags(db: DbOrTx, familyId: string, email: string): Promise<void> {
+  const waiting = await db
+    .delete(familyTagEmails)
+    .where(eq(familyTagEmails.email, email.trim().toLowerCase()))
+    .returning({ tagId: familyTagEmails.tagId })
+  if (!waiting.length) return
+  const tags = waiting.map(row => row.tagId)
+  await db.update(families).set({ tags }).where(eq(families.id, familyId))
+  await writeAudit(db, {
+    actorUserId: null,
+    action: 'family.tags',
+    entityType: 'family',
+    entityId: familyId,
+    data: { from: [], to: tags, waiting: true },
+    ip: null,
+  })
 }
 
 function audit(

@@ -1,7 +1,8 @@
 // Gives a tag of the families (`family_tags`, by name) to the families whose account has one of the emails of a list
 // (one per line, e.g. a column of the camp's sheet), in the name of an administrator (audited per family). Families
-// that already have it stay as they are; emails without an active family account are written to --unmatched, never printed.
-// Without --apply it only counts.
+// that already have it stay as they are. Emails without an active family account are written to --unmatched, never
+// printed, and wait in `family_tag_emails`: the tag goes to the family when the account is made. Without --apply it
+// only counts.
 //
 //   node --env-file-if-exists=.env scripts/tag-families.mjs <emails.txt> --tag "Già venuta"
 //     [--unmatched <file>] [--apply --by <email of an administrator>]
@@ -57,6 +58,10 @@ try {
     const found = new Set(rows.map(row => row.email))
     const missing = emails.filter(email => !found.has(email))
     const toTag = rows.filter(row => !row.has)
+    // The emails without a family wait for it: the tag goes to the family when the account is made.
+    if (values.apply && missing.length) {
+      await tx`insert into family_tag_emails ${tx(missing.map(email => ({ email, tag_id: tag.id })))} on conflict do nothing`
+    }
     if (values.apply && toTag.length) {
       const adminId = await activeAdmin(tx, values.by)
       const tagged = await tx`
@@ -78,6 +83,7 @@ try {
   console.log(
     `${emails.length} emails: ${result.toTag} families ${values.apply ? 'tagged' : 'to tag'}, ` +
       `${result.already} already tagged, ${result.missing.length} without an active family account` +
+      (values.apply ? ' (the tag waits for their account)' : '') +
       (values.unmatched ? ` (in ${values.unmatched})` : ''),
   )
 } catch (error) {

@@ -41,6 +41,7 @@ import { writeAudit } from './audit'
 import { enterRegistry, leaveRegistry, moveContactKind } from './contacts'
 import { withdrawQueuedEmails } from './email-quota'
 import { deleteFamilyOf, insertHolderCard } from './families'
+import { giveWaitingTags } from './family-tags'
 import { notDeleted, type DbOrTx } from './db'
 import { cancelParticipation } from './sessions'
 import { cancelRequests } from './signatures'
@@ -117,6 +118,7 @@ export async function inviteUser(
       })
       .returning({ id: families.id })
     await insertHolderCard(db, family!.id, user!)
+    await giveWaitingTags(db, family!.id, user!.email)
   }
   const staffStatus = input.role === 'staff' ? (input.staffStatus ?? 'registered') : null
   if (staffStatus) {
