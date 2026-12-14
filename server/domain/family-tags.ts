@@ -5,22 +5,25 @@
 import { asc, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import type { FamilyTagInput } from '../../shared/schemas/families'
 import type { FamilyTagDto } from '../../shared/types/families'
-import { families, familyTags, users } from '../db/schema'
+import { families, familyTags } from '../db/schema'
 import { writeAudit } from './audit'
-import { isUniqueViolation, notDeleted, type DbOrTx } from './db'
+import { isUniqueViolation, type DbOrTx } from './db'
 import { httpError, type Actor } from './users'
 
 /** Families whose tags hold the tag `id` (a value or a column). */
 export const hasFamilyTag = (id: string | SQL) => sql`${families.tags} @> jsonb_build_array(${id}::text)`
 
-/** The tags in their order, with how many families of the list (never a deleted account) have each. */
+/**
+ * The tags in their order, with how many families of the list have each: never a deleted account (`notDeleted`,
+ * written out because drizzle leaves the columns of a subquery in a select unqualified).
+ */
 export function listFamilyTags(db: DbOrTx): Promise<FamilyTagDto[]> {
   return db
     .select({
       id: familyTags.id,
       name: familyTags.name,
       color: familyTags.color,
-      families: sql<number>`(select count(*)::int from ${families} join ${users} on ${users.id} = ${families.userId} where ${notDeleted} and ${hasFamilyTag(sql`${familyTags.id}`)})`,
+      families: sql<number>`(select count(*)::int from families f join users u on u.id = f.user_id where u.status <> 'disabled' and f.tags @> jsonb_build_array(family_tags.id::text))`,
     })
     .from(familyTags)
     .orderBy(asc(familyTags.position), asc(familyTags.name))
