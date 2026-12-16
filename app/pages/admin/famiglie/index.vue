@@ -93,7 +93,19 @@ const disabilityFilter = filterModel('disability')
 const conditionFilter = filterModel('condition')
 const ageFilter = filterModel('ageRange')
 const membersFilter = filterModel('members')
-const tagFilter = filterModel('tag')
+/**
+ * The tags chosen, all holding together (without «Venuta» and without «Inserita»: the new families). A tag and
+ * its «Senza» exclude each other: the last one chosen stays.
+ */
+const tagFilter = computed({
+  get: () => queryValue('tag')?.split(',') ?? [],
+  set: (values: string[]) => {
+    const kept = values.filter(
+      (value, i) => !values.slice(i + 1).some(later => later.replace(/^!/, '') === value.replace(/^!/, '')),
+    )
+    setQuery({ tag: kept.join(',') || undefined })
+  },
+})
 
 const formStatusItems = [
   { value: ALL, label: 'Tutti' },
@@ -125,18 +137,17 @@ const membersItems = allOf(
 /** The tags of the administration: the families that have one, or that do not (e.g. never came). */
 const { tags, tagsOf } = useFamilyTags()
 const tagFilterItems = computed(() =>
-  allOf(
-    tags.value.flatMap(tag => [
-      { value: tag.id, label: tag.name },
-      { value: `!${tag.id}`, label: `Senza «${tag.name}»` },
-    ]),
-    'Tutte',
-  ),
+  tags.value.flatMap(tag => [
+    { value: tag.id, label: tag.name },
+    { value: `!${tag.id}`, label: `Senza «${tag.name}»` },
+  ]),
 )
 const tagsOpen = ref(false)
 /** A deleted tag leaves the families that had it; the list stops filtering by it. */
 function onTagDeleted(id: string) {
-  if (queryValue('tag')?.replace(/^!/, '') === id) setQuery({ tag: undefined })
+  const chosen = tagFilter.value
+  const kept = chosen.filter(value => value.replace(/^!/, '') !== id)
+  if (kept.length < chosen.length) tagFilter.value = kept
   else refresh()
 }
 
@@ -242,7 +253,15 @@ const inviteAction = computed(() =>
         <USelect v-model="ageFilter" :items="ageItems" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
       <UFormField label="Tag" class="sm:col-span-2">
-        <USelect v-model="tagFilter" :items="tagFilterItems" value-key="value" :ui="SELECT_UI" class="w-full" />
+        <USelect
+          v-model="tagFilter"
+          :items="tagFilterItems"
+          value-key="value"
+          multiple
+          placeholder="Tutte"
+          :ui="SELECT_UI"
+          class="w-full"
+        />
       </UFormField>
       <UFormField label="Ordina per" class="xl:hidden">
         <USelect v-model="sortChoice" :items="sortItems" value-key="value" :ui="SELECT_UI" class="w-full" />

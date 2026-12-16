@@ -351,10 +351,14 @@ export const adminFamilyListQuerySchema = zListQuery.extend({
   ageRange: z.enum(GUEST_AGE_FILTERS.map(filter => filter.value)).optional(),
   /** Members of the family; MEMBERS_FILTER_MAX means that many or more. */
   members: z.coerce.number().int().min(1).max(MEMBERS_FILTER_MAX).optional(),
-  /** A tag of `family_tags`: its id for the families that have it, `!` and its id for those that do not. */
+  /**
+   * Tags of `family_tags`, separated by commas, all holding together: an id for the families that have it,
+   * `!` and its id for those that do not (without «Venuta» and without «Inserita»: the new families).
+   */
   tag: z
     .string()
-    .regex(/^!?[0-9a-f-]{36}$/i)
+    .regex(/^!?[0-9a-f-]{36}(,!?[0-9a-f-]{36}){0,19}$/i)
+    .transform(value => value.split(','))
     .optional(),
   sort: z.enum(FAMILY_LIST_SORTS).default('name'),
   order: z.enum(['asc', 'desc']).default('asc'),
