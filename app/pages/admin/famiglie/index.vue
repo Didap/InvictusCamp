@@ -93,7 +93,18 @@ const disabilityFilter = filterModel('disability')
 const conditionFilter = filterModel('condition')
 const ageFilter = filterModel('ageRange')
 const membersFilter = filterModel('members')
-const tagFilter = filterModel('tag')
+/**
+ * The tags chosen, all holding together (without «Venuta» and without «Inserita»: the new families). A tag and
+ * its «Senza» exclude each other: the last one chosen stays.
+ */
+const tagIdOf = (value: string) => value.replace(/^!/, '')
+const tagFilter = computed({
+  get: () => queryValue('tag')?.split(',') ?? [],
+  set: (values: string[]) => {
+    const kept = [...new Map(values.map(value => [tagIdOf(value), value])).values()]
+    setQuery({ tag: kept.join(',') || undefined })
+  },
+})
 
 const formStatusItems = [
   { value: ALL, label: 'Tutti' },
@@ -124,19 +135,24 @@ const membersItems = allOf(
 )
 /** The tags of the administration: the families that have one, or that do not (e.g. never came). */
 const { tags, tagsOf } = useFamilyTags()
-const tagFilterItems = computed(() =>
-  allOf(
-    tags.value.flatMap(tag => [
-      { value: tag.id, label: tag.name },
-      { value: `!${tag.id}`, label: `Senza «${tag.name}»` },
-    ]),
-    'Tutte',
-  ),
-)
+/** A tag deleted elsewhere can still be in the link: it shows, so it can be taken off. */
+const tagFilterItems = computed(() => {
+  const items = tags.value.flatMap(tag => [
+    { value: tag.id, label: tag.name },
+    { value: `!${tag.id}`, label: `Senza «${tag.name}»` },
+  ])
+  const gone = tagFilter.value.filter(value => !items.some(item => item.value === value))
+  return [
+    ...items,
+    ...gone.map(value => ({ value, label: value.startsWith('!') ? 'Senza un tag eliminato' : 'Tag eliminato' })),
+  ]
+})
 const tagsOpen = ref(false)
 /** A deleted tag leaves the families that had it; the list stops filtering by it. */
 function onTagDeleted(id: string) {
-  if (queryValue('tag')?.replace(/^!/, '') === id) setQuery({ tag: undefined })
+  const chosen = tagFilter.value
+  const kept = chosen.filter(value => tagIdOf(value) !== id)
+  if (kept.length < chosen.length) tagFilter.value = kept
   else refresh()
 }
 
@@ -242,7 +258,15 @@ const inviteAction = computed(() =>
         <USelect v-model="ageFilter" :items="ageItems" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
       <UFormField label="Tag" class="sm:col-span-2">
-        <USelect v-model="tagFilter" :items="tagFilterItems" value-key="value" :ui="SELECT_UI" class="w-full" />
+        <USelect
+          v-model="tagFilter"
+          :items="tagFilterItems"
+          value-key="value"
+          multiple
+          placeholder="Tutte"
+          :ui="SELECT_UI"
+          class="w-full"
+        />
       </UFormField>
       <UFormField label="Ordina per" class="xl:hidden">
         <USelect v-model="sortChoice" :items="sortItems" value-key="value" :ui="SELECT_UI" class="w-full" />

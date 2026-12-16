@@ -1324,9 +1324,9 @@ function familyListWhere(query: AdminFamilyListQuery): SQL | undefined {
         : sql`${memberCountSql} = ${query.members}`,
     )
   }
-  if (query.tag) {
-    const holds = hasFamilyTag(query.tag.replace(/^!/, ''))
-    conditions.push(query.tag.startsWith('!') ? not(holds) : holds)
+  for (const tag of query.tag ?? []) {
+    const holds = hasFamilyTag(tag.replace(/^!/, ''))
+    conditions.push(tag.startsWith('!') ? not(holds) : holds)
   }
   return and(...conditions)
 }

@@ -50,6 +50,7 @@ describe('family tags', () => {
     const other = await createFamilyTag(db, { name: unique('Altro'), color: 'neutral' }, actor)
     const rossi = await makeFamily(db, { name: 'Famiglia Rossi' })
     const bianchi = await makeFamily(db, { name: 'Famiglia Bianchi' })
+    const verdi = await makeFamily(db, { name: 'Famiglia Verdi' })
 
     // Repeats go; a tag that does not exist is a 409; an unknown family a 404.
     const saved = await setFamilyTags(db, { familyId: rossi.family.id, tags: [came, came, other], actor })
@@ -65,7 +66,11 @@ describe('family tags', () => {
 
     const ids = async (tag: string) => (await listFamilies(db, query({ tag }))).items.map(item => item.id)
     expect(await ids(came)).toEqual([rossi.family.id])
-    expect(await ids(`!${came}`)).toEqual([bianchi.family.id])
+    await setFamilyTags(db, { familyId: verdi.family.id, tags: [other], actor })
+    expect(await ids(`!${came}`)).toEqual([bianchi.family.id, verdi.family.id])
+    // Tags together: without both only the families that have neither (the new ones).
+    expect(await ids(`!${came},!${other}`)).toEqual([bianchi.family.id])
+    expect(await ids(`!${came},${other}`)).toEqual([verdi.family.id])
     expect((await listFamilies(db, query({ q: 'Rossi' }))).items[0]!.tags).toEqual([came, other])
     expect((await listFamilyTags(db)).find(tag => tag.id === came)?.families).toBe(1)
 
