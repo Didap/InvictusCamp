@@ -357,8 +357,8 @@ export const adminFamilyListQuerySchema = zListQuery.extend({
    */
   tag: z
     .string()
-    .regex(/^!?[0-9a-f-]{36}(,!?[0-9a-f-]{36}){0,19}$/i)
     .transform(value => value.split(','))
+    .pipe(z.array(z.string().regex(/^!?[0-9a-f-]{36}$/i)).max(500))
     .optional(),
   sort: z.enum(FAMILY_LIST_SORTS).default('name'),
   order: z.enum(['asc', 'desc']).default('asc'),

@@ -95,7 +95,7 @@ export function familiesCsv(rows: FamilyExportRow[], today: IsoDay = todayIso())
 
 /**
  * The filters of the list in words, the name of the PDF: «Toscana», «Tutte le famiglie». Those on health data (how
- * many young people with a condition, their ages, the type) are never written, the file goes to whoever asked for it:
+ * many young people with a condition, their ages, the type) and the tags are never written, the file goes to whoever asked for it:
  * only «Famiglie selezionate» says the list is narrower than the other filters («Toscana · Famiglie selezionate»).
  */
 export function familyListName(query: AdminFamilyListQuery): string {
@@ -108,7 +108,7 @@ export function familyListName(query: AdminFamilyListQuery): string {
         ? `${query.members} o più componenti`
         : plural(query.members, 'componente', 'componenti')),
     query.q && `Ricerca «${query.q}»`,
-    (query.disability || query.condition || query.ageRange) && 'Famiglie selezionate',
+    (query.disability || query.condition || query.ageRange || query.tag) && 'Famiglie selezionate',
   ].filter(Boolean)
   return words.join(' · ') || 'Tutte le famiglie'
 }
