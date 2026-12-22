@@ -26,13 +26,14 @@ import {
   sortLodgings,
 } from '../../shared/utils/lodgings'
 import { isSessionEditable } from '../../shared/utils/session-status'
+import { campStay } from '../../shared/utils/stay'
 import { campSessions, families, lodgings, sessionFamilies, sessionStaff, staffProfiles, users } from '../db/schema'
 import type { Areas } from './admin-areas'
 import { writeAudit } from './audit'
 import { sessionCsv } from './csv'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
-import { familyPhoneSql, memberCountSql } from './families'
+import { familyPhoneSql, memberCountSql, residenceColumns } from './families'
 import { sessionPdf, type PdfBlock } from './document-pdf'
 import { deletePhotoFiles, lodgingColumns as columns } from './lodging-photos'
 import {
@@ -127,7 +128,7 @@ export async function deleteLodging(db: DbOrTx, id: string, actor: Actor): Promi
 
 // ─── A session ─────────────────────────────────────────────────────────────────────────────────────
 
-/** The titolari holding a place in the session, by name, with their size and needs. */
+/** The titolari holding a place in the session, by name, with their size, their needs and whether they come for the day. */
 async function lodgingFamilies(db: DbOrTx, sessionId: string): Promise<SessionLodgingFamily[]> {
   const rows = await db
     .select({
@@ -139,13 +140,14 @@ async function lodgingFamilies(db: DbOrTx, sessionId: string): Promise<SessionLo
       // Only this answer of the family data, not the whole questionnaire.
       needs: sql<FormAnswers[string]>`${families.formAnswers} -> 'accommodationNeeds'`,
       lodgingId: sessionFamilies.lodgingId,
+      residence: residenceColumns,
     })
     .from(sessionFamilies)
     .innerJoin(families, eq(families.id, sessionFamilies.familyId))
     .where(holdingPlace(sessionId))
   return rows
     .sort((a, b) => a.familyName.localeCompare(b.familyName, 'it'))
-    .map(row => ({ ...row, needs: accommodationNeeds(row.needs) }))
+    .map(({ residence, ...row }) => ({ ...row, needs: accommodationNeeds(row.needs), ...campStay(residence) }))
 }
 
 /** The staff and v-team of the session still in play (activeStaff), by name. */

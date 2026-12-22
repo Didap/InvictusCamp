@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { TableColumn, TableRow } from '@nuxt/ui'
 import {
+  cardFilterQuestions,
   DISABILITY_COUNT_FILTERS,
   FAMILY_LIST_SORTS,
+  FAMILY_STAY_FILTERS,
   GUEST_AGE_FILTERS,
   MEMBERS_FILTER_MAX,
   type FamilyListSort,
@@ -10,13 +12,14 @@ import {
 import type { FamilyListItem, FamilyListResponse } from '#shared/types/families'
 import type { FormDto } from '#shared/types/forms'
 import type { SortLabel } from '~/composables/useListSort'
-import { everyOption, formQuestions } from '#shared/utils/forms'
+import { answerChoices, everyOption, formQuestions } from '#shared/utils/forms'
 import { formatAges, formatDateTime, formatDayRange, fullName, plural } from '#shared/utils/format'
 
 // The families of the camp for the administration: search, filters (questionnaire, region and province,
-// members, young people with a condition: how many, of which type, how old), sortable columns. The only
-// health detail shown is the ages of the members with a condition, never the condition itself
-// (docs/spec.md, 5): the type is a filter only, audited by the server. «Esporta» gives the families of the filters as
+// whether they come for the day, members, young people with a condition: how many, of which type, how old, any answer of
+// their card, for example the level of support), sortable columns. The only health detail shown is the ages of the
+// members with a condition, never the condition itself (docs/spec.md, 5): the type and the answers are filters only,
+// audited by the server. «Esporta» gives the families of the filters as
 // Excel or PDF, without even those ages. Filters live in the query string, so the back button returns to the same list.
 const PAGE_SIZE = 25
 const ALL = 'all'
@@ -25,9 +28,12 @@ const FILTER_KEYS = [
   'formStatus',
   'region',
   'province',
+  'stay',
   'members',
   'disability',
   'condition',
+  'question',
+  'answer',
   'ageRange',
   'tag',
 ] as const
@@ -91,6 +97,7 @@ const regionFilter = computed({
 })
 const disabilityFilter = filterModel('disability')
 const conditionFilter = filterModel('condition')
+const stayFilter = filterModel('stay')
 const ageFilter = filterModel('ageRange')
 const membersFilter = filterModel('members')
 /**
@@ -125,6 +132,33 @@ const conditionItems = computed(() => {
   const question = formQuestions(guestForm.value?.content.sections ?? []).find(item => item.id === 'conditions')
   return allOf(everyOption(question).map(({ id, label }) => ({ value: id, label })))
 })
+/** «Risposta della scheda»: a question of the card of the young people with a condition, then one of its answers. */
+const cardQuestions = computed(() => cardFilterQuestions(guestForm.value?.content.sections ?? []))
+const questionItems = computed(() =>
+  allOf(cardQuestions.value.map(({ id, label, short }) => ({ value: id, label: short ?? label }))),
+)
+const answersOf = computed(() => new Map(cardQuestions.value.map(item => [item.id, answerChoices(item)])))
+const answerItems = computed(() => answersOf.value.get(questionFilter.value) ?? [])
+const questionFilter = computed({
+  get: () => queryValue('question') ?? ALL,
+  // A question starts from its first answer: the two always travel together.
+  set: (value: string) => {
+    const [first] = answersOf.value.get(value) ?? []
+    setQuery({ question: first && value, answer: first?.value })
+  },
+})
+const answerFilter = computed({
+  get: () => queryValue('answer') ?? '',
+  set: (value: string) => setQuery({ answer: value }),
+})
+// A link to a question taken out of the form since, or to an answer it no longer has: the list without that filter.
+watchEffect(() => {
+  if (!guestForm.value || (!queryValue('question') && !queryValue('answer'))) return
+  if (!answerItems.value.some(item => item.value === answerFilter.value)) {
+    setQuery({ question: undefined, answer: undefined })
+  }
+})
+const stayItems = allOf(FAMILY_STAY_FILTERS)
 const ageItems = allOf(GUEST_AGE_FILTERS, 'Tutti/e')
 const membersItems = allOf(
   Array.from({ length: MEMBERS_FILTER_MAX }, (_, i) => ({
@@ -157,7 +191,7 @@ function onTagDeleted(id: string) {
 }
 
 /** The menu as wide as its longest choice, not as the field: every choice reads whole. */
-const SELECT_UI = { content: 'min-w-fit' }
+const SELECT_UI = { content: 'min-w-fit max-w-[90vw]' }
 
 // ─── Table ───
 // The headers, and below xl, where the list has no headers, the «Ordina per» menu.
@@ -248,6 +282,9 @@ const inviteAction = computed(() =>
       <UFormField label="Provincia">
         <USelect v-model="provinceFilter" :items="provinceItems" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
+      <UFormField label="Diurne o residenziali">
+        <USelect v-model="stayFilter" :items="stayItems" value-key="value" :ui="SELECT_UI" class="w-full" />
+      </UFormField>
       <UFormField label="Ragazzi con disabilità">
         <USelect v-model="disabilityFilter" :items="disabilityItems" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
@@ -257,6 +294,28 @@ const inviteAction = computed(() =>
       <UFormField label="Età dei ragazzi con disabilità" class="sm:col-span-2">
         <USelect v-model="ageFilter" :items="ageItems" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
+      <fieldset class="sm:col-span-2">
+        <legend class="text-sm font-medium text-default">Risposta della scheda dei ragazzi con disabilità</legend>
+        <div class="mt-1 grid gap-2 sm:grid-cols-2">
+          <USelect
+            v-model="questionFilter"
+            :items="questionItems"
+            value-key="value"
+            :ui="SELECT_UI"
+            aria-label="Domanda della scheda"
+            class="w-full"
+          />
+          <USelect
+            v-if="questionFilter !== ALL"
+            v-model="answerFilter"
+            :items="answerItems"
+            value-key="value"
+            :ui="SELECT_UI"
+            aria-label="Risposta"
+            class="w-full"
+          />
+        </div>
+      </fieldset>
       <UFormField label="Tag" class="sm:col-span-2">
         <USelect
           v-model="tagFilter"

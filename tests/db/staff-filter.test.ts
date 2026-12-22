@@ -9,15 +9,10 @@ import { staffForExport } from '../../server/domain/list-export'
 import { getForm, saveForm } from '../../server/domain/questionnaires'
 import { staffList } from '../../server/domain/staff'
 import { formSaveSchema } from '../../shared/schemas/questionnaires'
-import {
-  sheetAnswerChoices,
-  sheetFilterQuestions,
-  staffExportQuerySchema,
-  staffListQuerySchema,
-} from '../../shared/schemas/staff'
+import { sheetFilterQuestions, staffExportQuerySchema, staffListQuerySchema } from '../../shared/schemas/staff'
 import type { FormQuestion, FormSection } from '../../shared/types/forms'
 import type { StaffTeam } from '../../shared/utils/constants'
-import { OTHER } from '../../shared/utils/forms'
+import { OTHER, answerChoices } from '../../shared/utils/forms'
 import { copyOf } from '../../shared/utils/plain'
 import { makeAdmin, makeStaff, t, useTestDb } from './helpers'
 
@@ -86,7 +81,7 @@ describe('Risposta della scheda', () => {
       'certificates',
       'notes',
     ])
-    const labels = (question: FormQuestion) => sheetAnswerChoices(question).map(choice => choice.label)
+    const labels = (question: FormQuestion) => answerChoices(question).map(choice => choice.label)
     expect(labels(HACCP)).toEqual(['Sì', 'No', 'Ha risposto', 'Non ha risposto'])
     expect(labels(CERTIFICATES)).toEqual([
       'BLSD',
@@ -181,7 +176,7 @@ describe('Risposta della scheda', () => {
     const uploaded = await person('staff', { formAnswers: { haccp: true, haccpFile: randomUUID() } })
     const missing = await person('staff', { formAnswers: { haccp: true } })
     const no = await person('staff', { formAnswers: { haccp: false } })
-    expect(sheetAnswerChoices(UPLOAD).map(choice => choice.label)).toEqual(['Ha risposto', 'Non ha risposto'])
+    expect(answerChoices(UPLOAD).map(choice => choice.label)).toEqual(['Ha risposto', 'Non ha risposto'])
     expect(await listed('staff', 'haccpFile', 'answered')).toEqual([uploaded])
     // Who said Sì and did not upload it: who said No is not asked for the file.
     expect(await listed('staff', 'haccpFile', 'empty')).toEqual([missing])

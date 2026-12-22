@@ -6,7 +6,6 @@ import { SEARCH_MAX } from '#shared/schemas/common'
 import {
   STAFF_AGE_FILTERS,
   STAFF_LIST_TABS,
-  sheetAnswerChoices,
   sheetFilterQuestions,
   type StaffListFilters,
   type StaffListTab,
@@ -15,6 +14,7 @@ import type { FormDto } from '#shared/types/forms'
 import type { StaffListItem } from '#shared/types/staff'
 import { todayIso } from '#shared/utils/dates'
 import { formatAge, formatDayRange, fullName, plural } from '#shared/utils/format'
+import { answerChoices } from '#shared/utils/forms'
 import { teamOfSlug, teamPath } from '#shared/utils/routes'
 import { appliedAvailability, availabilitySessionId, staffAge, staffListRows } from '#shared/utils/staff-list'
 
@@ -139,7 +139,7 @@ const questionItems = computed(() => [
   ...sheetQuestions.value.map(item => ({ label: item.short ?? item.label, value: item.id })),
 ])
 /** The answers to choose of each question. */
-const answersOf = computed(() => new Map(sheetQuestions.value.map(item => [item.id, sheetAnswerChoices(item)])))
+const answersOf = computed(() => new Map(sheetQuestions.value.map(item => [item.id, answerChoices(item)])))
 const answerItems = computed(() => answersOf.value.get(question.value) ?? [])
 // What an old link names and the menus no longer have (a session closed since, a question taken out of the form, an
 // answer it no longer has): the list without those filters, in one replace.

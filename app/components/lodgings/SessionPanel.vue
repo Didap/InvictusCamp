@@ -10,10 +10,17 @@ import type {
 import { enumLabel, enumMeta, OF_TEAM, STAFF_TEAMS, type StaffTeam } from '#shared/utils/constants'
 import { todayIso } from '#shared/utils/dates'
 import { andList, formatDay, NO_CARDS, plural } from '#shared/utils/format'
-import { featureLabels, groupByLocation, lodgingLine, lodgingName, placeGuests } from '#shared/utils/lodgings'
+import {
+  featureLabels,
+  groupByLocation,
+  lodgingLine,
+  lodgingName,
+  placeGuests,
+  suggestLodgings,
+} from '#shared/utils/lodgings'
 
 // The Alloggi tab of a session (docs/spec.md 3.11): each titolare holding a place gets a lodging of the
-// layout, chosen by its size and needs, and so does each member of the staff and v-team (several in one
+// layout, chosen by its size and needs (the tab suggests one that fits), and so does each member of the staff and v-team (several in one
 // lodging, never with a family); below, the layout of the session lodging by lodging. Saving a choice sends
 // no email. Once the layout is final, «Mostra l’alloggio alle famiglie» lets each family see its own, with the
 // photos, in its sessions. V-team (docs/spec.md 3.18) places its v-team and reads the families by name only.
@@ -28,7 +35,9 @@ const { data, status, refresh } = useApiFetch<SessionLodgingsDto | SessionLodgin
 /** The families of the tab; by name only for V-team, completed so the layout still places them. */
 const families = computed<SessionLodgingFamily[]>(() =>
   (data.value?.families ?? []).map((family: SessionLodgingFamily | SessionLodgingFamilyName) =>
-    'needs' in family ? family : { ...family, familyId: '', status: 'confirmed', people: 0, needs: [] },
+    'needs' in family
+      ? family
+      : { ...family, familyId: '', status: 'confirmed', people: 0, needs: [], stay: null, km: null },
   ),
 )
 
@@ -41,6 +50,24 @@ const placed = computed(() => (data.value ? placeGuests(data.value.lodgings, fam
 const layout = computed(() => groupByLocation(placed.value))
 const warningsOf = computed(
   () => new Map(placed.value.flatMap(item => (item.family ? [[item.family.id, warningsShown(item)] as const] : []))),
+)
+
+/** A lodging that fits each family still without one, among the free ones; none once the session is closed. */
+const suggestions = computed(() =>
+  data.value?.editable
+    ? suggestLodgings(
+        placed.value.filter(item => !item.family && !item.staff.length),
+        families.value,
+      )
+    : new Map<string, Placed>(),
+)
+/** The families with the lodging suggested; `nothingFits` when there is one to look for and none is free. */
+const rows = computed(() =>
+  families.value.map(family => {
+    const suggested = suggestions.value.get(family.id)
+    const looking = data.value?.editable && !family.lodgingId && family.people > 0 && family.stay !== 'day'
+    return { family, suggested, nothingFits: looking && !suggested }
+  }),
 )
 
 const summary = computed(() => {
@@ -246,7 +273,7 @@ const sharedDescription = computed(() => {
 
         <ul v-else class="divide-y divide-default rounded-lg border border-default bg-elevated">
           <li
-            v-for="family in families"
+            v-for="{ family, suggested, nothingFits } in rows"
             :key="family.id"
             class="flex flex-col gap-3 p-4 md:flex-row md:items-start md:justify-between"
           >
@@ -274,6 +301,29 @@ const sharedDescription = computed(() => {
                 <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 {{ warning }}
               </p>
+              <template v-if="forFamilies">
+                <p v-if="family.stay === 'day'" class="text-sm text-muted">
+                  Diurna: abita a {{ Math.round(family.km ?? 0) }} km dal camp
+                </p>
+                <div v-if="suggested" class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-sm">
+                  <p class="text-default">
+                    Consigliato: <span class="font-medium">{{ lodgingName(suggested) }}</span>
+                    <span class="text-muted"> · {{ lodgingLine(suggested) }}</span>
+                  </p>
+                  <UButton
+                    class="pointer-coarse:min-h-11"
+                    size="sm"
+                    color="neutral"
+                    variant="outline"
+                    icon="i-lucide-check"
+                    label="Assegna"
+                    :aria-label="`Assegna ${lodgingName(suggested)} a ${family.familyName}`"
+                    :disabled="saving !== null"
+                    @click="assignFamily(family, suggested.id)"
+                  />
+                </div>
+                <p v-if="nothingFits" class="text-sm text-muted">Nessun alloggio libero è adatto</p>
+              </template>
             </div>
             <UFormField label="Alloggio" class="w-full shrink-0 md:w-72">
               <USelectMenu

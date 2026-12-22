@@ -26,6 +26,7 @@ import {
   COMPOSITION_GROUPS,
   compositionGroupOf,
   countCards,
+  cardFilterQuestions,
   GUEST_AGE_FILTERS,
   MAX_MEMBERS_OF_A_KIND,
   MEMBERS_FILTER_MAX,
@@ -81,14 +82,18 @@ import {
   surnameOf,
 } from '../../shared/utils/format'
 import {
+  conditionMet,
   formQuestions,
   hiddenQuestionIds,
   isAnswered,
+  questionIds,
   questionsToAnswer,
   retiredAnswers,
   visibleSections,
+  type AnswerFilter,
 } from '../../shared/utils/forms'
 import { ACTIVE_STATUSES } from '../../shared/utils/slots'
+import { campStay } from '../../shared/utils/stay'
 import {
   campSessions,
   documents,
@@ -110,7 +115,15 @@ import { notDeleted, type DbOrTx } from './db'
 import { FEEDBACK_REMINDER_DAYS, ownResponse, questionnaireOpen } from './feedback'
 import { answerFiles, checkFileAnswers, fileQuestion, linkFileAnswers, removeOwnDocument } from './form-files'
 import { healthDocument } from './health-documents'
-import { checkedAnswers, formView, getForm, getForms, getMemberForms, requireRevision } from './questionnaires'
+import {
+  answerFilterOf,
+  checkedAnswers,
+  formView,
+  getForm,
+  getForms,
+  getMemberForms,
+  requireRevision,
+} from './questionnaires'
 import { setDocumentArchived } from './signatures'
 import { deleteStoredFile, toFileDto } from './storage'
 import { createError } from './errors'
@@ -1275,8 +1288,58 @@ export const familyPhoneSql = sql<string | null>`coalesce(${families.phone}, ${u
 /** How many cards (family_members) a family has. */
 export const memberCountSql = sql<number>`(select count(*)::int from ${familyMembers} where ${familyMembers.familyId} = ${families.id})`
 
-/** The filters of the admin list (search, questionnaire, province, members with a disability), never a deleted account. */
-function familyListWhere(query: AdminFamilyListQuery): SQL | undefined {
+/** What campStay reads of a family: where it lives. */
+export const residenceColumns = {
+  city: families.city,
+  postalCode: families.postalCode,
+  province: families.province,
+  region: families.region,
+}
+
+/** The families that come for the day, that sleep at the camp, or whose residence does not say it (campStay). */
+async function familiesStaying(db: DbOrTx, stay: NonNullable<AdminFamilyListQuery['stay']>): Promise<string[]> {
+  const rows = await db.select({ id: families.id, ...residenceColumns }).from(families)
+  return rows.filter(row => (campStay(row).stay ?? 'unknown') === stay).map(row => row.id)
+}
+
+/**
+ * The families with a young person with a condition whose card answers as the filter asks: a question of their form, or
+ * 400, with the rule of the form's conditions. It reads the answers as stored, as the family page shows them. «Non ha
+ * risposto» is only a card filled in that asks the question: a condition can leave it out (the level of support is
+ * asked only for autism). Health data: the handlers audit the filter.
+ */
+async function familiesAnswering(db: DbOrTx, filter: AnswerFilter): Promise<string[]> {
+  const form = await getForm(db, 'youngWithCondition')
+  const { sections } = form.content
+  const { question, choice } = answerFilterOf(cardFilterQuestions(sections), filter, 'Scegli una domanda della scheda')
+  const rows = await db
+    .select({
+      familyId: familyMembers.familyId,
+      filledAt: familyMembers.filledAt,
+      birthDate: familyMembers.birthDate,
+      gender: familyMembers.gender,
+      relationship: familyMembers.relationship,
+      isReferent: familyMembers.isReferent,
+      disability: familyMembers.disability,
+      info: familyMembers.usefulInfo,
+      answers: familyMembers.formAnswers,
+    })
+    .from(familyMembers)
+    .where(eq(familyMembers.hasDisability, true))
+  const asked = (row: (typeof rows)[number], answers: FormAnswers) =>
+    row.filledAt !== null && questionIds(visibleSections(sections, answers, memberContext(row))).has(question.id)
+  const matching = rows.filter(row => {
+    const answers = joinMemberAnswers(row)
+    return (
+      conditionMet({ match: 'all', rules: [choice.rule] }, answers) &&
+      (choice.rule.op !== 'empty' || asked(row, answers))
+    )
+  })
+  return [...new Set(matching.map(row => row.familyId))]
+}
+
+/** The filters of the admin list (search, questionnaire, where they live, members, cards), never a deleted account. */
+async function familyListWhere(db: DbOrTx, query: AdminFamilyListQuery): Promise<SQL | undefined> {
   const conditions: SQL[] = [notDeleted]
   if (query.q) {
     const pattern = `%${escapeLike(query.q)}%`
@@ -1293,6 +1356,7 @@ function familyListWhere(query: AdminFamilyListQuery): SQL | undefined {
   if (query.formStatus) conditions.push(eq(families.formStatus, query.formStatus))
   if (query.province) conditions.push(eq(families.province, query.province))
   if (query.region) conditions.push(eq(families.region, query.region))
+  if (query.stay) conditions.push(inArray(families.id, await familiesStaying(db, query.stay)))
   // The young people with a condition of the family, for the filters below.
   const guest = (where: SQL = sql`true`) =>
     sql`exists (select 1 from ${familyMembers} where ${familyMembers.familyId} = ${families.id} and ${familyMembers.hasDisability} and ${where})`
@@ -1306,6 +1370,10 @@ function familyListWhere(query: AdminFamilyListQuery): SQL | undefined {
     conditions.push(
       guest(sql`${familyMembers.disability} @> ${JSON.stringify({ conditions: [query.condition] })}::jsonb`),
     )
+  }
+  if (query.question && query.answer) {
+    const filter = { question: query.question, answer: query.answer }
+    conditions.push(inArray(families.id, await familiesAnswering(db, filter)))
   }
   if (query.ageRange) {
     const age = sql`date_part('year', age(${todayIso()}::date, ${familyMembers.birthDate}))`
@@ -1365,7 +1433,7 @@ function distinctValues<T>(column: AnyColumn, where: SQL = sql`true`) {
 
 /** GET /api/admin/families: one page of families, without any health detail. */
 export async function listFamilies(db: DbOrTx, query: AdminFamilyListQuery): Promise<FamilyListResponse> {
-  const where = familyListWhere(query)
+  const where = await familyListWhere(db, query)
   const [rows, [total], [choices]] = await Promise.all([
     db
       .select({
@@ -1463,7 +1531,7 @@ export async function familiesForExport(db: DbOrTx, query: AdminFamilyListQuery)
     })
     .from(families)
     .innerJoin(users, eq(users.id, families.userId))
-    .where(familyListWhere(query))
+    .where(await familyListWhere(db, query))
     .orderBy(...familyListOrder(query))
 }
 

@@ -3,7 +3,7 @@
 // answers are right, the form says (shared/utils/forms.ts).
 import { z } from 'zod'
 import type { MemberHealth } from '../types/families'
-import { MEMBER_FORMS } from '../types/forms'
+import { MEMBER_FORMS, type FormQuestion, type FormSection } from '../types/forms'
 import {
   FAMILY_FORM_STATUSES,
   GUEST_AGE,
@@ -15,10 +15,15 @@ import {
   type MemberKind,
   type PersonalDocumentCategory,
 } from '../utils/constants'
+import { formQuestions, takesAnswer } from '../utils/forms'
 import { cardSigner, missingRelationship } from '../utils/format'
 import { changedKeys } from '../utils/plain'
+import { DAY_FAMILY_KM, type FamilyStay } from '../utils/stay'
 import {
+  answerFilterShape,
   blankAsMissing,
+  HALF_ANSWER_FILTER,
+  isHalfAnswerFilter,
   zBirthDate,
   zEmail,
   zExportFormat,
@@ -336,11 +341,18 @@ export const GUEST_AGE_FILTERS = [
   { value: 'out', label: `Nessuno nella fascia (meno di ${GUEST_AGE.min} o più di ${GUEST_AGE.max})` },
 ] as const
 
+/** The families filter by where they live (campStay); `unknown` is a residence that does not say it, to correct. */
+export const FAMILY_STAY_FILTERS = [
+  { value: 'day', label: `Diurne (entro ${DAY_FAMILY_KM} km)` },
+  { value: 'residential', label: `Residenziali (oltre ${DAY_FAMILY_KM} km)` },
+  { value: 'unknown', label: 'Da verificare (città mancante o non riconosciuta)' },
+] as const satisfies readonly { value: FamilyStay | 'unknown'; label: string }[]
+
 /** The members filter stops here: the last choice is «6 o più». */
 export const MEMBERS_FILTER_MAX = 6
 
 /** GET /api/admin/families, and its export. */
-export const adminFamilyListQuerySchema = zListQuery.extend({
+const familyListQuery = zListQuery.extend({
   formStatus: z.enum(FAMILY_FORM_STATUSES).optional(),
   province: z.string().trim().toUpperCase().max(40).optional(),
   region: zRegion.optional(),
@@ -348,6 +360,10 @@ export const adminFamilyListQuerySchema = zListQuery.extend({
   disability: z.enum(DISABILITY_COUNT_FILTERS.map(filter => filter.value)).optional(),
   /** A type of condition («Tipologia»): health data, so the filter is audited and the list never shows it. */
   condition: z.string().trim().min(1).max(160).optional(),
+  /** «Risposta della scheda» of a young person with a condition: health data too, audited and never shown. */
+  ...answerFilterShape,
+  /** Whether the family comes for the day or sleeps at the camp (campStay). */
+  stay: z.enum(FAMILY_STAY_FILTERS.map(filter => filter.value)).optional(),
   ageRange: z.enum(GUEST_AGE_FILTERS.map(filter => filter.value)).optional(),
   /** Members of the family; MEMBERS_FILTER_MAX means that many or more. */
   members: z.coerce.number().int().min(1).max(MEMBERS_FILTER_MAX).optional(),
@@ -363,10 +379,25 @@ export const adminFamilyListQuerySchema = zListQuery.extend({
   sort: z.enum(FAMILY_LIST_SORTS).default('name'),
   order: z.enum(['asc', 'desc']).default('asc'),
 })
+export const adminFamilyListQuerySchema = familyListQuery.refine(
+  query => !isHalfAnswerFilter(query),
+  HALF_ANSWER_FILTER,
+)
 export type AdminFamilyListQuery = z.output<typeof adminFamilyListQuerySchema>
 
+/** The filters of the list that read health data, as the audit log records them; null when there is none. */
+export function familyHealthFilter({ condition, question, answer }: AdminFamilyListQuery) {
+  return condition || question ? { ...(condition && { condition }), ...(question && { question, answer }) } : null
+}
+
+/** The questions of the card of a young person with a condition the list filters by: those with an answer. */
+export const cardFilterQuestions = (sections: readonly FormSection[]): FormQuestion[] =>
+  formQuestions(sections).filter(takesAnswer)
+
 /** GET /api/admin/families/export: the families of the list with its filters and order, as Excel or PDF. */
-export const adminFamilyExportQuerySchema = adminFamilyListQuerySchema.extend({ format: zExportFormat })
+export const adminFamilyExportQuerySchema = familyListQuery
+  .extend({ format: zExportFormat })
+  .refine(query => !isHalfAnswerFilter(query), HALF_ANSWER_FILTER)
 
 /** The most tags a family can have. */
 const FAMILY_TAGS_MAX = 20

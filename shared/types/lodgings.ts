@@ -5,6 +5,7 @@ import type {
   ParticipationStatus,
   StaffTeam,
 } from '../utils/constants'
+import type { FamilyStay } from '../utils/stay'
 
 /** A lodging of the camp (docs/spec.md 3.11). */
 export interface Lodging {
@@ -51,6 +52,9 @@ export interface SessionLodgingFamily {
   people: number
   /** The answer "Esigenze per l'alloggio" of the family data. */
   needs: LodgingFeature[]
+  /** Whether it comes for the day, and how far it lives (campStay). */
+  stay: FamilyStay | null
+  km: number | null
   lodgingId: string | null
 }
 
