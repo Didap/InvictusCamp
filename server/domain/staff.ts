@@ -13,7 +13,6 @@ import {
   STAFF_DOCUMENT_TYPES,
   type ConvocationAddInput,
   type RequiredStaffDocument,
-  type SheetAnswerFilter,
 } from '../../shared/schemas/staff'
 import type { FileDto } from '../../shared/types/api'
 import type { FormDto } from '../../shared/types/forms'
@@ -53,6 +52,7 @@ import {
 import { CONTRACT_QUESTION } from '../../shared/content/staff-form'
 import { HEALTH_DOCUMENT_CATEGORIES } from '../../shared/schemas/families'
 import { TRAINING_DOCUMENTS, isGeneral } from '../../shared/utils/admin-areas'
+import type { AnswerFilter } from '../../shared/utils/forms'
 import { todayIso } from '../../shared/utils/dates'
 import {
   SESSION_EDITABLE_STATUSES,
@@ -1160,7 +1160,7 @@ export async function answerConvocation(
 export async function staffList(
   db: DbOrTx,
   options: { today?: string; sessionId?: string; statuses?: readonly StaffStatus[] } & (
-    { team?: StaffTeam; sheet?: undefined } | { team: StaffTeam; sheet: SheetAnswerFilter }
+    { team?: StaffTeam; sheet?: undefined } | { team: StaffTeam; sheet: AnswerFilter }
   ) = {},
 ): Promise<StaffListItem[]> {
   const today = options.today ?? todayIso()
@@ -1296,7 +1296,7 @@ export async function staffDocuments(db: DbOrTx, userId: string): Promise<StaffD
  */
 export async function staffTrainingList(
   db: DbOrTx,
-  options: { team?: StaffTeam; sheet?: SheetAnswerFilter },
+  options: { team?: StaffTeam; sheet?: AnswerFilter },
 ): Promise<StaffTrainingItem[]> {
   const { team, sheet } = options
   const list = await staffList(

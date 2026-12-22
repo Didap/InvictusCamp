@@ -208,3 +208,14 @@ export const zFiscalCode = z
 /** A tag of the administration, of staff («Valutazione») or of the families: a name and a colour. */
 export const tagInputSchema = z.object({ name: zRequiredText(40), color: z.enum(STAFF_TAG_COLORS) })
 export type TagInput = z.infer<typeof tagInputSchema>
+
+// ─── «Risposta della scheda» ───────────────────────────────────────────────────────────────────────
+
+/** The filter of a list by an answer: a question of the form and one of its answerChoices, both or neither. */
+export const answerFilterShape = {
+  question: z.string().min(1).max(60).optional(),
+  answer: z.string().min(1).max(200).optional(),
+}
+export const HALF_ANSWER_FILTER = 'Scegli la domanda della scheda e la risposta'
+export const isHalfAnswerFilter = (query: { question?: string; answer?: string }): boolean =>
+  !query.question !== !query.answer

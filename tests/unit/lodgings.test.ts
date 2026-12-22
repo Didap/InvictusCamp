@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { FAMILY_FORM_SECTIONS } from '../../shared/content/family-form'
+import type { FormQuestion } from '../../shared/types/forms'
+import type { SessionLodgingFamily } from '../../shared/types/lodgings'
+import type { FamilyStay, LodgingFeature } from '../../shared/utils/constants'
 import { formQuestions } from '../../shared/utils/forms'
 import {
   accommodationNeeds,
   groupByLocation,
   lodgingLine,
   lodgingWarnings,
+  needsLabel,
+  otherNeeds,
   sortLodgings,
+  suggestLodgings,
 } from '../../shared/utils/lodgings'
 
 describe('accommodation needs', () => {
@@ -24,6 +30,26 @@ describe('accommodation needs', () => {
     expect(accommodationNeeds('Cucina')).toEqual([])
     expect(accommodationNeeds(null)).toEqual([])
     expect(accommodationNeeds(undefined)).toEqual([])
+  })
+
+  it('keeps in words what no lodging can say it has: «Altro», the options added, never «Nessuna»', () => {
+    const question: FormQuestion = {
+      id: 'accommodationNeeds',
+      label: 'Esigenze per l’alloggio',
+      type: 'multiselect',
+      options: [
+        { id: 'Cucina', label: 'Cucina' },
+        { id: 'ground', label: 'Piano terra' },
+        { id: 'none', label: 'Nessuna', alone: true },
+      ],
+    }
+    expect(otherNeeds(['Cucina', 'ground', 'other:un ascensore'], question)).toEqual([
+      'Piano terra',
+      'Altro: un ascensore',
+    ])
+    expect(otherNeeds(['none'], question)).toEqual([])
+    expect(otherNeeds(null, question)).toEqual([])
+    expect(needsLabel({ needs: ['kitchen'], otherNeeds: ['Piano terra'] })).toBe('Cucina, Piano terra')
   })
 })
 
@@ -64,5 +90,67 @@ describe('lodgings', () => {
       'Manca: Bagno senza barriere, Microonde',
     ])
     expect(lodgingWarnings({ people: 2, needs: [] }, { beds: 1, features: [] })).toEqual(['2 persone e 1 posto letto'])
+  })
+})
+
+describe('suggested lodgings', () => {
+  const lodging = (id: string, beds: number, values: { accessible?: boolean; features?: LodgingFeature[] } = {}) => ({
+    id,
+    beds,
+    accessible: false,
+    features: [] as LodgingFeature[],
+    ...values,
+  })
+  const family = (id: string, people: number, values: Partial<SessionLodgingFamily> = {}) => ({
+    id,
+    people,
+    needs: [] as LodgingFeature[],
+    stay: 'residential' as FamilyStay | null,
+    lodgingId: null as string | null,
+    ...values,
+  })
+  const suggest = (free: ReturnType<typeof lodging>[], families: ReturnType<typeof family>[]) =>
+    Object.fromEntries([...suggestLodgings(free, families)].map(([id, { id: chosen }]) => [id, chosen]))
+
+  it('is the smallest one with enough beds, never the same for two families', () => {
+    const free = [lodging('six', 6), lodging('four', 4), lodging('three', 3)]
+    expect(suggest(free, [family('rossi', 3)])).toEqual({ rossi: 'three' })
+    expect(suggest(free, [family('rossi', 3), family('verdi', 3), family('neri', 5)])).toEqual({
+      rossi: 'three',
+      verdi: 'four',
+      neri: 'six',
+    })
+  })
+
+  it('keeps an accessible lodging for who needs it, and gives it no other', () => {
+    const accessible = { accessible: true, features: ['accessible_bathroom' as const] }
+    const free = [lodging('flat', 4, accessible), lodging('room', 5)]
+    const needs = { needs: ['accessible_bathroom' as const] }
+    expect(suggest(free, [family('rossi', 4), family('verdi', 2, needs)])).toEqual({ rossi: 'room', verdi: 'flat' })
+    // The bathroom alone is not enough: there are barriers before it.
+    expect(suggest([lodging('stairs', 4, { ...accessible, accessible: false })], [family('verdi', 2, needs)])).toEqual(
+      {},
+    )
+    // With nothing else free, whoever fits.
+    expect(suggest([lodging('flat', 4, accessible)], [family('rossi', 4)])).toEqual({ rossi: 'flat' })
+  })
+
+  it('moves a family to another lodging that fits when it finds a place for one more', () => {
+    const free = [lodging('kitchen', 4, { features: ['kitchen'] }), lodging('big', 6)]
+    // Rossi, placed first, would take the smallest: Verdi can only have that one.
+    expect(suggest(free, [family('rossi', 4), family('verdi', 2, { needs: ['kitchen'] })])).toEqual({
+      rossi: 'big',
+      verdi: 'kitchen',
+    })
+  })
+
+  it('has none for who has one, comes for the day, has no cards, or fits nowhere', () => {
+    const free = [lodging('four', 4)]
+    expect(suggest(free, [family('placed', 2, { lodgingId: 'other' })])).toEqual({})
+    expect(suggest(free, [family('day', 2, { stay: 'day' })])).toEqual({})
+    expect(suggest(free, [family('empty', 0)])).toEqual({})
+    expect(suggest(free, [family('many', 5)])).toEqual({})
+    // A town not recognised is not a reason to leave a family out.
+    expect(suggest(free, [family('unknown', 2, { stay: null })])).toEqual({ unknown: 'four' })
   })
 })

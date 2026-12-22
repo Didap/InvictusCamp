@@ -1,4 +1,5 @@
 import {
+  DAY_FAMILY_KM,
   EMAIL_ACCESS_RESERVE,
   EMAIL_DAILY_LIMIT,
   EMAIL_ORDINARY_LIMIT,
@@ -369,7 +370,7 @@ export const GUIDES: Record<UserRole, Guide> = {
       {
         title: 'Alloggi, gruppi e mensa di una sessione',
         steps: [
-          'Alloggi: inserisci una volta i posti letto in «Alloggi», con le foto di ogni alloggio. Nella scheda «Alloggi» della sessione dai un alloggio a ogni famiglia e alle persone dello staff; «Genera PDF dello schema» lo prepara da stampare. Quando lo schema è definitivo accendi «Mostra l’alloggio alle famiglie»: ognuna vede il suo, con le foto, senza email.',
+          `Alloggi: inserisci una volta i posti letto in «Alloggi», con le foto di ogni alloggio. Nella scheda «Alloggi» della sessione dai un alloggio a ogni famiglia e alle persone dello staff: per ogni famiglia trovi quello consigliato, fra i liberi, in base alle persone e alle esigenze che ha indicato, e chi abita entro ${DAY_FAMILY_KM} km è segnata come diurna; «Genera PDF dello schema» lo prepara da stampare. Quando lo schema è definitivo accendi «Mostra l’alloggio alle famiglie»: ognuna vede il suo, con le foto, senza email.`,
           'Gruppi: nella scheda «Gruppi», «Dividi le famiglie senza gruppo» le distribuisce fra Giallo, Rosso e Blu. Poi le sposti trascinandole e scegli chi guida ogni gruppo.',
           'Mensa: la scheda «Mensa» conta i pasti e raccoglie allergie e alimentazione. «Genera PDF per il fornitore» prepara il foglio per chi cucina.',
         ],

@@ -22,6 +22,7 @@ import {
   type MemberFormKey,
 } from '../../shared/types/forms'
 import {
+  answerChoices,
   everyOption,
   formQuestions,
   hasOptions,
@@ -30,6 +31,7 @@ import {
   normalizeFormAnswers,
   renamedAsAnother,
   upgradeContent,
+  type AnswerFilter,
 } from '../../shared/utils/forms'
 import { fullName } from '../../shared/utils/format'
 import { sameContent } from '../../shared/utils/plain'
@@ -315,4 +317,18 @@ export async function saveForm(db: DbOrTx, input: { values: FormSaveValues; acto
     ip: input.actor.ip,
   })
   return getForm(db, key)
+}
+
+// ─── «Risposta della scheda» ───────────────────────────────────────────────────────────────────────
+
+/**
+ * The question a filter of a list names, among those it can (`questions`), and the answer it asks of it; or 400, in the
+ * words of `unknown` for the question.
+ */
+export function answerFilterOf(questions: readonly FormQuestion[], filter: AnswerFilter, unknown: string) {
+  const question = questions.find(item => item.id === filter.question)
+  if (!question) throw new DomainError(400, unknown)
+  const choice = answerChoices(question).find(item => item.value === filter.answer)
+  if (!choice) throw new DomainError(400, `Scegli una delle risposte di «${question.short ?? question.label}»`)
+  return { question, choice }
 }

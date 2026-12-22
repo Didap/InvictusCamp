@@ -3,7 +3,7 @@
 // a BOM, which Excel in Italian opens as it is) or as a PDF on the Fondazione's paper, one block for each family or
 // person. Contacts only: never health details, the «Valutazione» or internal notes. Explicit imports only.
 import type { ReleaseBlock, ReleaseRow } from '../../shared/content/release'
-import { MEMBERS_FILTER_MAX, type AdminFamilyListQuery } from '../../shared/schemas/families'
+import { MEMBERS_FILTER_MAX, familyHealthFilter, type AdminFamilyListQuery } from '../../shared/schemas/families'
 import { STAFF_AGE_FILTERS, type StaffListFilters } from '../../shared/schemas/staff'
 import { enumLabel, type StaffTeam } from '../../shared/utils/constants'
 import { todayIso, type IsoDay } from '../../shared/utils/dates'
@@ -93,9 +93,11 @@ export function familiesCsv(rows: FamilyExportRow[], today: IsoDay = todayIso())
   return { filename: `famiglie-${today}.csv`, csv: toCsv([header, ...lines]) }
 }
 
+const STAY_NAME = { day: 'Diurne', residential: 'Residenziali', unknown: 'Residenza da verificare' } as const
+
 /**
  * The filters of the list in words, the name of the PDF: «Toscana», «Tutte le famiglie». Those on health data (how
- * many young people with a condition, their ages, the type) and the tags are never written, the file goes to whoever asked for it:
+ * many young people with a condition, their ages, the type, an answer of their card) and the tags are never written, the file goes to whoever asked for it:
  * only «Famiglie selezionate» says the list is narrower than the other filters («Toscana · Famiglie selezionate»).
  */
 export function familyListName(query: AdminFamilyListQuery): string {
@@ -103,12 +105,13 @@ export function familyListName(query: AdminFamilyListQuery): string {
     query.region,
     query.province && `Provincia ${query.province}`,
     query.formStatus && `Dati ${enumLabel('familyFormStatus', query.formStatus).toLowerCase()}`,
+    query.stay && STAY_NAME[query.stay],
     query.members &&
       (query.members === MEMBERS_FILTER_MAX
         ? `${query.members} o più componenti`
         : plural(query.members, 'componente', 'componenti')),
     query.q && `Ricerca «${query.q}»`,
-    (query.disability || query.condition || query.ageRange || query.tag) && 'Famiglie selezionate',
+    (query.disability || query.ageRange || query.tag || familyHealthFilter(query)) && 'Famiglie selezionate',
   ].filter(Boolean)
   return words.join(' · ') || 'Tutte le famiglie'
 }

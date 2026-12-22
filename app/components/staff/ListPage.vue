@@ -6,7 +6,6 @@ import { SEARCH_MAX } from '#shared/schemas/common'
 import {
   STAFF_AGE_FILTERS,
   STAFF_LIST_TABS,
-  sheetAnswerChoices,
   sheetFilterQuestions,
   type StaffListFilters,
   type StaffListTab,
@@ -53,21 +52,22 @@ const availabilityFilter = computed(() => (availability.value === 'all' ? undefi
 const sessionId = computed(() => availabilitySessionId(availabilityFilter.value))
 // «Risposta della scheda»: a question of the team's sheet, never of the health data, and what its answer is. The
 // server filters: the answers never reach this page.
-const question = computed({
-  get: () => queryValue('question') ?? 'all',
-  // A question starts from its first answer (Sì, its first option, «Ha risposto»): never half a filter. The sheet is
-  // filled in once approved: a question chosen among the applications to review shows the approved people.
-  set: (value: string) => {
-    const first = answersOf.value.get(value)?.[0]
-    setQuery({
-      question: first && value,
-      answer: first?.value,
-      ...(first && tab.value === 'review' && { tab: 'approved' }),
-    })
+const {
+  question,
+  answer,
+  questionItems,
+  answerItems,
+  stale: staleAnswer,
+  active: bySheet,
+} = useAnswerFilter({
+  questions: () => sheetForm.value && sheetFilterQuestions(sheetForm.value.content.sections),
+  current: () => ({ question: queryValue('question'), answer: queryValue('answer') }),
+  // The sheet is filled in once approved: a question chosen among the applications to review shows the approved people.
+  set: filter => {
+    const chosen = filter.question && filter.question !== queryValue('question')
+    setQuery({ ...filter, ...(chosen && tab.value === 'review' && { tab: 'approved' }) })
   },
 })
-const answer = filterModel('answer')
-const bySheet = computed(() => question.value !== 'all' && answer.value !== 'all')
 const [{ data, error, refresh }, { data: sessions }, { data: sheetForm }] = await Promise.all([
   useApiFetch<StaffListItem[]>('/api/admin/staff', {
     query: computed(() => ({
@@ -133,14 +133,6 @@ const ageItems = [
   ...STAFF_AGE_FILTERS.map(filter => ({ label: filter.label, value: filter.value })),
 ]
 
-const sheetQuestions = computed(() => sheetFilterQuestions(sheetForm.value?.content.sections ?? []))
-const questionItems = computed(() => [
-  { label: 'Tutte le risposte', value: 'all' },
-  ...sheetQuestions.value.map(item => ({ label: item.short ?? item.label, value: item.id })),
-])
-/** The answers to choose of each question. */
-const answersOf = computed(() => new Map(sheetQuestions.value.map(item => [item.id, sheetAnswerChoices(item)])))
-const answerItems = computed(() => answersOf.value.get(question.value) ?? [])
 // What an old link names and the menus no longer have (a session closed since, a question taken out of the form, an
 // answer it no longer has): the list without those filters, in one replace.
 watchEffect(() => {
@@ -148,9 +140,7 @@ watchEffect(() => {
   if (sessions.value && sessionId.value && !sessions.value.some(session => session.id === sessionId.value)) {
     stale.availability = undefined
   }
-  if (sheetForm.value && question.value !== 'all' && !answerItems.value.some(item => item.value === answer.value)) {
-    Object.assign(stale, { question: undefined, answer: undefined })
-  }
+  if (staleAnswer.value) Object.assign(stale, { question: undefined, answer: undefined })
   if (Object.keys(stale).length) setQuery(stale)
 })
 /** The menus as wide as their longest choice, within the screen. */
@@ -346,7 +336,7 @@ const columns = computed<TableColumn<StaffListItem>[]>(() => [
               class="w-full sm:w-64"
             />
             <USelect
-              v-if="question !== 'all'"
+              v-if="answerItems.length"
               v-model="answer"
               :items="answerItems"
               :ui="SELECT_UI"

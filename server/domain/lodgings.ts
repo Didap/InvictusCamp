@@ -22,17 +22,22 @@ import {
   groupByLocation,
   lodgingLine,
   lodgingName,
+  needsLabel,
+  otherNeeds,
   placeGuests,
   sortLodgings,
 } from '../../shared/utils/lodgings'
+import { formQuestions } from '../../shared/utils/forms'
 import { isSessionEditable } from '../../shared/utils/session-status'
+import { campStay } from '../../shared/utils/stay'
 import { campSessions, families, lodgings, sessionFamilies, sessionStaff, staffProfiles, users } from '../db/schema'
 import type { Areas } from './admin-areas'
 import { writeAudit } from './audit'
 import { sessionCsv } from './csv'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
-import { familyPhoneSql, memberCountSql } from './families'
+import { getForm } from './questionnaires'
+import { familyPhoneSql, memberCountSql, residenceColumns } from './families'
 import { sessionPdf, type PdfBlock } from './document-pdf'
 import { deletePhotoFiles, lodgingColumns as columns } from './lodging-photos'
 import {
@@ -127,25 +132,37 @@ export async function deleteLodging(db: DbOrTx, id: string, actor: Actor): Promi
 
 // ─── A session ─────────────────────────────────────────────────────────────────────────────────────
 
-/** The titolari holding a place in the session, by name, with their size and needs. */
+/** The titolari holding a place in the session, by name, with their size, their needs and whether they come for the day. */
 async function lodgingFamilies(db: DbOrTx, sessionId: string): Promise<SessionLodgingFamily[]> {
-  const rows = await db
-    .select({
-      id: sessionFamilies.id,
-      familyId: sessionFamilies.familyId,
-      familyName: families.name,
-      status: sessionFamilies.status,
-      people: memberCountSql,
-      // Only this answer of the family data, not the whole questionnaire.
-      needs: sql<FormAnswers[string]>`${families.formAnswers} -> 'accommodationNeeds'`,
-      lodgingId: sessionFamilies.lodgingId,
-    })
-    .from(sessionFamilies)
-    .innerJoin(families, eq(families.id, sessionFamilies.familyId))
-    .where(holdingPlace(sessionId))
+  const [form, rows] = await Promise.all([
+    getForm(db, 'family'),
+    db
+      .select({
+        id: sessionFamilies.id,
+        familyId: sessionFamilies.familyId,
+        familyName: families.name,
+        status: sessionFamilies.status,
+        people: memberCountSql,
+        // Only this answer of the family data, not the whole questionnaire.
+        needs: sql<FormAnswers[string]>`${families.formAnswers} -> 'accommodationNeeds'`,
+        lodgingId: sessionFamilies.lodgingId,
+        residence: residenceColumns,
+      })
+      .from(sessionFamilies)
+      .innerJoin(families, eq(families.id, sessionFamilies.familyId))
+      .where(holdingPlace(sessionId)),
+  ])
+  const question = [...formQuestions(form.content.sections), ...form.content.retired].find(
+    item => item.id === 'accommodationNeeds',
+  )
   return rows
     .sort((a, b) => a.familyName.localeCompare(b.familyName, 'it'))
-    .map(row => ({ ...row, needs: accommodationNeeds(row.needs) }))
+    .map(({ residence, needs, ...row }) => ({
+      ...row,
+      needs: accommodationNeeds(needs),
+      otherNeeds: otherNeeds(needs, question),
+      ...campStay(residence),
+    }))
 }
 
 /** The staff and v-team of the session still in play (activeStaff), by name. */
@@ -350,7 +367,7 @@ export async function lodgingsCsv(db: DbOrTx, sessionId: string): Promise<{ file
     family.referent,
     family.phone,
     family.people || null,
-    featureLabels(family.needs),
+    needsLabel(family),
     [family.people ? null : NO_CARDS, ...warnings].filter(Boolean).join('. ') || null,
   ]
   /** The staff members, how many, what to check. */

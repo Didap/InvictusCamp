@@ -239,6 +239,51 @@ export function ruleChoices(source: FormQuestion): { id: string; label: string }
   return source.other ? [...options, { id: OTHER, label: OTHER_LABEL }] : options
 }
 
+/** A filter of the lists by an answer: a question of the form and one of its answerChoices. */
+export interface AnswerFilter {
+  question: string
+  answer: string
+}
+
+/**
+ * One choice of a filter of the lists by an answer (families, staff, v-team): `value` travels in the query string,
+ * `rule` is what the answer has to meet.
+ */
+export interface AnswerChoice {
+  value: string
+  label: string
+  rule: FormRule
+}
+
+/**
+ * What such a filter can ask of a question: one of its answers (Sì, No, an option, «Altro») for a yes/no and a choice, and
+ * for a choice an answer without that option too («Senza»: who answered, the rest is «Non ha risposto»); then, whatever
+ * its kind, whether there is an answer. The rules are those of the form's conditions.
+ */
+export function answerChoices(question: FormQuestion): AnswerChoice[] {
+  const choice = (value: string, label: string, rule: Omit<FormRule, 'question'>): AnswerChoice => ({
+    value,
+    label,
+    rule: { question: question.id, ...rule },
+  })
+  const answers = question.type === 'boolean' || hasOptions(question.type) ? ruleChoices(question) : []
+  return [
+    ...answers.map(answer => choice(`is:${answer.id}`, answer.label, { op: 'is', values: [answer.id] })),
+    ...(hasOptions(question.type) ? answers : []).map(option =>
+      choice(`not:${option.id}`, `Senza «${option.label}»`, { op: 'not', values: [option.id] }),
+    ),
+    choice('answered', 'Ha risposto', { op: 'answered' }),
+    choice('empty', 'Non ha risposto', { op: 'empty' }),
+  ]
+}
+
+/**
+ * Whether these answers meet a choice of the filter. «Non ha risposto» is only of who is asked the question (`asked`):
+ * a condition can leave it out, or the form can be still to fill in.
+ */
+export const answerMatches = ({ rule }: AnswerChoice, answers: FormAnswers, asked: () => boolean): boolean =>
+  conditionMet({ match: 'all', rules: [rule] }, answers) && (rule.op !== 'empty' || asked())
+
 /** Why a rule does not work with `source` (the question it reads), or null. */
 export function ruleProblem(rule: FormRule, source: FormQuestion | undefined): string | null {
   if (!source || !takesAnswer(source)) return 'la domanda da cui dipende non c’è, o viene dopo'

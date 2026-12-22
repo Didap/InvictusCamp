@@ -16,18 +16,16 @@ import {
 import {
   HEALTH_CONSENT_NEEDED,
   needsHealthConsent,
-  sheetAnswerChoices,
   sheetFieldsMissing,
   sheetFilterQuestions,
   sheetModes,
-  type SheetAnswerFilter,
   type StaffSheetValues,
 } from '../../shared/schemas/staff'
-import type { FormAnswers, FormCondition, FormDto, FormQuestion, FormSection } from '../../shared/types/forms'
+import type { FormAnswers, FormDto, FormQuestion, FormSection } from '../../shared/types/forms'
 import type { StaffHealthDetail, StaffSheet } from '../../shared/types/staff'
 import { inStaffArea, type StaffTeam } from '../../shared/utils/constants'
 import {
-  conditionMet,
+  answerMatches,
   fitAnswers,
   formQuestions,
   hiddenQuestionIds,
@@ -35,6 +33,7 @@ import {
   missingRequiredQuestions,
   questionIds,
   visibleSections,
+  type AnswerFilter,
 } from '../../shared/utils/forms'
 import { changedKeys, sameContent } from '../../shared/utils/plain'
 import { staffProfiles } from '../db/schema'
@@ -43,7 +42,7 @@ import { sha256 } from './crypto'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
 import { checkFileAnswers } from './form-files'
-import { checkedAnswers, getForm, requireRevision } from './questionnaires'
+import { answerFilterOf, checkedAnswers, getForm, requireRevision } from './questionnaires'
 import type { Actor } from './users'
 
 export type SheetProfile = typeof staffProfiles.$inferSelect
@@ -253,12 +252,9 @@ export async function withdrawHealth(db: DbOrTx, input: { userId: string; actor:
 // ─── «Risposta della scheda» ───────────────────────────────────────────────────────────────────────
 
 /** The question of the team's sheet a filter of the lists names, and the answer it asks of it; or 400. */
-function sheetFilterOf(form: FormDto, filter: SheetAnswerFilter) {
-  const question = sheetFilterQuestions(form.content.sections).find(item => item.id === filter.question)
-  if (!question) throw new DomainError(400, 'Scegli una domanda della scheda, fuori dai dati sulla salute')
-  const choice = sheetAnswerChoices(question).find(item => item.value === filter.answer)
-  if (!choice) throw new DomainError(400, `Scegli una delle risposte di «${question.short ?? question.label}»`)
-  return { question, choice }
+function sheetFilterOf(form: FormDto, filter: AnswerFilter) {
+  const questions = sheetFilterQuestions(form.content.sections)
+  return answerFilterOf(questions, filter, 'Scegli una domanda della scheda, fuori dai dati sulla salute')
 }
 
 /**
@@ -269,10 +265,9 @@ function sheetFilterOf(form: FormDto, filter: SheetAnswerFilter) {
  * leave the question out, by an answer before it, the age or the region. The health columns are never read here: their
  * section is the last one, and no question before it can depend on them.
  */
-export async function peopleAnswering(db: DbOrTx, team: StaffTeam, filter: SheetAnswerFilter): Promise<Set<string>> {
+export async function peopleAnswering(db: DbOrTx, team: StaffTeam, filter: AnswerFilter): Promise<Set<string>> {
   const form = await getForm(db, team)
   const { question, choice } = sheetFilterOf(form, filter)
-  const condition: FormCondition = { match: 'all', rules: [choice.rule] }
   const rows = await db
     .select({
       userId: staffProfiles.userId,
@@ -291,14 +286,14 @@ export async function peopleAnswering(db: DbOrTx, team: StaffTeam, filter: Sheet
     rows
       .filter(row => {
         const answers = joinSheetAnswers(row)
-        return conditionMet(condition, answers) && (choice.rule.op !== 'empty' || asked(row, answers))
+        return answerMatches(choice, answers, () => asked(row, answers))
       })
       .map(row => row.userId),
   )
 }
 
 /** A filter of the lists in words, as the export names it: «Attestato HACCP»: Sì. */
-export async function sheetFilterName(db: DbOrTx, team: StaffTeam, filter: SheetAnswerFilter): Promise<string> {
+export async function sheetFilterName(db: DbOrTx, team: StaffTeam, filter: AnswerFilter): Promise<string> {
   const { question, choice } = sheetFilterOf(await getForm(db, team), filter)
   return `«${question.short ?? question.label}»: ${choice.label}`
 }

@@ -723,6 +723,15 @@ Where each family, and each member of the staff and v-team, sleeps during a sess
   per session: a lodging of another family is shown with its name and cannot be chosen. The tab flags a
   family with more people than beds, or placed where something it needs is missing; it does not refuse
   the choice. A reserve gets a lodging once called. Saving a choice sends no email and is audited.
+- **«Consigliato»** (`suggestLodgings`): each family still without a lodging gets one suggested among the free ones,
+  with «Assegna». It has enough beds and all the family asked for in "Esigenze per l'alloggio"; who needs the bathroom
+  without barriers gets an accessible lodging. Among those that fit, the one that wastes least (accessible lodgings
+  stay for who needs them, then the fewest empty beds), never the same for two families, so that as many as possible
+  have one. Without one the tab says why: no free lodging fits, or those that fit are suggested to other families.
+  What the app cannot check, «Altro» and the options the administration added to that question, shows among the needs
+  and beside the suggestion («Verifica tu: Piano terra»). Nothing is assigned by itself. A **diurna** family
+  (section 5) says so, with its kilometres, and has no suggestion; it can still get a lodging by hand. The mobility
+  written in the cards is health data and is not read here: only what the family asked for counts.
 - **«Mostra l’alloggio alle famiglie»**, a switch of the tab, off for a new session
   (`camp_sessions.lodgingsSharedAt`): while it is off the administration moves families freely and they see
   nothing. Once on, each family invited or confirmed in the session with a lodging sees «Il tuo alloggio» in its
@@ -1027,8 +1036,13 @@ Emails never contain health details. Without `NUXT_RESEND_API_KEY` every email i
   can be filtered by how many there are, their age (5-10, 11-14, 15-18, 19-21, or none within 5-21, the
   rule of the age notice) and the type of
   condition («Tipologia»), which is never shown and whose use is audited (`family.health_filter`, and in
-  `family.export`). The other filters: questionnaire status, region then province (the provinces of the
-  region chosen), number of members. The certificates and the diagnoses people upload, and the files answering the
+  `family.export`), and by any answer of the card of the young people with a condition («Risposta della scheda», for
+  example the level of support of autism: any question the administration puts in that form), audited the same way with
+  the question and the answer. The other filters: questionnaire status, region then province (the provinces of the
+  region chosen), number of members, tags, and **«Diurne o residenziali»** (`shared/utils/stay.ts`): a family is
+  diurna within 40 km of the camp by road (`DAY_FAMILY_KM`), residenziale beyond, from the town of its residence with a
+  table of the app (`shared/content/towns.ts`), never from a service outside; «Da verificare» are those without a town
+  or with one not recognised, which the administration corrects in the family page. The certificates and the diagnoses people upload, and the files answering the
   questions of the cards of the members, are health data too: every time
   the administration opens or downloads one it is audited (`document.health_view`, with the document, its kind and the
   account it belongs to), before the file leaves.

@@ -68,6 +68,7 @@ shared/
                   questions of each)
                   programme-template.ts (the model week: Nicola's 2027 draft)
                   privacy.ts (the privacy notice, /privacy)
+                  towns.ts (km by road from the camp: «Diurne» and «Residenziali», shared/utils/stay.ts)
 tests/unit, tests/db   vitest projects `unit` and `db`
 ```
 
@@ -93,8 +94,8 @@ tests/unit, tests/db   vitest projects `unit` and `db`
   with names, reading audited), audited on change. Of the administration, those of the families to the areas Generale
   and Famiglie (the Mensa, staff and v-team included, too), those of staff and v-team to Generale only. The administration opening a certificate or a diagnosis is audited
   too (`document.health_view`). The admin family list shows only the ages
-  of the members with a condition (`hasDisability`), never the details (the type of condition is an audited
-  filter, never a column); the CSV export shows neither.
+  of the members with a condition (`hasDisability`), never the details (the type of condition
+  and the answers of the cards are audited filters, never columns); the CSV export shows neither.
 - **Resources**: a `documents` row is a PDF (`fileId`) or a link (`url`), exactly one, with who sees it
   (`visibility`). What is not an admin's opening goes through the endpoints that record it in `document_views`; the
   address of a link never travels in a DTO or an email of families and staff.
