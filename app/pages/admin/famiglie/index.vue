@@ -291,7 +291,7 @@ const inviteAction = computed(() =>
       <UFormField label="Tipologia di disabilità">
         <USelect v-model="conditionFilter" :items="conditionItems" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
-      <UFormField label="Età dei ragazzi con disabilità" class="sm:col-span-2">
+      <UFormField label="Età dei ragazzi con disabilità">
         <USelect v-model="ageFilter" :items="ageItems" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
       <fieldset class="sm:col-span-2">
