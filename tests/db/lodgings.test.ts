@@ -128,6 +128,9 @@ describe('a session', () => {
     expect(dto.editable).toBe(true)
     expect(dto.families.map(family => family.familyName)).toEqual(['Famiglia Bianchi', 'Famiglia Rossi'])
     expect(dto.families[1]).toMatchObject({ people: 4, needs: ['kitchen', 'accessible_bathroom'], lodgingId: null })
+    // Where it lives never travels, only what it says.
+    expect(dto.families[1]).toMatchObject({ otherNeeds: [], stay: null, km: null })
+    expect(JSON.stringify(dto)).not.toMatch(/city|postalCode|residence/)
   })
 
   it('places a family, one family per lodging, and takes it out again', async () => {

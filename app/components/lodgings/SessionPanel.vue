@@ -11,10 +11,11 @@ import { enumLabel, enumMeta, OF_TEAM, STAFF_TEAMS, type StaffTeam } from '#shar
 import { todayIso } from '#shared/utils/dates'
 import { andList, formatDay, NO_CARDS, plural } from '#shared/utils/format'
 import {
-  featureLabels,
   groupByLocation,
+  lodgingFits,
   lodgingLine,
   lodgingName,
+  needsLabel,
   placeGuests,
   suggestLodgings,
 } from '#shared/utils/lodgings'
@@ -37,7 +38,7 @@ const families = computed<SessionLodgingFamily[]>(() =>
   (data.value?.families ?? []).map((family: SessionLodgingFamily | SessionLodgingFamilyName) =>
     'needs' in family
       ? family
-      : { ...family, familyId: '', status: 'confirmed', people: 0, needs: [], stay: null, km: null },
+      : { ...family, familyId: '', status: 'confirmed', people: 0, needs: [], otherNeeds: [], stay: null, km: null },
   ),
 )
 
@@ -52,21 +53,20 @@ const warningsOf = computed(
   () => new Map(placed.value.flatMap(item => (item.family ? [[item.family.id, warningsShown(item)] as const] : []))),
 )
 
-/** A lodging that fits each family still without one, among the free ones; none once the session is closed. */
+const free = computed(() => placed.value.filter(item => !item.family && !item.staff.length))
+/** A free lodging that fits each family still without one; none once the session is closed. */
 const suggestions = computed(() =>
-  data.value?.editable
-    ? suggestLodgings(
-        placed.value.filter(item => !item.family && !item.staff.length),
-        families.value,
-      )
-    : new Map<string, Placed>(),
+  data.value?.editable ? suggestLodgings(free.value, families.value) : new Map<string, Placed>(),
 )
-/** The families with the lodging suggested; `nothingFits` when there is one to look for and none is free. */
+/** The families with the lodging suggested or, when there is one to look for and none for it, why. */
 const rows = computed(() =>
   families.value.map(family => {
     const suggested = suggestions.value.get(family.id)
     const looking = data.value?.editable && !family.lodgingId && family.people > 0 && family.stay !== 'day'
-    return { family, suggested, nothingFits: looking && !suggested }
+    const none = free.value.some(lodging => lodgingFits(family, lodging))
+      ? 'Gli alloggi liberi adatti sono consigliati ad altre famiglie'
+      : 'Nessun alloggio libero è adatto'
+    return { family, suggested, noSuggestion: looking && !suggested ? none : null }
   }),
 )
 
@@ -273,7 +273,7 @@ const sharedDescription = computed(() => {
 
         <ul v-else class="divide-y divide-default rounded-lg border border-default bg-elevated">
           <li
-            v-for="{ family, suggested, nothingFits } in rows"
+            v-for="{ family, suggested, noSuggestion } in rows"
             :key="family.id"
             class="flex flex-col gap-3 p-4 md:flex-row md:items-start md:justify-between"
           >
@@ -291,7 +291,7 @@ const sharedDescription = computed(() => {
               </div>
               <p v-if="forFamilies" class="text-sm text-muted">
                 {{ people(family) }}
-                <template v-if="family.needs.length"> · Esigenze: {{ featureLabels(family.needs) }}</template>
+                <template v-if="needsLabel(family)"> · Esigenze: {{ needsLabel(family) }}</template>
               </p>
               <p
                 v-for="warning in warningsOf.get(family.id) ?? []"
@@ -310,6 +310,10 @@ const sharedDescription = computed(() => {
                     Consigliato: <span class="font-medium">{{ lodgingName(suggested) }}</span>
                     <span class="text-muted"> · {{ lodgingLine(suggested) }}</span>
                   </p>
+                  <p v-if="family.otherNeeds.length" class="flex w-full items-start gap-1.5 text-warning">
+                    <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    Verifica tu: {{ family.otherNeeds.join(', ') }}
+                  </p>
                   <UButton
                     class="pointer-coarse:min-h-11"
                     size="sm"
@@ -322,7 +326,7 @@ const sharedDescription = computed(() => {
                     @click="assignFamily(family, suggested.id)"
                   />
                 </div>
-                <p v-if="nothingFits" class="text-sm text-muted">Nessun alloggio libero è adatto</p>
+                <p v-if="noSuggestion" class="text-sm text-muted">{{ noSuggestion }}</p>
               </template>
             </div>
             <UFormField label="Alloggio" class="w-full shrink-0 md:w-72">

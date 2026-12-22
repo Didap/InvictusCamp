@@ -15,7 +15,7 @@ export interface Residence {
   region: string | null
 }
 
-/** `stay` is null when the residence does not say it (no town, or one not recognised near the camp). */
+/** `stay` is null when the residence does not say it (no town, the town alone, or one not recognised near the camp). */
 export interface CampStay {
   stay: FamilyStay | null
   /** By road, for the towns of KM_FROM_CAMP. */
@@ -37,29 +37,33 @@ const townKey = (name: string): string =>
     .replace(/\b(san|sant|santa|santo)\b/g, 's')
     .replace(/\bjonic/g, 'ionic')
 
-/** The longest names first: «San Donato di Lecce» is not Lecce. */
-const TOWNS = Object.entries(KM_FROM_CAMP)
-  .map(([name, km]) => ({ key: townKey(name), km }))
-  .sort((a, b) => b.key.length - a.key.length)
+const TOWNS = Object.entries(KM_FROM_CAMP).map(([name, km]) => ({ key: townKey(name), km }))
 
-/** The kilometres of a town as a family wrote it, «Marina di Maruggio» and «Maruggio (TA)» too; null if unknown. */
+/**
+ * The kilometres of a town as a family wrote it, «Marina di Maruggio» too; null if unknown. Of several names the first,
+ * the province comes after («Sava (Taranto)»), then the longest («San Donato di Lecce» is not Lecce).
+ */
 function kmOf(city: string): number | null {
   const words = ` ${townKey(city)} `
-  return TOWNS.find(town => words.includes(` ${town.key} `))?.km ?? null
+  const [first] = TOWNS.map(town => ({ ...town, at: words.indexOf(` ${town.key} `) }))
+    .filter(town => town.at >= 0)
+    .sort((a, b) => a.at - b.at || b.key.length - a.key.length)
+  return first?.km ?? null
 }
 
-/** Whether the residence is in the provinces of KM_FROM_CAMP; null when it does not say. */
+/** Whether the residence can be in the provinces of KM_FROM_CAMP; null with the town alone, which other regions have. */
 function isNear({ postalCode, province, region }: Residence): boolean | null {
   if (region && region !== 'Puglia') return false
   if (province) return NEAR_PROVINCES.includes(province)
-  return postalCode ? NEAR_CAP.test(postalCode) : null
+  if (postalCode) return NEAR_CAP.test(postalCode)
+  return region ? true : null
 }
 
 export function campStay(residence: Residence): CampStay {
   if (!residence.city?.trim()) return { stay: null, km: null }
   const near = isNear(residence)
   if (near === false) return { stay: 'residential', km: null }
-  const km = kmOf(residence.city)
+  const km = near ? kmOf(residence.city) : null
   if (km === null) return { stay: null, km }
   return { stay: km <= DAY_FAMILY_KM ? 'day' : 'residential', km }
 }

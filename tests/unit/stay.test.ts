@@ -28,6 +28,9 @@ describe('campStay', () => {
     for (const city of ['SAVA', ' sava ', 'Sava (TA)', 'S. Giorgio Jonico', 'San Giorgio Ionico', 'Marina di Maruggio'])
       expect(stayOf(city), city).toBe('day')
     expect(stayOf('Torre S. Susanna')).toBe('day')
+    // The province after the town, in full: Taranto and Brindisi are beyond.
+    for (const city of ['Sava (Taranto)', 'Sava, Taranto', 'Oria (Brindisi)']) expect(stayOf(city), city).toBe('day')
+    expect(stayOf('Talsano (Taranto)')).toBe('residential')
     expect(stayOf('San Donato di Lecce')).toBe('residential')
   })
 
@@ -43,5 +46,7 @@ describe('campStay', () => {
     expect(stayOf('  ')).toBeNull()
     expect(stayOf('Campomarino', { province: 'TA' })).toBeNull()
     expect(stayOf('Savva', { postalCode: '74028' })).toBeNull()
+    // The town alone: this one is in Abruzzo.
+    expect(stayOf('Torricella Peligna', { region: null })).toBeNull()
   })
 })

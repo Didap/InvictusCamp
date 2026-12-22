@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FAMILY_FORM_SECTIONS } from '../../shared/content/family-form'
+import type { FormQuestion } from '../../shared/types/forms'
 import type { SessionLodgingFamily } from '../../shared/types/lodgings'
 import type { LodgingFeature } from '../../shared/utils/constants'
 import { formQuestions } from '../../shared/utils/forms'
@@ -8,6 +9,8 @@ import {
   groupByLocation,
   lodgingLine,
   lodgingWarnings,
+  needsLabel,
+  otherNeeds,
   sortLodgings,
   suggestLodgings,
 } from '../../shared/utils/lodgings'
@@ -28,6 +31,26 @@ describe('accommodation needs', () => {
     expect(accommodationNeeds('Cucina')).toEqual([])
     expect(accommodationNeeds(null)).toEqual([])
     expect(accommodationNeeds(undefined)).toEqual([])
+  })
+
+  it('keeps in words what no lodging can say it has: «Altro», the options added, never «Nessuna»', () => {
+    const question: FormQuestion = {
+      id: 'accommodationNeeds',
+      label: 'Esigenze per l’alloggio',
+      type: 'multiselect',
+      options: [
+        { id: 'Cucina', label: 'Cucina' },
+        { id: 'ground', label: 'Piano terra' },
+        { id: 'none', label: 'Nessuna', alone: true },
+      ],
+    }
+    expect(otherNeeds(['Cucina', 'ground', 'other:un ascensore'], question)).toEqual([
+      'Piano terra',
+      'Altro: un ascensore',
+    ])
+    expect(otherNeeds(['none'], question)).toEqual([])
+    expect(otherNeeds(null, question)).toEqual([])
+    expect(needsLabel({ needs: ['kitchen'], otherNeeds: ['Piano terra'] })).toBe('Cucina, Piano terra')
   })
 })
 

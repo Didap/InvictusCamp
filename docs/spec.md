@@ -727,7 +727,9 @@ Where each family, and each member of the staff and v-team, sleeps during a sess
   with «Assegna». It has enough beds and all the family asked for in "Esigenze per l'alloggio"; who needs the bathroom
   without barriers gets an accessible lodging. Among those that fit, the one that wastes least (accessible lodgings
   stay for who needs them, then the fewest empty beds), never the same for two families, so that as many as possible
-  have one. «Nessun alloggio libero è adatto» says there is none. Nothing is assigned by itself. A **diurna** family
+  have one. Without one the tab says why: no free lodging fits, or those that fit are suggested to other families.
+  What the app cannot check, «Altro» and the options the administration added to that question, shows among the needs
+  and beside the suggestion («Verifica tu: Piano terra»). Nothing is assigned by itself. A **diurna** family
   (section 5) says so, with its kilometres, and has no suggestion; it can still get a lodging by hand. The mobility
   written in the cards is health data and is not read here: only what the family asked for counts.
 - **«Mostra l’alloggio alle famiglie»**, a switch of the tab, off for a new session

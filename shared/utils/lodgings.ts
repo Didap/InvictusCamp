@@ -2,8 +2,10 @@
 // by the Alloggi page, the Alloggi tab of a session and the CSV and PDF of its layout.
 import { ACCOMMODATION_NEED_LABELS } from '../content/family-form'
 import type { FormAnswers } from '../types/domain'
+import type { FormQuestion } from '../types/forms'
 import { LODGING_FEATURES, LODGING_LOCATIONS, enumLabel, type LodgingFeature, type LodgingLocation } from './constants'
 import { plural } from './format'
+import { everyOption, optionLabel } from './forms'
 import type { FamilyStay } from './stay'
 
 const byName = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
@@ -13,6 +15,22 @@ export function accommodationNeeds(answer: FormAnswers[string] | undefined): Lod
   const labels = Array.isArray(answer) ? answer : []
   return LODGING_FEATURES.filter(feature => labels.includes(ACCOMMODATION_NEED_LABELS[feature]))
 }
+
+/**
+ * What else the same answer asks for, in words: «Altro» and the options the administration added to `question`
+ * («Piano terra»), which no lodging says it has. Not «Nessuna» (an answer that stands alone).
+ */
+export function otherNeeds(answer: FormAnswers[string] | undefined, question: FormQuestion | undefined): string[] {
+  const known = new Set(Object.values(ACCOMMODATION_NEED_LABELS))
+  const alone = new Set(everyOption(question).flatMap(option => (option.alone ? [option.id] : [])))
+  return (Array.isArray(answer) ? answer : [])
+    .filter(id => !known.has(id) && !alone.has(id))
+    .map(id => optionLabel(question ?? {}, id))
+}
+
+/** All a family asks of its lodging: «Cucina, Piano terra». */
+export const needsLabel = (family: { needs: readonly LodgingFeature[]; otherNeeds: readonly string[] }): string =>
+  [featureLabels(family.needs), ...family.otherNeeds].filter(Boolean).join(', ')
 
 /** "Cucina, Microonde". */
 export function featureLabels(features: readonly LodgingFeature[]): string {
@@ -122,6 +140,12 @@ export function placeGuests<
 /** What suggestLodgings needs of a lodging. */
 type SuggestedLodging = { id: string; beds: number; accessible: boolean; features: readonly LodgingFeature[] }
 
+/** Whether a lodging has the beds and all the needs of a family; without barriers for who needs that bathroom. */
+export const lodgingFits = (
+  family: { people: number; needs: readonly LodgingFeature[] },
+  lodging: Omit<SuggestedLodging, 'id'>,
+): boolean => !lodgingWarnings(family, lodging).length && (lodging.accessible || !needsAccessible(family))
+
 const needsAccessible = (family: { needs: readonly LodgingFeature[] }): boolean =>
   family.needs.includes('accessible_bathroom')
 
@@ -149,9 +173,7 @@ export function suggestLodgings<L extends SuggestedLodging>(
     lodging.features.filter(feature => !family.needs.includes(feature)).length,
   ]
   const fitting = (family: Family) =>
-    free
-      .filter(lodging => !lodgingWarnings(family, lodging).length && (lodging.accessible || !needsAccessible(family)))
-      .sort((a, b) => compareAll(waste(a, family), waste(b, family)))
+    free.filter(lodging => lodgingFits(family, lodging)).sort((a, b) => compareAll(waste(a, family), waste(b, family)))
   const waiting = families
     .filter(family => !family.lodgingId && family.people > 0 && family.stay !== 'day')
     .sort((a, b) => compareAll(hardship(b), hardship(a)))

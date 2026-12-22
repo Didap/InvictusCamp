@@ -52,6 +52,8 @@ export interface SessionLodgingFamily {
   people: number
   /** The answer "Esigenze per l'alloggio" of the family data. */
   needs: LodgingFeature[]
+  /** What else it asked for there, in words: for a person to check, no lodging says it has it. */
+  otherNeeds: string[]
   /** Whether it comes for the day, and how far it lives (campStay). */
   stay: FamilyStay | null
   km: number | null

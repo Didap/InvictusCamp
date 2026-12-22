@@ -22,9 +22,12 @@ import {
   groupByLocation,
   lodgingLine,
   lodgingName,
+  needsLabel,
+  otherNeeds,
   placeGuests,
   sortLodgings,
 } from '../../shared/utils/lodgings'
+import { formQuestions } from '../../shared/utils/forms'
 import { isSessionEditable } from '../../shared/utils/session-status'
 import { campStay } from '../../shared/utils/stay'
 import { campSessions, families, lodgings, sessionFamilies, sessionStaff, staffProfiles, users } from '../db/schema'
@@ -33,6 +36,7 @@ import { writeAudit } from './audit'
 import { sessionCsv } from './csv'
 import type { DbOrTx } from './db'
 import { DomainError } from './errors'
+import { getForm } from './questionnaires'
 import { familyPhoneSql, memberCountSql, residenceColumns } from './families'
 import { sessionPdf, type PdfBlock } from './document-pdf'
 import { deletePhotoFiles, lodgingColumns as columns } from './lodging-photos'
@@ -130,6 +134,10 @@ export async function deleteLodging(db: DbOrTx, id: string, actor: Actor): Promi
 
 /** The titolari holding a place in the session, by name, with their size, their needs and whether they come for the day. */
 async function lodgingFamilies(db: DbOrTx, sessionId: string): Promise<SessionLodgingFamily[]> {
+  const form = await getForm(db, 'family')
+  const question = [...formQuestions(form.content.sections), ...form.content.retired].find(
+    item => item.id === 'accommodationNeeds',
+  )
   const rows = await db
     .select({
       id: sessionFamilies.id,
@@ -147,7 +155,12 @@ async function lodgingFamilies(db: DbOrTx, sessionId: string): Promise<SessionLo
     .where(holdingPlace(sessionId))
   return rows
     .sort((a, b) => a.familyName.localeCompare(b.familyName, 'it'))
-    .map(({ residence, ...row }) => ({ ...row, needs: accommodationNeeds(row.needs), ...campStay(residence) }))
+    .map(({ residence, needs, ...row }) => ({
+      ...row,
+      needs: accommodationNeeds(needs),
+      otherNeeds: otherNeeds(needs, question),
+      ...campStay(residence),
+    }))
 }
 
 /** The staff and v-team of the session still in play (activeStaff), by name. */
@@ -352,7 +365,7 @@ export async function lodgingsCsv(db: DbOrTx, sessionId: string): Promise<{ file
     family.referent,
     family.phone,
     family.people || null,
-    featureLabels(family.needs),
+    needsLabel(family),
     [family.people ? null : NO_CARDS, ...warnings].filter(Boolean).join('. ') || null,
   ]
   /** The staff members, how many, what to check. */
