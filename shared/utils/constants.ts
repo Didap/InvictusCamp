@@ -334,6 +334,10 @@ export const LOCALE = 'it-IT'
 /** The ages of the young people with a condition the camp takes, both included. */
 export const GUEST_AGE = { min: 5, max: 21 } as const
 
+/** «Diurna» or «Residenziale» (docs/spec.md 5): a family up to this many km by road from the camp comes for the day. */
+export const DAY_FAMILY_KM = 40
+export type FamilyStay = 'day' | 'residential'
+
 /** From this age a person signs for themselves: the family's account, their own release unless represented. */
 export const ADULT_AGE = 18
 

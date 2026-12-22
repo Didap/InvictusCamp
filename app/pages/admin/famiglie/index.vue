@@ -12,7 +12,7 @@ import {
 import type { FamilyListItem, FamilyListResponse } from '#shared/types/families'
 import type { FormDto } from '#shared/types/forms'
 import type { SortLabel } from '~/composables/useListSort'
-import { answerChoices, everyOption, formQuestions } from '#shared/utils/forms'
+import { everyOption, formQuestions } from '#shared/utils/forms'
 import { formatAges, formatDateTime, formatDayRange, fullName, plural } from '#shared/utils/format'
 
 // The families of the camp for the administration: search, filters (questionnaire, region and province,
@@ -133,30 +133,19 @@ const conditionItems = computed(() => {
   return allOf(everyOption(question).map(({ id, label }) => ({ value: id, label })))
 })
 /** «Risposta della scheda»: a question of the card of the young people with a condition, then one of its answers. */
-const cardQuestions = computed(() => cardFilterQuestions(guestForm.value?.content.sections ?? []))
-const questionItems = computed(() =>
-  allOf(cardQuestions.value.map(({ id, label, short }) => ({ value: id, label: short ?? label }))),
-)
-const answersOf = computed(() => new Map(cardQuestions.value.map(item => [item.id, answerChoices(item)])))
-const answerItems = computed(() => answersOf.value.get(questionFilter.value) ?? [])
-const questionFilter = computed({
-  get: () => queryValue('question') ?? ALL,
-  // A question starts from its first answer: the two always travel together.
-  set: (value: string) => {
-    const [first] = answersOf.value.get(value) ?? []
-    setQuery({ question: first && value, answer: first?.value })
-  },
+const {
+  question: questionFilter,
+  answer: answerFilter,
+  questionItems,
+  answerItems,
+  stale: staleAnswer,
+} = useAnswerFilter({
+  questions: () => guestForm.value && cardFilterQuestions(guestForm.value.content.sections),
+  current: () => ({ question: queryValue('question'), answer: queryValue('answer') }),
+  set: setQuery,
 })
-const answerFilter = computed({
-  get: () => queryValue('answer') ?? '',
-  set: (value: string) => setQuery({ answer: value }),
-})
-// A link to a question taken out of the form since, or to an answer it no longer has: the list without that filter.
 watchEffect(() => {
-  if (!guestForm.value || (!queryValue('question') && !queryValue('answer'))) return
-  if (!answerItems.value.some(item => item.value === answerFilter.value)) {
-    setQuery({ question: undefined, answer: undefined })
-  }
+  if (staleAnswer.value) setQuery({ question: undefined, answer: undefined })
 })
 const stayItems = allOf(FAMILY_STAY_FILTERS)
 const ageItems = allOf(GUEST_AGE_FILTERS, 'Tutti/e')
@@ -295,7 +284,7 @@ const inviteAction = computed(() =>
         <USelect v-model="ageFilter" :items="ageItems" value-key="value" :ui="SELECT_UI" class="w-full" />
       </UFormField>
       <fieldset class="sm:col-span-2">
-        <legend class="text-sm font-medium text-default">Risposta della scheda dei ragazzi con disabilità</legend>
+        <legend class="text-sm font-semibold text-highlighted">Risposta della scheda dei ragazzi con disabilità</legend>
         <div class="mt-1 grid gap-2 sm:grid-cols-2">
           <USelect
             v-model="questionFilter"
@@ -306,7 +295,7 @@ const inviteAction = computed(() =>
             class="w-full"
           />
           <USelect
-            v-if="questionFilter !== ALL"
+            v-if="answerItems.length"
             v-model="answerFilter"
             :items="answerItems"
             value-key="value"

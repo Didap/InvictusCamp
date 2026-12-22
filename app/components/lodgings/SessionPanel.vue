@@ -11,6 +11,7 @@ import { enumLabel, enumMeta, OF_TEAM, STAFF_TEAMS, type StaffTeam } from '#shar
 import { todayIso } from '#shared/utils/dates'
 import { andList, formatDay, NO_CARDS, plural } from '#shared/utils/format'
 import {
+  awaitsLodging,
   groupByLocation,
   lodgingFits,
   lodgingLine,
@@ -55,18 +56,16 @@ const warningsOf = computed(
 
 const free = computed(() => placed.value.filter(item => !item.family && !item.staff.length))
 /** A free lodging that fits each family still without one; none once the session is closed. */
-const suggestions = computed(() =>
-  data.value?.editable ? suggestLodgings(free.value, families.value) : new Map<string, Placed>(),
-)
-/** The families with the lodging suggested or, when there is one to look for and none for it, why. */
+const suggestions = computed(() => suggestLodgings(data.value?.editable ? free.value : [], families.value))
+/** The families with the lodging suggested or, for those still to place without one, why. */
 const rows = computed(() =>
   families.value.map(family => {
     const suggested = suggestions.value.get(family.id)
-    const looking = data.value?.editable && !family.lodgingId && family.people > 0 && family.stay !== 'day'
-    const none = free.value.some(lodging => lodgingFits(family, lodging))
+    if (suggested || !data.value?.editable || !awaitsLodging(family)) return { family, suggested, noSuggestion: null }
+    const noSuggestion = free.value.some(lodging => lodgingFits(family, lodging))
       ? 'Gli alloggi liberi adatti sono consigliati ad altre famiglie'
       : 'Nessun alloggio libero è adatto'
-    return { family, suggested, noSuggestion: looking && !suggested ? none : null }
+    return { family, suggested, noSuggestion }
   }),
 )
 
@@ -75,7 +74,7 @@ const summary = computed(() => {
   const taken = placed.value.filter(item => item.family).length
   return [
     count && `${taken} su ${plural(count, 'famiglia', 'famiglie')} con un alloggio`,
-    plural(placed.value.filter(item => !item.family && !item.staff.length).length, 'alloggio libero', 'alloggi liberi'),
+    plural(free.value.length, 'alloggio libero', 'alloggi liberi'),
   ]
     .filter(Boolean)
     .join(' · ')

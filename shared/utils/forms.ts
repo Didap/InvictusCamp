@@ -277,6 +277,13 @@ export function answerChoices(question: FormQuestion): AnswerChoice[] {
   ]
 }
 
+/**
+ * Whether these answers meet a choice of the filter. «Non ha risposto» is only of who is asked the question (`asked`):
+ * a condition can leave it out, or the form can be still to fill in.
+ */
+export const answerMatches = ({ rule }: AnswerChoice, answers: FormAnswers, asked: () => boolean): boolean =>
+  conditionMet({ match: 'all', rules: [rule] }, answers) && (rule.op !== 'empty' || asked())
+
 /** Why a rule does not work with `source` (the question it reads), or null. */
 export function ruleProblem(rule: FormRule, source: FormQuestion | undefined): string | null {
   if (!source || !takesAnswer(source)) return 'la domanda da cui dipende non c’è, o viene dopo'

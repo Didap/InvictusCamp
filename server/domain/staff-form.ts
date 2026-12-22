@@ -21,11 +21,11 @@ import {
   sheetModes,
   type StaffSheetValues,
 } from '../../shared/schemas/staff'
-import type { FormAnswers, FormCondition, FormDto, FormQuestion, FormSection } from '../../shared/types/forms'
+import type { FormAnswers, FormDto, FormQuestion, FormSection } from '../../shared/types/forms'
 import type { StaffHealthDetail, StaffSheet } from '../../shared/types/staff'
 import { inStaffArea, type StaffTeam } from '../../shared/utils/constants'
 import {
-  conditionMet,
+  answerMatches,
   fitAnswers,
   formQuestions,
   hiddenQuestionIds,
@@ -268,7 +268,6 @@ function sheetFilterOf(form: FormDto, filter: AnswerFilter) {
 export async function peopleAnswering(db: DbOrTx, team: StaffTeam, filter: AnswerFilter): Promise<Set<string>> {
   const form = await getForm(db, team)
   const { question, choice } = sheetFilterOf(form, filter)
-  const condition: FormCondition = { match: 'all', rules: [choice.rule] }
   const rows = await db
     .select({
       userId: staffProfiles.userId,
@@ -287,7 +286,7 @@ export async function peopleAnswering(db: DbOrTx, team: StaffTeam, filter: Answe
     rows
       .filter(row => {
         const answers = joinSheetAnswers(row)
-        return conditionMet(condition, answers) && (choice.rule.op !== 'empty' || asked(row, answers))
+        return answerMatches(choice, answers, () => asked(row, answers))
       })
       .map(row => row.userId),
   )

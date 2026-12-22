@@ -3,10 +3,16 @@
 import { ACCOMMODATION_NEED_LABELS } from '../content/family-form'
 import type { FormAnswers } from '../types/domain'
 import type { FormQuestion } from '../types/forms'
-import { LODGING_FEATURES, LODGING_LOCATIONS, enumLabel, type LodgingFeature, type LodgingLocation } from './constants'
+import {
+  LODGING_FEATURES,
+  LODGING_LOCATIONS,
+  enumLabel,
+  type FamilyStay,
+  type LodgingFeature,
+  type LodgingLocation,
+} from './constants'
 import { plural } from './format'
 import { everyOption, optionLabel } from './forms'
-import type { FamilyStay } from './stay'
 
 const byName = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
 
@@ -137,72 +143,60 @@ export function placeGuests<
   })
 }
 
-/** What suggestLodgings needs of a lodging. */
-type SuggestedLodging = { id: string; beds: number; accessible: boolean; features: readonly LodgingFeature[] }
-
-/** Whether a lodging has the beds and all the needs of a family; without barriers for who needs that bathroom. */
-export const lodgingFits = (
-  family: { people: number; needs: readonly LodgingFeature[] },
-  lodging: Omit<SuggestedLodging, 'id'>,
-): boolean => !lodgingWarnings(family, lodging).length && (lodging.accessible || !needsAccessible(family))
-
-const needsAccessible = (family: { needs: readonly LodgingFeature[] }): boolean =>
-  family.needs.includes('accessible_bathroom')
-
-/**
- * A free lodging for each family still without one, by the id of the family: enough beds, all it asked for, without
- * barriers for who needs the bathroom without barriers. Among those that fit, the one that wastes least: an accessible
- * lodging stays for who needs it, then the fewest beds left empty, then the fewest features not asked for. The families
- * hardest to place come first, and one moves to another lodging that fits it when that finds a place for one more. No
- * lodging for a family that comes for the day, nor for one without cards, whose size is not known.
- */
-export function suggestLodgings<L extends SuggestedLodging>(
-  free: readonly L[],
-  families: readonly {
-    id: string
-    people: number
-    needs: readonly LodgingFeature[]
-    stay: FamilyStay | null
-    lodgingId: string | null
-  }[],
-): Map<string, L> {
-  type Family = (typeof families)[number]
-  const waste = (lodging: L, family: Family) => [
-    Number(lodging.accessible && !needsAccessible(family)),
-    lodging.beds - family.people,
-    lodging.features.filter(feature => !family.needs.includes(feature)).length,
-  ]
-  const fitting = (family: Family) =>
-    free.filter(lodging => lodgingFits(family, lodging)).sort((a, b) => compareAll(waste(a, family), waste(b, family)))
-  const waiting = families
-    .filter(family => !family.lodgingId && family.people > 0 && family.stay !== 'day')
-    .sort((a, b) => compareAll(hardship(b), hardship(a)))
-  const choices = new Map(waiting.map(family => [family.id, fitting(family)]))
-  const holders = new Map<string, Family>()
-  /** Gives the family its best free lodging, or one whose holder can move; `tried` stops going round in circles. */
-  const place = (family: Family, tried: Set<string>): boolean => {
-    const options = choices.get(family.id)!
-    const lodging =
-      options.find(option => !holders.has(option.id)) ??
-      options.find(option => {
-        if (tried.has(option.id)) return false
-        tried.add(option.id)
-        return place(holders.get(option.id)!, tried)
-      })
-    if (lodging) holders.set(lodging.id, family)
-    return Boolean(lodging)
-  }
-  for (const family of waiting) place(family, new Set())
-  const lodgingOf = new Map(free.map(lodging => [lodging.id, lodging]))
-  return new Map([...holders].map(([lodgingId, family]) => [family.id, lodgingOf.get(lodgingId)!]))
+/** What a suggestion needs of a lodging and of a family. */
+type FreeLodging = { beds: number; accessible: boolean; features: readonly LodgingFeature[] }
+type LodgingGuest = {
+  id: string
+  people: number
+  needs: readonly LodgingFeature[]
+  stay: FamilyStay | null
+  lodgingId: string | null
 }
 
-/** How hard a family is to place: a lodging without barriers, many people, many needs. */
-const hardship = (family: { people: number; needs: readonly LodgingFeature[] }) => [
-  Number(needsAccessible(family)),
-  family.people,
-  family.needs.length,
-]
+const needsAccessible = (family: Pick<LodgingGuest, 'needs'>): boolean => family.needs.includes('accessible_bathroom')
 
-/** Compares two lists of numbers of the same length: the first that differs decides. */
-const compareAll = (a: number[], b: number[]): number => a.map((value, i) => value - b[i]!).find(Boolean) ?? 0
+/** Whether a lodging has the beds and all the needs of a family; without barriers for who needs that bathroom. */
+export const lodgingFits = (family: Pick<LodgingGuest, 'people' | 'needs'>, lodging: FreeLodging): boolean =>
+  !lodgingWarnings(family, lodging).length && (lodging.accessible || !needsAccessible(family))
+
+/** Whether a family is still to place: not for the day only, nor without cards, whose size is not known. */
+export const awaitsLodging = (family: LodgingGuest): boolean =>
+  !family.lodgingId && family.people > 0 && family.stay !== 'day'
+
+/**
+ * A free lodging that fits (lodgingFits) for each family still to place, by the id of the family. The one that wastes
+ * least: an accessible lodging stays for who needs it, then the fewest beds, then the fewest features. The families
+ * hardest to place come first, and one moves to another lodging that fits it when that finds a place for one more.
+ */
+export function suggestLodgings<L extends FreeLodging, F extends LodgingGuest>(
+  free: readonly L[],
+  families: readonly F[],
+): Map<string, L> {
+  const byWaste = [...free].sort(
+    (a, b) => Number(a.accessible) - Number(b.accessible) || a.beds - b.beds || a.features.length - b.features.length,
+  )
+  const hardestFirst = families
+    .filter(awaitsLodging)
+    .sort(
+      (a, b) =>
+        Number(needsAccessible(b)) - Number(needsAccessible(a)) ||
+        b.people - a.people ||
+        b.needs.length - a.needs.length,
+    )
+  const holders = new Map<L, F>()
+  /** Gives the family its best free lodging, or one whose holder can move; `tried` stops going round in circles. */
+  const place = (family: F, tried: Set<L>): boolean => {
+    const options = byWaste.filter(lodging => lodgingFits(family, lodging))
+    const lodging =
+      options.find(option => !holders.has(option)) ??
+      options.find(option => {
+        if (tried.has(option)) return false
+        tried.add(option)
+        return place(holders.get(option)!, tried)
+      })
+    if (lodging) holders.set(lodging, family)
+    return Boolean(lodging)
+  }
+  for (const family of hardestFirst) place(family, new Set())
+  return new Map([...holders].map(([lodging, family]) => [family.id, lodging]))
+}

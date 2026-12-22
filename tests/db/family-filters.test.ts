@@ -79,9 +79,11 @@ describe('«Risposta della scheda»', () => {
   it('refuses a question or an answer the form does not have, and half a filter', async () => {
     const list = (question: string, answer: string) => listFamilies(db, query({ question, answer }))
     await expect(list('autismLevel', 'is:1')).rejects.toMatchObject({ statusCode: 400 })
-    await expect(list('conditions', 'is:nothing')).rejects.toMatchObject({ statusCode: 400 })
-    expect(adminFamilyListQuerySchema.safeParse({ question: 'conditions' }).success).toBe(false)
-    expect(adminFamilyListQuerySchema.safeParse({ answer: 'is:autism' }).success).toBe(false)
+    await expect(list('support', 'is:nothing')).rejects.toMatchObject({ statusCode: 400 })
+    // «Tipologia» has a filter of its own.
+    await expect(list('conditions', 'is:autism')).rejects.toMatchObject({ statusCode: 400 })
+    expect(adminFamilyListQuerySchema.safeParse({ question: 'support' }).success).toBe(false)
+    expect(adminFamilyListQuerySchema.safeParse({ answer: 'is:sleep' }).success).toBe(false)
   })
 
   it('is health data: audited, and never in the name of the export', () => {

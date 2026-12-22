@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { MemberHealth } from '../types/families'
 import { MEMBER_FORMS, type FormQuestion, type FormSection } from '../types/forms'
 import {
+  DAY_FAMILY_KM,
   FAMILY_FORM_STATUSES,
   GUEST_AGE,
   MEMBER_GENDERS,
@@ -12,13 +13,13 @@ import {
   MEMBER_RELATIONSHIPS,
   PERSONAL_DOCUMENT_CATEGORIES,
   type FamilyFormStatus,
+  type FamilyStay,
   type MemberKind,
   type PersonalDocumentCategory,
 } from '../utils/constants'
 import { formQuestions, takesAnswer } from '../utils/forms'
 import { cardSigner, missingRelationship } from '../utils/format'
 import { changedKeys } from '../utils/plain'
-import { DAY_FAMILY_KM, type FamilyStay } from '../utils/stay'
 import {
   answerFilterShape,
   blankAsMissing,
@@ -352,37 +353,35 @@ export const FAMILY_STAY_FILTERS = [
 export const MEMBERS_FILTER_MAX = 6
 
 /** GET /api/admin/families, and its export. */
-const familyListQuery = zListQuery.extend({
-  formStatus: z.enum(FAMILY_FORM_STATUSES).optional(),
-  province: z.string().trim().toUpperCase().max(40).optional(),
-  region: zRegion.optional(),
-  /** How many young people with a condition (the list shows only their ages). */
-  disability: z.enum(DISABILITY_COUNT_FILTERS.map(filter => filter.value)).optional(),
-  /** A type of condition («Tipologia»): health data, so the filter is audited and the list never shows it. */
-  condition: z.string().trim().min(1).max(160).optional(),
-  /** «Risposta della scheda» of a young person with a condition: health data too, audited and never shown. */
-  ...answerFilterShape,
-  /** Whether the family comes for the day or sleeps at the camp (campStay). */
-  stay: z.enum(FAMILY_STAY_FILTERS.map(filter => filter.value)).optional(),
-  ageRange: z.enum(GUEST_AGE_FILTERS.map(filter => filter.value)).optional(),
-  /** Members of the family; MEMBERS_FILTER_MAX means that many or more. */
-  members: z.coerce.number().int().min(1).max(MEMBERS_FILTER_MAX).optional(),
-  /**
-   * Tags of `family_tags`, separated by commas, all holding together: an id for the families that have it,
-   * `!` and its id for those that do not (without «Venuta» and without «Inserita»: the new families).
-   */
-  tag: z
-    .string()
-    .transform(value => value.split(','))
-    .pipe(z.array(z.string().regex(/^!?[0-9a-f-]{36}$/i)).max(500))
-    .optional(),
-  sort: z.enum(FAMILY_LIST_SORTS).default('name'),
-  order: z.enum(['asc', 'desc']).default('asc'),
-})
-export const adminFamilyListQuerySchema = familyListQuery.refine(
-  query => !isHalfAnswerFilter(query),
-  HALF_ANSWER_FILTER,
-)
+export const adminFamilyListQuerySchema = zListQuery
+  .extend({
+    formStatus: z.enum(FAMILY_FORM_STATUSES).optional(),
+    province: z.string().trim().toUpperCase().max(40).optional(),
+    region: zRegion.optional(),
+    /** How many young people with a condition (the list shows only their ages). */
+    disability: z.enum(DISABILITY_COUNT_FILTERS.map(filter => filter.value)).optional(),
+    /** A type of condition («Tipologia»): health data, so the filter is audited and the list never shows it. */
+    condition: z.string().trim().min(1).max(160).optional(),
+    /** «Risposta della scheda» of a young person with a condition: health data too, audited and never shown. */
+    ...answerFilterShape,
+    /** Whether the family comes for the day or sleeps at the camp (campStay). */
+    stay: z.enum(FAMILY_STAY_FILTERS.map(filter => filter.value)).optional(),
+    ageRange: z.enum(GUEST_AGE_FILTERS.map(filter => filter.value)).optional(),
+    /** Members of the family; MEMBERS_FILTER_MAX means that many or more. */
+    members: z.coerce.number().int().min(1).max(MEMBERS_FILTER_MAX).optional(),
+    /**
+     * Tags of `family_tags`, separated by commas, all holding together: an id for the families that have it,
+     * `!` and its id for those that do not (without «Venuta» and without «Inserita»: the new families).
+     */
+    tag: z
+      .string()
+      .transform(value => value.split(','))
+      .pipe(z.array(z.string().regex(/^!?[0-9a-f-]{36}$/i)).max(500))
+      .optional(),
+    sort: z.enum(FAMILY_LIST_SORTS).default('name'),
+    order: z.enum(['asc', 'desc']).default('asc'),
+  })
+  .refine(query => !isHalfAnswerFilter(query), HALF_ANSWER_FILTER)
 export type AdminFamilyListQuery = z.output<typeof adminFamilyListQuerySchema>
 
 /** The filters of the list that read health data, as the audit log records them; null when there is none. */
@@ -390,14 +389,12 @@ export function familyHealthFilter({ condition, question, answer }: AdminFamilyL
   return condition || question ? { ...(condition && { condition }), ...(question && { question, answer }) } : null
 }
 
-/** The questions of the card of a young person with a condition the list filters by: those with an answer. */
+/** The questions of the card of a young person with a condition the list filters by: but for «Tipologia», a filter of its own. */
 export const cardFilterQuestions = (sections: readonly FormSection[]): FormQuestion[] =>
-  formQuestions(sections).filter(takesAnswer)
+  formQuestions(sections).filter(question => takesAnswer(question) && question.id !== 'conditions')
 
 /** GET /api/admin/families/export: the families of the list with its filters and order, as Excel or PDF. */
-export const adminFamilyExportQuerySchema = familyListQuery
-  .extend({ format: zExportFormat })
-  .refine(query => !isHalfAnswerFilter(query), HALF_ANSWER_FILTER)
+export const adminFamilyExportQuerySchema = adminFamilyListQuerySchema.safeExtend({ format: zExportFormat })
 
 /** The most tags a family can have. */
 const FAMILY_TAGS_MAX = 20

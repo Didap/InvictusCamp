@@ -1,12 +1,8 @@
 // «Diurne» and «Residenziali» (docs/spec.md 3.8): a family living within DAY_FAMILY_KM of the camp by road comes for the
 // day, the others sleep there. Read from the town of the residence, never stored: a family that moves changes with it.
+// Only the server imports it: the table of the towns does not go to the browser.
 import { KM_FROM_CAMP } from '../content/towns'
-
-/** Up to this many kilometres by road from the camp a family is «Diurna». */
-export const DAY_FAMILY_KM = 40
-
-export const FAMILY_STAYS = ['day', 'residential'] as const
-export type FamilyStay = (typeof FAMILY_STAYS)[number]
+import { DAY_FAMILY_KM, type FamilyStay } from './constants'
 
 export interface Residence {
   city: string | null

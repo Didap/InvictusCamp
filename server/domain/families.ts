@@ -82,7 +82,7 @@ import {
   surnameOf,
 } from '../../shared/utils/format'
 import {
-  conditionMet,
+  answerMatches,
   formQuestions,
   hiddenQuestionIds,
   isAnswered,
@@ -1309,38 +1309,42 @@ async function familiesStaying(db: DbOrTx, stay: NonNullable<AdminFamilyListQuer
  * asked only for autism). Health data: the handlers audit the filter.
  */
 async function familiesAnswering(db: DbOrTx, filter: AnswerFilter): Promise<string[]> {
-  const form = await getForm(db, 'youngWithCondition')
+  const [form, rows] = await Promise.all([
+    getForm(db, 'youngWithCondition'),
+    db
+      .select({
+        familyId: familyMembers.familyId,
+        filledAt: familyMembers.filledAt,
+        birthDate: familyMembers.birthDate,
+        gender: familyMembers.gender,
+        relationship: familyMembers.relationship,
+        isReferent: familyMembers.isReferent,
+        disability: familyMembers.disability,
+        info: familyMembers.usefulInfo,
+        answers: familyMembers.formAnswers,
+      })
+      .from(familyMembers)
+      .where(eq(familyMembers.hasDisability, true)),
+  ])
   const { sections } = form.content
   const { question, choice } = answerFilterOf(cardFilterQuestions(sections), filter, 'Scegli una domanda della scheda')
-  const rows = await db
-    .select({
-      familyId: familyMembers.familyId,
-      filledAt: familyMembers.filledAt,
-      birthDate: familyMembers.birthDate,
-      gender: familyMembers.gender,
-      relationship: familyMembers.relationship,
-      isReferent: familyMembers.isReferent,
-      disability: familyMembers.disability,
-      info: familyMembers.usefulInfo,
-      answers: familyMembers.formAnswers,
-    })
-    .from(familyMembers)
-    .where(eq(familyMembers.hasDisability, true))
   const asked = (row: (typeof rows)[number], answers: FormAnswers) =>
     row.filledAt !== null && questionIds(visibleSections(sections, answers, memberContext(row))).has(question.id)
   const matching = rows.filter(row => {
     const answers = joinMemberAnswers(row)
-    return (
-      conditionMet({ match: 'all', rules: [choice.rule] }, answers) &&
-      (choice.rule.op !== 'empty' || asked(row, answers))
-    )
+    return answerMatches(choice, answers, () => asked(row, answers))
   })
   return [...new Set(matching.map(row => row.familyId))]
 }
 
 /** The filters of the admin list (search, questionnaire, where they live, members, cards), never a deleted account. */
 async function familyListWhere(db: DbOrTx, query: AdminFamilyListQuery): Promise<SQL | undefined> {
-  const conditions: SQL[] = [notDeleted]
+  const { question, answer, stay } = query
+  const picked = await Promise.all([
+    stay && familiesStaying(db, stay),
+    question && answer && familiesAnswering(db, { question, answer }),
+  ])
+  const conditions: SQL[] = [notDeleted, ...picked.flatMap(ids => (ids ? [inArray(families.id, ids)] : []))]
   if (query.q) {
     const pattern = `%${escapeLike(query.q)}%`
     conditions.push(
@@ -1356,7 +1360,6 @@ async function familyListWhere(db: DbOrTx, query: AdminFamilyListQuery): Promise
   if (query.formStatus) conditions.push(eq(families.formStatus, query.formStatus))
   if (query.province) conditions.push(eq(families.province, query.province))
   if (query.region) conditions.push(eq(families.region, query.region))
-  if (query.stay) conditions.push(inArray(families.id, await familiesStaying(db, query.stay)))
   // The young people with a condition of the family, for the filters below.
   const guest = (where: SQL = sql`true`) =>
     sql`exists (select 1 from ${familyMembers} where ${familyMembers.familyId} = ${families.id} and ${familyMembers.hasDisability} and ${where})`
@@ -1370,10 +1373,6 @@ async function familyListWhere(db: DbOrTx, query: AdminFamilyListQuery): Promise
     conditions.push(
       guest(sql`${familyMembers.disability} @> ${JSON.stringify({ conditions: [query.condition] })}::jsonb`),
     )
-  }
-  if (query.question && query.answer) {
-    const filter = { question: query.question, answer: query.answer }
-    conditions.push(inArray(families.id, await familiesAnswering(db, filter)))
   }
   if (query.ageRange) {
     const age = sql`date_part('year', age(${todayIso()}::date, ${familyMembers.birthDate}))`

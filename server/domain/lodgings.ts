@@ -134,25 +134,27 @@ export async function deleteLodging(db: DbOrTx, id: string, actor: Actor): Promi
 
 /** The titolari holding a place in the session, by name, with their size, their needs and whether they come for the day. */
 async function lodgingFamilies(db: DbOrTx, sessionId: string): Promise<SessionLodgingFamily[]> {
-  const form = await getForm(db, 'family')
+  const [form, rows] = await Promise.all([
+    getForm(db, 'family'),
+    db
+      .select({
+        id: sessionFamilies.id,
+        familyId: sessionFamilies.familyId,
+        familyName: families.name,
+        status: sessionFamilies.status,
+        people: memberCountSql,
+        // Only this answer of the family data, not the whole questionnaire.
+        needs: sql<FormAnswers[string]>`${families.formAnswers} -> 'accommodationNeeds'`,
+        lodgingId: sessionFamilies.lodgingId,
+        residence: residenceColumns,
+      })
+      .from(sessionFamilies)
+      .innerJoin(families, eq(families.id, sessionFamilies.familyId))
+      .where(holdingPlace(sessionId)),
+  ])
   const question = [...formQuestions(form.content.sections), ...form.content.retired].find(
     item => item.id === 'accommodationNeeds',
   )
-  const rows = await db
-    .select({
-      id: sessionFamilies.id,
-      familyId: sessionFamilies.familyId,
-      familyName: families.name,
-      status: sessionFamilies.status,
-      people: memberCountSql,
-      // Only this answer of the family data, not the whole questionnaire.
-      needs: sql<FormAnswers[string]>`${families.formAnswers} -> 'accommodationNeeds'`,
-      lodgingId: sessionFamilies.lodgingId,
-      residence: residenceColumns,
-    })
-    .from(sessionFamilies)
-    .innerJoin(families, eq(families.id, sessionFamilies.familyId))
-    .where(holdingPlace(sessionId))
   return rows
     .sort((a, b) => a.familyName.localeCompare(b.familyName, 'it'))
     .map(({ residence, needs, ...row }) => ({

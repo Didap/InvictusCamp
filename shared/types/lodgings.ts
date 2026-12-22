@@ -1,11 +1,11 @@
 import type {
   ConvocationStatus,
+  FamilyStay,
   LodgingFeature,
   LodgingLocation,
   ParticipationStatus,
   StaffTeam,
 } from '../utils/constants'
-import type { FamilyStay } from '../utils/stay'
 
 /** A lodging of the camp (docs/spec.md 3.11). */
 export interface Lodging {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { FAMILY_FORM_SECTIONS } from '../../shared/content/family-form'
 import type { FormQuestion } from '../../shared/types/forms'
 import type { SessionLodgingFamily } from '../../shared/types/lodgings'
-import type { LodgingFeature } from '../../shared/utils/constants'
+import type { FamilyStay, LodgingFeature } from '../../shared/utils/constants'
 import { formQuestions } from '../../shared/utils/forms'
 import {
   accommodationNeeds,
@@ -14,7 +14,6 @@ import {
   sortLodgings,
   suggestLodgings,
 } from '../../shared/utils/lodgings'
-import type { FamilyStay } from '../../shared/utils/stay'
 
 describe('accommodation needs', () => {
   it('keeps the options the families answered with: their ids are the first labels', () => {
